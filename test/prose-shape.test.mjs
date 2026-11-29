@@ -317,6 +317,7 @@ function read(file) {
   for (const n of body.querySelectorAll("script, style, svg")) n.remove();
   if (LEGAL.has(file)) for (const n of body.querySelectorAll("main")) n.setAttribute("data-legal", "");
   if (file === "rates.html") for (const n of body.querySelectorAll("table")) n.setAttribute("data-exempt", "");
+  if (file === "index.html") for (const n of body.querySelectorAll("ul.rev blockquote")) n.setAttribute("data-exempt", "");
   const blocks = [];
   for (const el of body.querySelectorAll(BLOCK)) {
     const pair = el.tagName === "LI" && el.querySelector(":scope > b + span, :scope > strong + span");

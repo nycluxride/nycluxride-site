@@ -47,9 +47,15 @@ check("no file outside test and scripts mentions Moovs", () => {
   assert.deepEqual(hits, [], hits.join(", "));
 });
 
-check("no shipped file names a rideshare company, so the airport pickup copy says rideshare pickup areas", () => {
+const reviewQuotes = (html) => html.replace(/<ul class="rev" role="list">[\s\S]*?<\/ul>/, (list) => list.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, ""));
+
+check("no shipped file names a rideshare company outside the riders' own words in the homepage reviews, so the airport pickup copy says rideshare pickup areas", () => {
+  const home = readFileSync(join(ROOT, "index.html"), "utf8");
+  assert.equal((home.match(/\b(uber|lyft)\b/gi) || []).length - (reviewQuotes(home).match(/\b(uber|lyft)\b/gi) || []).length, 1, "the one mention is in a review quote");
+  assert.ok(home.includes("<blockquote><p>An excellent Car Service with a super helpful driver. We needed a suburban sized car that would accept babies and pets. So much better than Uber.</p></blockquote>"));
   const hits = files.flatMap((f) => {
-    const n = (readFileSync(join(ROOT, f), "utf8").match(/\b(uber|lyft)\b/gi) || []).length;
+    const text = readFileSync(join(ROOT, f), "utf8");
+    const n = ((f === "index.html" ? reviewQuotes(text) : text).match(/\b(uber|lyft)\b/gi) || []).length;
     return n ? [`${f} (${n})`] : [];
   });
   assert.deepEqual(hits, [], hits.join(", "));
