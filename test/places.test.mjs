@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch } from "../api/_places.mjs";
+import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch } from "../api/_places.mjs";
 import { mockDetails, mockLocate } from "../api/_mock.mjs";
 import { TICKET, TICKET_TTL, ticketKey, labelHash, signTicket, verifyTicket, placeProof, proofOk } from "../api/_ticket.mjs";
 import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA } from "../api/_rates.mjs";
@@ -173,7 +173,7 @@ const EXAMPLES = [
   ["Upper East Side, NYC", "manhattan", ""], ["Inwood, NY", "unknown", ""], ["Murray Hill, NY", "unknown", ""], ["Yankee Stadium, Bronx", "bronx", ""],
   ["St. George, Staten Island", "staten-island", ""], ["Pennsylvania Ave, Brooklyn", "brooklyn", ""],
   ["Little Italy, Baltimore", "unknown", ""], ["Port Richmond, Philadelphia", "unknown", ""], ["Financial District, Boston", "unknown", ""], ["Union Square, San Francisco", "unknown", ""],
-  ["South Beach, Miami", "unknown", ""], ["Clinton Hill, Newark", "unknown", ""], ["Coney Island, Cincinnati", "unknown", ""], ["Richmond Hill, ON", "abroad", ""],
+  ["South Beach, Miami", "unknown", ""], ["Clinton Hill, Newark", "unknown", ""], ["Coney Island, Cincinnati", "unknown", ""], ["Richmond Hill, ON", "outside", ""],
   ["Little Italy", "manhattan", ""], ["Union Square, New York", "manhattan", ""], ["Clinton Hill, Brooklyn", "brooklyn", ""],
   ["JFK Airport, Queens", "jfk", "jfk"], ["LaGuardia Airport, Queens, NY", "lga", "lga"], ["Newark Liberty International Airport, Newark, NJ 07114", "ewr", "ewr"],
   ["Teterboro Airport, Teterboro, NJ 07608", "teb", "teb"], ["123 Frelinghuysen Ave, Newark, NJ 07114", "outside", ""], ["100 Main St, Teterboro, NJ 07608", "outside", ""],
@@ -310,11 +310,15 @@ await test("classifyPlace on synthetic Place Details objects", () => {
   for (const [place, label, zone] of cases) assert.equal(classifyPlace(place, label), zone, label);
 });
 
-await test("classifyPlace reads the country of Place Details: a place in Canada, Mexico or another country is abroad before any airport, state or ZIP code rule, a place in the United States or a US territory keeps its zone, and details with no country keep the rules of today", () => {
+await test("classifyPlace reads the country of Place Details: a place in Ontario or Quebec is outside New York City, or another airport when Google calls it an airport, a place elsewhere in Canada, in Mexico or another country is abroad before any airport, state or ZIP code rule, a place in the United States or a US territory keeps its zone, and details with no country keep the rules of today", () => {
   const cases = [
-    [details({ state: "ON", zip: "M5V 3L9", country: "CA", types: ["tourist_attraction", "point_of_interest"], address: "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada" }), "CN Tower, Bremner Boulevard, Toronto, ON, Canada", "abroad"],
-    [details({ state: "ON", zip: "L5P 1B2", country: "CA", types: ["airport", "international_airport"], address: "6301 Silver Dart Dr, Mississauga, ON L5P 1B2, Canada" }), "Toronto Pearson International Airport", "abroad"],
-    [details({ state: "ON", country: "CA", types: ["locality", "political"] }), "Niagara Falls, ON, Canada", "abroad"],
+    [details({ state: "ON", zip: "M5V 3L9", country: "CA", types: ["tourist_attraction", "point_of_interest"], address: "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada" }), "CN Tower, Bremner Boulevard, Toronto, ON, Canada", "outside"],
+    [details({ state: "ON", zip: "L5P 1B2", country: "CA", types: ["airport", "international_airport"], address: "6301 Silver Dart Dr, Mississauga, ON L5P 1B2, Canada" }), "Toronto Pearson International Airport", "airport-other"],
+    [details({ state: "ON", country: "CA", types: ["locality", "political"] }), "Niagara Falls, ON, Canada", "outside"],
+    [details({ state: "QC", zip: "H3B 2B6", country: "CA", types: ["point_of_interest", "establishment"], address: "1 Place Ville Marie, Montréal, QC H3B 2B6, Canada" }), "Place Ville Marie, Montreal, QC, Canada", "outside"],
+    [details({ state: "BC", zip: "V6C 3T4", country: "CA", types: ["point_of_interest"], address: "999 Canada Pl, Vancouver, BC V6C 3T4, Canada" }), "Canada Place, Vancouver, BC, Canada", "abroad"],
+    [details({ state: "NB", country: "CA", types: ["locality", "political"] }), "Saint John, NB, Canada", "abroad"],
+    [details({ zip: "M5V 3L9", country: "CA", types: ["point_of_interest"] }), "CN Tower", "abroad"],
     [details({ state: "BC", zip: "22000", country: "MX", types: ["locality", "political"] }), "Tijuana, Baja California, Mexico", "abroad"],
     [details({ state: "NY", county: "Queens County", zip: "11430", country: "CA", types: ["airport"] }), "JFK Terminal 4, Queens, NY, USA", "abroad"],
     [details({ state: "NY", county: "New York County", sub: "Manhattan", zip: "10010", country: "GB", types: ["lodging"] }), "The New York EDITION", "abroad"],
@@ -329,18 +333,35 @@ await test("classifyPlace reads the country of Place Details: a place in Canada,
   for (const [place, label, zone] of cases) assert.equal(classifyPlace(place, label), zone, label);
   const canada = details({ state: "ON", zip: "M5V 3L9", country: "CA" });
   canada.addressComponents.reverse();
-  assert.equal(classifyPlace(canada, "x"), "abroad");
+  assert.equal(classifyPlace(canada, "x"), "outside");
+  const west = details({ state: "BC", zip: "V6C 3T4", country: "CA" });
+  west.addressComponents.reverse();
+  assert.equal(classifyPlace(west, "x"), "abroad");
 });
 
-await test("classifyText reads Canada and Mexico from clear signs: a Canadian postal code, a province after a comma by its code or name, with or without dots or a postal code, or Canada or Mexico at the end, also before the country code CA, and a province code before a 5-digit postal code, while look-alike places in the United States keep their zones and other text stays unknown", () => {
-  const abroad = [
-    "Toronto, ON", "Toronto, ON M5V 3L9", "Toronto ON M5V 3L9", "M5V 3L9", "m5v3l9", "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", "Niagara Falls, Ontario", "Niagara Falls, ON L2E 6T2",
-    "Montréal, QC H3B 4W8", "Quebec City, Quebec", "Québec, Québec", "Vancouver, B.C.", "Vancouver, BC V6B 1A1", "Halifax, N.S.", "Calgary, Alberta", "St. John's, Newfoundland and Labrador",
-    "Charlottetown, Prince Edward Island", "Ottawa, Canada", "Mexico City, Mexico", "Cancún, Quintana Roo, México", "Toronto, ON, USA",
-    "1 Place Ville Marie, Montreal, QC H3B 2B6, CA", "Montreal, QC, CA", "Toronto, ON M5V 3L9, CA", "Vancouver, BC, CA", "Niagara Falls, ON, CA", "Montreal QC H3B 2B6 CA", "H3B 2B6, CA",
-    "Toronto, Ontario M5V 3L9, CA", "Montreal, Quebec, CA", "Calgary, Alberta T2P 1J9, CA", "Halifax, N.S., CA", "Tijuana, B.C. 22000", "Monterrey, N.L. 64000",
+await test("classifyText reads Canada and Mexico from clear signs: Ontario or Quebec by its code or name after a comma, with or without dots or a postal code of that province, or a postal code of that province before Canada or the country code CA, is outside New York City with that province as its region, while a postal code alone, another province, a postal code of another province, Canada with no province, Mexico or a US country code after the province stays abroad, look-alike places in the United States keep their zones and other text stays unknown", () => {
+  const road = [
+    ["Toronto, ON", "ON"], ["Toronto, ON M5V 3L9", "ON"], ["Toronto ON M5V 3L9", "ON"], ["290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", "ON"], ["Niagara Falls, Ontario", "ON"], ["Niagara Falls, ON L2E 6T2", "ON"],
+    ["Montréal, QC H3B 4W8", "QC"], ["Quebec City, Quebec", "QC"], ["Québec, Québec", "QC"],
+    ["1 Place Ville Marie, Montreal, QC H3B 2B6, CA", "QC"], ["Montreal, QC, CA", "QC"], ["Toronto, ON M5V 3L9, CA", "ON"], ["Niagara Falls, ON, CA", "ON"], ["Montreal QC H3B 2B6 CA", "QC"], ["H3B 2B6, CA", "QC"],
+    ["Toronto, Ontario M5V 3L9, CA", "ON"], ["Montreal, Quebec, CA", "QC"], ["K1A 0A9, Canada", "ON"], ["Ottawa, ON K1A 0A9, Canada", "ON"],
   ];
-  for (const text of abroad) assert.deepEqual(classifyText(text), { zone: "abroad", id: "" }, text);
+  for (const [text, region] of road) {
+    assert.deepEqual(classifyText(text), { zone: "outside", id: "" }, text);
+    assert.equal(textRegion(text), region, text);
+    assert.equal(textProvince(text), region, text);
+  }
+  assert.deepEqual(classifyText("Toronto Pearson International Airport, Mississauga, ON L5P 1B2"), { zone: "airport-other", id: "" });
+  assert.deepEqual(classifyText("Hilton Toronto Airport Hotel, Mississauga, ON L4V 1N1"), { zone: "outside", id: "" });
+  const abroad = [
+    "M5V 3L9", "m5v3l9", "Vancouver, B.C.", "Vancouver, BC V6B 1A1", "Halifax, N.S.", "Calgary, Alberta", "St. John's, Newfoundland and Labrador",
+    "Charlottetown, Prince Edward Island", "Ottawa, Canada", "Mexico City, Mexico", "Cancún, Quintana Roo, México", "Toronto, ON, USA", "Toronto, ON, US", "Toronto, ON H3B 2B6", "Montreal, QC M5V 3L9, CA",
+    "Vancouver, BC, CA", "Calgary, Alberta T2P 1J9, CA", "Halifax, N.S., CA", "Tijuana, B.C. 22000", "Monterrey, N.L. 64000", "Toronto, ON 14303",
+  ];
+  for (const text of abroad) {
+    assert.deepEqual(classifyText(text), { zone: "abroad", id: "" }, text);
+    assert.ok(!["ON", "QC"].includes(textRegion(text)), text);
+  }
   const home = [
     ["Santa Fe, New Mexico", "outside"], ["Mexico, NY 13114", "outside"], ["Mexico, ME", "outside"], ["Ontario, CA 91761", "outside"], ["123 Main St, Ontario, CA", "outside"],
     ["Toronto, OH 43964", "outside"], ["Canada, KY", "outside"], ["La Canada, CA 91011", "outside"], ["London, KY", "outside"], ["Windsor, CT", "outside"],
@@ -450,7 +471,7 @@ await test("suggest with a key: the exact request, field mask and body, the key 
   assert.deepEqual(JSON.parse(init.body), {
     input: "edition",
     sessionToken: SESSION,
-    includedRegionCodes: ["us"],
+    includedRegionCodes: ["us", "ca"],
     languageCode: "en",
     regionCode: "us",
     locationBias: { circle: { center: { latitude: 40.758, longitude: -73.9855 }, radius: 50000 } },
@@ -481,16 +502,29 @@ await test("suggest without a key answers google false with the typed area and n
   assert.deepEqual((await call(suggest("350 5th Ave"))).body.typed, { zone: "unknown", area: "ZIP code needed" });
   assert.deepEqual((await call(suggest("Hoboken, NJ"))).body.typed, { zone: "outside", area: "Outside New York City" });
   assert.deepEqual((await call(suggest("HPN"))).body.typed, { zone: "airport-other", area: "Other airport" });
-  assert.deepEqual((await call(suggest("Toronto, ON M5V 3L9"))).body.typed, { zone: "abroad", area: "Outside the United States" });
+  assert.deepEqual((await call(suggest("Toronto, ON M5V 3L9"))).body.typed, { zone: "outside", area: "Outside New York City" });
+  assert.deepEqual((await call(suggest("Vancouver, BC V6B 1A1"))).body.typed, { zone: "abroad", area: "Outside the United States" });
   assert.deepEqual((await call(suggest("Niagara Falls, NY 14303"))).body.typed, { zone: "outside", area: "Outside New York City" });
 });
 
-await test("suggest: an address typed in the JFK or LaGuardia ZIP code without the airport's name answers its typed area as an airport ZIP code with the text of the airport ZIP code request as its hint, and no other typed answer has a hint", async () => {
+await test("suggest: an address typed in the JFK or LaGuardia ZIP code without the airport's name answers its typed area as an airport ZIP code with the text of the airport ZIP code request as its hint, and no other typed answer has a hint but Canadian text that names a province with no comma", async () => {
   for (const text of ["TWA Hotel, One Idlewild Dr, Jamaica, NY 11430", "Terminal B, East Elmhurst, NY 11371", "TWA Hotel, 11430 New York"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "unknown", area: LABELS.airportZip, hint: REASONS["airport-zip"].text }, text);
   assert.equal(LABELS.airportZip, "Airport ZIP code");
   assert.deepEqual((await call(suggest("TWA Hotel at JFK, Jamaica, NY 11430"))).body.typed, { zone: "jfk", area: AREA_LABELS.jfk });
   assert.deepEqual((await call(suggest("3 Brewster Rd, Newark, NJ 07114"))).body.typed, { zone: "outside", area: "Outside New York City" });
   assert.deepEqual((await call(suggest("The Plaza Hotel"))).body.typed, { zone: "unknown", area: "ZIP code needed" });
+  assert.equal(calls.length, 0);
+});
+
+await test("suggest: Canada typed with no province answers Province needed, a province with no comma has no ZIP code label and the province hint, and a priced Canadian or US place keeps its own area", async () => {
+  assert.equal(LABELS.province, "Province needed");
+  assert.deepEqual(REASONS["canada-province"], { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." });
+  for (const text of ["Toronto, Canada", "Ottawa, Canada", "CN Tower, Toronto, Canada"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "abroad", area: LABELS.province }, text);
+  for (const text of ["Toronto ON", "Montreal Quebec", "Ottawa Ontario"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "unknown", area: "", hint: REASONS["canada-province"].google }, text);
+  assert.deepEqual((await call(suggest("Vancouver, BC, Canada"))).body.typed, { zone: "abroad", area: "Outside the United States" });
+  assert.deepEqual((await call(suggest("Mexico City, Mexico"))).body.typed, { zone: "abroad", area: "Outside the United States" });
+  assert.deepEqual((await call(suggest("Toronto, ON, Canada"))).body.typed, { zone: "outside", area: "Outside New York City" });
+  assert.deepEqual((await call(suggest("10 Main St, Springfield"))).body.typed, { zone: "unknown", area: "ZIP code needed" });
   assert.equal(calls.length, 0);
 });
 
@@ -793,7 +827,7 @@ await test("GOOGLE_MOCK: the fixtures of 13.6, prefix and contains matching, pic
     assert.equal(res.body.map, true, id);
     assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()).zone, res.body.zone);
   }
-  assert.deepEqual(zones, { "mock-edition": "manhattan", "mock-bedford": "brooklyn", "mock-hoboken": "outside", "mock-hpn": "airport-other", "mock-jfk-t4": "jfk", "mock-cn-tower": "abroad" });
+  assert.deepEqual(zones, { "mock-edition": "manhattan", "mock-bedford": "brooklyn", "mock-hoboken": "outside", "mock-hpn": "airport-other", "mock-jfk-t4": "jfk", "mock-cn-tower": "outside" });
   assert.deepEqual((await call(pick("mock-unknown", "x"))).body, { kind: "error" });
   assert.equal(calls.length, 0);
 });
@@ -1037,11 +1071,11 @@ await test("pick refuses a label whose own words contradict Place Details, and k
   assert.equal((await call(pick("ChIJt4", "JFK Terminal 4, Queens, NY, USA"))).body.zone, "jfk");
 });
 
-await test("pick: a place Google puts outside the United States is abroad whatever its label says, with its area label and ticket, a label in Canada or Mexico on Place Details in the United States is refused, and the trip to it asks dispatch with the outside the United States text", async () => {
+await test("pick: a place Google puts outside the United States, Ontario and Quebec is abroad whatever its label says, with its area label and ticket, a label in Ontario, Quebec or Mexico on Place Details in the United States is refused, and the trip to it asks dispatch with the outside the United States text", async () => {
   process.env.GOOGLE_MAPS_SERVER_KEY = SERVER_KEY;
   logs.length = 0;
-  const canada = details({ state: "ON", zip: "M5V 3L9", country: "CA", types: ["tourist_attraction", "point_of_interest"], address: "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada" });
-  for (const label of ["CN Tower, Bremner Boulevard, Toronto, ON, Canada", "1 Main St, Greenwich, CT 06830", "Niagara Falls, NY, USA"]) {
+  const canada = details({ state: "BC", zip: "V6C 3T4", country: "CA", types: ["tourist_attraction", "point_of_interest"], address: "999 Canada Pl, Vancouver, BC V6C 3T4, Canada" });
+  for (const label of ["Canada Place, Vancouver, BC, Canada", "1 Main St, Greenwich, CT 06830", "Niagara Falls, NY, USA"]) {
     reply = answer(200, canada);
     const res = await call(pick("ChIJcntower", label));
     assert.deepEqual([res.body.kind, res.body.zone, res.body.area, res.body.airport], ["ok", "abroad", "Outside the United States", false], label);
@@ -1052,7 +1086,7 @@ await test("pick: a place Google puts outside the United States is abroad whatev
     assert.deepEqual((await call(pick("ChIJforged", label))).body, { kind: "error" }, label);
   }
   assert.deepEqual(logs, Array(2).fill("places-pick label"));
-  const label = "CN Tower, Bremner Boulevard, Toronto, ON, Canada";
+  const label = "Canada Place, Vancouver, BC, Canada";
   reply = answer(200, canada);
   const { body } = await call(pick("ChIJcntower", label));
   const fields = { trip_type: "one", from_text: "806 6th Street, Secaucus, NJ", to_text: label, to_ticket: body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", class: "suv", action: "options" };
@@ -1079,7 +1113,10 @@ await test("sales tax regions: Place Details give the state, the county and Yonk
     [details({ state: "NY" }), "NY"],
     [details({ state: "NJ", county: "Hudson County", zip: "07030" }), "NJ"],
     [details({ state: "CT", county: "Fairfield County", zip: "06830" }), "CT"],
-    [details({ state: "ON", country: "CA" }), ""],
+    [details({ state: "ON", country: "CA" }), "ON"],
+    [details({ state: "QC", zip: "H3B 2B6", country: "CA" }), "QC"],
+    [details({ state: "BC", country: "CA" }), ""],
+    [details({ state: "ON", country: "MX" }), ""],
   ];
   for (const [place, region] of cases) assert.equal(placeRegion(place), region, JSON.stringify(place.addressComponents.map((c) => c.longText)));
   assert.deepEqual(["manhattan", "staten-island", "jfk", "lga", "ewr", "teb", "outside", "abroad", "unknown"].map(zoneRegion), ["8081", "8081", "8081", "8081", "NJ", "NJ", "", "", ""]);

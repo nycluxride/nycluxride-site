@@ -114,7 +114,7 @@ await test("U1 probe: the mock map script only under GOOGLE_MOCK and MAP_MOCK, t
   assert.equal(mapJs().src, "/__maps-mock-missing.js?callback=nlrMap");
 });
 
-await test("U2 here: the Bedford fixture gives its label, Brooklyn and a ticket for that label, JFK Terminal 4 gives jfk, water gives none, a spot anywhere in the United States is looked up, Boston gives its street address, a spot outside the United States gives far with no lookup and a place Google puts in Canada gives far, bad input gives 400, the 21st call in a minute gives 429", async () => {
+await test("U2 here: the Bedford fixture gives its label, Brooklyn and a ticket for that label, JFK Terminal 4 gives jfk, water gives none, a spot anywhere in the United States is looked up, Boston gives its street address, a spot outside the United States gives far with no lookup, a place Google puts in Ontario gives its address outside New York City and a place Google puts in British Columbia gives far, bad input gives 400, the 21st call in a minute gives 429", async () => {
   mock();
   const a = await places({ action: "here", ...BEDFORD });
   assert.equal(a.status, 200);
@@ -131,7 +131,10 @@ await test("U2 here: the Bedford fixture gives its label, Brooklyn and a ticket 
   const boston = await places({ action: "here", lat: 42.3601, lng: -71.0589 });
   assert.deepEqual([boston.body.kind, boston.body.label, boston.body.zone, boston.body.area, boston.body.airport], ["ok", "4 S Market St, Boston, MA 02109", "outside", "Outside New York City", false]);
   assert.deepEqual(verifyTicket(boston.body.ticket, boston.body.label, Date.now()), { id: "mock-faneuil", zone: "outside", region: "MA", expired: false });
-  assert.deepEqual((await places({ action: "here", lat: 43.642566, lng: -79.387057 })).body, { kind: "far" }, "the CN Tower spot is inside the box, and Google puts it in Canada");
+  const tower = await places({ action: "here", lat: 43.642566, lng: -79.387057 });
+  assert.deepEqual([tower.body.kind, tower.body.label, tower.body.zone, tower.body.area, tower.body.airport], ["ok", "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", "outside", "Outside New York City", false], "the CN Tower spot is inside the box, and Google puts it in Ontario");
+  assert.deepEqual(verifyTicket(tower.body.ticket, tower.body.label, Date.now()), { id: "mock-cn-tower", zone: "outside", region: "ON", expired: false });
+  assert.deepEqual((await places({ action: "here", lat: 49.288826, lng: -123.111396 })).body, { kind: "far" }, "the Canada Place spot is inside the box, and Google puts it in British Columbia");
   for (const spot of [{ lat: 43.0962, lng: -79.0377 }, { lat: 42.1001, lng: -73.9 }, { lat: 39.4999, lng: -74.5 }, { lat: 40.7, lng: -75.6001 }, { lat: 40.7, lng: -71.6999 }, { lat: 30, lng: -73.9 }, { lat: 61.2, lng: -149.9 }, { lat: 21.3, lng: -157.85 }, { lat: 18.45, lng: -66.1 }]) assert.deepEqual((await places({ action: "here", ...spot }, { from: "10.9.9.7" })).body, { kind: "none" }, JSON.stringify(spot));
   for (const bad of [{ lat: "40.7", lng: -73.9 }, { lat: 40.7 }, { lat: null, lng: -73.9 }, {}, { lat: 91, lng: -73.9 }, { lat: 40.7, lng: -181 }, { lat: 40.7, lng: "x" }, { lat: Infinity, lng: -73.9 }]) {
     const r = await places({ action: "here", ...bad });
@@ -183,7 +186,7 @@ await test("U3 classifyPlace reads Geocoding v4 results like Place Details: airp
   assert.equal(classifyPlace(v4("1 Washington St, Hoboken, NJ 07030, USA", [...nj, county("Hudson County"), zip("07030")]), "1 Washington St, Hoboken, NJ 07030"), "outside");
 });
 
-await test("U4 here with Google: the v4 reverse request, the key in the header, the exact field mask, premise before route, intersection last, plus code never, a spot outside the United States sends no request, a result in Canada gives far, errors set the down window", async () => {
+await test("U4 here with Google: the v4 reverse request, the key in the header, the exact field mask, premise before route, intersection last, plus code never, a spot outside the United States sends no request, a result in Ontario gives its address, a result in British Columbia gives far, errors set the down window", async () => {
   live();
   const result = (types, formattedAddress, placeId) => ({ ...v4(formattedAddress, [state("NY", "New York"), county("Kings County"), zip("11211")], types, placeId) });
   reply = answer(200, { results: [result(["route"], "Bedford Ave, Brooklyn, NY 11211, USA", "ChIJroute"), result(["premise"], "277 Bedford Ave, Brooklyn, NY 11211, USA", "ChIJpremise"), result(["plus_code"], "PX7Q+P8 Brooklyn, NY, USA", "ChIJplus")] });
@@ -201,8 +204,14 @@ await test("U4 here with Google: the v4 reverse request, the key in the header, 
   const boston = await places({ action: "here", lat: 42.3585, lng: -71.0618 });
   assert.deepEqual([boston.body.kind, boston.body.label, boston.body.zone, calls.length], ["ok", "1 Beacon St, Boston, MA 02108", "outside", 2]);
   assert.equal(calls[1].url, "https://geocode.googleapis.com/v4/geocode/location/42.3585,-71.0618?languageCode=en&regionCode=us");
-  reply = answer(200, { results: [v4("290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", [state("ON", "Ontario"), zip("M5V 3L9"), part(["country", "political"], "Canada", "CA")], ["premise"], "ChIJcn")] });
-  assert.deepEqual([(await places({ action: "here", lat: 43.642566, lng: -79.387057 })).body, calls.length], [{ kind: "far" }, 3]);
+  const cn = v4("290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", [state("ON", "Ontario"), zip("M5V 3L9"), part(["country", "political"], "Canada", "CA")], ["premise"], "ChIJcn");
+  reply = answer(200, { results: [{ ...cn, location: { latitude: 43.642566, longitude: -79.387057 } }] });
+  const tower = await places({ action: "here", lat: 43.642566, lng: -79.387057 });
+  assert.deepEqual([tower.body.kind, tower.body.label, tower.body.zone, verifyTicket(tower.body.ticket, tower.body.label, Date.now()).region, calls.length], ["ok", "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", "outside", "ON", 3]);
+  reply = answer(200, { results: [cn] });
+  assert.deepEqual([(await places({ action: "here", lat: 43.642566, lng: -79.387057 })).body, calls.length], [{ kind: "error" }, 4], "an Ontario result pinned in Brooklyn is refused");
+  reply = answer(200, { results: [{ ...v4("999 Canada Pl, Vancouver, BC V6C 3T4, Canada", [state("BC", "British Columbia"), zip("V6C 3T4"), part(["country", "political"], "Canada", "CA")], ["premise"], "ChIJvan"), location: { latitude: 49.288826, longitude: -123.111396 } }] });
+  assert.deepEqual([(await places({ action: "here", lat: 49.288826, lng: -123.111396 })).body, calls.length], [{ kind: "far" }, 5]);
   reply = answer(200, { results: [result(["route"], "Bedford Ave, Brooklyn, NY 11211, USA", "ChIJroute"), result(["intersection"], "Bedford Ave & N 6th St, Brooklyn, NY 11211, USA", "ChIJcross"), result(["neighborhood", "political"], "Williamsburg, Brooklyn, NY, USA", "ChIJhood")] });
   const b = await places({ action: "here", ...BEDFORD });
   assert.deepEqual([b.body.kind, b.body.label], ["ok", "Bedford Ave & N 6th St, Brooklyn, NY 11211"]);

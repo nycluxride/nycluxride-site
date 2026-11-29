@@ -1,4 +1,4 @@
-import { PLACES, AIRPORT_STATES, TAX_AREAS, NYC_TAX_AREA, COUNTY_AREAS, CITY_AREAS, CITY_ZIPS, ZIP_AREAS } from "./_rates.mjs";
+import { PLACES, AIRPORT_STATES, CANADA_PROVINCES, TAX_AREAS, NYC_TAX_AREA, COUNTY_AREAS, CITY_AREAS, CITY_ZIPS, ZIP_AREAS } from "./_rates.mjs";
 
 const JFK = "John F. Kennedy International Airport, Queens, NY 11430";
 const LGA = "LaGuardia Airport, East Elmhurst, NY 11371";
@@ -78,6 +78,12 @@ const POSTAL = "[abceghj-nprstvxy]\\d[abceghj-nprstv-z] ?\\d[abceghj-nprstv-z]\\
 const PROVINCE_CODES = "ab|bc|mb|nb|nl|ns|nt|nu|on|pe|qc|sk|yt";
 const PROVINCE_NAMES = "alberta|british columbia|manitoba|new brunswick|newfoundland(?: and labrador)?|nova scotia|northwest territories|nunavut|prince edward island|qu[eé]bec|saskatchewan|yukon";
 const ABROAD = new RegExp(`(?:^|[\\s,])${POSTAL}(?:,?\\s*ca)?$|,\\s*(?:${PROVINCE_CODES})(?:\\s+(?:${POSTAL}|\\d{5}))?(?:,\\s*ca)?$|,\\s*(?:${PROVINCE_NAMES})(?:\\s+${POSTAL})?(?:,\\s*ca)?$|,\\s*ontario(?:\\s+${POSTAL})?$|,\\s*(?:canada|m[eé]xico)$`);
+const PROVINCE_KEYS = { ab: "AB", alberta: "AB", bc: "BC", "british columbia": "BC", mb: "MB", manitoba: "MB", nb: "NB", "new brunswick": "NB", nl: "NL", newfoundland: "NL", "newfoundland and labrador": "NL", ns: "NS", "nova scotia": "NS", nt: "NT", "northwest territories": "NT", nu: "NU", nunavut: "NU", on: "ON", ontario: "ON", pe: "PE", "prince edward island": "PE", qc: "QC", quebec: "QC", "québec": "QC", sk: "SK", saskatchewan: "SK", yt: "YT", yukon: "YT" };
+const POSTAL_PROVINCES = { a: "NL", b: "NS", c: "PE", e: "NB", g: "QC", h: "QC", j: "QC", k: "ON", l: "ON", m: "ON", n: "ON", p: "ON", r: "MB", s: "SK", t: "AB", v: "BC", x: "NT NU", y: "YT" };
+const PROVINCE_AT = new RegExp(`(?:,\\s*|\\s)(${PROVINCE_CODES}|${PROVINCE_NAMES}|ontario)(?:\\s+(${POSTAL}))?$`);
+const POSTAL_AT = new RegExp(`(?:^|[\\s,])(${POSTAL})$`);
+const CANADA_TAIL = /,?\s*(?:canada|ca)$/;
+const US_TAIL = /(?:,\s*|\s+)(?:usa|us|united states(?: of america)?)$/;
 
 export const norm = (text) =>
   String(text ?? "")
@@ -96,6 +102,21 @@ export const lite = (text) =>
     .trim()
     .replace(/(?:,\s*|\s+)(?:usa|us|united states(?: of america)?)$/, "")
     .trim();
+
+export function textProvince(text) {
+  const plain = lite(text).replace(/\./g, "");
+  if (US_TAIL.test(String(text ?? "").toLowerCase().trim()) || !ABROAD.test(plain)) return "";
+  const rest = plain.replace(CANADA_TAIL, "");
+  const named = PROVINCE_AT.exec(rest);
+  const postal = (named && named[2]) || (POSTAL_AT.exec(rest) || [])[1] || "";
+  const fromPostal = postal ? POSTAL_PROVINCES[postal[0]].split(" ") : [];
+  if (named) return !postal || fromPostal.includes(PROVINCE_KEYS[named[1]]) ? PROVINCE_KEYS[named[1]] : "";
+  return rest !== plain && fromPostal.length === 1 ? fromPostal[0] : "";
+}
+export const canadaRoad = (region) => CANADA_PROVINCES.includes(region || "");
+const canadaRest = (text) => lite(text).replace(/\./g, "").replace(CANADA_TAIL, "");
+export const provinceNamed = (text) => PROVINCE_AT.test(canadaRest(text)) || POSTAL_AT.test(canadaRest(text));
+export const provinceMissing = (text) => /(?:^|[\s,])canada$/.test(lite(text).replace(/\./g, "")) && !provinceNamed(text);
 
 export const areaText = (text) => AREA_NAME.test(norm(text).replace(AREA_TAIL, ""));
 export const ADDRESS_TYPES = ["street_address", "premise", "subpremise", "point_of_interest", "establishment", "airport"];
@@ -163,7 +184,7 @@ export function classifyText(text) {
   if (words.includes(" 07114 ") && /\s(?:ewr|newark liberty|newark airport|newark international)\s/.test(words)) return { zone: "ewr", id: "ewr" };
   if (words.includes(" 07608 ") && /\s(?:teb|teterboro airport|aviation)\s/.test(words)) return { zone: "teb", id: "teb" };
   const plain = lite(text);
-  if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: "abroad", id: "" };
+  if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: !canadaRoad(textProvince(text)) ? "abroad" : TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) ? "airport-other" : "outside", id: "" };
   if (TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) && ["", "outside"].includes(zipBorough((LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain) || [])[1]))) return { zone: "airport-other", id: "" };
   if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain)) return { zone: cityText(plain) ? "unknown" : "outside", id: "" };
   const zip = LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain);
@@ -222,6 +243,8 @@ const zipOf = (plain) => (LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain) || [])[1]
 export const typedZip = (text) => zipOf(lite(text));
 
 export function textRegion(text) {
+  const province = textProvince(text);
+  if (province) return canadaRoad(province) ? province : "";
   const plain = lite(text);
   const zip = zipOf(plain);
   const found = zipRegion(zip);
@@ -240,7 +263,7 @@ export function placeRegion(details) {
   const county = String(part("administrative_area_level_2").longText || "").replace(/ County$/, "");
   const city = String(part("locality").longText || "");
   const zip = String(part("postal_code").shortText || part("postal_code").longText || "");
-  if (country && !US_COUNTRIES.includes(country)) return "";
+  if (country && !US_COUNTRIES.includes(country)) return country === "CA" && canadaRoad(state) ? state : "";
   if (state && state !== "NY") return /^[A-Z]{2}$/.test(state) ? state : "US";
   const area = owns(COUNTY_AREAS, county) ? COUNTY_AREAS[county] : "";
   const split = CITY_ZIP.get(zip);
@@ -263,7 +286,7 @@ const PLACE_BOXES = {
   ewr: [40.655, 40.715, -74.205, -74.145],
   teb: [40.835, 40.875, -74.085, -74.045],
 };
-const STATE_BOXES = { NY: [40.47, 45.03, -79.78, -71.84], NJ: [38.91, 41.37, -75.57, -73.88], CT: [40.94, 42.06, -73.74, -71.77], PA: [39.71, 42.28, -80.53, -74.68] };
+const STATE_BOXES = { NY: [40.47, 45.03, -79.78, -71.84], NJ: [38.91, 41.37, -75.57, -73.88], CT: [40.94, 42.06, -73.74, -71.77], PA: [39.71, 42.28, -80.53, -74.68], ON: [41.67, 56.86, -95.16, -74.34], QC: [44.99, 62.59, -79.77, -57.1] };
 const MANHATTAN_SHAPE = [[40.6788, -74.0192], [40.6856, -74.0077], [40.6856, -74.0054], [40.6897, -74.0025], [40.6893, -73.9997], [40.6919, -74.0011], [40.6938, -74.0002], [40.7037, -73.9941], [40.7049, -73.9924], [40.7043, -73.9866], [40.7048, -73.9808], [40.707, -73.975], [40.7085, -73.9728], [40.7065, -73.9705], [40.7073, -73.9687], [40.7093, -73.9691], [40.7162, -73.9668], [40.7237, -73.9607], [40.7288, -73.9601], [40.7329, -73.9615], [40.7389, -73.9618], [40.7457, -73.9584], [40.7665, -73.9407], [40.7701, -73.9346], [40.7721, -73.934], [40.773, -73.9368], [40.7735, -73.9369], [40.7765, -73.9357], [40.7775, -73.9337], [40.7773, -73.9322], [40.7755, -73.9301], [40.776, -73.9282], [40.7838, -73.9165], [40.7875, -73.9136], [40.7905, -73.9094], [40.7965, -73.9118], [40.7998, -73.9193], [40.803, -73.9226], [40.8032, -73.9268], [40.8088, -73.9315], [40.8332, -73.9326], [40.8355, -73.9322], [40.8453, -73.9274], [40.8563, -73.9193], [40.8663, -73.9101], [40.8713, -73.9084], [40.8727, -73.9063], [40.8765, -73.9063], [40.8794, -73.909], [40.88, -73.9117], [40.8763, -73.9155], [40.8771, -73.9194], [40.8793, -73.9221], [40.883, -73.9342], [40.8513, -73.9536], [40.8269, -73.9643], [40.7578, -74.0148], [40.7182, -74.0245], [40.7003, -74.0272], [40.6848, -74.0365]];
 const MANHATTAN_ISLES = [[40.6872, 40.6925, -74.049, -74.0415], [40.6955, 40.702, -74.045, -74.0365]];
 const inBox = ([south, north, west, east], lat, lng) => lat >= south && lat <= north && lng >= west && lng <= east;
@@ -300,7 +323,7 @@ export function classifyPlace(details, label) {
   const address = String((details && details.formattedAddress) || "");
   const airport = types.includes("airport") || types.includes("international_airport");
   const country = String(part("country").shortText || "");
-  if (country && !US_COUNTRIES.includes(country)) return "abroad";
+  if (country && !US_COUNTRIES.includes(country)) return country !== "CA" || !canadaRoad(state) ? "abroad" : airport || types.includes("airstrip") ? "airport-other" : "outside";
   if (state === "NY" && zip === "11430") return "jfk";
   if (state === "NY" && zip === "11371") return "lga";
   if (state === "NJ" && zip === "07114" && EWR_GROUNDS.test(`${name} ${address}`)) return "ewr";

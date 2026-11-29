@@ -100,8 +100,8 @@ const USED = {
 
 const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. On distance trips, tolls are added at booking. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. A gratuity is optional and chosen when you book.";
 const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and gratuity you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
-const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. For Canada, call or WhatsApp us.";
-const FAQ_CANADA = "Yes. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour. Call or WhatsApp us to book.";
+const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
+const FAQ_CANADA = "Yes. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, for example to Toronto or Montreal. You see the price when you book, and you can pay online. For a last-minute call, a car can be with you within an hour.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $145 | NYC LUX RIDE";
 const RATES_DESCRIPTION = "Airport car service from $145 to LaGuardia, $170 to JFK or Teterboro and $180 to Newark, tolls and fees included. Hourly from $85 plus a 12% fee.";
@@ -144,7 +144,7 @@ const RATES_SPRINTER_OFFERS = [
   ["Luxury Jet Sprinter", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
   ["Presidential Sprinter", "625", "685", ["JFK", "EWR", "TEB", "LGA"]],
   ["Limo Sprinter", "675", "735", ["JFK", "EWR", "TEB", "LGA"]],
-  ["White Luxury Limo Sprinter", "750", "785", ["JFK", "EWR", "TEB"]],
+  ["White Luxury Limo Sprinter", "707.14", "785", ["JFK", "EWR", "TEB", "LGA"]],
 ];
 
 function htmlFiles(dir) {
@@ -301,7 +301,7 @@ check("faq.html: the tolls and gratuity answer is exact, visible and in json-ld,
   assert.equal(faqAnswer(p, question), FAQ_TOLLS);
 });
 
-check("faq.html: the outside New York City answer prices one-way trips when you book with online payment, each stop at the stop fee or more, and sends Canada trips to a call or WhatsApp, exact, visible and in json-ld, and the next answer says Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV with a car within an hour for a last-minute call, booked by phone or WhatsApp", () => {
+check("faq.html: the outside New York City answer prices one-way trips when you book with online payment, each stop at the stop fee or more, and says Canada trips book online too, exact, visible and in json-ld, and the next answer says Canada trips run 24/7 to Toronto or Montreal, show the price when you book and pay online, with a car within an hour for a last-minute call", () => {
   const p = pages.get("faq.html");
   const question = "Do you drive outside New York City?";
   assert.equal(visibleAnswer(p, question), FAQ_OUTSIDE);
@@ -311,7 +311,8 @@ check("faq.html: the outside New York City answer prices one-way trips when you 
   assert.equal(visibleAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
   assert.equal(faqAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
   assert.equal(p.document.getElementById("q-outside-city").nextElementSibling.id, "q-canada");
-  assert.doesNotMatch(FAQ_CANADA + FAQ_OUTSIDE, /quote|every vehicle|Sprinter|[\u2013\u2014;]/);
+  assert.doesNotMatch(FAQ_CANADA + FAQ_OUTSIDE, /quote|every vehicle|Sprinter|WhatsApp|[\u2013\u2014;]/);
+  assert.deepEqual([...p.document.querySelectorAll("#q-canada a")].map((a) => a.getAttribute("href")), []);
 });
 
 check("faq.html: the pets answer is exact, visible and in json-ld, right after the family answer, says the dog is chosen under Pets, charged once even on a round trip at the price on the rates page, and that service animals ride free, links the pet page, with no price of its own on the page", () => {

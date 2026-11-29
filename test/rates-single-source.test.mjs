@@ -219,12 +219,12 @@ if (rates) {
     const far = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].jfk)) / 100;
     const teb = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].teb)) / 100;
     const ewr = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].ewr)) / 100;
-    const lga = Math.min(...keys.filter((k) => AIRPORT_TOTALS[k].lga).map((k) => AIRPORT_TOTALS[k].lga)) / 100;
+    const lga = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].lga)) / 100;
     assert.deepEqual([far, teb, ewr, lga], [450, 475, 485, 450]);
     assert.deepEqual([...rates.document.querySelectorAll("#airport-sprinter td")].map((td) => td.firstChild.textContent), [`$${far} to $${teb}`, `$${ewr}`, `$${lga}`]);
     for (const key of keys) {
       const cell = rates.document.querySelector(`#${key.replace("sprinter-", "sprinter-airport-")} td`).textContent.replace(/Request.*/, "");
-      assert.deepEqual([...cell.matchAll(/(JFK|Newark|Teterboro|LaGuardia)(?: \$(\d+)|, ask for a price)/g)].map((m) => m[2] || ""), ["jfk", "ewr", "teb", "lga"].map((a) => (AIRPORT_TOTALS[key][a] ? String(AIRPORT_TOTALS[key][a] / 100) : "")), key);
+      assert.deepEqual([...cell.matchAll(/(JFK|Newark|Teterboro|LaGuardia)(?: \$(\d+(?:\.\d\d)?)|, ask for a price)/g)].map((m) => m[2] || ""), ["jfk", "ewr", "teb", "lga"].map((a) => (AIRPORT_TOTALS[key][a] ? String(AIRPORT_TOTALS[key][a] / 100) : "")), key);
     }
     const offers = rates.ld.flatMap((b) => b["@graph"] || [b]).find((n) => n["@type"] === "OfferCatalog").itemListElement.filter((o) => o.name.startsWith("Airport transfer") && o.name.endsWith("Sprinter"));
     assert.deepEqual(offers.map((o) => [o.name, o.priceSpecification.minPrice, o.priceSpecification.maxPrice]), keys.map((k) => [`Airport transfer, ${VEHICLES[k].name}`, String(Math.min(...Object.values(AIRPORT_TOTALS[k])) / 100), String(Math.max(...Object.values(AIRPORT_TOTALS[k])) / 100)]));

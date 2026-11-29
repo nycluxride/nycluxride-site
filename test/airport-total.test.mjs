@@ -9,22 +9,23 @@ const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const MANHATTAN = "350 5th Ave, New York, NY 10118";
 const BROOKLYN = "277 Bedford Ave, Brooklyn, NY 11211";
 const TOLLS = 1276;
-const EWR_TOLLS = 2280;
-const tollsAt = (zone) => (zone === "ewr" ? EWR_TOLLS : TOLLS);
+const EWR_TOLLS = 2250;
+const EWR_CENT = ["first", "sedan", "electric"];
+const tollsAt = (zone, key) => (zone === "ewr" ? (EWR_CENT.includes(key) ? EWR_TOLLS - 1 : EWR_TOLLS) : TOLLS);
 const TABLE = {
-  suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13593, 1631, 1276, 16500], ewr: [15375, 1845, 2280, 19500], teb: [15379, 1845, 1276, 18500] },
-  premium: { name: "Business Premium SUV", jfk: [18504, 2220, 1276, 22000], lga: [15825, 1899, 1276, 19000], ewr: [18500, 2220, 2280, 23000], teb: [18504, 2220, 1276, 22000] },
-  first: { name: "First Class", jfk: [26539, 3185, 1276, 31000], lga: [21182, 2542, 1276, 25000], ewr: [26536, 3184, 2280, 32000], teb: [26539, 3185, 1276, 31000] },
-  sedan: { name: "Executive Sedan", jfk: [14039, 1685, 1276, 17000], lga: [11807, 1417, 1276, 14500], ewr: [14036, 1684, 2280, 18000], teb: [14039, 1685, 1276, 17000] },
-  electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20286, 2434, 2280, 25000], teb: [21182, 2542, 1276, 25000] },
-  sprinter: { name: "Luxury Sprinter", jfk: [39039, 4685, 1276, 45000], lga: [39039, 4685, 1276, 45000], ewr: [41268, 4952, 2280, 48500], teb: [41271, 4953, 1276, 47500] },
+  suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13593, 1631, 1276, 16500], ewr: [15402, 1848, 2250, 19500], teb: [15379, 1845, 1276, 18500] },
+  premium: { name: "Business Premium SUV", jfk: [18504, 2220, 1276, 22000], lga: [15825, 1899, 1276, 19000], ewr: [18527, 2223, 2250, 23000], teb: [18504, 2220, 1276, 22000] },
+  first: { name: "First Class", jfk: [26539, 3185, 1276, 31000], lga: [21182, 2542, 1276, 25000], ewr: [26563, 3188, 2249, 32000], teb: [26539, 3185, 1276, 31000] },
+  sedan: { name: "Executive Sedan", jfk: [14039, 1685, 1276, 17000], lga: [11807, 1417, 1276, 14500], ewr: [14063, 1688, 2249, 18000], teb: [14039, 1685, 1276, 17000] },
+  electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20313, 2438, 2249, 25000], teb: [21182, 2542, 1276, 25000] },
+  sprinter: { name: "Luxury Sprinter", jfk: [39039, 4685, 1276, 45000], lga: [39039, 4685, 1276, 45000], ewr: [41295, 4955, 2250, 48500], teb: [41271, 4953, 1276, 47500] },
 };
 const SPRINTERS = {
-  "sprinter-executive": { jfk: [39039, 4685, 1276, 45000], lga: [39039, 4685, 1276, 45000], ewr: [41268, 4952, 2280, 48500], teb: [41271, 4953, 1276, 47500] },
-  "sprinter-luxury-jet": { jfk: [50200, 6024, 1276, 57500], lga: [47968, 5756, 1276, 55000], ewr: [51982, 6238, 2280, 60500], teb: [51986, 6238, 1276, 59500] },
-  "sprinter-presidential": { jfk: [56896, 6828, 1276, 65000], lga: [54664, 6560, 1276, 62500], ewr: [59125, 7095, 2280, 68500], teb: [59129, 7095, 1276, 67500] },
-  "sprinter-limo": { jfk: [61361, 7363, 1276, 70000], lga: [59129, 7095, 1276, 67500], ewr: [63589, 7631, 2280, 73500], teb: [63593, 7631, 1276, 72500] },
-  "sprinter-white-limo": { jfk: [65825, 7899, 1276, 75000], ewr: [68054, 8166, 2280, 78500], teb: [68057, 8167, 1276, 77500] },
+  "sprinter-executive": { jfk: [39039, 4685, 1276, 45000], lga: [39039, 4685, 1276, 45000], ewr: [41295, 4955, 2250, 48500], teb: [41271, 4953, 1276, 47500] },
+  "sprinter-luxury-jet": { jfk: [50200, 6024, 1276, 57500], lga: [47968, 5756, 1276, 55000], ewr: [52009, 6241, 2250, 60500], teb: [51986, 6238, 1276, 59500] },
+  "sprinter-presidential": { jfk: [56896, 6828, 1276, 65000], lga: [54664, 6560, 1276, 62500], ewr: [59152, 7098, 2250, 68500], teb: [59129, 7095, 1276, 67500] },
+  "sprinter-limo": { jfk: [61361, 7363, 1276, 70000], lga: [59129, 7095, 1276, 67500], ewr: [63616, 7634, 2250, 73500], teb: [63593, 7631, 1276, 72500] },
+  "sprinter-white-limo": { jfk: [65825, 7899, 1276, 75000], lga: [61998, 7440, 1276, 70714], ewr: [68080, 8170, 2250, 78500], teb: [68057, 8167, 1276, 77500] },
 };
 const figures = (cls, zone) => TABLE[cls][zone];
 const legOf = (cls, zone) => {
@@ -79,7 +80,7 @@ await test("percentCents rounds the half cent up and is exact: 15379 at FEE_PERC
   assert.equal(percentCents(0, FEE_PERCENT), 0);
 });
 
-await test("the owner's table: six classes in order, the fare plus its 12% service fee is the total less $12.76 of tolls and airport fees at JFK, LaGuardia and Teterboro and $22.80 at Newark in every class, Teterboro splits like JFK, Newark costs $10 more in every class but the Electric Class, and the Electric Class is $250 at JFK, Newark and Teterboro and $215 at LaGuardia", () => {
+await test("the owner's table: six classes in order, the fare plus its 12% service fee is the total less $12.76 of tolls and airport fees at JFK, LaGuardia and Teterboro and $22.50 at Newark in every class ($22.49 in First Class, Executive Sedan and Electric Class, where a 12% fee to the cent cannot land on $22.50), Teterboro splits like JFK, Newark costs $10 more in every class but the Electric Class, and the Electric Class is $250 at JFK, Newark and Teterboro and $215 at LaGuardia", () => {
   assert.deepEqual(Object.keys(CLASSES), ["suv", "premium", "first", "sedan", "electric", "sprinter"]);
   assert.deepEqual(Object.values(CLASSES).map((c) => c.name), Object.values(TABLE).map((c) => c.name));
   assert.deepEqual(AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb"]);
@@ -90,7 +91,7 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
       assert.equal(AIRPORT_TOTALS[rateKey(cls)][zone], total, `${cls} ${zone} total`);
       assert.equal(percentCents(fare, FEE_PERCENT), fee, `${cls} ${zone} service fee`);
       assert.equal(fare + fee + tolls, total, `${cls} ${zone} sum`);
-      assert.equal(tolls, tollsAt(zone), `${cls} ${zone} tolls`);
+      assert.equal(tolls, tollsAt(zone, cls), `${cls} ${zone} tolls`);
       assert.deepEqual(priceLeg(rateKey(cls), zone), { fare, fee, tolls, total }, `${cls} ${zone}`);
     }
   }
@@ -111,26 +112,26 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
   assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 });
 });
 
-await test("Newark to New York City in a Business SUV is $195.00 fixed: Fare $153.75, Service fee $18.45 (12% of the fare to the cent) and Tolls and airport fees $22.80, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions", async () => {
-  assert.deepEqual(priceLeg("suv", "ewr"), { fare: 15375, fee: 1845, tolls: 2280, total: 19500 });
-  assert.equal(percentCents(15375, FEE_PERCENT), 1845);
+await test("Newark to New York City in a Business SUV is $195.00 fixed: Fare $154.02, Service fee $18.48 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions", async () => {
+  assert.deepEqual(priceLeg("suv", "ewr"), { fare: 15402, fee: 1848, tolls: 2250, total: 19500 });
+  assert.equal(percentCents(15402, FEE_PERCENT), 1848);
   assert.equal(1679 + 571, 2250);
-  assert.equal(EWR_TOLLS, 2280);
+  assert.equal(EWR_TOLLS, 2250);
   for (const fields of [toAirport("ewr"), fromAirport("ewr")]) {
     const { price } = await priced(fields);
-    assert.deepEqual(pairs(price.lines), [["Fare", 15375], ["Service fee", 1845], ["Tolls and airport fees", 2280]]);
+    assert.deepEqual(pairs(price.lines), [["Fare", 15402], ["Service fee", 1848], ["Tolls and airport fees", 2250]]);
     assert.equal(price.total, 19500);
   }
 });
 
-await test("the owner's Sprinter airport table: each of the five Sprinters has its own one-way total to JFK, Newark, Teterboro and LaGuardia, split into fare, service fee and tolls, with no White Luxury Limo Sprinter price at LaGuardia", () => {
+await test("the owner's Sprinter airport table: each of the five Sprinters has its own one-way total to JFK, Newark, Teterboro and LaGuardia, split into fare, service fee and tolls, the White Luxury Limo Sprinter at LaGuardia the Executive Sprinter total scaled by their hourly rates", () => {
   assert.deepEqual(Object.keys(SPRINTERS), Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter"));
   assert.deepEqual(Object.fromEntries(Object.entries(SPRINTERS).map(([key, row]) => [key, Object.fromEntries(Object.entries(row).map(([zone, figures]) => [zone, figures[3]]))])), {
     "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
     "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
     "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
     "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
-    "sprinter-white-limo": { jfk: 75000, ewr: 78500, teb: 77500 },
+    "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
   });
   for (const [key, row] of Object.entries(SPRINTERS)) {
     assert.deepEqual(Object.keys(AIRPORT_TOTALS[key]), Object.keys(row), key);
@@ -139,11 +140,11 @@ await test("the owner's Sprinter airport table: each of the five Sprinters has i
       assert.deepEqual([AIRPORT_FARES[key][zone], AIRPORT_TOTALS[key][zone]], [fare, total], `${key} ${zone}`);
       assert.deepEqual(priceLeg(key, zone), { fare, fee, tolls, total }, `${key} ${zone}`);
       assert.equal(percentCents(fare, FEE_PERCENT), fee, `${key} ${zone} service fee`);
-      assert.equal(tolls, tollsAt(zone), `${key} ${zone}: the same tolls and airport fees as every class at that airport`);
+      assert.equal(tolls, tollsAt(zone, key), `${key} ${zone}: the same tolls and airport fees as every class at that airport`);
     }
   }
-  assert.equal("lga" in AIRPORT_TOTALS["sprinter-white-limo"], false);
-  assert.equal("lga" in AIRPORT_FARES["sprinter-white-limo"], false);
+  assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((AIRPORT_TOTALS["sprinter-executive"].lga * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
+  for (const key of Object.keys(SPRINTERS)) assert.deepEqual(Object.keys(AIRPORT_TOTALS[key]), AIRPORT_PLACES, key);
 });
 
 for (const [key, row] of Object.entries(SPRINTERS)) {

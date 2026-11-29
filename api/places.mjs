@@ -1,5 +1,5 @@
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
-import { AREA_LABELS, AIRPORT_ZONES, ADDRESS_TYPES, classifyText, classifyPlace, placeRegion, placeFits, localById, areaText, placeLevel, clearMatch } from "./_places.mjs";
+import { AREA_LABELS, AIRPORT_ZONES, ADDRESS_TYPES, classifyText, classifyPlace, placeRegion, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, clearMatch } from "./_places.mjs";
 import { googleOn, mapOn, mapJsOn, autocomplete, placeDetails, reverseGeocode, geocodeAddress, geocodePlace, spot } from "./_google.mjs";
 import { signTicket, verifyTicket, placeProof, proofOk } from "./_ticket.mjs";
 import { airportZip } from "./_trip.mjs";
@@ -42,15 +42,23 @@ const typedZone = (label) => {
   return hit.zone === "airport-other" && !hit.id ? "outside" : hit.zone;
 };
 const conflicts = (text, zone) => (PRICED.includes(text) || text === "airport-other" || text === "abroad" ? text !== zone : text === "outside" && !OUTSIDE_OK.includes(zone));
+const border = (label, region) => (canadaRoad(region) ? textProvince(label) !== region : canadaRoad(textProvince(label)));
 const onEarth = (lat, lng) => [lat, lng].every((n) => typeof n === "number" && Number.isFinite(n)) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 const inArea = (lat, lng) => US_BOXES.some(([south, north, west, east]) => lat >= south && lat <= north && lng >= west && lng <= east);
 const kinds = (item) => (Array.isArray(item.types) ? item.types : []);
+
+function typedRow(input, zone) {
+  if (zone === "unknown" && airportZip(input)) return { zone, area: LABELS.airportZip, hint: REASONS["airport-zip"].text };
+  if (zone === "unknown" && provinceNamed(input)) return { zone, area: "", hint: REASONS["canada-province"].google };
+  if (zone === "abroad" && provinceMissing(input)) return { zone, area: LABELS.province };
+  return { zone, area: AREA_LABELS[zone] };
+}
 
 async function suggest(request, data) {
   const input = clean(data.input, LIMIT);
   if (length(input) < 3 || length(input) > MAX_TEXT || !SESSION.test(raw(data.session))) return bad();
   const { zone } = classifyText(input);
-  const typed = zone === "unknown" && airportZip(input) ? { zone, area: LABELS.airportZip, hint: REASONS["airport-zip"].text } : { zone, area: AREA_LABELS[zone] };
+  const typed = typedRow(input, zone);
   if (!googleOn()) return json(200, { kind: "ok", google: false, items: [], typed });
   if (!clientBudget(request, "places-suggest", SUGGEST_IP) || !instanceBudget("places-suggest", SUGGEST_INSTANCE)) return busy();
   const ask = zone === "unknown" || areaText(input);
@@ -79,11 +87,11 @@ async function pick(request, data) {
     return json(200, { kind: "error" });
   }
   const zone = classifyPlace(result.details, label);
-  if (conflicts(typedZone(label), zone)) {
+  const region = placeRegion(result.details);
+  if (conflicts(typedZone(label), zone) || border(label, region)) {
     console.error("places-pick", "label");
     return json(200, { kind: "error" });
   }
-  const region = placeRegion(result.details);
   if (!placeFits(zone, result.details.location, region)) {
     console.error("places-pick", "spot");
     return json(200, { kind: "error" });
@@ -114,7 +122,7 @@ async function here(request, data) {
   const label = clean(found.formattedAddress.replace(/, USA$/, ""), MAX_TEXT);
   const zone = classifyPlace(found, label);
   const region = placeRegion(found);
-  if (!label || !PLACE_ID.test(found.placeId) || conflicts(typedZone(label), zone) || !placeFits(zone, found.location, region)) {
+  if (!label || !PLACE_ID.test(found.placeId) || conflicts(typedZone(label), zone) || border(label, region) || !placeFits(zone, found.location, region)) {
     console.error("places-here", "label");
     return json(200, { kind: "error" });
   }

@@ -7,7 +7,7 @@ import { bookingLetters, bookingText, bookingEvents, reminderLetter } from "../a
 import { POST as bookPost, GET as bookGet } from "../api/book.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
 import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY } from "../api/_copy.mjs";
-import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, HOURS, PASSENGERS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES } from "../api/_rates.mjs";
+import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES } from "../api/_rates.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
@@ -172,57 +172,54 @@ await test("every Sprinter is booked for airport transfers at its own total: to 
     }
     assert.equal((await priced({ ...AIRPORT, ...BACK, sprinter: key })).price.total, 2 * AIRPORT_TOTALS[key].jfk, key);
   }
-  assert.deepEqual(SPRINTERS.map((key) => [AIRPORT_TOTALS[key].jfk, AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb, AIRPORT_TOTALS[key].lga ?? null]), [
+  assert.deepEqual(SPRINTERS.map((key) => [AIRPORT_TOTALS[key].jfk, AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb, AIRPORT_TOTALS[key].lga]), [
     [45000, 48500, 47500, 45000],
     [57500, 60500, 59500, 55000],
     [65000, 68500, 67500, 62500],
     [70000, 73500, 72500, 67500],
-    [75000, 78500, 77500, null],
+    [75000, 78500, 77500, 70714],
   ]);
   assert.equal((await priced({ ...AIRPORT, class: "suv", passengers: "2", sprinter: "sprinter-white-limo" })).price.total, AIRPORT_TOTALS.suv.jfk);
 });
 
-await test("the White Luxury Limo Sprinter to or from LaGuardia has no price yet: one way, from the airport and round trip get the we'll send you a price path, the card shows no price, and the other Sprinters keep their LaGuardia totals", async () => {
+await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the Executive Sprinter's $450 there scaled by their hourly rates, split into its fare, the 12% service fee and the same $12.76 of tolls and airport fees, one way, from the airport and round trip, and the other Sprinters keep their LaGuardia totals", async () => {
   const LGA = { ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga" };
-  for (const fields of [LGA, { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "" }, { ...LGA, ...BACK }, { ...AIRPORT, ...BACK, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }]) {
-    const { trip, check } = await run({ ...fields, sprinter: "sprinter-white-limo" });
-    if (fields.from_id === "lga" && fields.to_id === "jfk") {
-      assert.equal(check.kind, "quote", "between two airports stays with dispatch");
-      continue;
-    }
-    assert.deepEqual(check, { kind: "price", reason: "sprinter-price", hold: "" }, JSON.stringify(fields));
-    assert.equal(classTotal(trip, "sprinter"), null);
-    for (const key of SPRINTERS.filter((k) => k !== "sprinter-white-limo")) assert.equal((await run({ ...fields, sprinter: key })).check.reason, "", key);
+  assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((AIRPORT_TOTALS["sprinter-executive"].lga * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
+  for (const [fields, legs] of [[LGA, 1], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "" }, 1], [{ ...LGA, ...BACK }, 2], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "", ...BACK }, 2]]) {
+    const { trip, price } = await priced({ ...fields, sprinter: "sprinter-white-limo" });
+    assert.deepEqual(pairs(price.lines), [["Fare", 61998 * legs], ["Service fee", 7440 * legs], ["Tolls and airport fees", 1276 * legs]], JSON.stringify(fields));
+    assert.deepEqual([price.total, classTotal(trip, "sprinter"), price.service], [70714 * legs, 70714 * legs, "airport"]);
+    for (const key of SPRINTERS.filter((k) => k !== "sprinter-white-limo")) assert.equal((await priced({ ...fields, sprinter: key })).price.total, AIRPORT_TOTALS[key].lga * legs, key);
   }
-  const mixed = await run({ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "", ...BACK, sprinter: "sprinter-white-limo" });
-  assert.equal(mixed.check.reason, "sprinter-price");
-  assert.deepEqual(REASONS["sprinter-price"], { group: "price", text: "For this Sprinter on this trip, we'll send you a price." });
   const suv = await run({ ...LGA, class: "suv", passengers: "2", sprinter: "sprinter-white-limo" });
-  assert.deepEqual([suv.check.reason, classTotal(suv.trip, "sprinter")], ["", null]);
+  assert.deepEqual([suv.check.reason, classTotal(suv.trip, "sprinter")], ["", 70714]);
   assert.equal(classTotal((await run({ ...LGA, class: "suv", passengers: "2", sprinter: "sprinter-limo" })).trip, "sprinter"), AIRPORT_TOTALS["sprinter-limo"].lga);
+  assert.equal("sprinter-price" in REASONS, false);
 });
 
-await test("trips priced by distance and time: the Executive Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinters get the we'll send you a price path, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
+await test("trips priced by distance and time: the Executive Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinters pay the Executive Sprinter's short and long cards and minimum scaled by their hourly rates, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
   process.env.GOOGLE_MOCK = "true";
   assert.deepEqual(DISTANCE_RATES["sprinter-executive"], { base: 8000, mile: 900, minute: 145, minimum: 35000 });
   assert.equal(rateKey("sprinter", "sprinter-executive"), "sprinter-executive");
+  for (const key of UNRATED) {
+    const scale = (card) => Object.fromEntries(Object.entries(card).map(([part, cents]) => [part, Math.round((cents * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly)]));
+    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
+  }
   const TRIPS = [
-    ["one way by distance", { ...AIRPORT, to_text: BROOKLYN, to_id: "" }, 39200],
-    ["one way by distance, round trip", { ...AIRPORT, to_text: BROOKLYN, to_id: "", ...BACK }, 78400],
-    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, 47000],
-    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, 43724],
+    ["one way by distance", { ...AIRPORT, to_text: BROOKLYN, to_id: "" }, [39200, 48160, 54880, 59360, 61600]],
+    ["one way by distance, round trip", { ...AIRPORT, to_text: BROOKLYN, to_id: "", ...BACK }, [78400, 96320, 109760, 118720, 123200]],
+    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, [47000, 57000, 64500, 69500, 72714]],
+    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, [43724, 56224, 63724, 68724, 73724]],
     ["JFK to Connecticut", { ...AIRPORT, from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: "1 Greenwich Ave, Greenwich, CT 06830", to_id: "" }, null],
   ];
-  for (const [name, fields, total] of TRIPS) {
+  for (const [name, fields, totals] of TRIPS) {
     const executive = await run({ ...fields, sprinter: "sprinter-executive" });
-    assert.equal(executive.check.kind, "price", name);
-    assert.equal(executive.check.reason, "", name);
-    if (total !== null) assert.equal(executive.price.total, total, name);
-    for (const key of UNRATED) {
-      const { trip, check } = await run({ ...fields, sprinter: key });
-      assert.deepEqual(check, { kind: "price", reason: "sprinter-price", hold: "" }, `${name} ${key}`);
-      assert.equal(classTotal(trip, "sprinter"), null, `${name} ${key}`);
-      assert.equal(classTotal(trip, "suv") === null, classTotal(executive.trip, "suv") === null, `${name} ${key}: the other classes keep their prices`);
+    for (const [i, key] of SPRINTERS.entries()) {
+      const { trip, check, price } = await run({ ...fields, sprinter: key });
+      assert.deepEqual(check, { kind: "price", reason: "", hold: "" }, `${name} ${key}`);
+      if (totals) assert.deepEqual([price.total, classTotal(trip, "sprinter")], [totals[i], totals[i]], `${name} ${key}`);
+      assert.ok(price.total >= executive.price.total, `${name} ${key}: never below the Executive Sprinter`);
+      assert.equal(classTotal(trip, "suv"), classTotal(executive.trip, "suv"), `${name} ${key}: the other classes keep their prices`);
     }
   }
   const ride = await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", sprinter: "sprinter-executive" });
@@ -230,7 +227,7 @@ await test("trips priced by distance and time: the Executive Sprinter keeps toda
   assert.equal(ride.price.fare, DISTANCE_RATES["sprinter-executive"].minimum, "a short ride in the Executive Sprinter costs the $350 minimum fare before the service fee");
   assert.deepEqual([ride.price.service, serviceLabel(ride.trip)], ["distance", "Executive Sprinter, 4.6 miles and 27 min"]);
   assert.equal((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "" })).price.total, 39200, "the class default is the Executive Sprinter");
-  for (const key of UNRATED) assert.equal(key in DISTANCE_RATES, false, key);
+  assert.deepEqual(pairs((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", sprinter: "sprinter-luxury-jet" })).price.lines), [["Fare", DISTANCE_RATES["sprinter-luxury-jet"].minimum], ["Service fee", 5160]], "a short ride in the Luxury Jet Sprinter costs its scaled $430 minimum fare before the service fee");
 });
 
 await test("the wedding, prom or event question is gone: any answer, or none, never refuses or changes the price of any Sprinter, car class or transfer, and the server never reads it", async () => {
@@ -295,10 +292,10 @@ await test("tampering: an unknown or retired vehicle key, an SUV key sent for a 
   const at = nycToUtc(AIRPORT.date, AIRPORT.time).toISOString();
   const route = signRoute([[routeKey({ address: "350 5th Ave, New York, NY 10118" }, { address: BROOKLYN }, at), 46, 27]], NOW);
   const executive = await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route });
-  for (const key of UNRATED) assert.equal((await run({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route, sprinter: key })).check.reason, "sprinter-price", key);
+  assert.deepEqual(await Promise.all(UNRATED.map(async (key) => (await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route, sprinter: key })).price.total)), [48160, 54880, 59360, 61600]);
   await invalid({ ...HOURLY, route, hours: "3" }, "sprinter-hours");
   assert.equal((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route: route.slice(0, -2) + (route.endsWith("A") ? "BB" : "AA"), sprinter: "sprinter-executive" })).price.total, executive.price.total);
-  assert.equal((await run({ ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo", ...loud })).check.reason, "sprinter-price");
+  assert.equal((await priced({ ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo", ...loud })).price.total, AIRPORT_TOTALS["sprinter-white-limo"].lga);
 });
 
 await test("Stripe: the line items, the Checkout description in the owner's subject format, the line item description and the metadata name the Sprinter, with no event key", async () => {
@@ -414,7 +411,7 @@ await test("both emails, the text message and the calendar name the Sprinter of 
   assert.deepEqual([MAIL.labels.occasion, LABELS.event, LABELS.forEvent], ["Occasion", "Wedding, prom or event", "{vehicle} for a wedding, prom or event"]);
 });
 
-await test("the reserve by email and WhatsApp message names the Sprinter like the Vehicle line of every booking, also for the we'll send you a price path", async () => {
+await test("the reserve by email and WhatsApp message names the Sprinter like the Vehicle line of every booking, also for the White Luxury Limo Sprinter at LaGuardia", async () => {
   const { trip, price } = await priced({ ...HOURLY, sprinter: "sprinter-presidential" });
   assert.ok(composeMessage(trip, REF, price.total).includes("\nTrip: By the hour, 4 hours\n") && composeMessage(trip, REF, price.total).includes("\nVehicle: Presidential Sprinter\n"));
   const one = await priced({ ...AIRPORT, sprinter: "sprinter-limo" });
@@ -425,7 +422,7 @@ await test("the reserve by email and WhatsApp message names the Sprinter like th
   assert.ok(composeMessage(suv.trip, REF).split("\n").includes("Vehicle: GMC Denali (Business SUV)"));
 });
 
-await test("the booking handler: options list each Sprinter with its total and seats on every trip type, quote and pay price the Sprinter chosen, the White Luxury Limo at LaGuardia and the other Sprinters on a trip by distance send the we'll send you a price answer, and without JavaScript a 3-hour Sprinter and an unpriced Sprinter land on their messages before any Stripe call", async () => {
+await test("the booking handler: options list each Sprinter with its total and seats on every trip type, quote and pay price the Sprinter chosen, the White Luxury Limo at LaGuardia and every Sprinter on a trip by distance are priced and pay, and without JavaScript a 3-hour Sprinter lands on its message before any Stripe call", async () => {
   mockEnv();
   const hourly = await (await post({ ...HOURLY, ...soon, sprinter: "sprinter-white-limo", action: "options", nonce: "nonce-sprinter-options-1" })).json();
   assert.equal(hourly.kind, "options");
@@ -449,20 +446,21 @@ await test("the booking handler: options list each Sprinter with its total and s
   const suvTolls = await (await post({ ...AIRPORT, ...soon, time: "07:30", class: "suv", passengers: "2", action: "options", nonce: "nonce-sprinter-tolls-suv" })).json();
   assert.deepEqual([suvTolls.price.lines.find((l) => l.label === LABELS.tollsShort).cents, "tolls_differ" in suvTolls.price], [1276, false]);
   const lga = await (await post({ ...AIRPORT, ...soon, time: "07:30", to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo", action: "options", nonce: "nonce-sprinter-options-3" })).json();
-  assert.deepEqual([lga.kind, lga.reason, lga.price, lga.pay, lga.classes.at(-1).total_cents, lga.classes.at(-1).reason], ["options", "sprinter-price", null, false, null, "sprinter-price"]);
-  assert.deepEqual(lga.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key) => [key, AIRPORT_TOTALS[key].lga ?? null]));
+  assert.deepEqual([lga.kind, lga.reason, lga.price.total_cents, lga.pay, lga.classes.at(-1).total_cents, lga.classes.at(-1).reason], ["options", "", 70714, true, 70714, ""]);
+  assert.deepEqual(lga.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key) => [key, AIRPORT_TOTALS[key].lga]));
   const payLga = await (await post({ ...AIRPORT, ...soon, time: "07:30", to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo", nonce: "nonce-sprinter-options-4" })).json();
-  assert.deepEqual([payLga.kind, payLga.reason, payLga.group, payLga.text], ["quote", "sprinter-price", "price", REASONS["sprinter-price"].text]);
-  assert.ok(payLga.whatsapp.includes(encodeURIComponent("Vehicle: White Luxury Limo Sprinter")));
+  assert.equal(payLga.kind, "pay");
+  const lgaPage = await (await bookGet(new Request(`${SITE}/api/book?session_id=${new URL(payLga.url, SITE).searchParams.get("session_id")}`))).json();
+  assert.equal(lgaPage.total_cents, 70714);
   const short = await post({ ...HOURLY, ...soon, hours: "3", action: "quote", nonce: "nonce-sprinter-options-5" });
   assert.deepEqual([short.status, (await short.json()).field], [422, "hours"]);
-  for (const [fields, location] of [[{ ...HOURLY, ...soon, hours: "3" }, "/book#e-sprinter-hours"], [{ ...AIRPORT, ...soon, time: "07:30", to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo" }, "/book#q-sprinter-price"]]) {
-    const res = await post(fields, { form: true });
-    assert.deepEqual([res.status, res.headers.get("location")], [303, location]);
-  }
+  const short3 = await post({ ...HOURLY, ...soon, hours: "3" }, { form: true });
+  assert.deepEqual([short3.status, short3.headers.get("location")], [303, "/book#e-sprinter-hours"]);
+  const lgaForm = await post({ ...AIRPORT, ...soon, time: "07:30", to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo" }, { form: true });
+  assert.deepEqual([lgaForm.status, /^\/booking-confirmed\?session_id=cs_mock_/.test(lgaForm.headers.get("location"))], [303, true]);
   process.env.GOOGLE_MOCK = "true";
   const ride = await (await post({ ...AIRPORT, ...soon, time: "07:30", to_text: BROOKLYN, to_id: "", action: "options", nonce: "nonce-sprinter-options-6" })).json();
-  assert.deepEqual(ride.vehicles.map((v) => [v.vehicle, v.total_cents === null]), SPRINTERS.map((key) => [key, key !== "sprinter-executive"]));
+  assert.deepEqual(ride.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key, i) => [key, [39200, 48160, 54880, 59360, 61600][i]]));
   const pay = await (await post({ ...HOURLY, ...soon, sprinter: "sprinter-luxury-jet", hours: "6", nonce: "nonce-sprinter-pay-000001" })).json();
   assert.equal(pay.kind, "pay");
   const id = new URL(pay.url, SITE).searchParams.get("session_id");
@@ -673,15 +671,15 @@ await test("the owner's 3 hour Sprinter notice is said once where each page desc
   for (const t of [SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY, HEADINGS.sprinter, REASONS["sprinter-notice"].text, ERRORS["sprinter-notice"].text]) assert.doesNotMatch(t, /[\u2013\u2014;]/, t);
 });
 
-await test("every full booking form carries the Sprinter notice message and its request block with the texts of api/_copy.mjs, right after the vehicle class message and the Sprinter price block", async () => {
+await test("every full booking form carries the Sprinter notice message and its request block with the texts of api/_copy.mjs, right after the vehicle class message and the one adult block, with no Sprinter price block left", async () => {
   assert.deepEqual([ERRORS["sprinter-notice"], REASONS["sprinter-notice"], HEADINGS.sprinter], [{ field: "class", text: `${SPRINTER_AHEAD} Choose a later pickup or another car, or send us the trip.` }, { group: "sprinter", text: "We need 3 hours to arrange a Sprinter. Choose a later pickup or another car, or send us the trip." }, "Book a Sprinter 3 hours ahead"]);
   for (const file of ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"]) {
     const d = dom(file);
     const e = d.getElementById("e-sprinter-notice");
     const q = d.getElementById("q-sprinter-notice");
     assert.ok(e.matches("p.bk-e.field__hint") && e.previousElementSibling.id === "e-class" && d.getElementById("bk-cards").contains(e) && flat(e.textContent) === ERRORS["sprinter-notice"].text, file);
-    assert.ok(q.matches("div.bk-q") && q.previousElementSibling.id === "q-sprinter-price" && flat(q.querySelector("h3").textContent) === HEADINGS.sprinter && flat(q.querySelector("p").textContent) === REASONS["sprinter-notice"].text && q.children.length === 2, file);
-    assert.deepEqual(["q-sprinter-check", "q-sprinter-quote", "q-other-airport"].map((id) => d.getElementById(id)), [null, null, null], `${file}: no Sprinter or airport request block is left`);
+    assert.ok(q.matches("div.bk-q") && q.previousElementSibling.id === "q-one-adult" && flat(q.querySelector("h3").textContent) === HEADINGS.sprinter && flat(q.querySelector("p").textContent) === REASONS["sprinter-notice"].text && q.children.length === 2, file);
+    assert.deepEqual(["q-sprinter-check", "q-sprinter-quote", "q-other-airport", "q-sprinter-price"].map((id) => d.getElementById(id)), [null, null, null, null], `${file}: no Sprinter or airport request block is left`);
   }
 });
 

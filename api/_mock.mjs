@@ -169,6 +169,30 @@ const FIXTURES = [
     kinds: ["establishment", "point_of_interest", "tourist_attraction"],
     components: [state("ON", "Ontario"), zip("M5V 3L9"), country("CA", "Canada")],
   },
+  {
+    trigger: "place ville marie",
+    item: { id: "mock-ville-marie", main: "Place Ville Marie", secondary: "Montreal, QC, Canada", types: ["point_of_interest", "establishment"] },
+    address: "1 Place Ville Marie, Montréal, QC H3B 2B6, Canada",
+    at: [45.501689, -73.568128],
+    kinds: ["establishment", "point_of_interest"],
+    components: [state("QC", "Québec"), zip("H3B 2B6"), country("CA", "Canada")],
+  },
+  {
+    trigger: "pearson",
+    item: { id: "mock-yyz", main: "Toronto Pearson International Airport", secondary: "Silver Dart Drive, Mississauga, ON, Canada", types: ["international_airport", "airport", "point_of_interest", "establishment"] },
+    address: "6301 Silver Dart Dr, Mississauga, ON L5P 1B2, Canada",
+    at: [43.677717, -79.624819],
+    kinds: ["airport", "establishment", "point_of_interest"],
+    components: [state("ON", "Ontario"), zip("L5P 1B2"), country("CA", "Canada")],
+  },
+  {
+    trigger: "canada place",
+    item: { id: "mock-canada-place", main: "Canada Place", secondary: "Canada Place, Vancouver, BC, Canada", types: ["point_of_interest", "establishment"] },
+    address: "999 Canada Pl, Vancouver, BC V6C 3T4, Canada",
+    at: [49.288826, -123.111396],
+    kinds: ["establishment", "point_of_interest"],
+    components: [state("BC", "British Columbia"), zip("V6C 3T4"), country("CA", "Canada")],
+  },
 ];
 const mapSvg = (w, h) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#e6e6e6"/><path d="M${Math.round(w / 10)} ${Math.round(h * 0.8)}L${Math.round(w * 0.9)} ${Math.round(h * 0.2)}" stroke="#111111" stroke-width="6" fill="none"/></svg>`;
@@ -225,6 +249,10 @@ const PLACE_AT = new Map([
   ["Long Island MacArthur Airport, 100 Arrival Ave, Ronkonkoma, NY 11779", [40.79524, -73.10021]],
   ["Westchester County Airport, 240 Airport Road, White Plains, NY 10604", [41.06696, -73.70757]],
   ["Boston Logan International Airport, East Boston, MA 02128", [42.36561, -71.00956]],
+  ["CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", [43.642566, -79.387057]],
+  ["1 Place Ville Marie, Montreal, QC H3B 2B6", [45.501689, -73.568128]],
+  ["The Plaza Hotel, 768 5th Ave, New York, NY 10019", [40.764543, -73.974542]],
+  ["14 Wainscott Main St, Wainscott, NY 11975", [40.940842, -72.247223]],
 ].map(([text, at]) => [norm(text), at]));
 const AREA = [40.758, -73.9855];
 
@@ -302,6 +330,10 @@ const RICHMOND_AVE = "2700 Richmond Ave, Staten Island, NY 10314";
 const ISP = "Long Island MacArthur Airport, 100 Arrival Ave, Ronkonkoma, NY 11779";
 const HPN_AIRPORT = "Westchester County Airport, 240 Airport Road, White Plains, NY 10604";
 const LOGAN = "Boston Logan International Airport, East Boston, MA 02128";
+const TORONTO = "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9";
+const MONTREAL = "1 Place Ville Marie, Montreal, QC H3B 2B6";
+const PLAZA = "The Plaza Hotel, 768 5th Ave, New York, NY 10019";
+const WAINSCOTT = "14 Wainscott Main St, Wainscott, NY 11975";
 const ROUTES = [
   [MANHATTAN, STATEN, 38, 13.4, 1424],
   [EWR, RIVERSIDE, 64, 52.5, 2250],
@@ -342,10 +374,25 @@ const ROUTES = [
   [JFK, EWR, 58, 34.8, 1679],
   [HPN_AIRPORT, MANHATTAN, 50, 31.9, 0],
   [MANHATTAN, LOGAN, 285, 212.0, 1790],
+  [MANHATTAN, TORONTO, 526, 491.3, 875],
+  [TORONTO, MANHATTAN, 485, 491.9, 2554],
+  [MANHATTAN, "mock-cn-tower", 526, 491.3, 875],
+  ["mock-cn-tower", MANHATTAN, 485, 491.9, 2554],
+  [MANHATTAN, MONTREAL, 359, 367.7, 717],
+  [MONTREAL, MANHATTAN, 364, 368.1, 2396],
+  [MANHATTAN, "mock-ville-marie", 359, 367.7, 717],
+  ["mock-ville-marie", MANHATTAN, 364, 368.1, 2396],
+  [JFK, MONTREAL, 383, 386.3, 717],
+  [MONTREAL, JFK, 378, 385.9, 1836],
+  ["mock-yyz", MANHATTAN, 470, 491.6, 2554],
+  [MANHATTAN, "mock-yyz", 487, 488.9, 875],
+  [PLAZA, WAINSCOTT, 137, 97.8, 0],
+  [WAINSCOTT, PLAZA, 137, 97.8, 0],
 ];
 const STOP_ROUTES = [
   [[EWR, STEAMBOAT, RIVERSIDE], 72, 55.1, 2250],
   [[EWR, STEAMBOAT, MANHATTAN], 98, 63.4, 2250],
+  [[MANHATTAN, NIAGARA, TORONTO], 535, 494.1, 1275],
 ];
 const LINCOLN_EXIT = [40.76179, -74.02659];
 const LINCOLN_DYER = { from: [40.75393, -73.99757], to: LINCOLN_EXIT };

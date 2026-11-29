@@ -569,7 +569,7 @@ check("the three posts that gained links keep their dateModified, so a new lastm
   });
   check("rates.html: each fixed-price route row carries data-seats and the two fit spans after the class name, so Who is traveling? marks it as in the airport and hourly tables, and the distance table is gone", () => {
     const keys = Object.keys(CLASSES).filter((k) => k !== "sprinter");
-    assert.deepEqual(Object.keys(DISTANCE_RATES), [...keys, CLASS_DEFAULT_VEHICLE.sprinter]);
+    assert.deepEqual(Object.keys(DISTANCE_RATES), [...keys, ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")]);
     assert.equal(doc.getElementById("distance-rates"), null);
     assert.deepEqual(rows("#route-rates tbody tr").map((tr) => [tr.id, tr.dataset.seats]), keys.map((k) => [`route-${k}`, String(CLASSES[k].seats)]));
     assert.deepEqual(rows("#route-rates tbody tr").map((tr) => { const th = tr.querySelector("th"); return [th.firstChild.textContent, [...th.children].map((c) => c.outerHTML)]; }), keys.map((k) => [CLASSES[k].name, ['<span class="fits-yes">Fits your group</span>', `<span class="fits-no">Seats ${CLASSES[k].seats}</span>`]]));

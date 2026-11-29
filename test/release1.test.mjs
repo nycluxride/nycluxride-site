@@ -136,7 +136,7 @@ check("every page's business entity serves New York, New Jersey, Connecticut, Ph
     assert.ok(!JSON.stringify(ld(f)).includes("streetAddress"), f);
   }
   assert.match(main("locations.html"), /We also cover all of New York, New Jersey and Connecticut, plus Philadelphia and Pennsylvania\./);
-  assert.match(ldAnswer("long-distance-car-service.html", "How far will you drive?"), /far enough for Boston and Washington, booked online\. For Canada, call or WhatsApp us\.$/);
+  assert.match(ldAnswer("long-distance-car-service.html", "How far will you drive?"), /far enough for Boston, Washington, Montreal and Toronto, booked online\.$/);
 });
 
 check("child seats name the three seats on the owner's sheet, the Nuna RAVA, the Safety 1st Grow and Go and a backless booster, no page names Graco, and no page tells parents to bring their own seat", () => {

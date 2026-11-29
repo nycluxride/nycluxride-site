@@ -442,7 +442,7 @@ const QUOTE = ["Your price", "You see the price when you book, and you can pay o
 RAILS["locations/teterboro-airport.html"] = [["Your FBO", "The FBOs at Teterboro"], PRICE("New York City address"), CHILD, DOGS, AHEAD];
 for (const [file, name] of Object.entries(AIRPORT_DISTANCE)) RAILS[file] = [["Where we meet you", `How we meet you at ${name.replace(/ Airport$/, "")}`], ["Flight tracking", "We move the pickup if your flight lands early or late."], QUOTE, FREE, CHILD, AHEAD];
 for (const file of Object.keys(OUTSIDE)) RAILS[file] = [DISTANCE, FREE, CHILD, DOGS, AHEAD];
-RAILS["long-distance-car-service.html"] = [["How far", "Up to 500 miles from New York City, booked online. For Canada, call or WhatsApp us."], DISTANCE, STOPS, ["Coming back", "Add the return trip to the same booking."], CHILD];
+RAILS["long-distance-car-service.html"] = [["How far", "Up to 500 miles from New York City, Toronto and Montreal included, booked online."], DISTANCE, STOPS, ["Coming back", "Add the return trip to the same booking."], CHILD];
 RAILS["long-distance-car-service/nyc-to-philadelphia.html"] = [["Distance", "About 97 miles from Midtown to Center City."], ["Drive", "Close to 2 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 const DOG_PRICE = `$${SMALL_DOG_CENTS / 100} per small dog and $${LARGE_DOG_CENTS / 100} per large dog`;
 const FBO = (field) => [["Your FBO", `The FBOs at ${field}`], QUOTE, CHILD, DOGS, AHEAD];
@@ -884,14 +884,14 @@ check(`every page and its structured data seats ${SUV_SEATS} in a Business SUV o
   assert.deepEqual(found, []);
   const has = (file, text) => assert.ok(norm(pageText(read(file).html)).includes(text), `${file}: ${text}`);
   has("about.html", `3 in a sedan, ${SUV_SEATS} in an SUV, 14 in a Sprinter.`);
-  has("blog/nyc-prom-limo-booking-guide-march-13.html", `Two Business SUVs carry ${2 * SUV_SEATS} between them, ${SUV_SEATS} each with 3 large and 3 small bags, and they arrive as two groups at two times.`);
+  has("blog/nyc-prom-limo-booking-guide-march-13.html", `Two Business SUVs carry ${2 * SUV_SEATS} between them, ${SUV_SEATS} each with 3 large and 2 small bags, and they arrive as two groups at two times.`);
   has("blog/wedding-event-limo-nyc-march-27.html", `A Business SUV carries ${SUV_SEATS} with room for luggage`);
   has("blog/wedding-event-limo-nyc-march-27.html", `For a wedding party of ${SUV_SEATS + 1} to 14, one Sprinter works better than several cars`);
   has("chauffeur-service-nyc.html", `Groups of more than ${SUV_SEATS} ride in the Luxury Sprinter class`);
   has("long-distance-car-service/nyc-to-atlantic-city.html", "For four to six, the Business SUV or Business Premium SUV keeps everyone in one car.");
-  for (const file of ["locations/upper-west-side.html", "locations/long-island-city.html"]) has(file, `Business SUV ${SUV_SEATS} seats , 3 large and 3 small bags`);
+  for (const file of ["locations/upper-west-side.html", "locations/long-island-city.html"]) has(file, `Business SUV ${SUV_SEATS} seats , 3 large and 2 small bags`);
   const boston = read("long-distance-car-service/nyc-to-boston.html").document;
-  const answer = `A Business SUV or Business Premium SUV. Both seat ${SUV_SEATS} and take 3 large and 3 small bags.`;
+  const answer = `A Business SUV or Business Premium SUV. Both seat ${SUV_SEATS} and take 3 large and 2 small bags.`;
   assert.deepEqual([norm(boston.querySelector("#q-bos-four .acc__body").textContent), ldAnswer(boston, "Which car fits four people and bags?")], [answer, answer]);
   const philly = read("blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html").document;
   assert.deepEqual([...philly.querySelectorAll('a[href="#groups-of-three-to-five"], h2#groups-of-three-to-five')].map((e) => norm(e.textContent)), Array(3).fill("Groups of three to six"));

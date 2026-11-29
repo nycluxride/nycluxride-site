@@ -76,7 +76,7 @@ export async function autocomplete(input, session) {
   if (googleMock()) return { ok: true, items: mockSuggest(input) };
   const key = serverKey();
   if (!key) return { ok: false, status: 0 };
-  const body = { input, sessionToken: session, includedRegionCodes: ["us"], languageCode: "en", regionCode: "us", locationBias: BIAS };
+  const body = { input, sessionToken: session, includedRegionCodes: ["us", "ca"], languageCode: "en", regionCode: "us", locationBias: BIAS };
   const result = await call(
     AUTOCOMPLETE_URL,
     { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": SUGGEST_MASK }, body: JSON.stringify(body) },

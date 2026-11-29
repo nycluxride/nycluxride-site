@@ -42,14 +42,18 @@ function stripe(trip, price) {
 }
 const session = (metadata) => ({ id: "cs_test_feebands0000000000000001", livemode: false, status: "complete", payment_status: "paid", amount_total: Number(metadata.total_cents), currency: "usd", client_reference_id: metadata.ref, customer_details: { email: ME.email, name: ME.name, phone: ME.phone }, payment_intent: "pi_test_feebands0001", metadata });
 
-await test("the constants of api/_rates.mjs: a 12% fee, the short card under 50 miles with the owner's bases, the long card from 75 miles, every short minimum at its base but the Executive Sprinter's $350 and the First Class $170, and billed minutes capped at 2.5 a mile plus 10", () => {
+await test("the constants of api/_rates.mjs: a 12% fee, the short card under 50 miles with the owner's bases, the long card from 75 miles, every short minimum at its base but the Sprinters' (the Executive Sprinter's $350, the other four scaled by their hourly rate, as are their short and long cards) and the First Class $170, and billed minutes capped at 2.5 a mile plus 10", () => {
   assert.deepEqual([FEE_PERCENT, SHORT_MILES, LONG_MILES, TIME_CAP_PER_MILE, TIME_CAP_BASE], ["12", 50, 75, 2.5, 10]);
-  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, rate.base])), { suv: 8500, premium: 9500, first: 10500, sedan: 7500, electric: 10621, "sprinter-executive": 8000 });
-  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [475, 80], first: [525, 90], sedan: [300, 50], electric: [442, 74], "sprinter-executive": [900, 145] });
-  for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, key === "sprinter-executive" ? 35000 : key === "first" ? 17000 : rate.base, key);
+  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, rate.base])), { suv: 8500, premium: 9500, first: 10500, sedan: 7500, electric: 10621, "sprinter-executive": 8000, "sprinter-luxury-jet": 9829, "sprinter-presidential": 11200, "sprinter-limo": 12114, "sprinter-white-limo": 12571 });
+  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [475, 80], first: [525, 90], sedan: [300, 50], electric: [442, 74], "sprinter-executive": [900, 145], "sprinter-luxury-jet": [1106, 178], "sprinter-presidential": [1260, 203], "sprinter-limo": [1363, 220], "sprinter-white-limo": [1414, 228] });
+  for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, { "sprinter-executive": 35000, "sprinter-luxury-jet": 43000, "sprinter-presidential": 49000, "sprinter-limo": 53000, "sprinter-white-limo": 55000, first: 17000 }[key] || rate.base, key);
   assert.deepEqual(Object.keys(LONG_RATES), Object.keys(DISTANCE_RATES));
   assert.deepEqual(LONG_RATES.suv, { base: 0, mile: 410, minute: 25 });
   assert.deepEqual(LONG_RATES["sprinter-executive"], { base: 7300, mile: 820, minute: 132 });
+  for (const key of ["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) {
+    const scale = (card) => Object.fromEntries(Object.entries(card).map(([part, cents]) => [part, Math.round((cents * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly)]));
+    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
+  }
   for (const name of ["NYC_TAX_PERCENT", "BCF_PERCENT"]) assert.equal(name in RATES, false, name);
 });
 
@@ -181,7 +185,7 @@ await test("every priced ride shows one Service fee line of 12% of each ride's f
   }
 });
 
-await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.80 at Newark", () => {
+await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.50 at Newark, $22.49 in First Class, Executive Sedan and Electric Class where a 12% fee to the cent cannot land on $22.50", () => {
   assert.deepEqual(AIRPORT_TOTALS, {
     suv: { jfk: 18500, lga: 16500, ewr: 19500, teb: 18500 },
     premium: { jfk: 22000, lga: 19000, ewr: 23000, teb: 22000 },
@@ -192,13 +196,13 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
     "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
     "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
     "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
-    "sprinter-white-limo": { jfk: 75000, ewr: 78500, teb: 77500 },
+    "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
   });
   assert.deepEqual(AIRPORT_TOTALS.suv.lga, 16500, "LaGuardia in the Business SUV stays $165");
   for (const [key, row] of Object.entries(AIRPORT_TOTALS)) {
     for (const [airport, total] of Object.entries(row)) {
       const split = priceLeg(key, airport);
-      assert.deepEqual(split, { fare: AIRPORT_FARES[key][airport], fee: fee(AIRPORT_FARES[key][airport]), tolls: airport === "ewr" ? 2280 : 1276, total }, `${key} ${airport}`);
+      assert.deepEqual(split, { fare: AIRPORT_FARES[key][airport], fee: fee(AIRPORT_FARES[key][airport]), tolls: airport === "ewr" ? (["first", "sedan", "electric"].includes(key) ? 2249 : 2250) : 1276, total }, `${key} ${airport}`);
       assert.deepEqual(legLines(key, airport).lines.map((item) => item.label), [LABELS.fare, LABELS.fee, LABELS.tolls], `${key} ${airport}`);
     }
   }
@@ -209,7 +213,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   }
 });
 
-await test("a percent gratuity on a flat airport trip is that percent of the Fare line, so at 10, 15, 20 and 25% every class pays its AIRPORT_TOTALS value plus the gratuity, and the Business SUV at 25% pays $223.45 to JFK, $198.98 to LaGuardia and $233.44 to Newark", () => {
+await test("a percent gratuity on a flat airport trip is that percent of the Fare line, so at 10, 15, 20 and 25% every class pays its AIRPORT_TOTALS value plus the gratuity, and the Business SUV at 25% pays $223.45 to JFK, $198.98 to LaGuardia and $233.51 to Newark", () => {
   for (const cls of Object.keys(CLASSES)) {
     const key = rateKey(cls);
     for (const airport of Object.keys(AIRPORT_TOTALS[key])) {
@@ -221,7 +225,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
       }
     }
   }
-  assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 19898, 23344]);
+  assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 19898, 23351]);
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {

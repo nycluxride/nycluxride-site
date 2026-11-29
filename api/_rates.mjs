@@ -1,20 +1,22 @@
 export { PUB_718, ZIP_SOURCE, TAX_AREAS, NYC_TAX_AREA, COUNTY_AREAS, CITY_AREAS, CITY_ZIPS, ZIP_AREAS } from "./_salestax.mjs";
-export const BAG_CAPACITY = {
-  suv: { large: 3, small: 3 },
-  premium: { large: 3, small: 3 },
-  first: { large: 2, small: 1 },
-  sedan: { large: 2, small: 1 },
-  electric: { large: 2, small: 1 },
-  sprinter: { large: 10, small: 2 },
+const SEDAN_LUGGAGE = [{ large: 2, medium: 0, small: 1 }, { large: 1, medium: 1, small: 1 }, { large: 0, medium: 2, small: 2 }, { large: 0, medium: 0, small: 4 }];
+const SUV_LUGGAGE = [{ large: 3, medium: 0, small: 2 }, { large: 2, medium: 1, small: 2 }, { large: 2, medium: 2, small: 0 }, { large: 1, medium: 3, small: 1 }, { large: 0, medium: 4, small: 2 }, { large: 0, medium: 0, small: 6 }];
+export const LUGGAGE_FITS = {
+  suv: SUV_LUGGAGE,
+  premium: SUV_LUGGAGE,
+  first: SEDAN_LUGGAGE,
+  sedan: SEDAN_LUGGAGE,
+  electric: SEDAN_LUGGAGE,
+  sprinter: [{ large: 10, medium: 0, small: 2 }],
 };
-const bagRoom = ({ large, small }) => `${large} large plus ${small} small bag${small === 1 ? "" : "s"}`;
+const bagRoom = ([{ large, small }]) => `${large} large plus ${small} small bag${small === 1 ? "" : "s"}`;
 export const CLASSES = {
-  suv: { name: "Business SUV", seats: 6, bags: bagRoom(BAG_CAPACITY.suv) },
-  premium: { name: "Business Premium SUV", seats: 6, bags: bagRoom(BAG_CAPACITY.premium) },
-  first: { name: "First Class", seats: 3, bags: bagRoom(BAG_CAPACITY.first) },
-  sedan: { name: "Executive Sedan", seats: 3, bags: bagRoom(BAG_CAPACITY.sedan) },
-  electric: { name: "Electric Class", seats: 3, bags: bagRoom(BAG_CAPACITY.electric) },
-  sprinter: { name: "Luxury Sprinter", seats: 14, bags: bagRoom(BAG_CAPACITY.sprinter) },
+  suv: { name: "Business SUV", seats: 6, bags: bagRoom(LUGGAGE_FITS.suv) },
+  premium: { name: "Business Premium SUV", seats: 6, bags: bagRoom(LUGGAGE_FITS.premium) },
+  first: { name: "First Class", seats: 3, bags: bagRoom(LUGGAGE_FITS.first) },
+  sedan: { name: "Executive Sedan", seats: 3, bags: bagRoom(LUGGAGE_FITS.sedan) },
+  electric: { name: "Electric Class", seats: 3, bags: bagRoom(LUGGAGE_FITS.electric) },
+  sprinter: { name: "Luxury Sprinter", seats: 14, bags: bagRoom(LUGGAGE_FITS.sprinter) },
 };
 export const VEHICLES = {
   "suv-suburban": { cls: "suv", model: "Chevrolet Suburban or similar", hourly: 9500 },
@@ -48,16 +50,16 @@ export const ADDRESS_PLACES = ["manhattan", "brooklyn", "queens", "bronx", "stat
 export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb"];
 export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ" };
 export const AIRPORT_FARES = {
-  suv: { jfk: 15379, lga: 13593, ewr: 15375, teb: 15379 },
-  premium: { jfk: 18504, lga: 15825, ewr: 18500, teb: 18504 },
-  first: { jfk: 26539, lga: 21182, ewr: 26536, teb: 26539 },
-  sedan: { jfk: 14039, lga: 11807, ewr: 14036, teb: 14039 },
-  electric: { jfk: 21182, lga: 18057, ewr: 20286, teb: 21182 },
-  "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41268, teb: 41271 },
-  "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 51982, teb: 51986 },
-  "sprinter-presidential": { jfk: 56896, lga: 54664, ewr: 59125, teb: 59129 },
-  "sprinter-limo": { jfk: 61361, lga: 59129, ewr: 63589, teb: 63593 },
-  "sprinter-white-limo": { jfk: 65825, ewr: 68054, teb: 68057 },
+  suv: { jfk: 15379, lga: 13593, ewr: 15402, teb: 15379 },
+  premium: { jfk: 18504, lga: 15825, ewr: 18527, teb: 18504 },
+  first: { jfk: 26539, lga: 21182, ewr: 26563, teb: 26539 },
+  sedan: { jfk: 14039, lga: 11807, ewr: 14063, teb: 14039 },
+  electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182 },
+  "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41295, teb: 41271 },
+  "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
+  "sprinter-presidential": { jfk: 56896, lga: 54664, ewr: 59152, teb: 59129 },
+  "sprinter-limo": { jfk: 61361, lga: 59129, ewr: 63616, teb: 63593 },
+  "sprinter-white-limo": { jfk: 65825, lga: 61998, ewr: 68080, teb: 68057 },
 };
 export const AIRPORT_TOTALS = {
   suv: { jfk: 18500, lga: 16500, ewr: 19500, teb: 18500 },
@@ -69,7 +71,7 @@ export const AIRPORT_TOTALS = {
   "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
   "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
   "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
-  "sprinter-white-limo": { jfk: 75000, ewr: 78500, teb: 77500 },
+  "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
 };
 export const FEE_PERCENT = "12";
 export const SHORT_MILES = 50;
@@ -81,6 +83,10 @@ export const DISTANCE_RATES = {
   sedan: { base: 7500, mile: 300, minute: 50, minimum: 7500 },
   electric: { base: 10621, mile: 442, minute: 74, minimum: 10621 },
   "sprinter-executive": { base: 8000, mile: 900, minute: 145, minimum: 35000 },
+  "sprinter-luxury-jet": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
+  "sprinter-presidential": { base: 11200, mile: 1260, minute: 203, minimum: 49000 },
+  "sprinter-limo": { base: 12114, mile: 1363, minute: 220, minimum: 53000 },
+  "sprinter-white-limo": { base: 12571, mile: 1414, minute: 228, minimum: 55000 },
 };
 export const LONG_RATES = {
   suv: { base: 0, mile: 410, minute: 25 },
@@ -89,14 +95,22 @@ export const LONG_RATES = {
   sedan: { base: 0, mile: 370, minute: 20 },
   electric: { base: 0, mile: 514, minute: 28 },
   "sprinter-executive": { base: 7300, mile: 820, minute: 132 },
+  "sprinter-luxury-jet": { base: 8969, mile: 1007, minute: 162 },
+  "sprinter-presidential": { base: 10220, mile: 1148, minute: 185 },
+  "sprinter-limo": { base: 11054, mile: 1242, minute: 200 },
+  "sprinter-white-limo": { base: 11471, mile: 1289, minute: 207 },
 };
 export const TIME_CAP_PER_MILE = 2.5;
 export const TIME_CAP_BASE = 10;
 export const ROUTE_CAPS = {
   hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: ["Jersey City", "Hoboken", "North Bergen", "Union City"], zips: ["07030", "07047", "07087", "07302", "07304", "07305", "07306", "07307", "07310", "07311"], miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
-  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323 } },
+  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
+export const HAMPTONS_ZIPS = { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" };
+export const HAMPTONS_FACTOR = 1.2721;
 export const DISTANCE_LIMITS = { miles: 500, minutes: 720 };
+export const CANADA_PROVINCES = ["ON", "QC"];
+export const CANADA_CLASSES = ["sedan", "suv", "premium"];
 export const DISTANCE_SKIP_ZIPS = ["11430", "11371", "07114", "07608"];
 export const TIP_PERCENTS = [0, 10, 15, 20, 25];
 export const TIP_DEFAULT = 0;
@@ -110,11 +124,13 @@ export const SMALL_DOG_CENTS = 2000;
 export const LARGE_DOG_CENTS = 4500;
 export const STOP_FEE_CENTS = 2000;
 export const CHILD_SEATS = ["toddler", "infant", "booster"];
-export const CHILD_SEAT_LIMITS = { suv: { seats: 3, adults: 1, oneAdult: 2 }, premium: { seats: 3, adults: 1, oneAdult: 2 }, sedan: { seats: 1 }, electric: { seats: 1 } };
+export const SEATS_BY_PASSENGERS = { 1: 3, 2: 3, 3: 3, 4: 2, 5: 1, 6: 0 };
+export const CHILD_SEAT_LIMITS = { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, first: { seats: 1 }, sedan: { seats: 1 }, electric: { seats: 1 } };
 export const DOG_SIZES = ["small", "large"];
 export const MAX_DOGS = 3;
 export const BAG_SIZES = ["large", "medium", "small"];
 export const MAX_BAGS = 14;
+export const BAG_INCHES = { large: [30, 20, 12], medium: [26, 18, 10], small: [22, 14, 9] };
 export const HOURS = { min: 3, max: 12 };
 export const PASSENGERS = { min: 1, max: 14 };
 export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };

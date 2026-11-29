@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { CLASSES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { CLASSES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const START = AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
 const { ERRORS, REASONS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
@@ -14,7 +14,7 @@ const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).
 const NOTE = "Too many bags for this car. Choose a bigger car.";
 const NONE = "Too many bags for any of our cars. Send us the trip.";
 const OFF = "Too many bags for this car";
-const HINT = "Bags are free. A medium suitcase counts as a large one.";
+const HINT = "Bags are free. See what fits in each car (opens in a new tab)";
 const cash = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const ROOM = Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, (/^(\d+) large plus (\d+) small bags?$/.exec(c.bags) || []).slice(1).map(Number)]));
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
@@ -165,10 +165,9 @@ function sheetRows(r, size) {
   assert.ok(r.sheet.l >= 0 && r.sheet.r <= r.vw && r.sheet.b <= r.vh && r.done.b <= r.vh && r.bagHint.b <= r.done.t, `the sheet and its Done button are inside the window: ${JSON.stringify(r.sheet)}`);
   assert.ok(r.scroll <= 0, "no horizontal scroll");
 }
-const STATED = Object.values(ROOM).filter((r) => r.length);
-const holds = ([l, s], large, small, medium = 0) => large + medium <= l && large + medium + small <= l + s;
-const fits = (cls, large, small, medium = 0) => (ROOM[cls].length ? [ROOM[cls]] : STATED).every((r) => holds(r, large, small, medium));
-const noteFor = (large, small, medium = 0) => (STATED.some((r) => holds(r, large, small, medium)) ? NOTE : NONE);
+const holds = (r, large, small, medium = 0) => large <= r.large && large + medium <= r.large + r.medium && large + medium + small <= r.large + r.medium + r.small;
+const fits = (cls, large, small, medium = 0) => LUGGAGE_FITS[cls].some((r) => holds(r, large, small, medium));
+const noteFor = (large, small, medium = 0) => (Object.keys(LUGGAGE_FITS).some((k) => fits(k, large, small, medium)) ? NOTE : NONE);
 const status = (page) => page.textContent("#bk-status");
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function pickStill(page, cls) {
@@ -216,14 +215,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     if (width < 1024) assert.ok(r.modal && r.sheet.l === 0 && r.sheet.r === r.vw && r.sheet.b === r.vh, `a modal sheet at the foot of the window: ${JSON.stringify(r.sheet)}`);
     else assert.ok(!r.modal && Math.abs(r.sheet.l - r.row.l) <= 1 && r.sheet.t >= r.row.b && r.sheet.t - r.row.b <= 12, `a popover right under the Bags row: ${JSON.stringify([r.sheet, r.row])}`);
   });
-  await check(`BG3 ${width}: each class holds the bags of BAG_CAPACITY, a medium suitcase counting as a large one and an unused large space taking a small bag: at its luggage the card stays priced with no note, one large or medium bag more or one bag more in all turns it off with Too many bags for this car and shows the note, the Executive Sedan and the Electric Class hold 2 large and 1 small like First Class, each Sprinter card holds the Luxury Sprinter luggage, the note says so when no car holds the bags, a bag change asks the server for fresh prices, the note is spoken once in the status line and its words leave the status line when it hides`, async () => {
+  await check(`BG3 ${width}: each class holds the bags when a row of its LUGGAGE_FITS takes the large bags, the large and medium bags and all bags, a larger space taking a smaller bag: at its luggage the card stays priced with no note, one large or medium bag more or one bag more in all turns it off with Too many bags for this car and shows the note, the Executive Sedan and the Electric Class hold the sedan chart like First Class, each Sprinter card holds the Luxury Sprinter luggage, the note says so when no car holds the bags, a bag change asks the server for fresh prices, the note is spoken once in the status line and its words leave the status line when it hides`, async () => {
     let asked = 0;
     const cases = {
-      suv: [[3, 3, false], [4, 0, true], [3, 4, true], [2, 4, false], [0, 6, false], [0, 7, true], [0, 3, false, 3], [1, 0, true, 3], [0, 0, false, 3], [0, 0, true, 4], [2, 3, false, 1], [2, 4, true, 1]],
-      premium: [[3, 3, false], [4, 0, true], [1, 5, false], [1, 6, true], [1, 1, false, 2], [1, 1, true, 3]],
-      first: [[2, 1, false], [3, 0, true], [2, 2, true], [1, 2, false], [0, 3, false], [0, 4, true], [1, 0, false, 1], [2, 0, true, 1], [0, 1, false, 2], [0, 0, true, 3]],
-      sedan: [[2, 1, false], [0, 3, false], [3, 0, true], [1, 3, true], [0, 1, false, 2], [1, 1, true, 2], [14, 14, true]],
-      electric: [[2, 1, false], [0, 3, false], [3, 0, true], [1, 3, true], [0, 1, false, 2], [1, 1, true, 2]],
+      suv: [[3, 2, false], [4, 0, true], [3, 3, true], [2, 3, false], [0, 6, false], [0, 7, true], [0, 2, false, 4], [1, 0, true, 4], [0, 0, false, 4], [0, 0, true, 5], [2, 0, false, 2], [2, 1, true, 2]],
+      premium: [[3, 2, false], [4, 0, true], [1, 1, false, 3], [1, 2, true, 3], [0, 6, false], [0, 7, true]],
+      first: [[2, 1, false], [3, 0, true], [2, 2, true], [1, 1, false, 1], [1, 2, true, 1], [0, 2, false, 2], [0, 3, true, 2], [0, 4, false], [0, 5, true], [1, 0, false, 1], [2, 0, true, 1]],
+      sedan: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 2, false, 2], [1, 1, true, 2], [14, 14, true]],
+      electric: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 1, false, 2], [1, 1, true, 2]],
       sprinter: [[10, 2, false], [11, 0, true], [10, 3, true], [0, 12, false], [8, 4, false], [0, 13, true], [8, 2, false, 2], [10, 0, true, 1], [0, 0, false, 10], [0, 2, false, 10], [0, 0, true, 11]],
     };
     for (const [k, list] of Object.entries(cases)) for (const card of k === "sprinter" ? SPRINTER_CARDS : [k]) {
@@ -236,7 +235,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
         await bags(page, large, small, medium);
         await quiet(page);
         asked += ctx.api.length - before;
-        assert.equal(want, !fits(k, large, small, medium), `${k} ${large} ${medium} ${small} follows BAG_CAPACITY`);
+        assert.equal(want, !fits(k, large, small, medium), `${k} ${large} ${medium} ${small} follows LUGGAGE_FITS`);
         assert.equal(await noteShown(page), want, `${k} ${large} large ${medium} medium ${small} small`);
         assert.equal((await offCards(page)).includes(card), want, `${card} ${large} large ${medium} medium ${small} small is off`);
         if (want) assert.deepEqual([await page.textContent("#bk-bagfit"), await figOf(page, card), await page.isVisible("#price"), await page.isVisible("#bk-next")], [noteFor(large, small, medium), OFF, false, false], `${k} ${large} large ${medium} medium ${small} small`);
@@ -366,8 +365,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   });
   await check(`BG5 ${width}: the WhatsApp message carries one line per bag size right after Passengers as soon as a bag changes, and the server's message after a passenger change says the same`, async () => {
     const before = ctx.api.length;
-    await bags(page, 2, 3, 1);
-    await waFor(page, "\nPassengers: 2\nLarge suitcase: 2\nMedium suitcase: 1\nSmall suitcase or hand carry: 3\nVehicle: Business SUV");
+    await bags(page, 2, 2, 1);
+    await waFor(page, "\nPassengers: 2\nLarge suitcase: 2\nMedium suitcase: 1\nSmall suitcase or hand carry: 2\nVehicle: Business SUV");
     await bags(page, 0, 1);
     const one = await waFor(page, "\nPassengers: 2\nSmall suitcase or hand carry: 1\nVehicle: ");
     assert.ok(!one.includes("Large suitcase") && !one.includes("Medium suitcase"), one);
@@ -385,13 +384,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await quiet(page);
   });
   await check(`BG6 ${width}: Your trip has a Bags row after Passengers with its Change button, which goes back to step 1 and opens the bags ${width < 1024 ? "sheet" : "popover"} with focus on the large suitcases, and no Bags row without bags`, async () => {
-    await bags(page, 2, 3, 1);
+    await bags(page, 2, 2, 1);
     await priced(page);
     await page.click("#bk-next");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     const rows = await page.$$eval("#bk-check-rows > div", (o) => o.map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent, (d.querySelector("button") || {}).textContent || ""]));
     const at = rows.findIndex(([t]) => t === "Passengers");
-    assert.deepEqual(rows.slice(at, at + 3).map((r) => r.slice(0, 3)), [["Passengers", "2", "Change passengers"], ["Bags", "2 large, 1 medium, 3 small", "Change bags"], ["Car", rows[at + 2][1], "Change car"]]);
+    assert.deepEqual(rows.slice(at, at + 3).map((r) => r.slice(0, 3)), [["Passengers", "2", "Change passengers"], ["Bags", "2 large, 1 medium, 2 small", "Change bags"], ["Car", rows[at + 2][1], "Change car"]]);
     await page.click('#bk-check-rows button[data-c="bags"]');
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
     await page.waitForFunction(() => document.activeElement && document.activeElement.getAttribute("aria-label") === "Fewer large suitcases");
@@ -405,28 +404,28 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await check(`BG7 ${width}: paying sends the three counts, the confirmation page shows them in a Bags row after the car and keeps them in its saved state, and Book the return trip carries them`, async () => {
     await page.click("#bk-back");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
-    await bags(page, 2, 3, 1);
+    await bags(page, 2, 2, 1);
     await priced(page);
     await page.click("#bk-next");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
     const [post] = await Promise.all([page.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
     const sent = JSON.parse(post.postData());
-    assert.deepEqual([sent.large_bags, sent.medium_bags, sent.small_bags, sent.passengers], ["2", "1", "3", "2"]);
+    assert.deepEqual([sent.large_bags, sent.medium_bags, sent.small_bags, sent.passengers], ["2", "1", "2", "2"]);
     await page.waitForSelector("#cf-receipt", { state: "visible" });
     await page.waitForSelector("#cf-trip:not([hidden])");
     const rows = await page.$$eval("#cf-rows > div", (o) => o.map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]));
     const car = rows.findIndex(([t]) => t === "Car");
-    assert.deepEqual(rows[car + 1], ["Bags", "2 large, 1 medium, 3 small"], JSON.stringify(rows));
+    assert.deepEqual(rows[car + 1], ["Bags", "2 large, 1 medium, 2 small"], JSON.stringify(rows));
     assert.equal(await page.textContent("#cf-total"), cash(START));
     const stored = await page.evaluate(() => [JSON.parse(sessionStorage.getItem("nlr-book")).fields, JSON.parse(sessionStorage.getItem("nlr-cf")).b.fields]);
-    for (const f of stored) assert.deepEqual([f.large_bags, f.medium_bags, f.small_bags], ["2", "1", "3"]);
+    for (const f of stored) assert.deepEqual([f.large_bags, f.medium_bags, f.small_bags], ["2", "1", "2"]);
     await page.reload({ waitUntil: "load" });
     await page.waitForSelector("#cf-trip:not([hidden])");
     assert.ok((await page.$$eval("#cf-rows dt", (o) => o.map((x) => x.textContent))).includes("Bags"), "the saved state shows them again after a reload");
     await Promise.all([page.waitForURL(/\/book#trip/), page.click("#cf-return")]);
     await page.waitForFunction(() => document.getElementById("bk-from").value.includes("350 5th Ave"));
-    assert.deepEqual([await page.inputValue("#bk-bags-large"), await page.inputValue("#bk-bags-medium"), await page.inputValue("#bk-bags-small")], ["2", "1", "3"]);
+    assert.deepEqual([await page.inputValue("#bk-bags-large"), await page.inputValue("#bk-bags-medium"), await page.inputValue("#bk-bags-small")], ["2", "1", "2"]);
     assert.deepEqual(page.errors, []);
   });
   if (page) await page.close();
@@ -538,6 +537,45 @@ for (const [width, height] of [[844, 390], [667, 375]]) {
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
   const ctx = await context({ width, height });
+  await check(`BG30 ${width}: the bags follow the owner's luggage chart: a Business SUV takes 2 large and 2 medium suitcases or 4 medium and 2 small but not 3 large and 3 small, an Executive Sedan takes 2 medium and 2 small but not 1 large and 3 small, the sheet links the chart in the FAQ in a new tab, and the FAQ lists every row, one row a line, with the three sizes`, async () => {
+    const page = await open(ctx, `/book?${new URLSearchParams(TRIP)}`);
+    await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+    await quiet(page);
+    await openBags(page);
+    assert.deepEqual(await page.evaluate(() => { const a = document.querySelector("#bk-bags-h a"); return [a.textContent, a.getAttribute("href"), a.target, a.rel, a.offsetHeight > 0]; }), ["See what fits in each car (opens in a new tab)", "/faq#q-passengers-and-bags", "_blank", "noopener", true]);
+    const [faq] = await Promise.all([ctx.waitForEvent("page"), page.click("#bk-bags-h a")]);
+    await faq.waitForLoadState("load");
+    assert.equal(new URL(faq.url()).pathname + new URL(faq.url()).hash, "/faq#q-passengers-and-bags");
+    const answer = (await faq.textContent("#q-passengers-and-bags .acc__body")).replace(/\s+/g, " ").trim();
+    for (const part of ["with 2 large and 1 small bag, or 1 large, 1 medium and 1 small, or 2 medium and 2 small, or 4 small.", "with 3 large and 2 small bags, or 2 large, 1 medium and 2 small, or 2 large and 2 medium, or 1 large, 3 medium and 1 small, or 4 medium and 2 small, or 6 small.", "with 10 large and 2 small bags.", "30 x 20 x 12 inches", "26 x 18 x 10", "22 x 14 x 9"]) assert.ok(answer.includes(part), `${part} in ${answer}`);
+    await faq.waitForFunction(() => document.getElementById("q-passengers-and-bags").open);
+    const lines = await faq.evaluate(() => [...document.querySelectorAll("#q-passengers-and-bags .acc__body > ul")].map((ul) => [...ul.children].map((li) => [li.textContent, Math.round(li.getBoundingClientRect().top), li.getBoundingClientRect().width > 0])));
+    assert.deepEqual(lines.map((list) => list.map(([text]) => text)), [["2 large and 1 small bag, or", "1 large, 1 medium and 1 small, or", "2 medium and 2 small, or", "4 small."], ["3 large and 2 small bags, or", "2 large, 1 medium and 2 small, or", "2 large and 2 medium, or", "1 large, 3 medium and 1 small, or", "4 medium and 2 small, or", "6 small."]]);
+    for (const list of lines) assert.ok(list.every(([, top, shown], i) => shown && (!i || top > list[i - 1][1])), `each row on its own line: ${JSON.stringify(list)}`);
+    await faq.close();
+    await page.click("#bk-xr-bags-d .bk-xr__done");
+    await pick(page, "suv");
+    await quiet(page);
+    for (const [large, small, medium, off] of [[2, 0, 2, false], [0, 2, 4, false], [3, 2, 0, false], [3, 3, 0, true], [2, 1, 2, true]]) {
+      await bags(page, large, small, medium);
+      await quiet(page);
+      assert.equal((await offCards(page)).includes("suv"), off, `Business SUV ${large} large ${medium} medium ${small} small`);
+      assert.equal(await figOf(page, "suv") === OFF, off);
+      if (!off) assert.equal(await figOf(page, "suv"), cash(START), "the bags change no price");
+    }
+    await bags(page, 0, 0);
+    await quiet(page);
+    await pick(page, "sedan");
+    await quiet(page);
+    for (const [large, small, medium, off] of [[0, 2, 2, false], [1, 1, 1, false], [0, 4, 0, false], [1, 3, 0, true], [0, 3, 2, true]]) {
+      await bags(page, large, small, medium);
+      await quiet(page);
+      assert.equal((await offCards(page)).includes("sedan"), off, `Executive Sedan ${large} large ${medium} medium ${small} small`);
+      assert.equal(await noteShown(page), off);
+    }
+    assert.deepEqual(page.errors, []);
+    await page.close();
+  });
   await check(`BG19 ${width}: the owner's booking, 6 passengers with 1 child seat and 2 large, 3 medium and 3 small bags, leaves only the Sprinters bookable: the SUVs say Too many bags for this car, the cars say Seats 3, the fix picks the Executive Sprinter at its JFK total plus the seat, and it pays`, async () => {
     const page = await open(ctx, `/book?${new URLSearchParams({ ...TRIP, passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3" })}`);
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
@@ -615,7 +653,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.equal(await page.evaluate(() => document.getElementById("bk-bagfit").offsetHeight), 0);
     await page.goto(`${P.base}/book#e-bags`, { waitUntil: "load" });
     assert.deepEqual(await page.evaluate(() => { const e = document.getElementById("e-bags"); return [e.offsetHeight > 0, e.textContent]; }), [true, ERRORS.bags.text]);
-    const res = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", large_bags: "2", medium_bags: "1", small_bags: "3", class: "suv", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000001" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
+    const res = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", large_bags: "2", medium_bags: "1", small_bags: "2", class: "suv", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000001" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
     assert.equal(res.status(), 303);
     assert.match(res.headers().location, /^\/booking-confirmed\?session_id=cs_mock_/);
     const over = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3", class: "suv", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000002" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
