@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, chargedTrip, priceRide, distanceFare, billedMinutes, routeCap, capPrice, classReason, classTotal, feeOf, nycToUtc, rateKey, hamptonsTrip } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
-import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, DISTANCE_LIMITS, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR } from "../api/_rates.mjs";
+import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR } from "../api/_rates.mjs";
 import { REASONS, HEADINGS } from "../api/_copy.mjs";
 import { classifyText } from "../api/_places.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
@@ -96,29 +96,29 @@ await test("no page shows a per-mile, per-minute or base fare figure or names th
   assert.deepEqual(hits, []);
 });
 
-await test("the public pages say long-distance trips, Sprinters and airports with no flat price show their price when you book and pay online, Canada trips run 24/7 in the three cars to Toronto or Montreal with the price shown when you book and paid online and a car within an hour for a last-minute call, and no public page keeps any quote or request wording outside the booking form's request blocks", () => {
+await test("the public pages say long-distance trips, Sprinters and airports with no flat price show their price when you book and pay online, every car goes to Toronto, Montreal and the rest of Ontario and Quebec with the price shown when you book and paid online, Canada trips run 24/7 in the three cars with a car within an hour for a last-minute call, and no public page keeps any quote or request wording outside the booking form's request blocks", () => {
   assert.equal(LONG_MILES, 75);
   const text = (file) => new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document.querySelector("main").textContent.replace(/\s+/g, " ");
-  const canada = `We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, for example to Toronto or Montreal. ${PRICE_SHOWN} For a last-minute call, a car can be with you within an hour.`;
+  const canada = `Every car drives to Toronto, Montreal and the rest of Ontario and Quebec. ${PRICE_SHOWN} We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.`;
   assert.ok(text("long-distance-car-service.html").includes(canada));
   assert.ok(text("faq.html").includes(`Yes. ${canada}`));
-  assert.ok(text("rates.html").includes("Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, for example to Toronto or Montreal, with a car within an hour for a last-minute call. The price shows when you book and you can pay online"));
+  assert.ok(text("rates.html").includes("Every car goes to Canada, to Toronto, Montreal and the rest of Ontario and Quebec. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online"));
   for (const file of ["long-distance-car-service.html", "faq.html", "rates.html"]) assert.doesNotMatch(text(file), /For Canada, call|Call or WhatsApp us to book\./, file);
   const call = new JSDOM(readFileSync(join(ROOT, "long-distance-car-service.html"), "utf8")).window.document.getElementById("canada").nextElementSibling;
   assert.deepEqual([...call.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), []);
   const rates = [...new JSDOM(readFileSync(join(ROOT, "rates.html"), "utf8")).window.document.querySelectorAll("#quotes dt")].find((dt) => dt.textContent === "Canada").nextElementSibling;
-  assert.deepEqual([...rates.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), [["/long-distance-car-service#canada", "Canada trips run 24/7"]], "the rates page links Call and WhatsApp like the long-distance page");
+  assert.deepEqual([...rates.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), [["/long-distance-car-service#canada", "Every car goes to Canada"]], "the rates page links the Canada section of the long-distance page");
   const longDay = (file) => new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document.querySelector("main").innerHTML;
   assert.ok(longDay("roadshow-transportation-nyc.html").includes('For more than 12 hours, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
   assert.ok(longDay("blog/roadshow-day-manhattan-planning-november-19.html").includes('For more than 12 hours or a second car, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
   assert.ok(text("schedule.html").includes("Use this form to book a day longer than 12 hours or a day with many stops."));
   assert.equal(REASONS["hours-range"].text, "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us to book.");
   assert.ok(text("rates.html").includes(`For ${LONG_MILES} miles or more, the price shows when you book and you can pay online`));
-  assert.ok(text("rates.html").includes(`For other one-way trips up to ${DISTANCE_LIMITS.miles} miles, you see the total before you pay`));
+  assert.ok(text("rates.html").includes("For other one-way trips at any distance, you see the total before you pay"));
   assert.ok(text("long-distance-car-service.html").includes(PRICE_SHOWN));
   assert.ok(text("long-distance-car-service.html").includes("choose the car and the price is there. You can pay online. ") && !text("long-distance-car-service.html").includes("Sprinters are by quote"));
   for (const route of ["nyc-to-philadelphia", "nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"]) assert.ok(text(`long-distance-car-service/${route}.html`).includes(PRICE_SHOWN), route);
-  assert.ok(text("faq.html").includes("Outside New York City, one-way trips are priced when you book, and you can pay online."));
+  assert.ok(text("faq.html").includes("Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online."));
   for (const file of ["locations/westchester-airport.html", "locations/long-island-macarthur-airport.html", "locations/stewart-airport.html", "locations/republic-airport.html", "locations/philadelphia-airport.html", "locations/bradley-airport.html", "locations/morristown-airport.html"]) assert.ok(text(file).includes(PRICE_SHOWN), file);
   const stale = /\bby quote\b|request a quote|Request this Sprinter|request (?:a|the) (?:Luxury )?Sprinter|check (?:that )?(?:a Sprinter|one) is free|send you a price|reply with a price|price we send you|[Uu]nder 75 miles|we'll quote|doesn't show a total|longer day|person to price/i;
   const hits = [];
@@ -138,7 +138,7 @@ await test("no booking form, reason or pay.js label is left for a long-distance,
   assert.deepEqual(["quote", "check"].filter((k) => k in HEADINGS), []);
   for (const file of ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"]) {
     const d = new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document;
-    assert.deepEqual([d.getElementById("q-long-distance"), d.getElementById("q-sprinter-check"), d.getElementById("q-sprinter-quote"), d.getElementById("q-other-airport"), d.getElementById("q-long-trip").nextElementSibling.id, d.getElementById("q-seats").nextElementSibling.id], [null, null, null, null, "q-outside-city", "q-too-many-bags"], file);
+    assert.deepEqual([d.getElementById("q-long-distance"), d.getElementById("q-sprinter-check"), d.getElementById("q-sprinter-quote"), d.getElementById("q-other-airport"), d.getElementById("q-long-trip"), d.getElementById("q-canada-class"), d.getElementById("q-canada-province").nextElementSibling.id, d.getElementById("q-seats").nextElementSibling.id], [null, null, null, null, null, null, "q-outside-city", "q-too-many-bags"], file);
     assert.doesNotMatch(d.getElementById("quote").textContent, /Request a quote|Request this Sprinter|by quote|is free before you pay/, file);
   }
   const book = readFileSync(join(ROOT, "book.html"), "utf8");

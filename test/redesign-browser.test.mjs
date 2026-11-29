@@ -1327,6 +1327,21 @@ async function engineChecks(engine, b) {
       }
       check(`${engine}: /faq at ${width}: while a search hides some groups the question groups list stops tracking them, and tracks them again once the field is empty`, () => assert.deepEqual(track, ["none", "auto"]));
     }
+    if (!crashed) {
+      const link = [];
+      try {
+        for (let n = 0; n < 2; n++) {
+          const ids = await shown("kids");
+          await p.click('#q-children-passengers a[href="#q-passengers-and-bags"]');
+          await p.waitForFunction(() => !document.getElementById("q-passengers-and-bags").hidden && document.getElementById("q-passengers-and-bags").open);
+          await p.waitForTimeout(150);
+          link.push([ids.includes("q-children-passengers"), ids.includes("q-passengers-and-bags"), ...(await p.evaluate(() => { const b = document.getElementById("q-passengers-and-bags"), r = b.getBoundingClientRect(); return [document.getElementById("faq-q").value, document.querySelectorAll("main details[hidden]").length, document.getElementById("faq-n").textContent, location.hash, r.top >= 0 && r.top < innerHeight / 2]; }))]);
+        }
+      } catch (e) {
+        link.push(String(e.message).split("\n")[0]);
+      }
+      check(`${engine}: /faq at ${width}: the children answer links to the passengers and bags answer, and from a search for kids that hides it, the link clears the search, opens that answer and scrolls to it, also the second time with the same link`, () => assert.deepEqual(link, [[true, false, "", 0, "", "#q-passengers-and-bags", true], [true, false, "", 0, "", "#q-passengers-and-bags", true]]));
+    }
     await done(p);
   }
 

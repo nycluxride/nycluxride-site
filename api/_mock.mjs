@@ -253,6 +253,9 @@ const PLACE_AT = new Map([
   ["1 Place Ville Marie, Montreal, QC H3B 2B6", [45.501689, -73.568128]],
   ["The Plaza Hotel, 768 5th Ave, New York, NY 10019", [40.764543, -73.974542]],
   ["14 Wainscott Main St, Wainscott, NY 11975", [40.940842, -72.247223]],
+  ["233 S Wacker Dr, Chicago, IL 60606", [41.878876, -87.635915]],
+  ["225 Baker St NW, Atlanta, GA 30313", [33.763382, -84.395105]],
+  ["2800 E Observatory Rd, Los Angeles, CA 90027", [34.118434, -118.300393]],
 ].map(([text, at]) => [norm(text), at]));
 const AREA = [40.758, -73.9855];
 
@@ -334,6 +337,11 @@ const TORONTO = "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9";
 const MONTREAL = "1 Place Ville Marie, Montreal, QC H3B 2B6";
 const PLAZA = "The Plaza Hotel, 768 5th Ave, New York, NY 10019";
 const WAINSCOTT = "14 Wainscott Main St, Wainscott, NY 11975";
+const JFK_T4 = "John F. Kennedy International Airport Terminal 4, Queens, NY 11430";
+const LGA = "LaGuardia Airport, East Elmhurst, NY 11371";
+const CHICAGO = "233 S Wacker Dr, Chicago, IL 60606";
+const ATLANTA = "225 Baker St NW, Atlanta, GA 30313";
+const LOS_ANGELES = "2800 E Observatory Rd, Los Angeles, CA 90027";
 const ROUTES = [
   [MANHATTAN, STATEN, 38, 13.4, 1424],
   [EWR, RIVERSIDE, 64, 52.5, 2250],
@@ -388,6 +396,13 @@ const ROUTES = [
   [MANHATTAN, "mock-yyz", 487, 488.9, 875],
   [PLAZA, WAINSCOTT, 139, 98.7, 0],
   [WAINSCOTT, PLAZA, 146, 97.6, 0],
+  [JFK_T4, TORONTO, 551, 512.1, 1925],
+  [JFK_T4, "mock-cn-tower", 551, 512.1, 1925],
+  [LGA, TORONTO, 529, 500.7, 875],
+  [LGA, "mock-cn-tower", 529, 500.7, 875],
+  [MANHATTAN, CHICAGO, 760, 790.4, 6842],
+  [MANHATTAN, ATLANTA, 795, 868.5, 1724],
+  [MANHATTAN, LOS_ANGELES, 2465, 2790.6, 4185],
 ];
 const STOP_ROUTES = [
   [[EWR, STEAMBOAT, RIVERSIDE], 72, 55.1, 2250],

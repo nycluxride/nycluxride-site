@@ -15,11 +15,11 @@ import {
   TIME_CAP_PER_MILE,
   TIME_CAP_BASE,
   ROUTE_CAPS,
-  CANADA_CLASSES,
+  CANADA_SWAP_CLASSES,
+  DRIVE_HOURS_FROM,
   HAMPTONS_ZIPS,
   HAMPTONS_FACTOR,
   NYC_TAX_AREA,
-  DISTANCE_LIMITS,
   DISTANCE_SKIP_ZIPS,
   AIRPORT_STATES,
   TAX_AREAS,
@@ -49,7 +49,7 @@ import {
   MAX_ADVANCE_DAYS,
   CONTACT,
 } from "./_rates.mjs";
-import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES } from "./_copy.mjs";
+import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP } from "./_copy.mjs";
 import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production } from "./_http.mjs";
@@ -62,7 +62,7 @@ const FIELDS = ["trip_type", "date", "time", "flight", "return", "return_date", 
 const ACTIONS = ["options", "quote", "pay"];
 const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
 const ROUTED = ["no-airport", "outside-city", "airport-to-airport"];
-const ROUTE_REASONS = ["street-address", "stop-address", "airport-zip", "long-trip"];
+const ROUTE_REASONS = ["street-address", "stop-address", "airport-zip"];
 const NONCE = /^[A-Za-z0-9-]{16,64}$/;
 const FLIGHT = /^[A-Za-z0-9 -]{1,20}$/;
 const EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -268,6 +268,7 @@ const BUSY_HOURS = { sprinter: SPRINTER_BUSY_HOURS, first: FIRST_BUSY_HOURS };
 const busyFor = (cls, pickup, now) => has(BUSY_HOURS, cls) && Number.isFinite(pickup) && pickup < Number(now) + BUSY_HOURS[cls] * HOUR_MS;
 export const sprinterBusy = (cls, pickup, now) => cls === "sprinter" && busyFor(cls, pickup, now);
 export const busyNote = (cls, pickup, now) => (busyFor(cls, pickup, now) ? BUSY_LINES[cls] : "");
+export const canadaNote = (trip, cls) => (CANADA_SWAP_CLASSES.includes(cls) && canadaTrip(trip) ? CANADA_SWAP : "");
 
 export function sessionBusy(session, cls, pickupAt) {
   const said = session.custom_text && session.custom_text.submit && session.custom_text.submit.message;
@@ -275,7 +276,8 @@ export function sessionBusy(session, cls, pickupAt) {
   return busyFor(cls, Date.parse(pickupAt), Number(session.created) * 1000);
 }
 
-export const sessionNote = (session, cls, pickupAt) => (sessionBusy(session, cls, pickupAt) ? BUSY_LINES[cls] : "");
+const sessionCanada = (session, cls) => CANADA_SWAP_CLASSES.includes(cls) && String((session.custom_text && session.custom_text.submit && session.custom_text.submit.message) || "").includes(CANADA_SWAP);
+export const sessionNote = (session, cls, pickupAt) => (sessionBusy(session, cls, pickupAt) ? BUSY_LINES[cls] : sessionCanada(session, cls) ? CANADA_SWAP : "");
 
 export const noticeReason = (trip, cls, now) => (cls === "sprinter" && validDate(trip.date) && TIME.test(trip.time) && nycToUtc(trip.date, trip.time).getTime() < Number(now) + SPRINTER_NOTICE_HOURS * HOUR_MS ? "sprinter-notice" : "");
 
@@ -439,7 +441,6 @@ async function driveTrip(trip, token, context) {
   if (found.some((ride) => !ride)) return trip;
   const rides = found.slice(0, routes.length);
   const alone = direct ? found[routes.length] : null;
-  const long = found.some((ride) => !withinLimits(ride));
   const rideFor = (item) => rides[routes.indexOf(item)];
   const tolled = routes.every((item) => item.flat || Number.isInteger(rideFor(item).tolls));
   const driven = (item) => ({ tenths: rideFor(item).tenths, minutes: rideFor(item).minutes, ...(tolled && !item.flat && tollsOf(rideFor(item))) });
@@ -447,12 +448,11 @@ async function driveTrip(trip, token, context) {
   return {
     ...trip,
     route: signRoute(found.map(({ key, tenths, minutes, tolls }) => routeRide(key, tenths, minutes, tolls)), Math.min(...found.map((ride) => ride.at))),
-    legs: legs.map((item) => (rideFor(item) ? { ...item, reason: long ? "long-trip" : "", ride: driven(item), ...(item === whole && nostop && { plain: nostop }) } : item)),
+    legs: legs.map((item) => (rideFor(item) ? { ...item, reason: "", ride: driven(item), ...(item === whole && nostop && { plain: nostop }) } : item)),
     paths: rides.map((ride) => ride.path),
   };
 }
 
-export const withinLimits = ({ tenths, minutes }) => tenths <= DISTANCE_LIMITS.miles * 10 && minutes <= DISTANCE_LIMITS.minutes;
 const distanceTrip = (trip) => trip.trip_type === "one" && Array.isArray(trip.legs) && trip.legs.length > 0 && trip.legs.every((item) => (item.ride || item.flat) && !item.reason);
 export const serviceOf = (trip) => (trip.trip_type === "hour" ? "hourly" : distanceTrip(trip) ? "distance" : "airport");
 export const airportDistance = (trip) => distanceTrip(trip) && trip.legs.some((item) => item.airport);
@@ -485,7 +485,6 @@ export function classReason(trip, cls) {
   if (!has(CLASSES, cls)) return "";
   const key = vehicleFor(trip, cls);
   const vehicle = VEHICLES[key];
-  if (!CANADA_CLASSES.includes(cls) && canadaTrip(trip)) return "canada-class";
   if (trip.trip_type === "hour" && Number(trip.hours) < (vehicle.minHours || HOURS.min)) return "min-hours";
   if (Number(trip.passengers) > (vehicle.seats || CLASSES[cls].seats)) return "seats";
   if (!bagsFit(trip, cls)) return "too-many-bags";
@@ -701,8 +700,8 @@ if (Object.keys(LONG_RATES).some((key) => !has(DISTANCE_RATES, key)) || !(Number
 if (!/^\d+(\.\d+)?$/.test(FEE_PERCENT)) throw new Error("fee-config");
 if (!(HAMPTONS_FACTOR >= 1) || !Object.keys(HAMPTONS_ZIPS).every((zip) => /^\d{5}$/.test(zip))) throw new Error("hamptons-config");
 if (!Number.isInteger(STOP_FEE_CENTS) || STOP_FEE_CENTS <= 0) throw new Error("stop-config");
-if (!CANADA_CLASSES.length || !CANADA_CLASSES.every((cls) => has(CLASSES, cls))) throw new Error("canada-config");
-if (Object.keys(DISTANCE_RATES).some((key) => !RATE_KEYS.includes(key)) || !(DISTANCE_LIMITS.miles > 0 && DISTANCE_LIMITS.minutes > 0) || !DISTANCE_SKIP_ZIPS.every((zip) => /^\d{5}$/.test(zip))) throw new Error("distance-config");
+if (!CANADA_SWAP_CLASSES.length || !CANADA_SWAP_CLASSES.every((cls) => has(CLASSES, cls))) throw new Error("canada-config");
+if (Object.keys(DISTANCE_RATES).some((key) => !RATE_KEYS.includes(key)) || !DISTANCE_SKIP_ZIPS.every((zip) => /^\d{5}$/.test(zip))) throw new Error("distance-config");
 
 export function classTotal(trip, cls) {
   if (classReason(trip, cls)) return null;
@@ -849,11 +848,14 @@ export function vehicleName(cls, vehicle, event) {
   return has(CLASSES, cls) ? CLASSES[cls].name : "";
 }
 
+const milesText = (tenths) => (tenths / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const driveTime = (minutes) => (minutes < DRIVE_HOURS_FROM ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`);
+
 export function describe({ hourly, cls, vehicle, event, hours, count, direction, airport, tenths, minutes, flat }) {
   if (hourly) return knownVehicle(vehicle) ? fill(LABELS.hourlyLine, { vehicle: vehicleLabel(vehicle, event), hours }) : "";
   if (!has(CLASSES, cls)) return "";
   const name = vehicleName(cls, vehicle);
-  if (Number.isInteger(tenths) && Number.isInteger(minutes)) return fill(flat === "return" ? LABELS.returnFlat : flat === "out" ? LABELS.outFlat : count > 1 ? LABELS.distanceLegs : LABELS.distance, { class: name, legs: count, transfers: count - 1, miles: (tenths / 10).toFixed(1), minutes });
+  if (Number.isInteger(tenths) && Number.isInteger(minutes)) return fill(flat === "return" ? LABELS.returnFlat : flat === "out" ? LABELS.outFlat : count > 1 ? LABELS.distanceLegs : LABELS.distance, { class: name, legs: count, transfers: count - 1, miles: milesText(tenths), time: driveTime(minutes) });
   if (count > 1) return fill(LABELS.legs, { class: name, legs: count });
   if (!AIRPORT_PLACES.includes(airport) || (direction !== "to-airport" && direction !== "from-airport")) return "";
   return fill(direction === "to-airport" ? LABELS.to : LABELS.from, { airport: PLACES[airport], class: name });

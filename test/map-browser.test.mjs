@@ -1439,7 +1439,7 @@ await check("M46 when the map fails, Choose on the map leaves the open list and 
 });
 
 for (const phone of [true, false]) {
-  await check(`M47 ${phone ? "390 phone" : "1440 desktop"}: the owner's long trip with no end in New York City, 806 6th Street, Secaucus, NJ to Niagara Falls, NY 14303, is framed on the trip itself with both pins inside the search map and the vehicle step map, the caption reads 400.0 miles, about 420 min by car., the cards show the distance and time prices in every car and every Sprinter, and nothing moves`, async () => {
+  await check(`M47 ${phone ? "390 phone" : "1440 desktop"}: the owner's long trip with no end in New York City, 806 6th Street, Secaucus, NJ to Niagara Falls, NY 14303, is framed on the trip itself with both pins inside the search map and the vehicle step map, the caption reads 400.0 miles, about 7 h by car., the cards show the distance and time prices in every car and every Sprinter, and nothing moves`, async () => {
     const ctx = await context(M, phone ? PHONE : {});
     const p = await open(ctx, M, "/book");
     await start(p);
@@ -1449,7 +1449,7 @@ for (const phone of [true, false]) {
     await p.locator("#bk-to-list [data-kind=typed]").click();
     await drawn(p);
     await settle(p);
-    assert.equal(await p.textContent(".bk-mp__c"), "400.0 miles, about 420 min by car.");
+    assert.equal(await p.textContent(".bk-mp__c"), "400.0 miles, about 7 h by car.");
     for (const step of ["search", "options"]) {
       if (step === "options") {
         await view(p);
@@ -1475,6 +1475,31 @@ for (const phone of [true, false]) {
     const [value, shifts] = await cls(p);
     assert.equal(value, 0, shifts.join(" | "));
     assert.deepEqual(p.errors, []);
+    await ctx.close();
+  });
+}
+
+for (const phone of [true, false]) {
+  await check(`M69 ${phone ? "390 phone" : "1440 desktop"}: a trip far past the old limits, 350 5th Ave to Griffith Observatory in Los Angeles, is captioned 2,790.6 miles, about 41 h 5 min by car., and Willis Tower in Chicago 790.4 miles, about 12 h 40 min by car., with every card priced by distance and time and no request block`, async () => {
+    const ctx = await context(M, phone ? PHONE : {});
+    for (const [to, caption, ride] of [["2800 E Observatory Rd, Los Angeles, CA 90027", "2,790.6 miles, about 41 h 5 min by car.", { tenths: 27906, minutes: 2465 }], ["233 S Wacker Dr, Chicago, IL 60606", "790.4 miles, about 12 h 40 min by car.", { tenths: 7904, minutes: 760 }]]) {
+      const p = await open(ctx, M, "/book");
+      await start(p);
+      await type(p, "from", "350 5th Ave, New York, NY 10118");
+      await p.locator("#bk-from-list [data-kind=typed]").click();
+      await type(p, "to", to);
+      await p.locator("#bk-to-list [data-kind=typed]").click();
+      await drawn(p);
+      await settle(p);
+      assert.equal(await p.textContent(".bk-mp__c"), caption);
+      await view(p);
+      await settle(p);
+      const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
+      assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(priceRide(rateKey(c), ride, []).total + (ride.tenths === 27906 ? 4185 : 6842))), to);
+      assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
+      assert.deepEqual(p.errors, []);
+      await p.close();
+    }
     await ctx.close();
   });
 }

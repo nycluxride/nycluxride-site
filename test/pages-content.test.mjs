@@ -442,7 +442,7 @@ const QUOTE = ["Your price", "You see the price when you book, and you can pay o
 RAILS["locations/teterboro-airport.html"] = [["Your FBO", "The FBOs at Teterboro"], PRICE("New York City address"), CHILD, DOGS, AHEAD];
 for (const [file, name] of Object.entries(AIRPORT_DISTANCE)) RAILS[file] = [["Where we meet you", `How we meet you at ${name.replace(/ Airport$/, "")}`], ["Flight tracking", "We move the pickup if your flight lands early or late."], QUOTE, FREE, CHILD, AHEAD];
 for (const file of Object.keys(OUTSIDE)) RAILS[file] = [DISTANCE, FREE, CHILD, DOGS, AHEAD];
-RAILS["long-distance-car-service.html"] = [["How far", "Up to 500 miles from New York City, Toronto and Montreal included, booked online."], DISTANCE, STOPS, ["Coming back", "Add the return trip to the same booking."], CHILD];
+RAILS["long-distance-car-service.html"] = [["How far", "No distance limit, Toronto and Montreal included, booked online."], DISTANCE, STOPS, ["Coming back", "Add the return trip to the same booking."], CHILD];
 RAILS["long-distance-car-service/nyc-to-philadelphia.html"] = [["Distance", "About 97 miles from Midtown to Center City."], ["Drive", "Close to 2 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 const DOG_PRICE = `$${SMALL_DOG_CENTS / 100} per small dog and $${LARGE_DOG_CENTS / 100} per large dog`;
 const FBO = (field) => [["Your FBO", `The FBOs at ${field}`], QUOTE, CHILD, DOGS, AHEAD];

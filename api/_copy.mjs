@@ -1,4 +1,4 @@
-import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, CLASSES, CHILD_SEAT_LIMITS, CANADA_CLASSES } from "./_rates.mjs";
+import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, CLASSES, CHILD_SEAT_LIMITS } from "./_rates.mjs";
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
 export const SPRINTER_SWAP = "If no Sprinter is free, we send two SUVs.";
@@ -6,10 +6,10 @@ export const SPRINTER_BUSY = `Due to high demand, ${SPRINTER_SWAP[0].toLowerCase
 export const FIRST_BUSY = "If no S-Class or BMW 7 Series is free, we send a Cadillac Escalade.";
 export const BUSY_NOTES = { sprinter: SPRINTER_SWAP, first: FIRST_BUSY };
 export const BUSY_LINES = { sprinter: SPRINTER_BUSY, first: FIRST_BUSY };
+export const CANADA_SWAP = "On Canada trips, we may send a similar vehicle if this one isn't available.";
 const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
 const seatCount = (n) => `${n} child seat${n === 1 ? "" : "s"}`;
-export const CANADA_NAMES = CANADA_CLASSES.map((cls) => CLASSES[cls].name).join(", ").replace(/, (?=[^,]*$)/, " or ");
 const SMALL_CARS = `${CLASSES.sedan.name}, ${CLASSES.electric.name} or ${CLASSES.first.name}`;
 const FEWER = Object.entries(SUV_SEATS.byPassengers).filter(([, n]) => n < SUV_SEATS.seats);
 const FEWER_TEXT = FEWER.map(([p, n], i) => `${n || "none"} with ${p}${i ? "" : " passengers"}`);
@@ -37,8 +37,6 @@ export const REASONS = {
   "no-airport": { group: "price", text: "We can't price this trip online. We'll send you a price, or you can book by the hour and pay now.", short: "We can't price this trip online. We'll send you a price." },
   "outside-us": { group: "price", text: "For trips that start or end outside the United States, we'll send you a price." },
   "canada-province": { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." },
-  "canada-class": { group: "price", text: `For Canada, choose an ${CANADA_NAMES}, or send us the trip.` },
-  "long-trip": { group: "price", text: "For very long trips, we'll send you a price." },
   "outside-city": { group: "price", text: "Flat airport rates are for New York City addresses. For other places, we'll send you a price." },
   "outside-hourly": { group: "price", text: "For this pickup, we'll send you a price." },
   "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us to book." },
@@ -162,10 +160,10 @@ export const LABELS = {
   summary: "{date}, {time}. {service}.",
   summaryReturn: "{date}, {time}. Return {rdate}, {rtime}. {service}.",
   legs: "{class}, {legs} airport transfers",
-  distance: "{class}, {miles} miles and {minutes} min",
-  distanceLegs: "{class}, {legs} rides, {miles} miles and {minutes} min",
-  returnFlat: "{class}, {miles} miles and {minutes} min, return at the flat airport rate",
-  outFlat: "{class}, {transfers} airport transfers, return {miles} miles and {minutes} min",
+  distance: "{class}, {miles} miles and {time}",
+  distanceLegs: "{class}, {legs} rides, {miles} miles and {time}",
+  returnFlat: "{class}, {miles} miles and {time}, return at the flat airport rate",
+  outFlat: "{class}, {transfers} airport transfers, return {miles} miles and {time}",
   airportZip: "Airport ZIP code",
   province: "Province needed",
 };

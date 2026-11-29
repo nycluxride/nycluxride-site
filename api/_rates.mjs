@@ -108,9 +108,9 @@ export const ROUTE_CAPS = {
 };
 export const HAMPTONS_ZIPS = { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" };
 export const HAMPTONS_FACTOR = 1.25998;
-export const DISTANCE_LIMITS = { miles: 500, minutes: 720 };
 export const CANADA_PROVINCES = ["ON", "QC"];
-export const CANADA_CLASSES = ["sedan", "suv", "premium"];
+export const DRIVE_HOURS_FROM = 120;
+export const CANADA_SWAP_CLASSES = ["first", "electric", "sprinter"];
 export const DISTANCE_SKIP_ZIPS = ["11430", "11371", "07114", "07608"];
 export const TIP_PERCENTS = [0, 10, 15, 20, 25];
 export const TIP_DEFAULT = 0;

@@ -204,7 +204,7 @@ await test("round trip: each direction is estimated on its own route, $22.50 out
   const rebuilt = receipt(metadata, ON);
   assert.deepEqual(shownLines(rebuilt.lines).map(({ label, cents }) => [label, cents]), items);
   assert.deepEqual(rebuilt.notes, [POLICY.later.waiting]);
-  assert.equal(rebuilt.summary, "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. Executive Sedan, 2 rides, 105.4 miles and 134 min.");
+  assert.equal(rebuilt.summary, "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. Executive Sedan, 2 rides, 105.4 miles and 2 h 14 min.");
   const events = bookingEvents(session(metadata));
   assert.deepEqual(events.map((event) => (new Date(event.end.dateTime) - new Date(event.start.dateTime)) / 60000), [67, 67]);
 });

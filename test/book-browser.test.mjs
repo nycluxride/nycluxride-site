@@ -12,7 +12,7 @@ const api = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES } = await api("_rates.mjs");
 const { readPhone } = await api("_phone.mjs");
 const { rateKey } = await api("_trip.mjs");
-const { HEADINGS, NOTES, REASONS, POLICY } = await api("_copy.mjs");
+const { HEADINGS, NOTES, REASONS, POLICY, CANADA_SWAP } = await api("_copy.mjs");
 
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "FLIGHT_API_KEY", "PLACE_TICKET_SECRET", "SALES_TAX_RATE_ID", "SALES_TAX_PERCENT"];
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
@@ -9196,7 +9196,7 @@ for (const width of [1440, 390]) {
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
       assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), want);
       assert.deepEqual([await p.textContent("#cf-total"), await p.textContent("#cf-notes")], ["$1,751.68", POLICY.later.hourly]);
-      assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 400.0 miles and 420 min."), await p.textContent("#cf-summary"));
+      assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 400.0 miles and 7 h."), await p.textContent("#cf-summary"));
       await p.waitForTimeout(300);
       [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
@@ -9314,7 +9314,7 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B280 at ${width} 350 5th Ave to the CN Tower in Toronto, picked from the list, 491.3 miles and 526 minutes, shows the Executive Sedan, Business SUV and Business Premium SUV priced on the long-distance card and Price on request on the other cards, $2,412.08 in the Business SUV with the route's $8.75 of tolls, no request block, CLS 0, and pays that total to the confirmation`, async () => {
+    await check(`B280 at ${width} 350 5th Ave to the CN Tower in Toronto, picked from the list, 491.3 miles and 526 minutes, shows every card priced on the long-distance card, $2,412.08 in the Business SUV with the route's $8.75 of tolls, no request block, CLS 0, and pays that total to the confirmation`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
       await place(p, "to", "cn tow", "CN Tower");
@@ -9324,7 +9324,8 @@ for (const width of [1440, 390]) {
       await view(p);
       await priced(p);
       await settle(p, 600);
-      assert.deepEqual(await cards(p), ["$2,412.08", "$2,771.69", "Price on request", "$2,162.52", ...Array(6).fill("Price on request")]);
+      assert.deepEqual(await cards(p), ["$2,412.08", "$2,771.69", "$3,433.95", "$2,162.52", "$3,002.02", "$5,380.25", "$6,604.65", "$7,530.02", "$8,144.98", "$8,449.51"]);
+      assert.deepEqual([await p.isVisible("#price-busy"), await p.textContent("#price-busy")], [false, ""], "the Business SUV has no Canada line");
       assert.deepEqual(await panel(p), { lines: [["Fare", "$2,145.83"], [L_FEES, "$257.50"], ["Tolls", "$8.75"]], total: "$2,412.08", notes: POLICY.later.distance });
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next"), await p.isVisible("#bk-meet")], [false, true, false]);
       let [value, shifts] = await cls(p);
@@ -9337,13 +9338,13 @@ for (const width of [1440, 390]) {
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
       assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), [["Fare", "$2,145.83"], [L_FEES, "$257.50"], ["Tolls", "$8.75"]]);
       assert.equal(await p.textContent("#cf-total"), "$2,412.08");
-      assert.ok((await p.textContent("#cf-summary")).endsWith("Business SUV, 491.3 miles and 526 min."), await p.textContent("#cf-summary"));
+      assert.ok((await p.textContent("#cf-summary")).endsWith("Business SUV, 491.3 miles and 8 h 46 min."), await p.textContent("#cf-summary"));
       [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B281 at ${width} 350 5th Ave to 1 Place Ville Marie in Montreal, typed and not picked, reads Outside New York City on its typed row, shows the three Canada cars priced, and the Executive Sedan pays $1,611.33 with the route's $7.17 of tolls to the confirmation`, async () => {
+    await check(`B281 at ${width} 350 5th Ave to 1 Place Ville Marie in Montreal, typed and not picked, reads Outside New York City on its typed row, shows every card priced, and the Executive Sedan pays $1,611.33 with the route's $7.17 of tolls to the confirmation`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
       await typedRow(p, "to", "1 Place Ville Marie, Montreal, QC H3B 2B6", "Outside New York City");
@@ -9352,7 +9353,7 @@ for (const width of [1440, 390]) {
       await view(p);
       await priced(p);
       await settle(p, 600);
-      assert.deepEqual((await cards(p)).slice(0, 6).map((c) => /^\$\d/.test(c)), [true, true, false, true, false, false]);
+      assert.deepEqual((await cards(p)).map((c) => /^\$\d/.test(c)), Array(10).fill(true));
       assert.equal((await cards(p))[0], "$1,796.17");
       await p.click('label[for="bk-c-sedan"]');
       await p.waitForFunction(() => document.getElementById("price-total").textContent.includes("$1,611.33") && !document.getElementById("price-total").getAttribute("aria-busy"));
@@ -9364,7 +9365,7 @@ for (const width of [1440, 390]) {
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
       assert.equal(await p.textContent("#cf-total"), "$1,611.33");
-      assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 367.7 miles and 359 min."), await p.textContent("#cf-summary"));
+      assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 367.7 miles and 5 h 59 min."), await p.textContent("#cf-summary"));
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
@@ -9394,7 +9395,7 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B284 at ${width} to the CN Tower, First Class and the Executive Sprinter show the canada-class request with no price, the Business SUV is priced again, and Toronto, Canada typed with no province reads Province needed and asks for the province`, async () => {
+    await check(`B284 at ${width} to the CN Tower, First Class and the Executive Sprinter are priced with the Canada line in the price box and no request, the Business SUV is priced with no line, and Toronto, Canada typed with no province reads Province needed and asks for the province`, async () => {
       let p = await open(ctx, G, "/book");
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
       await typedRow(p, "to", "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", "Outside New York City");
@@ -9402,14 +9403,14 @@ for (const width of [1440, 390]) {
       await setTime(p, "10:00");
       await view(p);
       await priced(p);
-      for (const card of ["first", "sprinter-executive"]) {
+      for (const [card, total] of [["first", "$3,433.95"], ["sprinter-executive", "$5,380.25"]]) {
         await p.click(`label[for="bk-c-${card}"]`);
-        await p.waitForSelector("#q-canada-class", { state: "visible" });
-        assert.deepEqual([(await p.textContent("#q-canada-class p")).trim(), await p.isHidden("#price")], [REASONS["canada-class"].text, true], card);
+        await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("price-busy").hidden, total);
+        assert.deepEqual([await p.textContent("#price-busy"), await p.isVisible("#price"), await p.isVisible("#bk-next"), await p.isVisible("#quote .bk-q.is-on")], [CANADA_SWAP, true, true, false], card);
       }
       await p.click('label[for="bk-c-suv"]');
       await p.waitForFunction(() => document.getElementById("price-total").textContent.includes("$2,412.08") && !document.getElementById("price-total").getAttribute("aria-busy"));
-      assert.equal(await p.isVisible("#quote .bk-q.is-on"), false);
+      assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#price-busy")], [false, false]);
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
       p = await open(ctx, G, "/book");
@@ -9425,6 +9426,87 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
+    const LINE_CARDS = [["suv", ""], ["premium", ""], ["first", CANADA_SWAP], ["sedan", ""], ["electric", CANADA_SWAP], ...["sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((card) => [card, CANADA_SWAP])];
+    const lineIs = (p, card, want) => p.waitForFunction(([c, w]) => document.getElementById(`bk-c-${c}`).checked && !document.getElementById("price").hidden && !document.getElementById("price-total").getAttribute("aria-busy") && document.getElementById("price-busy").textContent === w && document.getElementById("price-busy").hidden === !w, [card, want]);
+    const dropOff = (days, time) => `About ${new Date(Date.parse(`${DATE}T12:00:00Z`) + days * 864e5).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" })} ${time}`;
+    const payTo = async (p) => {
+      await next(p);
+      await details(p);
+      await priced(p);
+      await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
+      await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent) && document.querySelectorAll("#cf-notes li").length > 0);
+      return { total: await p.textContent("#cf-total"), summary: await p.textContent("#cf-summary"), notes: await p.$$eval("#cf-notes li", (l) => l.map((x) => x.textContent)), route: await p.$$eval("#cf-route li", (l) => l.map((x) => x.textContent)) };
+    };
+    for (const [id, from, total, miles, minutes, drive] of [["B285", ["jfk t4", "John F. Kennedy (JFK), Terminal 4"], ["$2,525.09", "$2,900.08", "$3,590.53", "$2,264.82", "$3,140.10", "$5,618.73", "$6,895.11", "$7,859.77", "$8,500.81", "$8,818.25"], "512.1", 551, "9 h 11 min"], ["B286", ["lga", "LaGuardia (LGA)"], ["$2,456.08", "$2,822.18", "$3,496.71", "$2,202.15", "$3,057.08", "$5,471.01", "$6,716.12", "$7,657.11", "$8,282.45", "$8,592.16"], "500.7", 529, "8 h 49 min"]]) {
+      await check(`${id} at ${width} ${from[1]} to the CN Tower picked from the list, ${miles} miles and ${minutes} minutes, over the old 500 mile limit, prices all 10 cards with no request, the price box of First Class, Electric Class and each Sprinter shows the Canada line and the Executive Sedan, Business SUV and Business Premium SUV show none, and the White Luxury Limo Sprinter pays to the confirmation with the line first`, async () => {
+        const p = await open(ctx, G, "/book");
+        await place(p, "from", ...from);
+        await place(p, "to", "cn tow", "CN Tower");
+        await p.waitForFunction(() => /^v1\./.test(document.getElementById("bk-to-ticket").value));
+        await pickDate(p, "#bk-date-btn", DATE);
+        await setTime(p, "10:00");
+        await view(p);
+        await priced(p);
+        await settle(p, 600);
+        assert.deepEqual(await cards(p), total);
+        for (const [card, want] of LINE_CARDS) {
+          await p.click(`label[for="bk-c-${card}"]`);
+          await lineIs(p, card, want);
+          assert.deepEqual([await p.isVisible("#price-busy"), await p.isVisible("#bk-next"), await p.isVisible("#quote .bk-q.is-on"), await overflow(p)], [Boolean(want), true, false, 0], card);
+        }
+        const done = await payTo(p);
+        assert.deepEqual([done.notes[0], done.summary.endsWith(`White Luxury Limo Sprinter, ${miles} miles and ${drive}.`)], [CANADA_SWAP, true], done.summary);
+        assert.deepEqual([p.errors, p.failed], [[], []]);
+        await p.close();
+      });
+    }
+    await check(`B287 at ${width} the Canada line never shows on a US trip: Midtown to Willis Tower in Chicago, 790.4 miles and 760 minutes, and to the Georgia Aquarium in Atlanta, 868.5 miles and 795 minutes, price all 10 cards with no request and no line on any card, the route note reads the drive in hours and minutes, and First Class pays to Chicago with no Canada line on the confirmation`, async () => {
+      for (const [to, total, note] of [["233 S Wacker Dr, Chicago, IL 60606", ["$3,910.74", "$4,484.45", "$5,545.04", "$3,514.08", "$4,856.94", "$8,532.80", "$10,462.27", "$11,920.25", "$12,889.41", "$13,369.73"], "790.4 miles, about 12 h 40 min by car."], ["225 Baker St NW, Atlanta, GA 30313", ["$4,227.99", "$4,856.14", "$6,019.30", "$3,794.38", "$5,266.33", "$9,250.63", "$11,355.44", "$12,945.77", "$14,003.03", "$14,527.21"], "868.5 miles, about 13 h 15 min by car."]]) {
+        const p = await open(ctx, G, "/book");
+        await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
+        await typedRow(p, "to", to, "Outside New York City");
+        await pickDate(p, "#bk-date-btn", DATE);
+        await setTime(p, "10:00");
+        await view(p);
+        await priced(p);
+        await settle(p, 600);
+        assert.deepEqual(await cards(p), total, to);
+        assert.ok((await p.textContent("#bk-route-n")).startsWith(note), await p.textContent("#bk-route-n"));
+        for (const [card] of LINE_CARDS) {
+          await p.click(`label[for="bk-c-${card}"]`);
+          await lineIs(p, card, "");
+          assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, card);
+        }
+        if (to.includes("Chicago")) {
+          await p.click('label[for="bk-c-first"]');
+          await lineIs(p, "first", "");
+          const done = await payTo(p);
+          assert.deepEqual([done.total, done.summary.endsWith("First Class, 790.4 miles and 12 h 40 min."), done.notes.includes(CANADA_SWAP)], ["$5,545.04", true, false], done.summary);
+        }
+        assert.deepEqual([p.errors, p.failed], [[], []]);
+        await p.close();
+      }
+    });
+    await check(`B288 at ${width} Midtown to Griffith Observatory in Los Angeles, 2,790.6 miles and 2,465 minutes, prices all 10 cards, the route note and the drop-off read 41 h 5 min and the day of arrival, and the Business SUV pays $13,546.49 to a confirmation that keeps the miles, the hours and the arrival day`, async () => {
+      const p = await open(ctx, G, "/book");
+      await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
+      await typedRow(p, "to", "2800 E Observatory Rd, Los Angeles, CA 90027", "Outside New York City");
+      await pickDate(p, "#bk-date-btn", DATE);
+      await setTime(p, "10:00");
+      await view(p);
+      await priced(p);
+      await settle(p, 600);
+      assert.deepEqual(await cards(p), ["$13,546.49", "$15,559.81", "$19,292.14", "$12,158.26", "$16,879.80", "$29,396.74", "$36,088.30", "$41,144.21", "$44,505.61", "$46,172.51"]);
+      assert.ok((await p.textContent("#bk-route-n")).startsWith("2,790.6 miles, about 41 h 5 min by car."), await p.textContent("#bk-route-n"));
+      await p.waitForFunction(() => /^About /.test(document.querySelector("#bk-route .bk-route__z")?.textContent || ""));
+      assert.equal((await p.textContent("#bk-route .bk-route__z")).trim(), dropOff(2, "3:05 AM"));
+      assert.deepEqual([(await panel(p)).total, await p.isVisible("#price-busy"), await overflow(p)], ["$13,546.49", false, 0]);
+      const done = await payTo(p);
+      assert.deepEqual([done.total, done.summary.endsWith("Business SUV, 2,790.6 miles and 41 h 5 min."), done.notes.includes(CANADA_SWAP)], ["$13,546.49", true, false], done.summary);
+      assert.ok(done.route.at(-1).startsWith(dropOff(2, "3:05 AM")), done.route.at(-1));
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+    });
     await ctx.close();
   }
   const ctx = await context(G, { viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
@@ -9437,7 +9519,7 @@ for (const width of [1440, 390]) {
     await details(p);
     await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
     const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 491.3 miles and 526 min.")], [[["Fare", 214583], [L_FEES, 25750], ["Tolls", 875]], 241208, [POLICY.later.distance], true]);
+    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 491.3 miles and 8 h 46 min.")], [[["Fare", 214583], [L_FEES, 25750], ["Tolls", 875]], 241208, [POLICY.later.distance], true]);
     await p.close();
   });
   await check("B192 without javascript a trip to British Columbia lands on the outside-us request with its static text and WhatsApp to reserve, and the owner's trip to Niagara Falls, NY pays its long-distance fare of 400.0 miles and 420 minutes", async () => {
@@ -9456,7 +9538,7 @@ for (const width of [1440, 390]) {
     await fill("806 6th Street, Secaucus, NJ", "Niagara Falls, NY 14303");
     await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
     const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 400.0 miles and 420 min.")], [[["Fare", 174500], [L_FEES, 20940]], 195440, [POLICY.later.hourly], true]);
+    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 400.0 miles and 7 h.")], [[["Fare", 174500], [L_FEES, 20940]], 195440, [POLICY.later.hourly], true]);
     assert.equal(174500 + 20940, session.total_cents);
     await p.close();
   });

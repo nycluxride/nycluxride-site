@@ -2647,7 +2647,7 @@ await test("handler: an options call with the map size answers the ride that set
   const back = await readJson(await post({ ...trip({ ...fields, return: "1" }), return_time: "18:00", action: "options", map, nonce: "nonce-ride-map-0000003" }), 200);
   assert.deepEqual([back.service, back.legs, back.ride.minutes, back.ride.miles, back.ride.back, back.ride.map.width], ["distance", 2, 27, 4.6, { minutes: 31, miles: 4.8 }, 440]);
   const long = await readJson(await post({ ...fields, to_text: "Raleigh, NC", action: "options", map, nonce: "nonce-ride-map-0000004" }), 200);
-  assert.deepEqual([long.kind, long.reason, long.ride.minutes, long.ride.miles, long.ride.map.height], ["quote", "long-trip", 480, 501, 233]);
+  assert.deepEqual([long.kind, long.reason, long.service, long.ride.minutes, long.ride.miles, long.ride.map.height, long.classes.find((c) => c.class === "suv").total_cents], ["options", "", "distance", 480, 501, 233, 243499], "501.0 miles to Raleigh is priced with its map");
   const far = await readJson(await post({ ...fields, from_text: "806 6th Street, Secaucus, NJ", to_text: "Niagara Falls, NY 14303", action: "options", map, nonce: "nonce-ride-map-0000006" }), 200);
   assert.deepEqual([far.kind, far.service, far.ride.minutes, far.ride.miles, far.ride.map.width, far.ride.map.height, far.classes.find((c) => c.class === "suv").total_cents], ["options", "distance", 420, 400, 440, 233, 195440]);
   for (const bad of ["640x239", "{\"width\":9999,\"height\":233}", "[440,233]", "{"]) assert.deepEqual((await readJson(await post({ ...fields, action: "options", map: bad }), 200)).ride, { kind: "ok", minutes: 27, miles: 4.6, attribution: "Google Maps" }, bad);
@@ -2685,16 +2685,21 @@ await test("handler: with real keys the options call with a map size routes afre
   assert.ok(!JSON.stringify([first, again, quote, round]).includes("test-server-key-SENTINEL") && !JSON.stringify(round).includes(SECRET));
 });
 
-await test("handler: the distance requests and their redirects, outside-us and long-trip, the Luxury Sprinter priced and sent to Checkout, and no-airport when there is no route", async () => {
+await test("handler: the distance requests and their redirects for outside-us, trips past the old 500 miles or 720 minutes priced and sent to Checkout with no request, the Luxury Sprinter priced and sent to Checkout, and no-airport when there is no route", async () => {
   setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
   const fields = trip({ trip_type: "one", from_text: MANHATTAN, to_text: "277 Bedford Ave, Brooklyn, NY 11211", passengers: "2", class: "suv", ...ME, reach: "phone" });
-  for (const [change, reason] of [[{ to_text: "Vancouver, BC V6C 1T2" }, "outside-us"], [{ from_text: "Halifax, Nova Scotia", to_text: "Greenwich, CT 06830" }, "outside-us"], [{ to_text: "Raleigh, NC" }, "long-trip"], [{ to_text: "Bar Harbor, ME 04609" }, "long-trip"], [{ to_text: "Raleigh, NC", class: "sprinter" }, "long-trip"]]) {
+  for (const [change, reason] of [[{ to_text: "Vancouver, BC V6C 1T2" }, "outside-us"], [{ from_text: "Halifax, Nova Scotia", to_text: "Greenwich, CT 06830" }, "outside-us"]]) {
     assertRedirect(await formPost({ ...fields, ...change }), `/book#q-${reason}`);
     const body = await readJson(await post({ ...fields, ...change, action: "quote" }), 200);
     assert.deepEqual([body.kind, body.reason, body.heading, body.text, body.classes.every((c) => c.total_cents === null && c.reason === reason)], ["quote", reason, HEADINGS[REASONS[reason].group], REASONS[reason].text, true], reason);
     const pay = await readJson(await post({ ...fields, ...change, nonce: "nonce-distance-request-01" }), 200);
     assert.deepEqual([pay.kind, pay.reason, "url" in pay], ["quote", reason, false], reason);
     assert.ok(!/Total shown|\$\d/.test(decodeURIComponent(pay.whatsapp) + decodeURIComponent(pay.mailto)), `${reason}: the request carries the trip and no price`);
+  }
+  for (const change of [{ to_text: "Raleigh, NC" }, { to_text: "Bar Harbor, ME 04609" }, { to_text: "Raleigh, NC", class: "sprinter" }]) {
+    assertRedirect(await formPost({ ...fields, ...change }), CHECKOUT_URL);
+    const body = await readJson(await post({ ...fields, ...change, action: "quote" }), 200);
+    assert.deepEqual([body.kind, body.reason, body.pay, body.classes.every((c) => Number.isInteger(c.total_cents) && c.reason === "")], ["options", "", true, true], JSON.stringify(change));
   }
   const sprinter = await readJson(await post({ ...fields, class: "sprinter", action: "quote" }), 200);
   assert.deepEqual([sprinter.kind, sprinter.reason, sprinter.pay, sprinter.price.total_cents], ["options", "", true, 39200]);
@@ -2848,10 +2853,10 @@ await test("handler: a New Jersey address to JFK gets the airport fare or the di
   assert.equal(calls.length, 4);
 });
 
-await test("handler: an airport trip to an address outside New York City asks dispatch as long-trip over the limits, as outside-us for an end in Canada outside Ontario and Quebec and as outside-city for an airport ZIP code address or with no route, with their redirects, in the Luxury Sprinter too, and prices and pays the Luxury Sprinter like every class", async () => {
+await test("handler: an airport trip to an address outside New York City is priced past the old 500 miles, asks dispatch as outside-us for an end in Canada outside Ontario and Quebec and as outside-city for an airport ZIP code address or with no route, with their redirects, in the Luxury Sprinter too, and prices and pays the Luxury Sprinter like every class", async () => {
   setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
   const fields = trip({ trip_type: "one", from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: "Secaucus, NJ 07094", passengers: "2", class: "suv", ...ME, reach: "phone" });
-  for (const [change, reason] of [[{ to_text: "Raleigh, NC" }, "long-trip"], [{ to_text: "Vancouver, BC" }, "outside-us"], [{ to_text: "3 Brewster Rd, Newark, NJ 07114" }, "outside-city"], [{ to_text: "Vancouver, BC", class: "sprinter" }, "outside-us"], [{ to_text: "3 Brewster Rd, Newark, NJ 07114", class: "sprinter" }, "outside-city"]]) {
+  for (const [change, reason] of [[{ to_text: "Vancouver, BC" }, "outside-us"], [{ to_text: "3 Brewster Rd, Newark, NJ 07114" }, "outside-city"], [{ to_text: "Vancouver, BC", class: "sprinter" }, "outside-us"], [{ to_text: "3 Brewster Rd, Newark, NJ 07114", class: "sprinter" }, "outside-city"]]) {
     assertRedirect(await formPost({ ...fields, ...change }), `/book#q-${reason}`);
     const body = await readJson(await post({ ...fields, ...change, action: "quote" }), 200);
     assert.deepEqual([body.kind, body.reason, body.heading, body.text, body.classes.every((c) => c.total_cents === null && c.reason === reason)], ["quote", reason, HEADINGS.price, REASONS[reason].text, true], reason);
@@ -2862,7 +2867,8 @@ await test("handler: an airport trip to an address outside New York City asks di
   assertRedirect(await formPost({ ...fields, class: "sprinter" }), CHECKOUT_URL);
   calls = [];
   const long = await readJson(await post({ ...fields, to_text: "Raleigh, NC", action: "options" }), 200);
-  assert.deepEqual([long.reason, long.ride], ["long-trip", { kind: "ok", minutes: 505, miles: 524.6, attribution: "Google Maps" }]);
+  assert.deepEqual([long.kind, long.reason, long.pay, long.ride], ["options", "", true, { kind: "ok", minutes: 505, miles: 524.6, attribution: "Google Maps" }]);
+  assertRedirect(await formPost({ ...fields, to_text: "Raleigh, NC" }), CHECKOUT_URL);
   setEnv(LIVE);
   assertRedirect(await formPost(fields), "/book#q-outside-city");
   assert.equal((await readJson(await post({ ...fields, action: "options" }), 200)).text, REASONS["outside-city"].text);
@@ -2901,7 +2907,7 @@ await test("handler: the owner's trip from 806 6th Street, Secaucus, NJ to Niaga
   assert.equal(stripeTotal(calls[0].init.body), 195440);
   assert.deepEqual([form["metadata[service]"], form["metadata[zones]"], form["metadata[miles]"], form["metadata[minutes]"], form["metadata[fare_cents]"], form["metadata[tolls_cents]"], form["metadata[total_cents]"], form["payment_intent_data[metadata][total_cents]"]], ["distance", "from outside, to outside", "400.0", "420", "174500", "0", "195440", "195440"]);
   assert.deepEqual([form["custom_text[submit][message]"], form["custom_text[terms_of_service_acceptance][message]"]], [SUBMIT_DISTANCE, TERMS]);
-  assert.equal(form["line_items[0][price_data][product_data][description]"].split(". ")[0], "Business SUV, 400.0 miles and 420 min");
+  assert.equal(form["line_items[0][price_data][product_data][description]"].split(". ")[0], "Business SUV, 400.0 miles and 7 h");
   assertRedirect(await formPost(fields), CHECKOUT_URL);
   assert.equal(stripeTotal(calls[1].init.body), 195440);
   await readJson(await post({ ...fields, class: "first", route: options.route, nonce: "nonce-niagara-pay-000002" }), 200);
