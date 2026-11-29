@@ -219,6 +219,34 @@ await test("the cap applies in both directions from JFK, LaGuardia, Queens and B
   assert.equal(routeCap(rideTrip("sprinter", JFK, to[0], ride), rideTrip("sprinter", JFK, to[0], ride).legs[0], "sprinter-executive"), null);
 });
 
+await test("ROUTE_CAPS.westfield: between LaGuardia and Westfield, NJ the total never passes 10% under the owner's Uber prices (Business SUV $241.20, Business Premium SUV $274.50, Executive Sedan $229.50) and True North VIP's First Class ($359.91), with the Electric Class at the LaGuardia ratio, in both directions, by name or ZIP code, and not from JFK or Newark, to other towns, over 60 miles or in a Sprinter", () => {
+  const { westfield } = ROUTE_CAPS;
+  assert.deepEqual([westfield.from, westfield.state, westfield.stateName, westfield.towns, westfield.zips, westfield.miles], [["lga"], "NJ", "New Jersey", ["Westfield"], ["07090"], 60]);
+  assert.deepEqual(westfield.totals, { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 });
+  assert.equal(westfield.totals.electric, Math.round((24120 * AIRPORT_TOTALS.electric.lga) / AIRPORT_TOTALS.suv.lga));
+  const ride = { tenths: 415, minutes: 78, tolls: 3036 };
+  const lga = end("LaGuardia (LGA)", "lga");
+  for (const town of [end("330 Windsor Ave, Westfield, NJ", "outside"), end("338 Windsor Ave, Westfield, New Jersey", "outside"), end("1 E Broad St, NJ 07090", "outside", "US")]) {
+    for (const cls of CARS) {
+      for (const trip of [rideTrip(cls, lga, town, ride), rideTrip(cls, town, lga, ride)]) {
+        assert.equal(routeCap(trip, trip.legs[0], cls), westfield.totals[cls], `${town.text} ${cls}`);
+        const price = priceTrip(trip, ON);
+        assert.ok(price.total <= westfield.totals[cls] && price.total >= westfield.totals[cls] - 1, `${cls} ${price.total}`);
+        assert.deepEqual([price.fee, price.tolls], [feeOf(price.fare), 3036], cls);
+      }
+    }
+  }
+  const town = end("330 Windsor Ave, Westfield, NJ", "outside");
+  const capOf = (a, b, r = ride) => routeCap(rideTrip("suv", a, b, r), rideTrip("suv", a, b, r).legs[0], "suv");
+  assert.equal(capOf(JFK, town), null, "JFK is not on the route");
+  assert.equal(capOf(end("Newark Liberty (EWR)", "ewr"), town), null, "Newark is not on the route");
+  assert.equal(capOf(lga, end("100 Mountain Ave, Springfield, NJ 07081", "outside")), null, "another town");
+  assert.equal(capOf(lga, end("330 Windsor Ave, Westfield, MA", "outside", "MA")), null, "a Westfield in another state");
+  assert.equal(capOf(lga, town, { tenths: 601, minutes: 120, tolls: 3036 }), null, "over 60 miles");
+  assert.equal(capOf(lga, town, { tenths: 600, minutes: 120, tolls: 3036 }), 24120, "60 miles");
+  assert.equal(routeCap(rideTrip("sprinter", lga, town, ride), rideTrip("sprinter", lga, town, ride).legs[0], "sprinter-executive"), null);
+});
+
 await test("a rush-hour detour does not lift the cap: JFK to North Bergen, NJ at 40.0, 40.1, 45.5 and 74.0 miles and 95 to 180 minutes stays at the cap of every class, where 40.1 miles used to cost $371.21 in a Business SUV", () => {
   const bergen = end("7000 Kennedy Blvd E, North Bergen, NJ 07047", "outside");
   for (const [tenths, minutes] of [[400, 95], [401, 95], [455, 95], [455, 180], [740, 180]]) {
