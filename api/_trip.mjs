@@ -685,7 +685,7 @@ export function priceDistance(key, ride, ...airports) {
 
 export function priceRide(key, ride, airports = [], factor = 1) {
   const { tenths, minutes } = ride;
-  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 10000)) / 10000), ...airports.filter((airport) => has(AIRPORT_FARES[key], airport)).map((airport) => AIRPORT_FARES[key][airport]));
+  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(AIRPORT_FARES[key], airport)).map((airport) => AIRPORT_FARES[key][airport]));
   const fee = feeOf(fare);
   const tolls = Number.isInteger(ride.tolls) ? ride.tolls : 0;
   return { fare, fee, tolls, total: fare + fee + tolls };

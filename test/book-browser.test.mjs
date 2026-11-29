@@ -9247,7 +9247,7 @@ for (const width of [1440, 390]) {
     await check(`B270 at ${width} the owner's Hamptons trip, The Plaza Hotel to 14 Wainscott Main St, Wainscott, NY 11975, shows $620.10 in the Business SUV, Fare $553.66 and Service fee $66.44, every car by the same Hamptons factor, and pays that total to the confirmation`, async () => {
       const { HAMPTONS_FACTOR } = await api("_rates.mjs");
       const { distanceFare, feeOf } = await api("_trip.mjs");
-      const hamptons = (key) => { const fare = Math.round(distanceFare(key, 978, 137) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
+      const hamptons = (key) => { const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "The Plaza Hotel, 768 5th Ave, New York, NY 10019", "Manhattan");
       await typedRow(p, "to", "14 Wainscott Main St, Wainscott, NY 11975", "Outside New York City");

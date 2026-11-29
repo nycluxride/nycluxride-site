@@ -554,36 +554,36 @@ const PLAZA = "The Plaza Hotel, 768 5th Ave, New York, NY 10019";
 const WAINSCOTT = "14 Wainscott Main St, Wainscott, NY 11975";
 const RATED = [...CARS, "sprinter"];
 
-await test("the owner's Hamptons trip: The Plaza Hotel to 14 Wainscott Main St, 97.8 miles and 137 minutes, is $620.10 in the Business SUV, the $689.00 Uber SUV less 10%, from HAMPTONS_FACTOR on the fare with the 12% service fee on top, the same both ways, and every class and every Sprinter by the same factor", async () => {
+await test("the owner's Hamptons trip: The Plaza Hotel to 14 Wainscott Main St, 98.7 miles and 139 minutes, is $620.10 in the Business SUV, the $689.00 Uber SUV less 10%, from HAMPTONS_FACTOR on the fare with the 12% service fee on top, the way back, 97.6 miles and 146 minutes, is $616.20, and every class and every Sprinter by the same factor both ways", async () => {
   assert.deepEqual(HAMPTONS_ZIPS, { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" });
-  assert.equal(HAMPTONS_FACTOR, 1.2721);
+  assert.equal(HAMPTONS_FACTOR, 1.25998);
   assert.equal(68900 - 6890, 62010);
   await withEnv({ GOOGLE_MOCK: "true" }, async () => {
-    for (const [from_text, to_text] of [[PLAZA, WAINSCOTT], [WAINSCOTT, PLAZA]]) {
+    for (const [from_text, to_text, ride, suvParts, plain] of [[PLAZA, WAINSCOTT, { tenths: 987, minutes: 139, tolls: 0 }, [55366, 6644, 0, 62010], 49215], [WAINSCOTT, PLAZA, { tenths: 976, minutes: 146, tolls: 0 }, [55018, 6602, 0, 61620], 48906]]) {
       const trip = await resolveTrip(readInput({ ...BASE, from_text, to_text }), { now: NOW });
-      assert.deepEqual([checkTrip(trip, NOW, ON), trip.legs.map((item) => item.ride), hamptonsTrip(trip)], [{ kind: "price", reason: "", hold: "" }, [{ tenths: 978, minutes: 137, tolls: 0 }], true], from_text);
+      assert.deepEqual([checkTrip(trip, NOW, ON), trip.legs.map((item) => item.ride), hamptonsTrip(trip)], [{ kind: "price", reason: "", hold: "" }, [ride], true], from_text);
       const suv = priceTrip(trip, ON);
-      assert.deepEqual([suv.fare, suv.fee, suv.tolls, suv.total, suv.service], [55366, 6644, 0, 62010, "distance"], from_text);
-      assert.equal(suv.fare, Math.round(distanceFare("suv", 978, 137) * HAMPTONS_FACTOR));
-      assert.equal(distanceFare("suv", 978, 137) + feeOf(distanceFare("suv", 978, 137)), 48746, "the $487.46 the owner saw before");
+      assert.deepEqual([suv.fare, suv.fee, suv.tolls, suv.total, suv.service], [...suvParts, "distance"], from_text);
+      assert.equal(suv.fare, Math.round(distanceFare("suv", ride.tenths, ride.minutes) * HAMPTONS_FACTOR));
+      assert.equal(distanceFare("suv", ride.tenths, ride.minutes) + feeOf(distanceFare("suv", ride.tenths, ride.minutes)), plain, "the price without the Hamptons factor");
       for (const cls of RATED) {
         const price = priceTrip({ ...trip, class: cls, vehicle: cls === "sprinter" ? "sprinter-executive" : "" }, ON);
-        const fare = Math.round(distanceFare(rateKey(cls), 978, 137) * HAMPTONS_FACTOR);
+        const fare = Math.round(distanceFare(rateKey(cls), ride.tenths, ride.minutes) * HAMPTONS_FACTOR);
         assert.deepEqual([price.fare, price.fee, price.total], [fare, feeOf(fare), fare + feeOf(fare)], `${from_text} ${cls}`);
       }
       for (const key of Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")) {
-        const fare = Math.round(distanceFare(key, 978, 137) * HAMPTONS_FACTOR);
+        const fare = Math.round(distanceFare(key, ride.tenths, ride.minutes) * HAMPTONS_FACTOR);
         assert.equal(classTotal({ ...trip, sprinterVehicle: key }, "sprinter"), fare + feeOf(fare), key);
       }
     }
     const round = await resolveTrip(readInput({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, return: "1", return_date: "2026-10-18", return_time: "18:00" }), { now: NOW });
-    assert.deepEqual([priceTrip(round, ON).total, priceTrip(round, ON).legs.map((item) => item.total)], [2 * 62010, [62010, 62010]]);
+    assert.deepEqual([priceTrip(round, ON).total, priceTrip(round, ON).legs.map((item) => item.total)], [62010 + 61620, [62010, 61620]]);
   });
   await mocked(async () => {
     const options = await (await post({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", action: "options", nonce: "nonce-quotes-hamptons-01" })).json();
     assert.deepEqual([options.reason, options.pay, options.price.total_cents, options.classes.find((c) => c.class === "suv").total_cents], ["", true, 62010, 62010]);
     assert.deepEqual(options.price.lines.map((item) => [item.label, item.cents]), [["Fare", 55366], ["Service fee", 6644]]);
-    assert.deepEqual(options.classes.map((c) => c.total_cents), RATED.map((cls) => { const fare = Math.round(distanceFare(rateKey(cls), 978, 137) * HAMPTONS_FACTOR); return fare + feeOf(fare); }));
+    assert.deepEqual(options.classes.map((c) => c.total_cents), RATED.map((cls) => { const fare = Math.round(distanceFare(rateKey(cls), 987, 139) * HAMPTONS_FACTOR); return fare + feeOf(fare); }));
     const paid = await (await post({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", ...ME, nonce: "nonce-quotes-hamptons-02" })).json();
     assert.deepEqual([paid.kind, "url" in paid], ["pay", true]);
     const trip = await resolveTrip(readInput({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", ...ME }), { now: Date.now() });

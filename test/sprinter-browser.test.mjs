@@ -605,7 +605,7 @@ for (const width of [390, 1440]) {
   await check(`S40 at ${width} the owner's same-day trip under 3 hours away, The Plaza Hotel to 14 Wainscott Main St: every Sprinter card shows its Hamptons price with Book 3 hours ahead under it, dimmed like a car that is too small, the cars keep their prices with $620.10 in the Business SUV, and choosing the Executive Sprinter keeps the notice with no price box or Continue while its card keeps the price`, async () => {
     const { HAMPTONS_FACTOR } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
     const { distanceFare, feeOf, rateKey } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
-    const hamptons = (key) => { const fare = Math.round(distanceFare(key, 978, 137) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
+    const hamptons = (key) => { const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
     const at = slotAt(Date.now() + SOON_MS);
     const p = await open(`/book?pickup=${encodeURIComponent("The Plaza Hotel, 768 5th Ave, New York, NY 10019")}&dropoff=${encodeURIComponent("14 Wainscott Main St, Wainscott, NY 11975")}&date=${at.date}&time=${at.time}`, { width, height: 900 });
     await view(p);

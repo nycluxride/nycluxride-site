@@ -930,7 +930,7 @@ await test("guardrails: both ends outside the five boroughs is priced, over 500 
     await isQuote({ ...RIDE, to_text: RALEIGH }, "long-trip");
     await isQuote({ ...RIDE, to_text: BAR_HARBOR }, "long-trip");
     await isQuote({ ...RIDE, to_text: RALEIGH, return: "1", return_date: "2026-10-18", return_time: "18:00" }, "long-trip");
-    assert.deepEqual([(await priced({ ...RIDE, to_text: MONTAUK })).fare, (await priced({ ...RIDE, to_text: MONTAUK })).total], [Math.round(distanceFare("suv", 1183, 165) * HAMPTONS_FACTOR), 74982], "Montauk is in the Hamptons");
+    assert.deepEqual([(await priced({ ...RIDE, to_text: MONTAUK })).fare, (await priced({ ...RIDE, to_text: MONTAUK })).total], [Math.round(distanceFare("suv", 1183, 165) * HAMPTONS_FACTOR), 74267], "Montauk is in the Hamptons");
     const stop = await priced({ ...RIDE, stop1_text: PARK });
     assert.deepEqual([stop.service, stop.legs.length, stop.fare, stop.tolls], ["distance", 1, distanceFare("suv", 168, 43), 0]);
     assert.equal((await priced(BASE)).total, AIRPORT_TOTALS.suv.jfk);

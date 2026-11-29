@@ -107,7 +107,7 @@ export const ROUTE_CAPS = {
   boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
 export const HAMPTONS_ZIPS = { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" };
-export const HAMPTONS_FACTOR = 1.2721;
+export const HAMPTONS_FACTOR = 1.25998;
 export const DISTANCE_LIMITS = { miles: 500, minutes: 720 };
 export const CANADA_PROVINCES = ["ON", "QC"];
 export const CANADA_CLASSES = ["sedan", "suv", "premium"];
