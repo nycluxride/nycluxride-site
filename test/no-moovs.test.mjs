@@ -49,11 +49,13 @@ check("no file outside test and scripts mentions Moovs", () => {
 
 const reviewQuotes = (html) => html.replace(/<ul class="rev" role="list">[\s\S]*?<\/ul>/, (list) => list.replace(/<blockquote>[\s\S]*?<\/blockquote>/g, ""));
 
-check("no shipped file names a rideshare company outside the riders' own words in the homepage reviews, so the airport pickup copy says rideshare pickup areas", () => {
+check("no shipped file names a rideshare company outside the riders' own words in the homepage reviews and the private one-time email to the owner, so the airport pickup copy says rideshare pickup areas", () => {
   const home = readFileSync(join(ROOT, "index.html"), "utf8");
   assert.equal((home.match(/\b(uber|lyft)\b/gi) || []).length - (reviewQuotes(home).match(/\b(uber|lyft)\b/gi) || []).length, 1, "the one mention is in a review quote");
   assert.ok(home.includes("<blockquote><p>An excellent Car Service with a super helpful driver. We needed a suburban sized car that would accept babies and pets. So much better than Uber.</p></blockquote>"));
-  const hits = files.flatMap((f) => {
+  const email = readFileSync(join(ROOT, "api", "owner-update.mjs"), "utf8");
+  assert.ok(email.includes('const TO = "info@nycluxride.com";') && email.includes("cronAllowed(request, MIN_SECRET)"), "the one-time owner email is private and cron-gated");
+  const hits = files.filter((f) => f !== "api/owner-update.mjs").flatMap((f) => {
     const text = readFileSync(join(ROOT, f), "utf8");
     const n = ((f === "index.html" ? reviewQuotes(text) : text).match(/\b(uber|lyft)\b/gi) || []).length;
     return n ? [`${f} (${n})`] : [];
