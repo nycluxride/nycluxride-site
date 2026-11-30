@@ -25,7 +25,7 @@ export const VEHICLES = {
   premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 10500 },
   sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 },
   electric: { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 },
-  first: { cls: "first", model: "", hourly: 13700 },
+  first: { cls: "first", model: "", hourly: 17500 },
   "sprinter-executive": { cls: "sprinter", name: "Executive Sprinter", hourly: 17500, seats: 14, minHours: 4 },
   "sprinter-luxury-jet": { cls: "sprinter", name: "Luxury Jet Sprinter", hourly: 21500, seats: 8, minHours: 4 },
   "sprinter-presidential": { cls: "sprinter", name: "Presidential Sprinter", hourly: 24500, seats: 12, minHours: 4 },
@@ -50,42 +50,40 @@ export const ADDRESS_PLACES = ["manhattan", "brooklyn", "queens", "bronx", "stat
 export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb"];
 export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ" };
 export const AIRPORT_FARES = {
-  suv: { jfk: 14575, lga: 12611, ewr: 15402, teb: 15200 },
+  suv: { jfk: 15379, lga: 13593, ewr: 15402, teb: 15379 },
   premium: { jfk: 18504, lga: 15825, ewr: 18527, teb: 18504 },
-  first: { jfk: 26004, lga: 21004, ewr: 23528, teb: 24129 },
-  sedan: { jfk: 10825, lga: 8682, ewr: 11563, teb: 14039 },
-  electric: { jfk: 20111, lga: 16807, ewr: 20313, teb: 20914 },
-  "sprinter-executive": { jfk: 37075, lga: 37075, ewr: 41295, teb: 41271 },
+  first: { jfk: 26539, lga: 21182, ewr: 26563, teb: 26539 },
+  sedan: { jfk: 14039, lga: 11807, ewr: 14063, teb: 14039 },
+  electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182 },
+  "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41295, teb: 41271 },
   "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
   "sprinter-presidential": { jfk: 56896, lga: 54664, ewr: 59152, teb: 59129 },
   "sprinter-limo": { jfk: 61361, lga: 59129, ewr: 63616, teb: 63593 },
   "sprinter-white-limo": { jfk: 65825, lga: 61998, ewr: 68080, teb: 68057 },
 };
 export const AIRPORT_TOTALS = {
-  suv: { jfk: 17600, lga: 15400, ewr: 19500, teb: 18300 },
+  suv: { jfk: 18500, lga: 16500, ewr: 19500, teb: 18500 },
   premium: { jfk: 22000, lga: 19000, ewr: 23000, teb: 22000 },
-  first: { jfk: 30400, lga: 24800, ewr: 28600, teb: 28300 },
-  sedan: { jfk: 13400, lga: 11000, ewr: 15200, teb: 17000 },
-  electric: { jfk: 23800, lga: 20100, ewr: 25000, teb: 24700 },
-  "sprinter-executive": { jfk: 42800, lga: 42800, ewr: 48500, teb: 47500 },
+  first: { jfk: 31000, lga: 25000, ewr: 32000, teb: 31000 },
+  sedan: { jfk: 17000, lga: 14500, ewr: 18000, teb: 17000 },
+  electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
+  "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
   "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
   "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
   "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
   "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
 };
 export const AIRPORT_PAIRS = {
-  "ewr-jfk": { sedan: 19600, suv: 22800, premium: 30300, first: 34600, electric: 26100, "sprinter-executive": 51300 },
-  "ewr-lga": { sedan: 18000, suv: 22600, premium: 30100, first: 32800, electric: 25900, "sprinter-executive": 43600 },
-  "jfk-lga": { sedan: 8400, suv: 10500, premium: 22000, first: 27100, electric: 14200, "sprinter-executive": 39200 },
+  "ewr-jfk": { sedan: 20200, suv: 25000, premium: 29000, first: 31900, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
 };
 export const FEE_PERCENT = "12";
 export const SHORT_MILES = 50;
 export const LONG_MILES = 75;
 export const DISTANCE_RATES = {
   suv: { base: 8500, mile: 400, minute: 65, minimum: 8500 },
-  premium: { base: 9500, mile: 454, minute: 65, minimum: 9500 },
-  first: { base: 10500, mile: 504, minute: 90, minimum: 17000 },
-  sedan: { base: 7500, mile: 273, minute: 42, minimum: 7500 },
+  premium: { base: 9500, mile: 475, minute: 80, minimum: 9500 },
+  first: { base: 10500, mile: 525, minute: 90, minimum: 17000 },
+  sedan: { base: 7500, mile: 300, minute: 50, minimum: 7500 },
   electric: { base: 10621, mile: 442, minute: 74, minimum: 10621 },
   "sprinter-executive": { base: 8000, mile: 900, minute: 145, minimum: 35000 },
   "sprinter-luxury-jet": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
@@ -93,25 +91,13 @@ export const DISTANCE_RATES = {
   "sprinter-limo": { base: 12114, mile: 1363, minute: 220, minimum: 53000 },
   "sprinter-white-limo": { base: 12571, mile: 1414, minute: 228, minimum: 55000 },
 };
-export const AIRPORT_DISTANCE_RATES = {
-  suv: { base: 8467, mile: 206, minute: 65 },
-  premium: { base: 5518, mile: 440, minute: 57 },
-  first: { base: 9881, mile: 418, minute: 90 },
-  sedan: { base: 6253, mile: 182, minute: 48 },
-  electric: { base: 10144, mile: 234, minute: 72 },
-  "sprinter-executive": { base: 7943, mile: 874, minute: 120 },
-  "sprinter-luxury-jet": { base: 9829, mile: 1106, minute: 178 },
-  "sprinter-presidential": { base: 11200, mile: 1260, minute: 203 },
-  "sprinter-limo": { base: 12114, mile: 1363, minute: 220 },
-  "sprinter-white-limo": { base: 12571, mile: 1414, minute: 228 },
-};
 export const LONG_RATES = {
   suv: { base: 0, mile: 410, minute: 25 },
-  premium: { base: 0, mile: 460, minute: 16 },
-  first: { base: 6091, mile: 504, minute: 17 },
-  sedan: { base: 3583, mile: 330, minute: 3 },
-  electric: { base: 1173, mile: 483, minute: 28 },
-  "sprinter-executive": { base: 0, mile: 816, minute: 0 },
+  premium: { base: 0, mile: 470, minute: 30 },
+  first: { base: 0, mile: 585, minute: 35 },
+  sedan: { base: 0, mile: 370, minute: 20 },
+  electric: { base: 0, mile: 514, minute: 28 },
+  "sprinter-executive": { base: 7300, mile: 820, minute: 132 },
   "sprinter-luxury-jet": { base: 8969, mile: 1007, minute: 162 },
   "sprinter-presidential": { base: 10220, mile: 1148, minute: 185 },
   "sprinter-limo": { base: 11054, mile: 1242, minute: 200 },
@@ -120,9 +106,9 @@ export const LONG_RATES = {
 export const TIME_CAP_PER_MILE = 2.5;
 export const TIME_CAP_BASE = 10;
 export const ROUTE_CAPS = {
-  hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: ["Jersey City", "Hoboken", "North Bergen", "Union City"], zips: ["07030", "07047", "07087", "07302", "07304", "07305", "07306", "07307", "07310", "07311"], miles: 74, totals: { suv: 20430, premium: 25143, first: 29162, sedan: 12780, electric: 27608 } },
+  hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: ["Jersey City", "Hoboken", "Bayonne", "North Bergen", "Union City"], zips: ["07002", "07030", "07047", "07087", "07302", "07304", "07305", "07306", "07307", "07310", "07311"], miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
   westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090"], miles: 60, totals: { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 } },
-  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 116536, sedan: 75964, electric: 108403, "sprinter-executive": 174652, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
+  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
 export const HAMPTONS_ZIPS = { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" };
 export const HAMPTONS_FACTOR = 1.25998;

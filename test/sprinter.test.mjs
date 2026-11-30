@@ -173,7 +173,7 @@ await test("every Sprinter is booked for airport transfers at its own total: to 
     assert.equal((await priced({ ...AIRPORT, ...BACK, sprinter: key })).price.total, 2 * AIRPORT_TOTALS[key].jfk, key);
   }
   assert.deepEqual(SPRINTERS.map((key) => [AIRPORT_TOTALS[key].jfk, AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb, AIRPORT_TOTALS[key].lga]), [
-    [42800, 48500, 47500, 42800],
+    [45000, 48500, 47500, 45000],
     [57500, 60500, 59500, 55000],
     [65000, 68500, 67500, 62500],
     [70000, 73500, 72500, 67500],
@@ -182,9 +182,9 @@ await test("every Sprinter is booked for airport transfers at its own total: to 
   assert.equal((await priced({ ...AIRPORT, class: "suv", passengers: "2", sprinter: "sprinter-white-limo" })).price.total, AIRPORT_TOTALS.suv.jfk);
 });
 
-await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the earlier $450 Executive Sprinter total there scaled by their hourly rates, split into its fare, the 12% service fee and the same $12.76 of tolls and airport fees, one way, from the airport and round trip, and the other Sprinters keep their LaGuardia totals", async () => {
+await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the Executive Sprinter's $450 there scaled by their hourly rates, split into its fare, the 12% service fee and the same $12.76 of tolls and airport fees, one way, from the airport and round trip, and the other Sprinters keep their LaGuardia totals", async () => {
   const LGA = { ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga" };
-  assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((45000 * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
+  assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((AIRPORT_TOTALS["sprinter-executive"].lga * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
   for (const [fields, legs] of [[LGA, 1], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "" }, 1], [{ ...LGA, ...BACK }, 2], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "", ...BACK }, 2]]) {
     const { trip, price } = await priced({ ...fields, sprinter: "sprinter-white-limo" });
     assert.deepEqual(pairs(price.lines), [["Fare", 61998 * legs], ["Service fee", 7440 * legs], ["Tolls and airport fees", 1276 * legs]], JSON.stringify(fields));
@@ -197,19 +197,19 @@ await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the 
   assert.equal("sprinter-price" in REASONS, false);
 });
 
-await test("trips priced by distance and time: the Executive Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinters pay the Executive Sprinter's short card and minimum and the earlier Executive Sprinter long card scaled by their hourly rates, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
+await test("trips priced by distance and time: the Executive Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinters pay the Executive Sprinter's short and long cards and minimum scaled by their hourly rates, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
   process.env.GOOGLE_MOCK = "true";
   assert.deepEqual(DISTANCE_RATES["sprinter-executive"], { base: 8000, mile: 900, minute: 145, minimum: 35000 });
   assert.equal(rateKey("sprinter", "sprinter-executive"), "sprinter-executive");
   for (const key of UNRATED) {
     const scale = (card) => Object.fromEntries(Object.entries(card).map(([part, cents]) => [part, Math.round((cents * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly)]));
-    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale({ base: 7300, mile: 820, minute: 132 })], key);
+    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
   }
   const TRIPS = [
     ["one way by distance", { ...AIRPORT, to_text: BROOKLYN, to_id: "" }, [39200, 48160, 54880, 59360, 61600]],
     ["one way by distance, round trip", { ...AIRPORT, to_text: BROOKLYN, to_id: "", ...BACK }, [78400, 96320, 109760, 118720, 123200]],
-    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, [44800, 57000, 64500, 69500, 72714]],
-    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, [41524, 56224, 63724, 68724, 73724]],
+    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, [47000, 57000, 64500, 69500, 72714]],
+    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, [43724, 56224, 63724, 68724, 73724]],
     ["JFK to Connecticut", { ...AIRPORT, from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: "1 Greenwich Ave, Greenwich, CT 06830", to_id: "" }, null],
   ];
   for (const [name, fields, totals] of TRIPS) {
@@ -280,7 +280,7 @@ await test("tampering: an unknown or retired vehicle key, an SUV key sent for a 
     const { trip, price } = await priced({ ...HOURLY, sprinter, vehicle: "" });
     assert.deepEqual([trip.vehicle, price.fare], ["sprinter-executive", 70000], sprinter);
     const one = await priced({ ...AIRPORT, sprinter, vehicle: "" });
-    assert.deepEqual([one.trip.vehicle, one.price.total], ["sprinter-executive", 42800], sprinter);
+    assert.deepEqual([one.trip.vehicle, one.price.total], ["sprinter-executive", 45000], sprinter);
   }
   const loud = { fare: "100", fare_cents: "100", total_cents: "100", hourly: "1", rate: "1", event_rate: "1", event: "1", price: "1", tax_cents: "0", minHours: "1", seats: "20", airport_total: "100" };
   const { trip, price } = await priced({ ...HOURLY, sprinter: "sprinter-white-limo", ...loud });

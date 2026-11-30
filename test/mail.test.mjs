@@ -287,7 +287,7 @@ const HOURLY = await booked({ trip_type: "hour", from_text: "1 Main Street, Broo
 const NEW_JERSEY = await booked({ trip_type: "one", from_text: "Secaucus, NJ 07094", to_text: "Newark Liberty (EWR)", to_id: "ewr", date: "2026-11-20", time: "05:15", passengers: "2", class: "sedan", tip: "20", rider: "me", ...ME, reach: "phone" });
 const STOPS = await booked({ trip_type: "one", from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "277 Bedford Ave, Brooklyn, NY 11211", stop2_text: "John F. Kennedy (JFK)", stop2_id: "jfk", to_text: MANHATTAN, date: "2026-11-21", time: "09:00", passengers: "2", class: "suv", flight: "AA 100", tip: "0", rider: "me", ...ME, reach: "phone" });
 const STOPS_ROUND_FIELDS = { trip_type: "one", from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", date: "2026-11-21", time: "09:00", return: "1", return_date: "2026-11-23", return_time: "18:00", passengers: "2", class: "suv", flight: "AA 100", tip: "0", rider: "me", ...ME, reach: "phone" };
-const STOPS_ROUND = await booked({ ...STOPS_ROUND_FIELDS, class: "premium", route: signRoute([[routeKey({ address: "LaGuardia Airport, East Elmhurst, NY 11371" }, { address: "55 Church St, New York, NY 10007" }, nycToUtc("2026-11-21", "09:00").toISOString(), [{ address: "26 Ann St, New York, NY 10038" }]), 100, 30]], NOW) });
+const STOPS_ROUND = await booked({ ...STOPS_ROUND_FIELDS, route: signRoute([[routeKey({ address: "LaGuardia Airport, East Elmhurst, NY 11371" }, { address: "55 Church St, New York, NY 10007" }, nycToUtc("2026-11-21", "09:00").toISOString(), [{ address: "26 Ann St, New York, NY 10038" }]), 100, 30]], NOW) });
 const STOPS_FAR = await booked({ ...STOPS_ROUND_FIELDS, route: signRoute([[routeKey({ address: "LaGuardia Airport, East Elmhurst, NY 11371" }, { address: "55 Church St, New York, NY 10007" }, nycToUtc("2026-11-21", "09:00").toISOString(), [{ address: "26 Ann St, New York, NY 10038" }]), 250, 70]], NOW) });
 const STOP_ONE_WAY = await booked({ ...STOPS_ROUND_FIELDS, return: "", stop2_text: "40 Wall St, New York, NY 10005", route: signRoute([[routeKey({ address: "LaGuardia Airport, East Elmhurst, NY 11371" }, { address: "55 Church St, New York, NY 10007" }, nycToUtc("2026-11-21", "09:00").toISOString(), [{ address: "26 Ann St, New York, NY 10038" }, { address: "40 Wall St, New York, NY 10005" }]), 100, 30]], NOW) });
 const TERMINAL = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK), Terminal 5", to_id: "jfk-t5", date: "2026-11-12", time: "07:30", return: "1", return_date: "2026-11-15", return_time: "18:00", return_flight: "B6 1234", passengers: "2", class: "suv", tip: "0", rider: "other", ...ME, reach: "phone", pname: "Ben Ortiz", pphone: "+44 20 7946 0958" });
@@ -740,7 +740,7 @@ await test("airport trip from New Jersey: priced by distance and time, no tolls 
   assert.equal(customer.subject, "[TEST] Your NYC LUX RIDE booking 83558982, Fri Nov 20, 5:15 AM");
   assert.equal(owner.subject, "[TEST] New booking 83558982: Fri Nov 20, 5:15 AM, Executive Sedan, Secaucus to Newark Liberty (EWR)");
   assert.deepEqual(sectionOf(customer.text, "Your trip"), ["Reference: 83558982", "Trip: One way", "Pickup: Secaucus, NJ 07094", "Drop-off: Newark Liberty (EWR)", "Date: Fri, Nov 20, 2026", "Time: 5:15 AM, New York time", "Passengers: 2", "Vehicle: Executive Sedan"]);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $115.63", "Service fee: $13.88", "Gratuity for your chauffeur (20%): $23.13", "Paid: $152.64"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $140.63", "Service fee: $16.88", "Gratuity for your chauffeur (20%): $28.13", "Paid: $185.64"]);
   assert.ok(customer.text.includes(`\n${POLICY.later.outside}\n`));
   assert.ok(customer.text.includes("\nFri, Nov 20, 2026, 5:15 AM. Executive Sedan, 9.0 miles and 18 min.\n"));
   assert.ok(customer.text.includes("\nWhere to meet your chauffeur\nYour chauffeur comes to the pickup address. You get 15 minutes of free waiting from the pickup time.\n"));
@@ -801,19 +801,19 @@ await test("a round trip with a stop a few blocks away and a flat return: both e
   setEnv();
   const [customer, owner] = bookingLetters(paid(STOPS_ROUND), SETTINGS);
   assert.deepEqual(STOPS_ROUND.metadata.stops_cents, "2000");
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $316.50", "Service fee: $37.98", "Tolls: $25.52", "Extra stop: $20.00", "Paid: $400.00"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $271.86", "Service fee: $32.62", "Tolls: $25.52", "Extra stop: $20.00", "Paid: $350.00"]);
   assert.deepEqual(sectionOf(owner.text, "Payment"), sectionOf(customer.text, "Your payment"));
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes(`\n${NOTES.included}\n\n${POLICY.later.airport}\n`), letter.kind);
     assert.ok(!letter.text.includes(POLICY.later.returnFlat), letter.kind);
   }
-  assert.ok(customer.text.includes("\nSat, Nov 21, 2026, 9:00 AM. Return Mon, Nov 23, 2026, 6:00 PM. Business Premium SUV, 2 airport transfers.\n"));
+  assert.ok(customer.text.includes("\nSat, Nov 21, 2026, 9:00 AM. Return Mon, Nov 23, 2026, 6:00 PM. Business SUV, 2 airport transfers.\n"));
 });
 
 await test("a one way trip with two stops a few blocks apart: both emails, text and HTML, carry the Extra stops line with its count and the price per stop", async () => {
   setEnv();
   const [customer, owner] = bookingLetters(paid(STOP_ONE_WAY), SETTINGS);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $126.11", "Service fee: $15.13", "Tolls: $12.76", "Extra stops (2 x $20.00): $40.00", "Paid: $194.00"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $135.93", "Service fee: $16.31", "Tolls: $12.76", "Extra stops (2 x $20.00): $40.00", "Paid: $205.00"]);
   assert.deepEqual(sectionOf(owner.text, "Payment"), sectionOf(customer.text, "Your payment"));
   for (const letter of [customer, owner]) assert.ok(letter.html.includes("Extra stops (2 x $20.00)") && letter.html.includes("$40.00"), letter.kind);
 });
@@ -821,7 +821,7 @@ await test("a one way trip with two stops a few blocks apart: both emails, text 
 await test("a round trip with a stop priced over the whole route and a flat return: both emails say the return's tolls and airport fees are paid and only the ride out's tolls come after the ride, with the tolls line and the miles of the ride out", async () => {
   setEnv();
   const [customer, owner] = bookingLetters(paid(STOPS_FAR), SETTINGS);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $356.61", "Service fee: $42.79", "Tolls: $12.76", "Paid: $412.16"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $366.43", "Service fee: $43.97", "Tolls: $12.76", "Paid: $423.16"]);
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes(`\n${NOTES.returnFlat}\n\n${POLICY.later.returnFlat}\n`), letter.kind);
     assert.ok(!letter.text.includes(POLICY.later.outside), letter.kind);
@@ -1051,13 +1051,13 @@ await test("non-ASCII names and places: RFC 2047 words in To, Reply-To and the o
 
 await test("service fee in both emails: a Nassau pickup, a round trip to Newark and a trip from JFK to Connecticut each pay the same 12% service fee, and every payment section adds up to the total paid", async () => {
   setEnv();
-  assert.deepEqual([NASSAU.metadata.fare_cents, NASSAU.metadata.tax_cents, NASSAU.metadata.bcf_cents, NASSAU.total], ["14723", "1767", undefined, 16490]);
+  assert.deepEqual([NASSAU.metadata.fare_cents, NASSAU.metadata.tax_cents, NASSAU.metadata.bcf_cents, NASSAU.total], ["18015", "2162", undefined, 20177]);
   assert.deepEqual([NEWARK_ROUND.metadata.fare_cents, NEWARK_ROUND.metadata.tax_cents, NEWARK_ROUND.metadata.tolls_cents, NEWARK_ROUND.total], ["30804", "3696", "4500", 39000]);
-  assert.deepEqual([CONNECTICUT.metadata.tax_cents, CONNECTICUT.total], ["1767", 16490]);
+  assert.deepEqual([CONNECTICUT.metadata.tax_cents, CONNECTICUT.total], ["2162", 20177]);
   const want = {
-    [NASSAU.metadata.date + NASSAU.metadata.from_text]: ["Fare: $147.23", "Service fee: $17.67", "Paid: $164.90"],
+    [NASSAU.metadata.date + NASSAU.metadata.from_text]: ["Fare: $180.15", "Service fee: $21.62", "Paid: $201.77"],
     [NEWARK_ROUND.metadata.date + NEWARK_ROUND.metadata.from_text]: ["Fare: $308.04", "Service fee: $36.96", "Tolls: $45.00", "Paid: $390.00"],
-    [CONNECTICUT.metadata.date + CONNECTICUT.metadata.from_text]: ["Fare: $147.23", "Service fee: $17.67", "Paid: $164.90"],
+    [CONNECTICUT.metadata.date + CONNECTICUT.metadata.from_text]: ["Fare: $180.15", "Service fee: $21.62", "Paid: $201.77"],
   };
   for (const fix of [NASSAU, NEWARK_ROUND, CONNECTICUT]) {
     const session = paid(fix);
@@ -1082,10 +1082,10 @@ await test("a child seats line whenever the payment metadata has child_seats, an
 
 await test("a paid booking with child seats from the booking form names the seat types in the Child seats row of both emails and lists the seat line of the receipt at $20.00 a seat with the total paid", async () => {
   setEnv();
-  assert.deepEqual([SEATS.metadata.seats_cents, SEATS.metadata.seats, ["child_seats", "infant_seats", "toddler_seats", "booster_seats"].filter((k) => k in SEATS.metadata), SEATS.total], ["6000", "1 infant, 2 booster", [], 28286]);
+  assert.deepEqual([SEATS.metadata.seats_cents, SEATS.metadata.seats, ["child_seats", "infant_seats", "toddler_seats", "booster_seats"].filter((k) => k in SEATS.metadata), SEATS.total], ["6000", "1 infant, 2 booster", [], 29307]);
   const session = paid(SEATS);
   const [customer, owner] = bookingLetters(session, SETTINGS);
-  const pay = ["Fare: $145.75", "Service fee: $17.49", "Tolls: $12.76", "Meet and greet: $25.00", "Child seats (3 x $20.00): $60.00", "Gratuity for your chauffeur (15%): $21.86", "Paid: $282.86"];
+  const pay = ["Fare: $153.79", "Service fee: $18.45", "Tolls: $12.76", "Meet and greet: $25.00", "Child seats (3 x $20.00): $60.00", "Gratuity for your chauffeur (15%): $23.07", "Paid: $293.07"];
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes("\nPassengers: 3\nVehicle: Business SUV\n"), letter.kind);
     assert.ok(letter.text.includes("\nChild seats: 1 infant seat and 2 booster seats\n"), letter.kind);
@@ -1104,10 +1104,10 @@ await test("a paid booking with child seats from the booking form names the seat
 
 await test("a paid booking with pets names them in a Pets row right after the Child seats row of both emails, lists a Small dog and a Large dog line in the receipt at $20.00 and $45.00 a dog with the total paid, and shows no Pets row without dogs", async () => {
   setEnv();
-  assert.deepEqual([DOGS.metadata.dogs, DOGS.metadata.seats_cents, "child_seats" in DOGS.metadata, DOGS.total], ["1 small 2000, 2 large 9000", "6000", false, 39286]);
+  assert.deepEqual([DOGS.metadata.dogs, DOGS.metadata.seats_cents, "child_seats" in DOGS.metadata, DOGS.total], ["1 small 2000, 2 large 9000", "6000", false, 40307]);
   const session = paid(DOGS);
   const [customer, owner] = bookingLetters(session, SETTINGS);
-  const pay = ["Fare: $145.75", "Service fee: $17.49", "Tolls: $12.76", "Meet and greet: $25.00", "Child seats (3 x $20.00): $60.00", "Small dog (1 x $20.00): $20.00", "Large dog (2 x $45.00): $90.00", "Gratuity for your chauffeur (15%): $21.86", "Paid: $392.86"];
+  const pay = ["Fare: $153.79", "Service fee: $18.45", "Tolls: $12.76", "Meet and greet: $25.00", "Child seats (3 x $20.00): $60.00", "Small dog (1 x $20.00): $20.00", "Large dog (2 x $45.00): $90.00", "Gratuity for your chauffeur (15%): $23.07", "Paid: $403.07"];
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes("\nChild seats: 1 infant seat and 2 booster seats\nPets: 1 small dog and 2 large dogs\n"), letter.kind);
     assert.deepEqual(sectionOf(letter.text, letter.kind === "customer" ? "Your payment" : "Payment"), pay, letter.kind);
@@ -1158,7 +1158,7 @@ await test("a paid booking with bags names them in a Bags row right after the Pa
 });
 
 const LEGACY_KEYS = ["from_zone", "from_place", "to_zone", "to_place", "stop1_zone", "stop2_zone", "child_seats", "infant_seats", "toddler_seats", "booster_seats"];
-const LEGACY_WORST = { ref: "83558982", service: "distance", direction: "from-airport", airport: "jfk", class: "sprinter", vehicle: "sprinter-executive", from_text: "John F. Kennedy (JFK), Terminal 4", from_zone: "jfk", from_place: "jfk-t4", to_text: "1 Old Country Rd, Mineola, NY 11501, USA", to_zone: "outside", to_place: "ChIJ7cv00DwsDogRAMDACa2m4K8", stop1_text: "350 5th Ave, New York, NY 10118, USA", stop1_zone: "manhattan", stop2_text: "277 Bedford Ave, Brooklyn, NY 11211, USA", stop2_zone: "brooklyn", date: "2026-11-12", time: "07:30", pickup_at: "2026-11-12T12:30:00.000Z", return_date: "2026-11-15", return_time: "18:00", return_at: "2026-11-15T23:00:00.000Z", passengers: "12", flight: "DL 401", meet: "1", tip_percent: "0", legs: "2", miles: "33.6", minutes: "86", fare_cents: "74150", tax_cents: "8898", tolls_cents: "0", stops_cents: "4000", meet_cents: "2500", seats_cents: "24000", child_seats: "12", infant_seats: "4", toddler_seats: "4", booster_seats: "4", tip_cents: "4000", total_cents: "117548", rider: "other", name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", reach: "whatsapp", passenger_name: "Ben Ortiz", passenger_phone: "+44 20 7946 0958", sign_name: "Ortiz family", notes: "Kids aged 1, 3 and 6" };
+const LEGACY_WORST = { ref: "83558982", service: "distance", direction: "from-airport", airport: "jfk", class: "sprinter", vehicle: "sprinter-executive", from_text: "John F. Kennedy (JFK), Terminal 4", from_zone: "jfk", from_place: "jfk-t4", to_text: "1 Old Country Rd, Mineola, NY 11501, USA", to_zone: "outside", to_place: "ChIJ7cv00DwsDogRAMDACa2m4K8", stop1_text: "350 5th Ave, New York, NY 10118, USA", stop1_zone: "manhattan", stop2_text: "277 Bedford Ave, Brooklyn, NY 11211, USA", stop2_zone: "brooklyn", date: "2026-11-12", time: "07:30", pickup_at: "2026-11-12T12:30:00.000Z", return_date: "2026-11-15", return_time: "18:00", return_at: "2026-11-15T23:00:00.000Z", passengers: "12", flight: "DL 401", meet: "1", tip_percent: "0", legs: "2", miles: "33.6", minutes: "86", fare_cents: "78078", tax_cents: "9370", tolls_cents: "0", stops_cents: "4000", meet_cents: "2500", seats_cents: "24000", child_seats: "12", infant_seats: "4", toddler_seats: "4", booster_seats: "4", tip_cents: "4000", total_cents: "121948", rider: "other", name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", reach: "whatsapp", passenger_name: "Ben Ortiz", passenger_phone: "+44 20 7946 0958", sign_name: "Ortiz family", notes: "Kids aged 1, 3 and 6" };
 const legacyOf = (metadata) => {
   const out = { ...metadata };
   for (const [key, fields] of [["zones", "zone"], ["places", "place"]]) for (const part of (out[key] || "").split(", ").filter(Boolean)) out[`${part.split(" ")[0]}_${fields}`] = part.split(" ")[1];
@@ -1181,7 +1181,7 @@ const rebuilt = (session) => ({
 
 await test("a booking paid before the metadata was packed, with from_zone, from_place, to_zone, to_place, stop1_zone, stop2_zone, child_seats and the seat counts per type, rebuilds exactly the emails, the owner text, the calendar events, the refund note, the receipt and the confirmation page of the same booking written with zones, places and seats", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY });
-  assert.deepEqual([Object.keys(LEGACY_WORST).length, Object.keys(WORST.metadata).length, LEGACY_KEYS.filter((k) => k in WORST.metadata), WORST.total], [50, 43, [], 117548]);
+  assert.deepEqual([Object.keys(LEGACY_WORST).length, Object.keys(WORST.metadata).length, LEGACY_KEYS.filter((k) => k in WORST.metadata), WORST.total], [50, 43, [], 121948]);
   assert.deepEqual([WORST.metadata.zones, WORST.metadata.places, WORST.metadata.seats], ["from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8", "4 toddler, 4 infant, 4 booster"]);
   assert.deepEqual(legacyOf(WORST.metadata), LEGACY_WORST);
   assert.deepEqual(bookingData(WORST.metadata), { ...LEGACY_WORST, zones: WORST.metadata.zones, places: WORST.metadata.places, seats: WORST.metadata.seats });

@@ -66,9 +66,9 @@ const ldAnswers = (d) => Object.fromEntries([...d.querySelectorAll('script[type=
 const visible = (d, question) => squash([...d.querySelectorAll("details")].find((x) => squash(x.querySelector("summary").textContent) === question).querySelector(".acc__body").textContent);
 
 const TRIPS = [
-  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 391074], ["premium", 427675], ["first", 474300], ["sedan", 305540], ["electric", 459564], ["sprinter", 729204]], [729204, 1046227, 1192025, 1288941, 1336973]],
-  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 422799], ["premium", 463422], ["first", 513934], ["sedan", 329406], ["electric", 497793], ["sprinter", 795464]], [795464, 1135544, 1294577, 1400303, 1452721]],
-  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1354649], ["premium", 1486075], ["first", 1633178], ["sedan", 1047886], ["electric", 1592404], ["sprinter", 2554571]], [2554571, 3608830, 4114421, 4450561, 4617251]],
+  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 391074], ["premium", 448445], ["first", 554504], ["sedan", 351408], ["electric", 485694], ["sprinter", 853280]], [853280, 1046227, 1192025, 1288941, 1336973]],
+  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 422799], ["premium", 485614], ["first", 601930], ["sedan", 379438], ["electric", 526633], ["sprinter", 925063]], [925063, 1135544, 1294577, 1400303, 1452721]],
+  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1354649], ["premium", 1555981], ["first", 1929214], ["sedan", 1215826], ["electric", 1687980], ["sprinter", 2939674]], [2939674, 3608830, 4114421, 4450561, 4617251]],
 ];
 
 await test("DISTANCE_LIMITS and CANADA_CLASSES are gone, the long-trip and canada-class requests are gone, CANADA_SWAP_CLASSES is First Class, Electric Class and the Sprinters, and DRIVE_HOURS_FROM is the 120 minutes from which a drive reads in hours", () => {

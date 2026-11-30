@@ -1051,7 +1051,7 @@ await test("a Manhattan place labeled Hoboken, NJ never yields a ticket, and JFK
   assert.deepEqual(checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "price", reason: "", hold: "" });
   assert.deepEqual(trip.legs.map((leg) => [leg.from, leg.to, leg.reason, leg.ride]), [["jfk", "outside", "", { tenths: 168, minutes: 43 }]]);
   const price = priceTrip(trip);
-  assert.deepEqual([price.service, price.lines.map(({ label, cents }) => [label, cents]), price.total], ["distance", [["Fare", 14723], ["Service fee", 1767]], 16490], "JFK to New Jersey is priced by distance with the same service fee");
+  assert.deepEqual([price.service, price.lines.map(({ label, cents }) => [label, cents]), price.total], ["distance", [["Fare", 18015], ["Service fee", 2162]], 20177], "JFK to New Jersey is priced by distance with the same service fee");
 });
 
 await test("pick refuses a label whose own words contradict Place Details, and keeps genuine airport and FBO labels", async () => {
