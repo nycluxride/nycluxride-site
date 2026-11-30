@@ -111,10 +111,10 @@ await test("Midtown to the CN Tower, 491.3 miles and 526 minutes with $8.75 of t
   for (const fields of [typed, chosen]) {
     const options = await json({ ...fields, action: "options" });
     assert.deepEqual([options.kind, options.reason, options.pay, options.ride], ["options", "", true, { kind: "ok", minutes: 526, miles: 491.3, attribution: "Google Maps" }]);
-    assert.deepEqual(totals(options), [["suv", 241208], ["premium", 277169], ["first", 343395], ["sedan", 216252], ["electric", 300202], ["sprinter", 538025]]);
+    assert.deepEqual(totals(options), [["suv", 241208], ["premium", 263419], ["first", 295041], ["sedan", 188240], ["electric", 284458], ["sprinter", 449884]]);
     assert.ok(allPriced(options), JSON.stringify(options.classes));
     assert.deepEqual(lines(options), CANADA_LINES);
-    assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), [["sprinter-executive", 538025], ["sprinter-luxury-jet", 660465], ["sprinter-presidential", 753002], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
+    assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), [["sprinter-executive", 449884], ["sprinter-luxury-jet", 660465], ["sprinter-presidential", 753002], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
     assert.deepEqual(options.price.lines, [{ label: "Fare", cents: 214583 }, { label: "Service fee", cents: 25750 }, { label: "Tolls", cents: 875 }]);
     assert.equal(options.price.total_cents, 241208);
     assert.ok(decodeURIComponent(options.whatsapp).endsWith("\nTotal shown: $2,412.08"), options.whatsapp);
@@ -187,8 +187,8 @@ await test("the short-notice line wins over the Canada line: First Class from JF
 });
 
 for (const [name, from, tenths, minutes, drive, tolls, cars, sprinters] of [
-  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, "9 h 11 min", 1925, [["suv", 252509], ["premium", 290008], ["first", 359053], ["sedan", 226482], ["electric", 314010], ["sprinter", 561873]], [561873, 689511, 785977, 850081, 881825]],
-  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, "8 h 49 min", 875, [["suv", 245608], ["premium", 282218], ["first", 349671], ["sedan", 220215], ["electric", 305708], ["sprinter", 547101]], [547101, 671612, 765711, 828245, 859216]],
+  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, "9 h 11 min", 1925, [["suv", 252509], ["premium", 275633], ["first", 308308], ["sedan", 197061], ["electric", 297543], ["sprinter", 469944]], [469944, 689511, 785977, 850081, 881825]],
+  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, "8 h 49 min", 875, [["suv", 245608], ["premium", 268315], ["first", 300404], ["sedan", 191724], ["electric", 289637], ["sprinter", 458475]], [458475, 671612, 765711, 828245, 859216]],
 ]) {
   await test(`${name} to the CN Tower, ${tenths / 10} miles and ${minutes} minutes, over the old 500 mile limit, typed or picked, is priced and payable in all 10 cards on the long-distance card with its tolls, with the Canada line on First Class, Electric Class and the five Sprinters and not on the Executive Sedan, Business SUV or Business Premium SUV`, async () => {
     mocked();
@@ -223,7 +223,7 @@ await test("the CN Tower back to Midtown, 491.9 miles and 485 minutes with $25.5
   mocked();
   const back = await json({ ...BASE, from_text: TORONTO, to_text: MANHATTAN, action: "options" });
   assert.deepEqual([back.kind, back.reason, back.pay], ["options", "", true]);
-  assert.deepEqual(totals(back), [["suv", 242014], ["premium", 277786], ["first", 343859], ["sedan", 217261], ["electric", 300941], ["sprinter", 534193]]);
+  assert.deepEqual(totals(back), [["suv", 242014], ["premium", 264672], ["first", 296278], ["sedan", 190003], ["electric", 285176], ["sprinter", 452111]]);
   assert.ok(allPriced(back), JSON.stringify(back.classes));
   assert.deepEqual(lines(back), CANADA_LINES);
   assert.deepEqual(back.price.lines.at(-1), { label: "Tolls", cents: 2554 });

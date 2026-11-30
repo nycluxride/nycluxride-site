@@ -9,12 +9,14 @@ import {
   AIRPORT_FARES,
   AIRPORT_TOTALS,
   DISTANCE_RATES,
+  AIRPORT_DISTANCE_RATES,
   LONG_RATES,
   SHORT_MILES,
   LONG_MILES,
   TIME_CAP_PER_MILE,
   TIME_CAP_BASE,
   ROUTE_CAPS,
+  AIRPORT_PAIRS,
   CANADA_SWAP_CLASSES,
   DRIVE_HOURS_FROM,
   HAMPTONS_ZIPS,
@@ -456,7 +458,7 @@ async function driveTrip(trip, token, context) {
 const distanceTrip = (trip) => trip.trip_type === "one" && Array.isArray(trip.legs) && trip.legs.length > 0 && trip.legs.every((item) => (item.ride || item.flat) && !item.reason);
 export const serviceOf = (trip) => (trip.trip_type === "hour" ? "hourly" : distanceTrip(trip) ? "distance" : "airport");
 export const airportDistance = (trip) => distanceTrip(trip) && trip.legs.some((item) => item.airport);
-export const tollsIn = (trip) => distanceTrip(trip) && trip.legs.every((item) => item.flat || Number.isInteger((item.ride || {}).tolls));
+export const tollsIn = (trip) => distanceTrip(trip) && trip.legs.every((item) => item.flat || Number.isInteger((item.ride || {}).tolls) || pairTotal(rateKey(trip.class, trip.vehicle), item) !== null);
 export const flatPart = (trip) => (distanceTrip(trip) && trip.legs.some((item) => item.flat) ? (trip.legs.some((item) => item.flat && item.back) ? "return" : "out") : "");
 
 function vehicleFor(trip, cls) {
@@ -666,9 +668,9 @@ const cardFare = (rate, tenths, minutes) => rate.base + Math.round((tenths * rat
 
 export const billedMinutes = (tenths, minutes) => Math.min(minutes, Math.floor((TIME_CAP_PER_MILE * tenths) / 10 + TIME_CAP_BASE));
 
-export function distanceFare(key, tenths, driven) {
+export function distanceFare(key, tenths, driven, rates = DISTANCE_RATES) {
   const minutes = billedMinutes(tenths, driven);
-  const short = (at) => cardFare(DISTANCE_RATES[key], at, minutes);
+  const short = (at) => cardFare(rates[key], at, minutes);
   const long = (at) => cardFare(LONG_RATES[key], at, minutes);
   const [from, to] = [SHORT_MILES * 10, LONG_MILES * 10];
   const blend = (at) => Math.round(short(at) + ((long(at) - short(at)) * (at - from)) / (to - from));
@@ -682,9 +684,9 @@ export function priceDistance(key, ride, ...airports) {
   return priceRide(key, ride, airports);
 }
 
-export function priceRide(key, ride, airports = [], factor = 1) {
+export function priceRide(key, ride, airports = [], factor = 1, rates = DISTANCE_RATES) {
   const { tenths, minutes } = ride;
-  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(AIRPORT_FARES[key], airport)).map((airport) => AIRPORT_FARES[key][airport]));
+  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes, rates) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(AIRPORT_FARES[key], airport)).map((airport) => AIRPORT_FARES[key][airport]));
   const fee = feeOf(fare);
   const tolls = Number.isInteger(ride.tolls) ? ride.tolls : 0;
   return { fare, fee, tolls, total: fare + fee + tolls };
@@ -693,11 +695,16 @@ export function priceRide(key, ride, airports = [], factor = 1) {
 const cardOk = (rate, parts) => Boolean(rate) && parts.every((part) => Number.isInteger(rate[part]) && rate[part] >= 0);
 for (const key of RATE_KEYS) {
   const rate = has(DISTANCE_RATES, key) ? DISTANCE_RATES[key] : null;
-  const ok = cardOk(rate, ["base", "mile", "minute", "minimum"]) && rate.minimum > 0 && cardOk(has(LONG_RATES, key) && LONG_RATES[key], ["base", "mile", "minute"]);
+  const ok = cardOk(rate, ["base", "mile", "minute", "minimum"]) && rate.minimum > 0 && [LONG_RATES, AIRPORT_DISTANCE_RATES].every((table) => cardOk(has(table, key) && table[key], ["base", "mile", "minute"]));
   if (!ok) throw new Error(`distance-config ${key}`);
 }
-if (Object.keys(LONG_RATES).some((key) => !has(DISTANCE_RATES, key)) || !(Number.isInteger(SHORT_MILES) && Number.isInteger(LONG_MILES) && SHORT_MILES > 0 && LONG_MILES > SHORT_MILES)) throw new Error("distance-config");
+if ([LONG_RATES, AIRPORT_DISTANCE_RATES].some((table) => Object.keys(table).some((key) => !has(DISTANCE_RATES, key))) || !(Number.isInteger(SHORT_MILES) && Number.isInteger(LONG_MILES) && SHORT_MILES > 0 && LONG_MILES > SHORT_MILES)) throw new Error("distance-config");
 if (!/^\d+(\.\d+)?$/.test(FEE_PERCENT)) throw new Error("fee-config");
+const pairOk = ([pair, totals]) => {
+  const zones = pair.split("-");
+  return zones.length === 2 && zones[0] < zones[1] && zones.every((zone) => AIRPORT_PLACES.includes(zone)) && Object.entries(totals).every(([key, cents]) => RATE_KEYS.includes(key) && Number.isInteger(cents) && cents > 0);
+};
+if (!Object.entries(AIRPORT_PAIRS).every(pairOk)) throw new Error("pair-config");
 if (!(HAMPTONS_FACTOR >= 1) || !Object.keys(HAMPTONS_ZIPS).every((zip) => /^\d{5}$/.test(zip))) throw new Error("hamptons-config");
 if (!Number.isInteger(STOP_FEE_CENTS) || STOP_FEE_CENTS <= 0) throw new Error("stop-config");
 if (!CANADA_SWAP_CLASSES.length || !CANADA_SWAP_CLASSES.every((cls) => has(CLASSES, cls))) throw new Error("canada-config");
@@ -749,7 +756,18 @@ export const hamptonsTrip = (trip) => {
   return points.some(hamptonsEnd) && points.some(cityEnd);
 };
 const tripFactor = (trip) => (trip.trip_type === "one" && hamptonsTrip(trip) ? HAMPTONS_FACTOR : 1);
-const legPrice = (key, item, cap = null, factor = 1) => (item.ride && !item.flat ? capPrice(floorPrice(priceRide(key, item.ride, [item.from, ...(item.via || []), item.to], factor), flatFloor(key, item)), cap) : priceLeg(key, item.airport));
+export const rideRates = (item) => ([item.from, item.to].filter((zone) => AIRPORT_PLACES.includes(zone)).length === 1 && ![item.from, item.to].some((zone) => BOROUGHS.includes(zone)) ? AIRPORT_DISTANCE_RATES : DISTANCE_RATES);
+const pairTotal = (key, item) => {
+  const pair = [item.from, item.to].sort().join("-");
+  return !item.stops && !(item.via || []).length && has(AIRPORT_PAIRS, pair) && has(AIRPORT_PAIRS[pair], key) ? AIRPORT_PAIRS[pair][key] : null;
+};
+const legPrice = (key, item, cap = null, factor = 1) => {
+  if (!item.ride || item.flat) return priceLeg(key, item.airport);
+  const price = floorPrice(priceRide(key, item.ride, [item.from, ...(item.via || []), item.to], factor, rideRates(item)), flatFloor(key, item));
+  const pair = pairTotal(key, item);
+  const capped = capPrice(price, pair === null ? cap : pair);
+  return pair !== null && price.total > pair && capped.total === pair - 1 ? { ...capped, fee: capped.fee + 1, total: pair } : capped;
+};
 
 export function chargedLegs(trip, cls = trip.class) {
   const legs = trip.legs || legsOf(trip);

@@ -103,8 +103,8 @@ const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled 
 const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
 const FAQ_CANADA = "Yes. Every car drives to Toronto, Montreal and the rest of Ontario and Quebec. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
-const RATES_TITLE = "Car Service Rates and Airport Cost from $145 | NYC LUX RIDE";
-const RATES_DESCRIPTION = "Airport car service from $145 to LaGuardia, $170 to JFK or Teterboro and $180 to Newark, tolls and fees included. Hourly from $85 plus a 12% fee.";
+const RATES_TITLE = "Car Service Rates and Airport Cost from $110 | NYC LUX RIDE";
+const RATES_DESCRIPTION = "Airport car service from $110 to LaGuardia, $134 to JFK, $152 to Newark and $170 to Teterboro, tolls and fees included. Hourly from $85 plus a 12% fee.";
 const RATES_LEDE = "Airport transfers to or from anywhere in New York City are one flat price, with tolls and fees included. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
 const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
@@ -119,28 +119,29 @@ const RATES_FACTS = {
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices exclude the service fee, tolls and parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
-  ["How much does a car service to the airport cost?", "From $145 to LaGuardia, $170 to JFK or Teterboro and $180 to Newark in an Executive Sedan, from any New York City address. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Rides from outside the city show the total before you pay."],
-  ["How much is a car from Manhattan to JFK?", "$185 in a Business SUV from anywhere in New York City, with tolls, airport fees and the service fee included. Executive Sedan is $170, Business Premium SUV $220, Electric Class $250, First Class $310 and Luxury Sprinter from $450. A gratuity is optional."],
-  ["How much is a car to LaGuardia?", "$165 in a Business SUV from anywhere in New York City, with tolls, airport fees and the service fee included. Executive Sedan is $145, Business Premium SUV $190, Electric Class $215, First Class $250 and Luxury Sprinter from $450."],
+  ["How much does a car service to the airport cost?", "From $110 to LaGuardia, $134 to JFK, $152 to Newark and $170 to Teterboro in an Executive Sedan, from any New York City address. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Rides from outside the city show the total before you pay."],
+  ["How much is a car from Manhattan to JFK?", "$176 in a Business SUV from anywhere in New York City, with tolls, airport fees and the service fee included. Executive Sedan is $134, Business Premium SUV $220, Electric Class $238, First Class $304 and Luxury Sprinter from $428. A gratuity is optional."],
+  ["How much is a car to LaGuardia?", "$154 in a Business SUV from anywhere in New York City, with tolls, airport fees and the service fee included. Executive Sedan is $110, Business Premium SUV $190, Electric Class $201, First Class $248 and Luxury Sprinter from $428."],
   ["How much is a car service by the hour in NYC?", "From $85 per hour in an Executive Sedan and from $95 in a Business SUV, with a 3-hour minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."],
   ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan that's $255 plus the service fee, with tolls and parking after the ride."],
   ["When is my fare confirmed?", "We confirm your car, class and fare in writing before the day of your ride."],
 ];
 const RATES_CLASSES = [
-  ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "195", "165"],
-  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "220", "230", "190"],
-  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "310", "320", "250"],
-  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "180", "145"],
-  ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "215"],
-  ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "450 to $475", "485", "450"],
+  ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "176", "195", "183", "154"],
+  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "220", "230", "220", "190"],
+  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "304", "286", "283", "248"],
+  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "134", "152", "170", "110"],
+  ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "238", "250", "247", "201"],
+  ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "428", "485", "475", "428"],
 ];
-const RATES_AIRPORT_OFFERS = RATES_CLASSES.filter(([id]) => id !== "airport-sprinter").flatMap(([id, name, , far, ewr, lga]) => [
-  [`Airport transfer, JFK or Teterboro, ${name}`, id, far, ["JFK", "TEB"]],
+const RATES_AIRPORT_OFFERS = RATES_CLASSES.filter(([id]) => id !== "airport-sprinter").flatMap(([id, name, , jfk, ewr, teb, lga]) => [
+  [`Airport transfer, JFK, ${name}`, id, jfk, ["JFK"]],
   [`Airport transfer, Newark, ${name}`, id, ewr, ["EWR"]],
+  [`Airport transfer, Teterboro, ${name}`, id, teb, ["TEB"]],
   [`Airport transfer, LaGuardia, ${name}`, id, lga, ["LGA"]],
 ]);
 const RATES_SPRINTER_OFFERS = [
-  ["Executive Sprinter", "450", "485", ["JFK", "EWR", "TEB", "LGA"]],
+  ["Executive Sprinter", "428", "485", ["JFK", "EWR", "TEB", "LGA"]],
   ["Luxury Jet Sprinter", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
   ["Presidential Sprinter", "625", "685", ["JFK", "EWR", "TEB", "LGA"]],
   ["Limo Sprinter", "675", "735", ["JFK", "EWR", "TEB", "LGA"]],
@@ -409,10 +410,10 @@ check("rates.html: the airport table rows, columns and footer are exact", () => 
   const table = rates.document.getElementById("jfk").closest("table");
   assert.equal(table.id, "airport-rates");
   assert.equal(squash(table.querySelector("caption").textContent), "One way airport transfers to or from any New York City address, by vehicle class.");
-  assert.deepEqual([...table.querySelectorAll("thead th")].map((th) => squash(th.textContent)), ["Class and vehicles", "JFK and Teterboro", "Newark", "LaGuardia"]);
+  assert.deepEqual([...table.querySelectorAll("thead th")].map((th) => squash(th.textContent)), ["Class and vehicles", "JFK", "Newark", "Teterboro", "LaGuardia"]);
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
-  assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, far, ewr, lga]) => [id, name, vehicles, `$${far}`, `$${ewr}`, `$${lga}`]));
+  assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, jfk, ewr, teb, lga]) => [id, name, vehicles, `$${jfk}`, `$${ewr}`, `$${teb}`, `$${lga}`]));
   assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included."]);
 });
 
@@ -466,7 +467,7 @@ check("rates.html: the rate questions are exact and equal in the page and in jso
   assert.deepEqual(RATES_FAQ.map(([q]) => [q, visibleAnswer(rates, q)]), RATES_FAQ);
 });
 
-check("rates.html: the OfferCatalog has an airport offer per car class for JFK or Teterboro, for Newark and for LaGuardia and one per Sprinter with its lowest and highest total, tolls and fees included, then the hourly offers in class order with the Luxury Sprinter last, the fixed-price routes, meet and greet and the child seat at its price per seat", () => {
+check("rates.html: the OfferCatalog has an airport offer per car class for JFK, Newark, Teterboro and LaGuardia and one per Sprinter with its lowest and highest total, tolls and fees included, then the hourly offers in class order with the Luxury Sprinter last, the fixed-price routes, meet and greet and the child seat at its price per seat", () => {
   const catalog = rates.graph.find((n) => n["@type"] === "OfferCatalog");
   const airport = catalog.itemListElement.filter((o) => o.name.startsWith("Airport transfer"));
   assert.deepEqual(airport.map((o) => [o.name, o.url]), [...RATES_AIRPORT_OFFERS.map(([name, id]) => [name, `https://www.nycluxride.com/rates#${id}`]), ...RATES_SPRINTER_OFFERS.map(([name]) => [`Airport transfer, ${name}`, "https://www.nycluxride.com/rates#sprinter-airport"])]);
@@ -483,16 +484,16 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK o
     assert.deepEqual(o.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", price }, o.name);
     assert.deepEqual([].concat(o.areaServed).map((a) => [a["@type"], a.iataCode]), iata.map((c) => ["Airport", c]), o.name);
   });
-  assert.deepEqual(catalog.itemListElement.slice(0, 20), airport);
-  const hourly = catalog.itemListElement.slice(20);
+  assert.deepEqual(catalog.itemListElement.slice(0, 25), airport);
+  const hourly = catalog.itemListElement.slice(25);
   const ROUTE = "Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, North Bergen or Union City, ";
   assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
-  assert.deepEqual(hourly.slice(6, 11).map((o) => o.priceSpecification.maxPrice), ["211.43", "251.43", "354.29", "194.28", "285.72"]);
+  assert.deepEqual(hourly.slice(6, 11).map((o) => o.priceSpecification.maxPrice), ["204.30", "251.43", "291.62", "127.80", "276.08"]);
   assert.deepEqual(hourly.at(-3), { "@type": "Offer", name: "Child seat", description: "Child, infant or booster seat, charged once per booking", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price: "20", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price: "20" } });
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));
   const dog = (name, price) => ({ "@type": "Offer", name, description: "Charged once per booking. Service animals ride free", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price, priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price } });
   assert.deepEqual(hourly.slice(-2), [dog("Small dog", "20"), dog("Large dog", "45")]);
-  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s.price, s.minPrice, s.maxPrice]; }), [[undefined, "95", "100"], ["105", undefined, undefined], ["175", undefined, undefined], ["85", undefined, undefined], ["125", undefined, undefined]]);
+  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s.price, s.minPrice, s.maxPrice]; }), [[undefined, "95", "100"], ["105", undefined, undefined], ["137", undefined, undefined], ["85", undefined, undefined], ["125", undefined, undefined]]);
   assert.deepEqual(hourly[3].priceSpecification.eligibleQuantity, hourly[4].priceSpecification.eligibleQuantity);
   assert.deepEqual(hourly[4].url, "https://www.nycluxride.com/rates#electric-class");
 });

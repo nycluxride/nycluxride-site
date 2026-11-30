@@ -6,7 +6,7 @@ import { bookingLetters, bookingEvents, bookingText, reminderLetter } from "../a
 import { LABELS, NOTES } from "../api/_copy.mjs";
 import * as RATES from "../api/_rates.mjs";
 
-const { DISTANCE_RATES, LONG_RATES, SHORT_MILES, LONG_MILES, FEE_PERCENT, AIRPORT_TOTALS, AIRPORT_FARES, VEHICLES, CLASSES, TIME_CAP_PER_MILE, TIME_CAP_BASE } = RATES;
+const { DISTANCE_RATES, AIRPORT_DISTANCE_RATES, LONG_RATES, SHORT_MILES, LONG_MILES, FEE_PERCENT, AIRPORT_TOTALS, AIRPORT_FARES, VEHICLES, CLASSES, TIME_CAP_PER_MILE, TIME_CAP_BASE } = RATES;
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
@@ -42,18 +42,21 @@ function stripe(trip, price) {
 }
 const session = (metadata) => ({ id: "cs_test_feebands0000000000000001", livemode: false, status: "complete", payment_status: "paid", amount_total: Number(metadata.total_cents), currency: "usd", client_reference_id: metadata.ref, customer_details: { email: ME.email, name: ME.name, phone: ME.phone }, payment_intent: "pi_test_feebands0001", metadata });
 
-await test("the constants of api/_rates.mjs: a 12% fee, the short card under 50 miles with the owner's bases, the long card from 75 miles, every short minimum at its base but the Sprinters' (the Executive Sprinter's $350, the other four scaled by their hourly rate, as are their short and long cards) and the First Class $170, and billed minutes capped at 2.5 a mile plus 10", () => {
+await test("the constants of api/_rates.mjs: a 12% fee, the short card under 50 miles with the owner's bases, the long card from 75 miles, every short minimum at its base but the Sprinters' (the Executive Sprinter's $350, the other four scaled by their hourly rate, as are their short cards, and their long cards from the earlier Executive Sprinter long card) and the First Class $170, the airport card of AIRPORT_DISTANCE_RATES with its own base, mile and minute and the short card of the other four Sprinters, and billed minutes capped at 2.5 a mile plus 10", () => {
   assert.deepEqual([FEE_PERCENT, SHORT_MILES, LONG_MILES, TIME_CAP_PER_MILE, TIME_CAP_BASE], ["12", 50, 75, 2.5, 10]);
   assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, rate.base])), { suv: 8500, premium: 9500, first: 10500, sedan: 7500, electric: 10621, "sprinter-executive": 8000, "sprinter-luxury-jet": 9829, "sprinter-presidential": 11200, "sprinter-limo": 12114, "sprinter-white-limo": 12571 });
-  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [475, 80], first: [525, 90], sedan: [300, 50], electric: [442, 74], "sprinter-executive": [900, 145], "sprinter-luxury-jet": [1106, 178], "sprinter-presidential": [1260, 203], "sprinter-limo": [1363, 220], "sprinter-white-limo": [1414, 228] });
+  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [454, 65], first: [504, 90], sedan: [273, 42], electric: [442, 74], "sprinter-executive": [900, 145], "sprinter-luxury-jet": [1106, 178], "sprinter-presidential": [1260, 203], "sprinter-limo": [1363, 220], "sprinter-white-limo": [1414, 228] });
   for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, { "sprinter-executive": 35000, "sprinter-luxury-jet": 43000, "sprinter-presidential": 49000, "sprinter-limo": 53000, "sprinter-white-limo": 55000, first: 17000 }[key] || rate.base, key);
   assert.deepEqual(Object.keys(LONG_RATES), Object.keys(DISTANCE_RATES));
   assert.deepEqual(LONG_RATES.suv, { base: 0, mile: 410, minute: 25 });
-  assert.deepEqual(LONG_RATES["sprinter-executive"], { base: 7300, mile: 820, minute: 132 });
+  assert.deepEqual(LONG_RATES["sprinter-executive"], { base: 0, mile: 816, minute: 0 });
   for (const key of ["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) {
     const scale = (card) => Object.fromEntries(Object.entries(card).map(([part, cents]) => [part, Math.round((cents * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly)]));
-    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
+    assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale({ base: 7300, mile: 820, minute: 132 })], key);
+    assert.deepEqual(AIRPORT_DISTANCE_RATES[key], { base: DISTANCE_RATES[key].base, mile: DISTANCE_RATES[key].mile, minute: DISTANCE_RATES[key].minute }, key);
   }
+  assert.deepEqual(Object.keys(AIRPORT_DISTANCE_RATES), Object.keys(DISTANCE_RATES));
+  assert.deepEqual(Object.fromEntries(KEYS.map((key) => [key, AIRPORT_DISTANCE_RATES[key]])), { suv: { base: 8467, mile: 206, minute: 65 }, premium: { base: 5518, mile: 440, minute: 57 }, first: { base: 9881, mile: 418, minute: 90 }, sedan: { base: 6253, mile: 182, minute: 48 }, electric: { base: 10144, mile: 234, minute: 72 }, "sprinter-executive": { base: 7943, mile: 874, minute: 120 } });
   for (const name of ["NYC_TAX_PERCENT", "BCF_PERCENT"]) assert.equal(name in RATES, false, name);
 });
 
@@ -64,7 +67,7 @@ await test("under SHORT_MILES every class pays base + miles x per mile + billed 
       assert.equal(distanceFare(key, tenths, minutes), Math.max(rate.minimum, card(rate, tenths, minutes)), `${key} ${tenths} ${minutes}`);
     }
   }
-  assert.deepEqual([distanceFare("suv", 0, 0), distanceFare("sprinter-executive", 0, 0), distanceFare("premium", 161, 20)], [8500, 35000, 18748]);
+  assert.deepEqual([distanceFare("suv", 0, 0), distanceFare("sprinter-executive", 0, 0), distanceFare("premium", 161, 20)], [8500, 35000, 18109]);
   assert.deepEqual([distanceFare("suv", 22, 17), distanceFare("suv", 22, 15), distanceFare("suv", 22, 14)], [10355, 10355, 10290], "2.2 miles bills at most 15 minutes");
   assert.deepEqual([distanceFare("first", 9, 8), distanceFare("first", 0, 0)], [17000, 17000], "the lowest First Class ride stays $170");
 });
@@ -91,7 +94,7 @@ await test("from LONG_MILES every class pays the long card of LONG_RATES with no
       assert.equal(distanceFare(key, tenths, minutes), highest(key, tenths, minutes), `${key} ${tenths} ${minutes}`);
     }
   }
-  assert.deepEqual([distanceFare("suv", 960, 114), distanceFare("sedan", 2114, 262), distanceFare("sprinter-executive", 1296, 131)], [42210, 83458, 130864]);
+  assert.deepEqual([distanceFare("suv", 960, 114), distanceFare("sedan", 2114, 262), distanceFare("sprinter-executive", 1296, 131)], [42210, 74131, 105754]);
   assert.deepEqual([card(LONG_RATES.suv, 750, 90), distanceFare("suv", 750, 90), card(DISTANCE_RATES.suv, 500, 90)], [33000, 34350, 34350], "75 miles in 90 minutes costs what 50 miles in 90 minutes costs");
 });
 
@@ -112,9 +115,9 @@ await test("between 50 and 75 miles the fare moves on a straight line from the s
       for (let tenths = 490; tenths < 760; tenths++) assert.ok(Math.abs(distanceFare(key, tenths + 1, minutes) - distanceFare(key, tenths, minutes)) <= step, `${key} ${tenths} to ${tenths + 1} at ${minutes} min`);
     }
   }
-  assert.deepEqual([distanceFare("suv", 625, 60), card(DISTANCE_RATES.suv, 500, 60), distanceFare("sedan", 525, 64)], [32400, 32400, 25876], "62.5 miles in 60 minutes costs what 50 miles in 60 minutes costs");
+  assert.deepEqual([distanceFare("suv", 625, 60), card(DISTANCE_RATES.suv, 500, 60), distanceFare("sedan", 525, 64)], [32400, 32400, 24179], "62.5 miles in 60 minutes costs what 50 miles in 60 minutes costs");
   assert.deepEqual([distanceFare("suv", 500, 80), distanceFare("suv", 750, 100)], [33700, 35000], "a Business SUV ride of 75 miles and 100 minutes never costs less than 50 miles and 80 minutes");
-  assert.deepEqual([distanceFare("premium", 550, 110), distanceFare("premium", 750, 110)], [42050, 42050]);
+  assert.deepEqual([distanceFare("premium", 550, 110), distanceFare("premium", 750, 110)], [39350, 39350]);
 });
 
 await test("a longer trip never costs less: in every class the fare never falls as the miles or the minutes grow, from 0 to 100 miles and in 0 to 720 minutes", () => {
@@ -147,9 +150,9 @@ await test("the expected table at the probed routes, Wednesday 2 PM: the Busines
     assert.deepEqual([price.fee, price.total], [fee(price.fare), total], name);
   }
   const LONG = {
-    Philadelphia: [[960, 114, 3897], { suv: 51172, premium: 58262, first: 71265, sedan: 46233, electric: 62737, sprinter: 117093 }],
-    "Atlantic City": [[1296, 131, 3241], { suv: 66421, premium: 75864, first: 93290, sedan: 59882, electric: 81957, sprinter: 149809 }],
-    Boston: [[2114, 262, 807], { suv: 105218, premium: 120891, first: 149587, sedan: 94280, electric: 130723, sprinter: 241867 }],
+    Philadelphia: [[960, 114, 3897], { suv: 51172, premium: 55399, first: 67080, sedan: 43775, electric: 60718, sprinter: 91633 }],
+    "Atlantic City": [[1296, 131, 3241], { suv: 66421, premium: 72358, first: 85713, sedan: 55594, electric: 78772, sprinter: 121685 }],
+    Boston: [[2114, 262, 807], { suv: 105218, premium: 114415, first: 131949, sedan: 83834, electric: 124696, sprinter: 194009 }],
   };
   for (const [name, [[tenths, minutes, tolls], want]] of Object.entries(LONG)) {
     for (const cls of Object.keys(CLASSES)) assert.equal(priceRide(rateKey(cls), { tenths, minutes, tolls }).total, want[cls], `${name} ${cls}`);
@@ -187,18 +190,18 @@ await test("every priced ride shows one Service fee line of 12% of each ride's f
 
 await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.50 at Newark, $22.49 in First Class, Executive Sedan and Electric Class where a 12% fee to the cent cannot land on $22.50", () => {
   assert.deepEqual(AIRPORT_TOTALS, {
-    suv: { jfk: 18500, lga: 16500, ewr: 19500, teb: 18500 },
+    suv: { jfk: 17600, lga: 15400, ewr: 19500, teb: 18300 },
     premium: { jfk: 22000, lga: 19000, ewr: 23000, teb: 22000 },
-    first: { jfk: 31000, lga: 25000, ewr: 32000, teb: 31000 },
-    sedan: { jfk: 17000, lga: 14500, ewr: 18000, teb: 17000 },
-    electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
-    "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
+    first: { jfk: 30400, lga: 24800, ewr: 28600, teb: 28300 },
+    sedan: { jfk: 13400, lga: 11000, ewr: 15200, teb: 17000 },
+    electric: { jfk: 23800, lga: 20100, ewr: 25000, teb: 24700 },
+    "sprinter-executive": { jfk: 42800, lga: 42800, ewr: 48500, teb: 47500 },
     "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
     "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
     "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
     "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
   });
-  assert.deepEqual(AIRPORT_TOTALS.suv.lga, 16500, "LaGuardia in the Business SUV stays $165");
+  assert.deepEqual(AIRPORT_TOTALS.suv.lga, 15400, "LaGuardia in the Business SUV is $154");
   for (const [key, row] of Object.entries(AIRPORT_TOTALS)) {
     for (const [airport, total] of Object.entries(row)) {
       const split = priceLeg(key, airport);
@@ -213,7 +216,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   }
 });
 
-await test("a percent gratuity on a flat airport trip is that percent of the Fare line, so at 10, 15, 20 and 25% every class pays its AIRPORT_TOTALS value plus the gratuity, and the Business SUV at 25% pays $223.45 to JFK, $198.98 to LaGuardia and $233.51 to Newark", () => {
+await test("a percent gratuity on a flat airport trip is that percent of the Fare line, so at 10, 15, 20 and 25% every class pays its AIRPORT_TOTALS value plus the gratuity, and the Business SUV at 25% pays $212.44 to JFK, $185.53 to LaGuardia and $233.51 to Newark", () => {
   for (const cls of Object.keys(CLASSES)) {
     const key = rateKey(cls);
     for (const airport of Object.keys(AIRPORT_TOTALS[key])) {
@@ -225,7 +228,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
       }
     }
   }
-  assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 19898, 23351]);
+  assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [21244, 18553, 23351]);
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {
