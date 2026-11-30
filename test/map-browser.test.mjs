@@ -912,7 +912,7 @@ await check("M27 a New Jersey address to JFK: the caption reads 25.0 miles, abou
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
   assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total)), "every card shows its airport fare or its distance and time fare");
   assert.deepEqual(cards, ["$239.96", "$279.72", "$309.96", "$193.20", "$280.01", "$437.24", "$562.24", "$637.24", "$687.24", "$737.24"], "New Jersey to JFK carries the same 12% service fee in every car and every Sprinter");
-  assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), [...Array(5).fill("ride price"), ...Array(5).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 3 hours away, so each Sprinter shows Book 3 hours ahead under its price");
+  assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), ["ride price", "ride price", "Book 90 minutes ahead", "ride price", "ride price", ...Array(5).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 90 minutes away, so First Class shows Book 90 minutes ahead and each Sprinter Book 3 hours ahead under its price");
   assert.ok(!(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls"))));
   const [value, shifts] = await cls(p);
   assert.equal(value, 0, shifts.join(" | "));

@@ -597,7 +597,7 @@ await test("builder: expires_at is the creation time plus 1860 seconds", async (
 
 await test("builder: a checkout that can still be paid inside the last hour before pickup carries short_notice in the session and payment metadata only, never in the description or any text a receipt can show", async () => {
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
-  for (const [minutes, flag] of [[61, "1"], [90, "1"], [91, null], [24 * 60, null]]) {
+  for (const [minutes, flag] of [[30, "1"], [35, "1"], [61, "1"], [90, "1"], [91, null], [24 * 60, null]]) {
     const { params } = await build(DROPOFF, ON, "nonce-short-notice-0000", new Date(pickup - minutes * 60000));
     assert.equal(params.get("metadata[pickup_at]"), "2026-10-14T11:30:00.000Z");
     assert.deepEqual([params.get("metadata[short_notice]"), params.get("payment_intent_data[metadata][short_notice]")], [flag, flag], `${minutes} minutes before pickup`);
@@ -608,7 +608,7 @@ await test("builder: a checkout that can still be paid inside the last hour befo
 });
 
 await test("builder: short_notice is set only when paying at the end of the Checkout lifetime would leave less than PAID_NOTICE_MINUTES, 1 hour, before pickup", async () => {
-  assert.deepEqual([MIN_NOTICE_MINUTES, PAID_NOTICE_MINUTES], [90, 60]);
+  assert.deepEqual([MIN_NOTICE_MINUTES, PAID_NOTICE_MINUTES], [30, 60]);
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
   const flags = [];
   for (let ahead = 85 * 60000; ahead <= 100 * 60000; ahead += 7300) {
@@ -1138,7 +1138,7 @@ await test("handler: hourly options show the Business SUV vehicle chosen, its pr
 });
 
 await test("handler: a hold keeps the prices in options with pay false, and its WhatsApp text has the total shown", async () => {
-  for (const [env, fields, hold] of [[{}, STRIPE_JFK, "paused"], [LIVE, { ...STRIPE_JFK, ...nyAt(Date.now() + 30 * 60000) }, "short-notice"], [LIVE, { ...STRIPE_JFK, date: inDays(370) }, "far-ahead"], [{ ...LIVE, PAY_BLACKOUT_DATES: SOON }, STRIPE_JFK, "paused"]]) {
+  for (const [env, fields, hold] of [[{}, STRIPE_JFK, "paused"], [LIVE, { ...STRIPE_JFK, ...nyAt(Date.now() + 20 * 60000) }, "short-notice"], [LIVE, { ...STRIPE_JFK, date: inDays(370) }, "far-ahead"], [{ ...LIVE, PAY_BLACKOUT_DATES: SOON }, STRIPE_JFK, "paused"]]) {
     setEnv(env);
     const body = await slotted(async () => readJson(await post({ ...fields, action: "options" }), 200));
     assert.deepEqual([body.kind, body.hold, body.pay, body.reason, body.price.total_cents], ["options", hold, false, "", 18500], hold);
@@ -1149,9 +1149,9 @@ await test("handler: a hold keeps the prices in options with pay false, and its 
   assert.equal(calls.length, 0);
 });
 
-await test("handler: a pay post at the earliest slot of an answer passes the hold and reaches Stripe without short_notice, since paying at the end of the Checkout lifetime still leaves at least an hour", async () => {
+await test("handler: a pay post at the earliest slot of an answer, 35 to 45 minutes away, passes the hold and reaches Stripe with short_notice, since paying at the end of the Checkout lifetime leaves less than an hour, and the Checkout still ends before the pickup", async () => {
   setEnv(LIVE);
-  const soon = { ...STRIPE_JFK, ...nyAt(Date.now() + 30 * 60000) };
+  const soon = { ...STRIPE_JFK, ...nyAt(Date.now() + 20 * 60000) };
   const held = await slotted(async () => readJson(await post({ ...soon, action: "options" }), 200));
   assert.deepEqual([held.hold, held.pay], ["short-notice", false]);
   const at = await slotted(async () => readJson(await post({ ...STRIPE_JFK, ...held.earliest, action: "options" }), 200));
@@ -1162,18 +1162,47 @@ await test("handler: a pay post at the earliest slot of an answer passes the hol
   assert.deepEqual([sent.get("metadata[date]"), sent.get("metadata[time]")], [held.earliest.date, held.earliest.time]);
   const pickup = Date.parse(sent.get("metadata[pickup_at]"));
   assert.ok(pickup - Date.now() > (MIN_NOTICE_MINUTES + AUTO_LEAD_MINUTES - 1) * 60000, String(pickup - Date.now()));
-  assert.ok(pickup - Number(sent.get("expires_at")) * 1000 >= PAID_NOTICE_MINUTES * 60000, sent.get("expires_at"));
-  assert.equal(sent.get("metadata[short_notice]"), null);
+  assert.ok(pickup - Number(sent.get("expires_at")) * 1000 < PAID_NOTICE_MINUTES * 60000, sent.get("expires_at"));
+  assert.ok(pickup > Number(sent.get("expires_at")) * 1000, sent.get("expires_at"));
+  assert.deepEqual([sent.get("metadata[short_notice]"), sent.get("payment_intent_data[metadata][short_notice]")], ["1", "1"]);
 });
 
-await test("handler: the 90 minute notice holds pickups 30, 61 and 89 minutes away and lets one 91 minutes or 2 hours away pay online", async () => {
+await test("handler: the 30 minute notice holds pickups 10, 20 and 29 minutes away and lets one 31 minutes, 61 minutes or 2 hours away pay online", async () => {
   setEnv(LIVE);
   const options = async (minutes) => readJson(await post({ ...STRIPE_JFK, ...nyAt(Date.now() + minutes * 60000), action: "options" }), 200);
-  for (const minutes of [30, 61, 89]) assert.deepEqual(await options(minutes).then((b) => [b.hold, b.pay, b.price.total_cents]), ["short-notice", false, 18500], `${minutes} minutes`);
-  for (const minutes of [91.5, 120]) assert.deepEqual(await options(minutes).then((b) => [b.hold, b.pay, b.price.total_cents]), ["", true, 18500], `${minutes} minutes`);
-  const held = await readJson(await post({ ...STRIPE_JFK, ...nyAt(Date.now() + 89 * 60000), nonce: "nonce-notice-89-000001" }), 200);
-  assert.deepEqual([held.kind, held.reason, held.text], ["quote", "short-notice", "For a pickup within the next 90 minutes, email info@nycluxride.com or message us on WhatsApp."]);
+  for (const minutes of [10, 20, 29]) assert.deepEqual(await options(minutes).then((b) => [b.hold, b.pay, b.price.total_cents]), ["short-notice", false, 18500], `${minutes} minutes`);
+  for (const minutes of [31.5, 61, 120]) assert.deepEqual(await options(minutes).then((b) => [b.hold, b.pay, b.price.total_cents]), ["", true, 18500], `${minutes} minutes`);
+  const held = await readJson(await post({ ...STRIPE_JFK, ...nyAt(Date.now() + 29 * 60000), nonce: "nonce-notice-29-000001" }), 200);
+  assert.deepEqual([held.kind, held.reason, held.text], ["quote", "short-notice", "For a pickup within the next 30 minutes, email info@nycluxride.com or message us on WhatsApp."]);
   assert.equal(calls.length, 0);
+});
+
+await test("handler: forged pay posts are refused under each class's notice before any Stripe call, the Executive Sedan, Business SUV, Business Premium SUV and Electric Class with the short-notice quote under 30 minutes, First Class with first-notice under 90 minutes, and each pays online once past its notice", async () => {
+  setEnv(LIVE);
+  const tampered = { now: "2020-01-01T00:00:00.000Z", pickup_at: "2030-01-01T00:00:00.000Z", earliest: "2020-01-01 00:00", short_notice: "0", hold: "", reason: "" };
+  for (const cls of ["suv", "premium", "sedan", "electric"]) {
+    for (const fields of [{ ...STRIPE_JFK, class: cls, ...nyAt(Date.now() + 29 * 60000) }, { ...STRIPE_JFK, class: cls, ...nyAt(Date.now() + 29 * 60000), ...tampered }, { ...trip(HOURLY), ...ME, class: cls, vehicle: cls === "suv" ? "suv-suburban" : cls, ...nyAt(Date.now() + 29 * 60000) }]) {
+      const body = await readJson(await post({ ...fields, nonce: `nonce-forged-${cls}-0001` }), 200);
+      assert.deepEqual([body.kind, body.reason], ["quote", "short-notice"], `${cls} ${fields.trip_type}`);
+      assertRedirect(await formPost(fields), "/book#q-short-notice");
+    }
+  }
+  const refused = { kind: "invalid", code: "first-notice", field: "class", text: ERRORS["first-notice"].text };
+  for (const fields of [{ ...STRIPE_JFK, class: "first", ...nyAt(Date.now() + 89 * 60000) }, { ...STRIPE_JFK, class: "first", ...nyAt(Date.now() + 45 * 60000), ...tampered }, { ...STRIPE_JFK, class: "first", ...nyAt(Date.now() + 60 * 60000), return: "1", return_date: inDays(5), return_time: "18:00" }, { ...trip(HOURLY), ...ME, class: "first", vehicle: "first", ...nyAt(Date.now() + 60 * 60000) }]) {
+    assert.deepEqual(await readJson(await post({ ...fields, nonce: "nonce-forged-first-00001" }), 422), refused, JSON.stringify(fields));
+    assertRedirect(await formPost(fields), "/book#e-first-notice");
+  }
+  assert.equal(calls.length, 0);
+  for (const [i, cls] of ["suv", "premium", "sedan", "electric"].entries()) {
+    const paid = await readJson(await post({ ...STRIPE_JFK, class: cls, ...nyAt(Date.now() + 32 * 60000), nonce: `nonce-forged-pay-${cls}-01` }), 200);
+    assert.equal(paid.kind, "pay", cls);
+    assert.equal(calls.length, i + 1, cls);
+    assert.equal(formOf(calls.at(-1)).get("metadata[short_notice]"), "1", cls);
+  }
+  const first = await readJson(await post({ ...STRIPE_JFK, class: "first", ...nyAt(Date.now() + 91.5 * 60000), nonce: "nonce-forged-pay-first-01" }), 200);
+  assert.equal(first.kind, "pay");
+  assert.equal(calls.length, 5);
+  assert.equal(formOf(calls.at(-1)).get("metadata[class]"), "first");
 });
 
 const SPRINTER_KEYS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
@@ -1206,7 +1235,7 @@ await test("handler: options and quote turn every Sprinter off a minute short of
   assert.equal(calls.length, 0);
 });
 
-await test("handler: the other classes keep the 90 minute rule: an SUV, a sedan, an Electric Class car or First Class 2 hours or 2 hours 50 minutes away is priced and can pay, while the Sprinter on the same trip is refused", async () => {
+await test("handler: the other classes keep their own notice: an SUV, a sedan, an Electric Class car or First Class 2 hours or 2 hours 50 minutes away is priced and can pay, while the Sprinter on the same trip is refused", async () => {
   setEnv(LIVE);
   for (const ahead of [2 * 3600000, SPRINTER_MS - 600000]) {
     for (const cls of ["suv", "premium", "first", "sedan", "electric"]) {
@@ -1216,8 +1245,37 @@ await test("handler: the other classes keep the 90 minute rule: an SUV, a sedan,
     const sprinter = await readJson(await post({ ...sprinterAt(Date.now() + ahead), action: "options" }), 200);
     assert.deepEqual([sprinter.reason, sprinter.pay, sprinter.price], ["sprinter-notice", false, null], String(ahead));
   }
-  const held = await readJson(await post({ ...sprinterAt(Date.now() + 30 * 60000), action: "options" }), 200);
-  assert.deepEqual([held.reason, held.hold, held.pay, held.price], ["sprinter-notice", "short-notice", false, null], "under 90 minutes the Sprinter keeps both reasons");
+  const held = await readJson(await post({ ...sprinterAt(Date.now() + 20 * 60000), action: "options" }), 200);
+  assert.deepEqual([held.reason, held.hold, held.pay, held.price], ["sprinter-notice", "short-notice", false, null], "under 30 minutes the Sprinter keeps both reasons");
+  const between = await readJson(await post({ ...sprinterAt(Date.now() + 60 * 60000), action: "options" }), 200);
+  assert.deepEqual([between.reason, between.hold, between.pay, between.price], ["sprinter-notice", "", false, null], "an hour away the Sprinter keeps its notice");
+  assert.equal(calls.length, 0);
+});
+
+await test("handler: between 30 and 90 minutes away the Executive Sedan, Business SUV, Business Premium SUV and Electric Class price and pay, First Class shows its price with first-notice and cannot pay, and the Sprinters keep their notice with their prices", async () => {
+  setEnv(LIVE);
+  for (const minutes of [31, 60, 89]) {
+    const at = nyAt(Date.now() + minutes * 60000);
+    for (const cls of ["suv", "premium", "sedan", "electric"]) {
+      const body = await slotted(async () => readJson(await post({ ...STRIPE_JFK, ...at, class: cls, action: "options" }), 200));
+      assert.deepEqual([body.reason, body.hold, body.pay, body.price.total_cents], ["", "", true, AIRPORT_TOTALS[cls].jfk], `${cls} ${minutes}`);
+      assert.deepEqual(body.classes.map((c) => [c.class, c.total_cents, c.reason]), [["suv", 18500, ""], ["premium", 22000, ""], ["first", 31000, "first-notice"], ["sedan", 17000, ""], ["electric", 25000, ""], ["sprinter", null, "sprinter-notice"]], `${cls} ${minutes}`);
+      assert.deepEqual(body.vehicles.map((v) => [v.vehicle, v.total_cents, v.reason]), SPRINTER_KEYS.map((key) => [key, AIRPORT_TOTALS[key].jfk, "sprinter-notice"]), `${cls} ${minutes}`);
+    }
+    const first = await readJson(await post({ ...STRIPE_JFK, ...at, class: "first", action: "options" }), 200);
+    assert.deepEqual([first.kind, first.reason, first.hold, first.pay, first.price, first.selected.class], ["options", "first-notice", "", false, null, "first"], `first ${minutes}`);
+    assert.deepEqual(first.classes.find((c) => c.class === "first"), { class: "first", name: "First Class", seats: 3, total_cents: 31000, reason: "first-notice" }, `first ${minutes}`);
+    assert.ok(!decodeURIComponent(first.whatsapp).includes("Total shown"), `first ${minutes}`);
+    const quote = await readJson(await post({ ...STRIPE_JFK, ...at, class: "first", action: "quote" }), 200);
+    assert.deepEqual([quote.kind, quote.reason, quote.pay], ["options", "first-notice", false], `first quote ${minutes}`);
+  }
+  const big = await readJson(await post({ ...STRIPE_JFK, ...nyAt(Date.now() + 60 * 60000), passengers: "5", class: "suv", action: "options" }), 200);
+  assert.deepEqual(big.classes.find((c) => c.class === "first"), { class: "first", name: "First Class", seats: 3, total_cents: null, reason: "first-notice" }, "a First Class car too small for the group shows no price");
+  const hour = await readJson(await post({ ...trip(HOURLY), ...ME, ...nyAt(Date.now() + 60 * 60000), class: "first", vehicle: "first", action: "options" }), 200);
+  assert.deepEqual([hour.reason, hour.pay, hour.price, hour.classes.find((c) => c.class === "first").reason], ["first-notice", false, null, "first-notice"]);
+  const reason = await readJson(await post({ ...STRIPE_JFK, ...nyAt(Date.now() + 60 * 60000), from_text: "350 5th Ave", class: "first", action: "options" }), 200);
+  assert.deepEqual([reason.kind, reason.reason, reason.group, reason.heading, reason.text], ["quote", "first-notice", "first", HEADINGS.first, REASONS["first-notice"].text]);
+  assert.deepEqual(HEADINGS.first, "Book First Class 90 minutes ahead");
   assert.equal(calls.length, 0);
 });
 

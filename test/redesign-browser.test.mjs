@@ -335,7 +335,7 @@ for (const route of ["/faq", "/fleet", "/"]) {
     });
     const answers = await p.evaluate(() => document.body.textContent);
     check(`/faq: answers are in the static html, not javascript`, () => {
-      assert.match(answers, /Book online at least 90 minutes before pickup/);
+      assert.match(answers, /Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter/);
       assert.match(answers, /Can I bring my dog\?[\s\S]*Service animals ride free\./);
     });
   }

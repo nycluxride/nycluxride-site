@@ -787,7 +787,7 @@ await check("S25 Change the date then Enter on the first Sprinter day leaves onl
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search");
       const earliest = await p.evaluate(() => fetch("/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ trip_type: "one", from_text: "JFK", from_id: "jfk", to_text: "350 5th Ave, New York, NY 10118", date: "2030-01-01", time: "12:00", passengers: "1", class: "suv", action: "options" }) }).then((r) => r.json()).then((b) => b.earliest));
       const off = await p.$$eval("#bk-time option", (o) => o.filter((x) => x.value && x.disabled).map((x) => x.value));
-      assert.ok(off.every((v) => `${day} ${v}` < `${earliest.date} ${earliest.time}`), `an SUV on that day can take any time from the 90 minute online cutoff: ${JSON.stringify([off.at(-1), earliest])}`);
+      assert.ok(off.every((v) => `${day} ${v}` < `${earliest.date} ${earliest.time}`), `an SUV on that day can take any time from the 30 minute online cutoff: ${JSON.stringify([off.at(-1), earliest])}`);
       const all = await p.$$eval("#bk-time option", (o) => o.filter((x) => x.value).length);
       assert.ok(off.length < all - t.open.length, "the times a Sprinter can't take are back for the SUV");
     }
@@ -988,6 +988,83 @@ for (const width of [390, 1440]) {
     assert.deepEqual(await line(q), [true, CANADA_SWAP], "150 minutes away");
     assert.deepEqual(q.errors, []);
     await q.context().close();
+  });
+}
+
+const FIRST_BLOCK = [["q-first-notice", HEADINGS.first, REASONS["first-notice"].text]];
+const FIRST_AHEAD = ["ride price", "ride price", "Book 90 minutes ahead", "ride price", "ride price"];
+for (const width of [390, 1440]) {
+  await check(`S42 at ${width} a pickup an hour away prices and pays the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, dims First Class with its price and Book 90 minutes ahead, keeps a chosen First Class on the vehicle step with Book First Class 90 minutes ahead, Change the time and no price or pay button, and keeps the five Sprinters off with Book 3 hours ahead`, async () => {
+    const p = await open(soonUrl(slotAt(Date.now() + 60 * 60000), "&class=first"), { width, height: 900 });
+    await view(p);
+    await settled(p);
+    await p.waitForSelector("#q-first-notice", { state: "visible" });
+    const s = await notice(p);
+    assert.deepEqual(s.cards, [...CLASS_KEYS.map((cls) => [cls, cls === "first", cash(AIRPORT_TOTALS[cls].jfk)]), ...OFF]);
+    assert.deepEqual(s.ahead, [...FIRST_AHEAD, ...AHEAD]);
+    assert.deepEqual([await picked(p), s.blocks, s.shown, s.fix, s.bar, s.wide], [["first", ""], FIRST_BLOCK, QUIET, "Change the time", "Book First Class 90 minutes ahead", 0]);
+    assert.equal(await p.getByRole("radio", { name: `First Class ${cash(AIRPORT_TOTALS.first.jfk)} Book 90 minutes ahead`, exact: true }).count(), 1);
+    for (const cls of ["suv", "premium", "sedan", "electric"]) {
+      await p.click(`label[for="bk-c-${cls}"]`);
+      await priceShown(p);
+      await totalIs(p, AIRPORT_TOTALS[cls].jfk);
+      const on = await notice(p);
+      assert.deepEqual([on.blocks, on.shown.slice(0, 2), on.ahead.slice(2, 3), on.cards.slice(5)], [[], [true, true], ["Book 90 minutes ahead"], OFF], cls);
+    }
+    await p.click('label[for="bk-c-first"]');
+    await p.waitForSelector("#q-first-notice", { state: "visible" });
+    await settled(p);
+    assert.deepEqual([(await notice(p)).blocks, (await notice(p)).shown], [FIRST_BLOCK, QUIET]);
+    await p.click("#q-fix");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search");
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+}
+
+for (const width of [390, 1440]) {
+  await check(`S43 at ${width} the earliest pickup 35 to 45 minutes away fills in by itself, the Business SUV pays online there and the confirmation says the car is confirmed shortly, while First Class at that time keeps its price with Book 90 minutes ahead`, async () => {
+    const p = await open(`/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&class=suv`, { width, height: 900 });
+    await p.waitForFunction(() => document.getElementById("bk-date").value && document.getElementById("bk-time").value);
+    const [date, time] = await p.evaluate(() => [document.getElementById("bk-date").value, document.getElementById("bk-time").value]);
+    const ahead = await p.evaluate(([d, t]) => wi(d, t) - Date.now(), [date, time]);
+    assert.ok(ahead > 34 * 60000 && ahead <= 45 * 60000, `${date} ${time} is ${ahead / 60000} minutes away`);
+    await view(p);
+    await settled(p);
+    await priceShown(p);
+    await totalIs(p, AIRPORT_TOTALS.suv.jfk);
+    const s = await notice(p);
+    assert.deepEqual([s.blocks, s.shown.slice(0, 2), s.ahead], [[], [true, true], [...FIRST_AHEAD, ...AHEAD]]);
+    await p.click("#bk-next");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+    for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
+    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
+    await p.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent), null, { timeout: 15000 });
+    assert.equal(await p.textContent("#cf-total"), cash(AIRPORT_TOTALS.suv.jfk));
+    await p.waitForFunction(() => document.getElementById("cf-confirm").textContent === document.getElementById("cf-confirm").dataset.soon);
+    assert.equal(await p.textContent("#cf-confirm"), "Your pickup is soon, so we'll confirm your car and chauffeur in writing shortly.");
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
+  });
+}
+
+for (const width of [390, 1440]) {
+  await check(`S44 at ${width} five passengers an hour away see First Class as too small with Seats 3 like the Executive Sedan and Electric Class, not Book 90 minutes ahead, the Business SUV still pays, and back at three passengers First Class shows its price with Book 90 minutes ahead`, async () => {
+    const p = await open(soonUrl(slotAt(Date.now() + 60 * 60000), "&class=suv&passengers=5"), { width, height: 900 });
+    await view(p);
+    await settled(p);
+    await priceShown(p);
+    await totalIs(p, AIRPORT_TOTALS.suv.jfk);
+    const s = await notice(p);
+    assert.deepEqual(s.cards.slice(0, 5), [["suv", false, cash(AIRPORT_TOTALS.suv.jfk)], ["premium", false, cash(AIRPORT_TOTALS.premium.jfk)], ["first", true, "Seats 3"], ["sedan", true, "Seats 3"], ["electric", true, "Seats 3"]]);
+    assert.deepEqual([s.ahead.slice(0, 5), s.blocks, s.shown.slice(0, 2)], [["ride price", "ride price", "", "", ""], [], [true, true]]);
+    await pax(p, 3);
+    await p.waitForFunction(() => /\$/.test(document.getElementById("bk-p-first").textContent));
+    await settled(p);
+    const t = await notice(p);
+    assert.deepEqual([t.cards[2], t.ahead[2]], [["first", true, cash(AIRPORT_TOTALS.first.jfk)], "Book 90 minutes ahead"]);
+    assert.deepEqual(p.errors, []);
+    await p.context().close();
   });
 }
 

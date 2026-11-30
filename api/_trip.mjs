@@ -43,6 +43,7 @@ import {
   HOURS,
   PASSENGERS,
   MIN_NOTICE_MINUTES,
+  NOTICE_MINUTES,
   SPRINTER_NOTICE_HOURS,
   SPRINTER_BUSY_HOURS,
   FIRST_BUSY_HOURS,
@@ -281,7 +282,7 @@ export function sessionBusy(session, cls, pickupAt) {
 const sessionCanada = (session, cls) => CANADA_SWAP_CLASSES.includes(cls) && String((session.custom_text && session.custom_text.submit && session.custom_text.submit.message) || "").includes(CANADA_SWAP);
 export const sessionNote = (session, cls, pickupAt) => (sessionBusy(session, cls, pickupAt) ? BUSY_LINES[cls] : sessionCanada(session, cls) ? CANADA_SWAP : "");
 
-export const noticeReason = (trip, cls, now) => (cls === "sprinter" && validDate(trip.date) && TIME.test(trip.time) && nycToUtc(trip.date, trip.time).getTime() < Number(now) + SPRINTER_NOTICE_HOURS * HOUR_MS ? "sprinter-notice" : "");
+export const noticeReason = (trip, cls, now) => (has(NOTICE_MINUTES, cls) && NOTICE_MINUTES[cls] > MIN_NOTICE_MINUTES && validDate(trip.date) && TIME.test(trip.time) && nycToUtc(trip.date, trip.time).getTime() < Number(now) + NOTICE_MINUTES[cls] * MINUTE_MS ? `${cls}-notice` : "");
 
 function endsOf(trip) {
   if (trip.ends) return trip.ends;

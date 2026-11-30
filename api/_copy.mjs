@@ -1,6 +1,7 @@
-import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, CLASSES, CHILD_SEAT_LIMITS } from "./_rates.mjs";
+import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS } from "./_rates.mjs";
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
+export const FIRST_AHEAD = `Book ${CLASSES.first.name} at least ${NOTICE_MINUTES.first} minutes ahead.`;
 export const SPRINTER_SWAP = "If no Sprinter is free, we send two SUVs.";
 export const SPRINTER_BUSY = `Due to high demand, ${SPRINTER_SWAP[0].toLowerCase()}${SPRINTER_SWAP.slice(1)}`;
 export const FIRST_BUSY = "If no S-Class or BMW 7 Series is free, we send a Cadillac Escalade.";
@@ -22,6 +23,7 @@ export const HEADINGS = {
   price: "Get a price for this trip",
   phone: "Reserve this trip by email or WhatsApp",
   sprinter: `Book a Sprinter ${SPRINTER_NOTICE_HOURS} hours ahead`,
+  first: `Book ${CLASSES.first.name} ${NOTICE_MINUTES.first} minutes ahead`,
   bags: "Too many bags for this car",
 };
 export const REASONS = {
@@ -46,9 +48,10 @@ export const REASONS = {
   adult: { group: "phone", text: `A ${SUV} or ${PREMIUM} needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Choose another car, or send us the trip.` },
   "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, a ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
   "sprinter-notice": { group: "sprinter", text: `We need ${SPRINTER_NOTICE_HOURS} hours to arrange a Sprinter. Choose a later pickup or another car, or send us the trip.` },
+  "first-notice": { group: "first", text: `We need ${NOTICE_MINUTES.first} minutes to arrange ${CLASSES.first.name}. Choose a later pickup or another car, or send us the trip.` },
   paused: { group: "phone", text: "Online payment isn't available for this trip." },
   "clock-change": { group: "phone", text: "A pickup or return at this hour can't be booked online because the clocks change. Choose another time, or email info@nycluxride.com or message us on WhatsApp." },
-  "short-notice": { group: "phone", text: "For a pickup within the next 90 minutes, email info@nycluxride.com or message us on WhatsApp." },
+  "short-notice": { group: "phone", text: `For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, email info@nycluxride.com or message us on WhatsApp.` },
   "far-ahead": { group: "phone", text: "For a pickup or return more than a year from now, email info@nycluxride.com or message us on WhatsApp." },
 };
 export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link." };
@@ -69,6 +72,7 @@ export const ERRORS = {
   vehicle: { field: "vehicle", text: "Choose a vehicle." },
   "sprinter-hours": { field: "hours", text: "A Sprinter is booked for 4 hours or more." },
   "sprinter-notice": { field: "class", text: `${SPRINTER_AHEAD} Choose a later pickup or another car, or send us the trip.` },
+  "first-notice": { field: "class", text: `${FIRST_AHEAD} Choose a later pickup or another car, or send us the trip.` },
   flight: { field: "flight", text: "Type the flight number with letters and numbers only." },
   return_flight: { field: "return_flight", text: "Type the return flight number with letters and numbers only." },
   tip: { field: "tip", text: "Choose a gratuity from the list." },

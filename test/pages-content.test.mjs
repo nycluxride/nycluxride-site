@@ -424,8 +424,7 @@ for (const file of ["services.html", "locations.html", "blog.html"]) {
 const FREE = ["Free waiting", "45 minutes after a domestic landing, 60 after an international landing, 15 at any other pickup."];
 const HOUR = ["By the hour", "Any class, with a 3-hour minimum, or 4 hours in a Sprinter."];
 const CHILD = ["Child seats", `Child, infant and booster seats, ${SEAT}, charged at booking.`];
-const AHEAD = ["Booking ahead", "Online at least 90 minutes before pickup. Sooner by email or WhatsApp when a car is free."];
-const AHEAD_SPRINTER = [AHEAD[0], `${AHEAD[1]} Book a Sprinter at least 3 hours ahead.`];
+const AHEAD = ["Booking ahead", "Online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter. Sooner by email or WhatsApp when a car is free."];
 const PRICE = (area) => ["Airport price", `One total by class from any ${area}, with tolls, airport fees and the service fee included.`];
 const IN_AREA = { "midtown-manhattan": "in Midtown", manhattan: "in Manhattan", brooklyn: "in Brooklyn", queens: "in Queens", bronx: "in the Bronx", "staten-island": "on Staten Island", "financial-district": "in the Financial District", soho: "in SoHo", "upper-east-side": "on the Upper East Side", "upper-west-side": "on the Upper West Side", "long-island-city": "in Long Island City" };
 const RAILS = {};
@@ -433,7 +432,7 @@ for (const [slug, area] of Object.entries(IN_AREA)) RAILS[`locations/${slug}.htm
 for (const [slug, at] of [["jfk-airport", "JFK"], ["laguardia-airport", "LaGuardia"], ["newark-airport", "Newark"]]) RAILS[`locations/${slug}.html`] = [["Where we meet you", `How we meet you at ${at}`], ["Flight tracking", "We move the pickup if your flight lands early or late."], PRICE("New York City address"), FREE, CHILD, AHEAD];
 RAILS["locations/newark-airport.html"][2] = ["Airport price", "One total by class from any New York City address, with tolls, airport fees and the service fee included."];
 RAILS["chauffeur-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], PRICE("New York City address"), CHILD, AHEAD];
-RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with 10 large and 2 small bags."], HOUR, ["Sprinter by the hour", "Online, with a 4-hour minimum."], ["No smoking", "In any of our vehicles."], AHEAD_SPRINTER];
+RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with 10 large and 2 small bags."], HOUR, ["Sprinter by the hour", "Online, with a 4-hour minimum."], ["No smoking", "In any of our vehicles."], AHEAD];
 RAILS["black-car-service-brooklyn.html"] = [PRICE("address in Brooklyn"), FREE, HOUR, CHILD, AHEAD];
 const DISTANCE = ["Your price", "You see the price when you book, and you can pay online."];
 const DOGS = ["Dogs", "Small and large dogs, charged once per booking. Service animals ride free."];
@@ -461,7 +460,7 @@ RAILS["private-jet-car-service-nyc.html"] = [["Airfields", "Six private airfield
 RAILS["roadshow-transportation-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Where it starts", "Any address in the five boroughs, JFK or LaGuardia."], ["Between meetings", "The same car and chauffeur stay with you all day."], ["Accounts", "Monthly billing for companies that book often."], AHEAD];
 RAILS["sprinter-van-service-nyc.html"] = [["Seats", "Up to 14 passengers in one van."], ["Bags", "10 large and 2 small bags."], ["Your price", "Airport transfers have a flat price. Other Sprinter trips show their price when you book."], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Booking ahead", "Book a Sprinter at least 3 hours ahead."]];
 RAILS["cruise-terminal-car-service-nyc.html"] = [["Terminals", "Manhattan, Brooklyn and Cape Liberty in Bayonne."], DISTANCE, ["Pier to airport", PRICE("New York City address")[1]], CHILD, AHEAD];
-RAILS["wedding-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Wedding party", "Up to 14 guests in one Luxury Sprinter."], ["Outside the city", DISTANCE[1]], CHILD, AHEAD_SPRINTER];
+RAILS["wedding-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Wedding party", "Up to 14 guests in one Luxury Sprinter."], ["Outside the city", DISTANCE[1]], CHILD, AHEAD];
 RAILS["car-service-with-car-seat-nyc.html"] = [CHILD, ["How to ask", "Choose the seats when you book online, or tell us by phone, email or WhatsApp."], ["Passengers", "Count children and infants as passengers."], PRICE("New York City address"), FREE];
 
 for (const [file, rows] of Object.entries(RAILS)) {

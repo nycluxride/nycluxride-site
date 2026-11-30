@@ -6,7 +6,7 @@ import { JSDOM } from "jsdom";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
-const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
+const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
 const { REASONS, ERRORS, NOTES, POLICY } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
@@ -293,11 +293,11 @@ check("the pickup that fills in by itself (owner request 2) is the first slot MI
   const guard = SRC.match(/ED\.value\+" "\+ET\.value<ny\(Date\.now\(\)\+AO\+([\de.]+)\+([\de.]+)\)/);
   assert.ok(guard, "no guard");
   assert.deepEqual([Number(guard[1]), Number(guard[2])], [MIN_NOTICE_MINUTES * 6e4, AUTO_GUARD_MINUTES * 6e4]);
-  assert.match(SRC, /NW=\(\)=>ny\(Date\.now\(\)\+54e5\+59999\)/);
+  assert.match(SRC, /NW=\(\)=>ny\(Date\.now\(\)\+18e5\+59999\)/);
   assert.doesNotMatch(SRC, /NLR-/);
 });
 
-check("the price box and the confirmation receipt (owner change 2) hold the Service fee and Tolls labels in their skeletons, the same in every class hint on Tolls, and no sales tax, Black Car Fund, airport fees or workers' compensation line, and the notice copy says 90 minutes", () => {
+check("the price box and the confirmation receipt (owner change 2) hold the Service fee and Tolls labels in their skeletons, the same in every class hint on Tolls, and no sales tax, Black Car Fund, airport fees or workers' compensation line, and the notice copy says 30 minutes, 90 minutes for First Class and 3 hours for a Sprinter", () => {
   assert.match(PAY, /\(PLN\|\|\["Fare","Service fee"\]\.concat\(tl\(\)\?\["Tolls"\]:\[\]\)\)/);
   assert.match(PAY, /nl\(\$\("price-notes"\)\.dataset\[ap\(\)\|\|sq\(\)&&tl\(\)\?"airport":tl\(\)\?"returnFlat":AP\(\)\?"waiting":one\(\)\?"distance":"hourly"\]/, "a trip whose stops take the stop fee has the notes of the same trip without the stops, a trip with an airport on its route priced over the whole route has the notes of an airport trip priced by distance, and while a trip priced by distance loads its note never says tolls come after the ride");
   assert.match(PAY, /ap=\(\)=>AP\(\)&&!ns&&!EN\.some\(k=>zv\(C\[k\]\)=="outside"\),sq=\(\)=>one\(\)&&ns&&\(za\("from"\)!=za\("to"\)\|\|!AP\(\)\),tl=\(\)=>ap\(\)\|\|one\(\)&&ns&&za\("to"\)!=za\("from"\)&&zv\(C\.to\)!="outside"&&zv\(C\.from\)!="outside"/, "before the first answer only a trip with no stop is an airport transfer at the flat rate, a trip with stops expects the stop fee when the trip without the stops is an airport transfer or runs between two addresses, with the tolls line when it is an airport transfer, and a trip between two airports or between two addresses by an airport stop expects its whole route");
@@ -308,15 +308,22 @@ check("the price box and the confirmation receipt (owner change 2) hold the Serv
   assert.match(DONE, /"Service fee",\.\.\.!f\|\|y\?\["Tolls"\]:\[\]/);
   assert.match(DONE, /y=o&&\(b\.ln\|\|\["Tolls"\]\)\.some\(l=>\/\^Tolls\/\.test\(l\)\)/, "a saved Service fee line never counts as a tolls line");
   for (const s of [SRC, DONE]) assert.doesNotMatch(s, /sales tax|Black Car Fund|Taxes and fees|airport fees|workers' compensation|next hour|an hour away/i);
-  assert.ok(PAY.includes('"short-notice":["Less than 90 minutes away","Change the time"]'));
+  assert.ok(PAY.includes('"short-notice":["Less than 30 minutes away","Change the time"]'));
+  assert.equal(NOTICE_MINUTES.first * 6e4, 54e5);
+  assert.ok(PAY.includes('F9=y=>y=="first"&&!!ET.value&&ny(Date.now()+AO+54e5+59999)>ED.value+" "+ET.value'), "First Class cards use its 90 minutes from the corrected clock");
+  assert.ok(PAY.includes('z=S9(i.value)?"Book 3 hours ahead":!x&&F9(i.value)&&"Book 90 minutes ahead"'), "a Sprinter or First Class card under its notice keeps its price and says how far ahead to book, and a First Class car too small for the group says its seats");
+  assert.ok(PAY.includes(`"first-notice":["Book First Class ${NOTICE_MINUTES.first} minutes ahead","Change the time"]`));
+  assert.ok(PAY.includes('"Book First Class at least 90 minutes ahead."'));
+  assert.ok(PAY.includes('CL[k]=S9(k)||F9(k)?c:') && PAY.includes('if(c&&c.reason&&(c.total_cents==null||c.reason=="first-notice")){qb(c.reason)') && PAY.includes('r=QK||HO||(c.total_cents===null||c.reason=="first-notice")&&c.reason||""'), "the chosen First Class card shows its request block while its price stays on the card");
   assert.equal(SPRINTER_NOTICE_HOURS * 36e5, 108e5);
   assert.equal(SPRINTER_BUSY_HOURS * 36e5, 864e5);
   assert.ok(PAY.includes('S9=y=>y=="sprinter"&&ED.value+" "+ET.value<(SF||ny(Date.now()+AO+108e5+59999))'), "the cards use the server's first Sprinter minute, or SPRINTER_NOTICE_HOURS from the corrected clock before the first answer");
-  assert.ok(PAY.includes(`'<span class="bk-fig">Book ${SPRINTER_NOTICE_HOURS} hours ahead</span>'`));
+  assert.ok(PAY.includes(`ih(p,z?v?h.replace(/scope">[^<]*/,'scope">'+z):'<span class="bk-fig">'+z+"</span>":`));
   assert.ok(PAY.includes(`"sprinter-notice":["Book a Sprinter ${SPRINTER_NOTICE_HOURS} hours ahead","Change the date"]`));
-  assert.ok(PAY.includes('(e=>e&&(SF=e.date+" "+e.time))(r.sprinter_from)') && PAY.includes('if(r.code=="sprinter-notice")return SU(""),op("options")'));
-  assert.ok(PAY.includes('"For a pickup within the next 90 minutes, email or WhatsApp us."'));
-  assert.ok(SRC.includes('<p class="bk-cal__note">For a pickup within the next 90 minutes, email or WhatsApp us.</p>'));
+  assert.ok(PAY.includes('(e=>e&&(SF=e.date+" "+e.time))(r.sprinter_from)') && PAY.includes('if(/^(sprinter|first)-notice$/.test(r.code))return SU(""),op("options")'));
+  assert.ok(PAY.includes('"For a pickup within the next 30 minutes, email or WhatsApp us."'));
+  assert.ok(SRC.includes('<p class="bk-cal__note">For a pickup within the next 30 minutes, email or WhatsApp us.</p>'));
+  assert.doesNotMatch(SRC, /(within the next|Less than) 90 minutes/);
 });
 
 check("the child seat limits: each class card carries the limits of CHILD_SEAT_LIMITS, pay.js turns a card off with a short reason for too many child seats, no adult or too many seats with one adult, the selected card shows the request block, the fix picks the first car that fits, and a seat change marks the cards at once", () => {
@@ -326,7 +333,7 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('KQ=()=>{let c=kc(),d=c&&c.parentNode.dataset;return d&&d.kidsp?kl(d):99}'));
   assert.ok(PAY.includes('KG=()=>{let e=$("e-child_seats"),n=SN(),m=KQ();KE=KE||e.textContent;tc(e,n<PA.value&&n>=m?"A "+N("n-"+kk()).textContent+" with "+PA.value+" passengers takes "+(m?"up to "+m+" child seat"+(m>1?"s":""):"no child seats")+".":KE)}'), "More pressed at the SUV limit says how many child seats the car takes with that many passengers");
   assert.ok(PAY.includes('Kx=(k,l)=>k=="too-many-bags"?"Too many bags for this car":k=="adult"?"Needs an adult":(k=="one-adult"?"Fits "+l.dataset.kids1+" with 1 adult":(k=kl(l.dataset))?"Fits "+k+" child seat"+(k>1?"s":""):"No room for child seats")'));
-  assert.ok(PAY.includes('fc=n=>[...F.querySelectorAll("[name=class]")].find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!KR(i.parentNode))'));
+  assert.ok(PAY.includes('fc=n=>[...F.querySelectorAll("[name=class]")].find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!F9(i.value)&&!KR(i.parentNode))'));
   assert.ok(PAY.includes('y?{total_cents:null,reason:y}:c.reason?{}:c}'));
   assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags)$/,') && PAY.includes('BN="Too many bags for any of our cars. Send us the trip.",'));
   assert.ok(PAY.includes('qh=(c,l)=>CF.test(c.reason)?null:'));

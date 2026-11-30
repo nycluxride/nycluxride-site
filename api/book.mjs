@@ -62,7 +62,7 @@ function classList(trip, tripReason, now) {
   return Object.keys(CLASSES).map((cls) => {
     const reason = tripReason || noticeReason(trip, cls, now) || classReason(trip, cls);
     const busy = reason ? "" : busyNote(cls, pickup, now) ? BUSY_NOTES[cls] : canadaNote(trip, cls);
-    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: reason ? null : classTotal(rideOnly(trip), cls), reason, ...(busy && { busy }) };
+    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: !reason || reason === "first-notice" ? classTotal(rideOnly(trip), cls) : null, reason, ...(busy && { busy }) };
   });
 }
 

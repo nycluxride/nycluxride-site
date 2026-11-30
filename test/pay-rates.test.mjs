@@ -478,8 +478,9 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
 });
 
 test("the reason sentences agree with MIN_NOTICE_MINUTES, HOURS and MAX_ADVANCE_DAYS", () => {
-  assert.equal(MIN_NOTICE_MINUTES, 90);
+  assert.equal(MIN_NOTICE_MINUTES, 30);
   assert.ok(REASONS["short-notice"].text.startsWith(`For a pickup within the next ${MIN_NOTICE_MINUTES} minutes,`), REASONS["short-notice"].text);
+  assert.equal(REASONS["first-notice"].text, "We need 90 minutes to arrange First Class. Choose a later pickup or another car, or send us the trip.");
   assert.ok(REASONS["hours-range"].text.includes(`${HOURS.min} to ${HOURS.max} hours`), REASONS["hours-range"].text);
   assert.equal(MAX_ADVANCE_DAYS, 365);
   assert.match(REASONS["far-ahead"].text, /\b(1|a|one) year\b/);

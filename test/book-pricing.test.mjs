@@ -334,26 +334,67 @@ await test("in the second pass of the repeated hour when the clocks go back, a p
   for (const [now, date, time] of [["2026-11-01T06:10:00.000Z", "2026-11-01", "01:05"], ["2026-11-01T06:10:00.000Z", "2026-11-01", "00:50"], ["2027-03-14T07:40:00.000Z", "2027-03-14", "02:30"], ["2026-11-02T06:10:00.000Z", "2026-11-02", "01:05"]]) await isError({ ...BASE, date, time }, "date-past", ON, new Date(now));
 });
 
-await test("short-notice within 90 minutes of the earliest pickup, 89 minutes away is short notice and 90 or 91 is priced, far-ahead beyond 365 days", async () => {
+await test("short-notice within 30 minutes of the earliest pickup, 29 minutes away is short notice and 30 or 31 is priced, far-ahead beyond 365 days", async () => {
   await isHold({ ...BASE, date: "2026-10-01", time: "12:10" }, "short-notice");
-  await isHold({ ...BASE, date: "2026-10-01", time: "13:00" }, "short-notice");
-  await isHold({ ...BASE, date: "2026-10-01", time: "13:29" }, "short-notice");
-  await isHold({ ...BASE, date: "2026-10-01", time: "13:30" }, "");
-  await isHold({ ...BASE, date: "2026-10-01", time: "13:31" }, "");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:20" }, "short-notice");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:29" }, "short-notice");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:30" }, "");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:31" }, "");
+  await isHold({ ...BASE, date: "2026-10-01", time: "13:00" }, "");
   await isHold({ ...BASE, date: "2026-10-01", time: "18:00" }, "");
   await isHold({ ...BASE, date: "2026-10-02", time: "11:00" }, "");
   await isHold({ ...BASE, date: "2027-10-01", time: "12:00" }, "");
   await isHold({ ...BASE, date: "2027-10-01", time: "12:01" }, "far-ahead");
-  await isHold({ ...HOURLY, date: "2026-10-01", time: "13:29" }, "short-notice");
-  await isHold({ ...HOURLY, date: "2026-10-01", time: "13:31" }, "");
-  await isHold({ ...BASE, date: "2026-10-01", time: "13:31", return: "1", return_date: "2026-10-01", return_time: "18:00" }, "");
+  await isHold({ ...HOURLY, date: "2026-10-01", time: "12:29" }, "short-notice");
+  await isHold({ ...HOURLY, date: "2026-10-01", time: "12:31" }, "");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:31", return: "1", return_date: "2026-10-01", return_time: "18:00" }, "");
+  await isHold({ ...BASE, date: "2026-10-01", time: "12:29", return: "1", return_date: "2026-10-01", return_time: "18:00" }, "short-notice");
 });
 
-await test("the online notice is MIN_NOTICE_MINUTES, 90 minutes, checked against the instant: 89 minutes 59 seconds away is short notice, 90 and 91 minutes are priced", async () => {
-  assert.equal(MIN_NOTICE_MINUTES, 90);
+await test("the online notice is MIN_NOTICE_MINUTES, 30 minutes, the shortest of NOTICE_MINUTES, checked against the instant: 29 minutes 59 seconds away is short notice, 30 and 31 minutes are priced", async () => {
+  assert.equal(MIN_NOTICE_MINUTES, 30);
+  assert.deepEqual(RATES.NOTICE_MINUTES, { suv: 30, premium: 30, first: 90, sedan: 30, electric: 30, sprinter: 180 });
+  assert.deepEqual(Object.keys(RATES.NOTICE_MINUTES).sort(), Object.keys(CLASSES).sort());
+  assert.equal(MIN_NOTICE_MINUTES, Math.min(...Object.values(RATES.NOTICE_MINUTES)));
+  assert.equal(RATES.NOTICE_MINUTES.sprinter, SPRINTER_NOTICE_HOURS * 60);
   assert.equal("MIN_NOTICE_HOURS" in RATES, false);
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
-  for (const [ahead, hold] of [[89 * 60000, "short-notice"], [90 * 60000 - 1000, "short-notice"], [90 * 60000, ""], [91 * 60000, ""]]) await isHold(BASE, hold, ON, new Date(pickup - ahead));
+  for (const [ahead, hold] of [[29 * 60000, "short-notice"], [30 * 60000 - 1000, "short-notice"], [30 * 60000, ""], [31 * 60000, ""]]) await isHold(BASE, hold, ON, new Date(pickup - ahead));
+});
+
+await test("each class at 29, 30, 89 and 90 minutes: the Executive Sedan, Business SUV, Business Premium SUV and Electric Class pay from 30 minutes, First Class gets first-notice under 90 minutes, a Sprinter keeps sprinter-notice, and under 30 minutes every class also gets short-notice", async () => {
+  const pickup = Date.parse("2026-10-14T11:30:00.000Z");
+  const want = {
+    suv: [["", "short-notice"], ["", ""], ["", ""], ["", ""]],
+    premium: [["", "short-notice"], ["", ""], ["", ""], ["", ""]],
+    sedan: [["", "short-notice"], ["", ""], ["", ""], ["", ""]],
+    electric: [["", "short-notice"], ["", ""], ["", ""], ["", ""]],
+    first: [["first-notice", "short-notice"], ["first-notice", ""], ["first-notice", ""], ["", ""]],
+    sprinter: [["sprinter-notice", "short-notice"], ["sprinter-notice", ""], ["sprinter-notice", ""], ["sprinter-notice", ""]],
+  };
+  for (const [cls, rows] of Object.entries(want)) {
+    const fields = { ...BASE, class: cls, ...(cls === "sprinter" && { passengers: "8" }) };
+    for (const [i, minutes] of [29, 30, 89, 90].entries()) {
+      const [reason, hold] = rows[i];
+      assert.deepEqual((await run(fields, ON, new Date(pickup - minutes * 60000))).result, { kind: "price", reason, hold }, `${cls} ${minutes} minutes`);
+      assert.equal(noticeReason(fields, cls, pickup - minutes * 60000), reason, `${cls} ${minutes} minutes`);
+    }
+  }
+  assert.deepEqual([noticeReason(BASE, "first", pickup - 90 * 60000 + 1), noticeReason(BASE, "first", pickup - 90 * 60000), noticeReason({ ...BASE, date: "", time: "" }, "first", pickup), noticeReason(BASE, "limo", pickup)], ["first-notice", "", "", ""]);
+});
+
+await test("First Class follows its 90 minute notice on the first pickup of a round trip and by the hour, while the other cars pay from 30 minutes", async () => {
+  const pickup = Date.parse("2026-10-14T11:30:00.000Z");
+  const back = { return: "1", return_date: "2026-10-14", return_time: "18:00" };
+  for (const [fields, label] of [[{ ...BASE, ...back }, "round trip"], [{ ...HOURLY }, "by the hour"], [{ ...FROM_JFK }, "from the airport"]]) {
+    for (const cls of ["suv", "premium", "sedan", "electric"]) {
+      assert.deepEqual((await run({ ...fields, class: cls }, ON, new Date(pickup - 30 * 60000))).result, { kind: "price", reason: "", hold: "" }, `${label} ${cls}`);
+      assert.deepEqual((await run({ ...fields, class: cls }, ON, new Date(pickup - 29 * 60000))).result, { kind: "price", reason: "", hold: "short-notice" }, `${label} ${cls}`);
+    }
+    assert.deepEqual((await run({ ...fields, class: "first" }, ON, new Date(pickup - 89 * 60000))).result, { kind: "price", reason: "first-notice", hold: "" }, `${label} first`);
+    assert.deepEqual((await run({ ...fields, class: "first" }, ON, new Date(pickup - 90 * 60000))).result, { kind: "price", reason: "", hold: "" }, `${label} first`);
+  }
+  assert.deepEqual((await run({ ...BASE, class: "first", return: "1", return_date: "2026-10-14", return_time: "12:00" }, ON, new Date(pickup - 2 * 3600000))).result, { kind: "price", reason: "", hold: "" }, "a return 30 minutes after the pickup is not the first pickup");
 });
 
 await test("a Sprinter needs SPRINTER_NOTICE_HOURS, 3 hours, checked against the instant of the first pickup: 2 hours 59 minutes and 2 hours 59 minutes 59 seconds away are sprinter-notice, 3 hours and 3 hours 1 minute are priced, for each Sprinter", async () => {
@@ -368,7 +409,7 @@ await test("a Sprinter needs SPRINTER_NOTICE_HOURS, 3 hours, checked against the
   assert.deepEqual([noticeReason(BASE, "sprinter", pickup - 3 * H + 1), noticeReason(BASE, "sprinter", pickup - 3 * H), noticeReason(BASE, "suv", pickup - H), noticeReason({ ...BASE, date: "", time: "" }, "sprinter", pickup)], ["sprinter-notice", "", "", ""]);
 });
 
-await test("the Sprinter notice is the first pickup of a round trip, by the hour and from the airport, counts real hours across both clock changes, and never touches the other classes, which keep the 90 minute rule", async () => {
+await test("the Sprinter notice is the first pickup of a round trip, by the hour and from the airport, counts real hours across both clock changes, and never touches the other classes, which keep their own notice", async () => {
   const H = 3600000;
   const at = (iso) => new Date(iso);
   const sprinter = { ...BASE, class: "sprinter", passengers: "8" };
@@ -433,6 +474,23 @@ await test("the handler refuses a Sprinter pay post under 3 hours away with the 
   seenErrors.add(body.code);
 });
 
+await test("the handler refuses a First Class pay post under 90 minutes away with the first-notice code before Stripe, in a one-way trip, a round trip and by the hour", async () => {
+  const { POST } = await import("../api/book.mjs");
+  const ny = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const at = (ms) => Object.fromEntries(ny.formatToParts(new Date(realNow() + ms)).map(({ type, value }) => [type, value]));
+  const p = at(60 * 60000);
+  const later = at(5 * 3600000);
+  const who = { name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100" };
+  const when = { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  for (const fields of [{ ...BASE, class: "first", ...when, ...who }, { ...BASE, class: "first", ...when, return: "1", return_date: `${later.year}-${later.month}-${later.day}`, return_time: `${later.hour}:${later.minute}`, ...who }, { ...HOURLY, class: "first", vehicle: "first", ...when, ...who }]) {
+    const res = await POST(new Request("https://www.nycluxride.com/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "https://www.nycluxride.com" }, body: JSON.stringify(fields) }));
+    const body = await res.json();
+    assert.deepEqual([res.status, body], [422, { kind: "invalid", code: "first-notice", field: "class", text: ERRORS["first-notice"].text }], fields.trip_type);
+    seenErrors.add(body.code);
+  }
+  assert.equal(ERRORS["first-notice"].text, "Book First Class at least 90 minutes ahead. Choose a later pickup or another car, or send us the trip.");
+});
+
 await test("readSettings reads payments and blackout dates only, the old tax settings are gone", () => {
   const settings = readSettings({ PAYMENTS_ENABLED: "true", SALES_TAX_RATE_ID: "txr_test0000000000", SALES_TAX_PERCENT: "8.875" });
   assert.deepEqual(settings, { paymentsEnabled: true, blackout: [], blackoutBad: false });
@@ -448,24 +506,25 @@ await test("the New York time helper gives the recorded instants", () => {
   assert.equal(nycToUtc("2027-03-14", "02:30").toISOString(), "2027-03-14T07:30:00.000Z");
 });
 
-await test("firstSlot gives the R1 examples: the first New York 10-minute slot at least 90 minutes and 5 minutes ahead, skipping the clock-change hour", () => {
+await test("firstSlot gives the R1 examples: the first New York 10-minute slot at least 30 minutes and 5 minutes ahead, skipping the clock-change hour", () => {
   const slot = (at) => firstSlot(new Date(at));
-  assert.deepEqual([MIN_NOTICE_MINUTES, AUTO_LEAD_MINUTES], [90, 5]);
-  assert.deepEqual(slot("2026-10-19T10:46:20-04:00"), { date: "2026-10-19", time: "12:30" });
-  assert.deepEqual(slot("2026-10-19T10:25:00-04:00"), { date: "2026-10-19", time: "12:00" });
-  assert.deepEqual(slot("2026-10-19T10:25:01-04:00"), { date: "2026-10-19", time: "12:10" });
-  assert.deepEqual(slot("2026-10-19T22:16:00-04:00"), { date: "2026-10-20", time: "00:00" });
-  assert.deepEqual(slot("2026-12-31T23:00:00-05:00"), { date: "2027-01-01", time: "00:40" });
-  assert.equal(`${formatDate("2027-01-01")}, ${formatTime("00:40")}`, "Fri, Jan 1, 2027, 12:40 AM");
-  assert.deepEqual(slot("2026-11-01T00:00:00-04:00"), { date: "2026-11-01", time: "02:00" });
-  assert.deepEqual(slot("2026-10-31T23:58:00-04:00"), { date: "2026-11-01", time: "02:00" });
-  assert.deepEqual(slot("2026-11-01T00:50:00-05:00"), { date: "2026-11-01", time: "02:30" });
-  assert.deepEqual(slot("2027-03-14T00:00:00-05:00"), { date: "2027-03-14", time: "01:40" });
-  assert.deepEqual(slot("2027-03-14T00:28:00-05:00"), { date: "2027-03-14", time: "03:10" });
-  assert.deepEqual(firstSlot(Date.parse("2026-10-19T14:46:20Z")), { date: "2026-10-19", time: "12:30" });
+  assert.deepEqual([MIN_NOTICE_MINUTES, AUTO_LEAD_MINUTES], [30, 5]);
+  assert.deepEqual(slot("2026-10-19T10:46:20-04:00"), { date: "2026-10-19", time: "11:30" });
+  assert.deepEqual(slot("2026-10-19T10:25:00-04:00"), { date: "2026-10-19", time: "11:00" });
+  assert.deepEqual(slot("2026-10-19T10:25:01-04:00"), { date: "2026-10-19", time: "11:10" });
+  assert.deepEqual(slot("2026-10-19T23:16:00-04:00"), { date: "2026-10-20", time: "00:00" });
+  assert.deepEqual(slot("2026-12-31T23:30:00-05:00"), { date: "2027-01-01", time: "00:10" });
+  assert.equal(`${formatDate("2027-01-01")}, ${formatTime("00:10")}`, "Fri, Jan 1, 2027, 12:10 AM");
+  assert.deepEqual(slot("2026-11-01T00:30:00-04:00"), { date: "2026-11-01", time: "02:00" });
+  assert.deepEqual(slot("2026-11-01T01:20:00-04:00"), { date: "2026-11-01", time: "02:00" });
+  assert.deepEqual(slot("2026-11-01T01:20:00-05:00"), { date: "2026-11-01", time: "02:00" });
+  assert.deepEqual(slot("2026-11-01T01:40:00-05:00"), { date: "2026-11-01", time: "02:20" });
+  assert.deepEqual(slot("2027-03-14T01:00:00-05:00"), { date: "2027-03-14", time: "01:40" });
+  assert.deepEqual(slot("2027-03-14T01:28:00-05:00"), { date: "2027-03-14", time: "03:10" });
+  assert.deepEqual(firstSlot(Date.parse("2026-10-19T14:46:20Z")), { date: "2026-10-19", time: "11:30" });
 });
 
-await test("firstSlot is always bookable online: a 10-minute slot 95 to 105 minutes ahead, or 2:00 AM after the fall-back hour, never short notice and never in a clock-change hour", async () => {
+await test("firstSlot is always bookable online in the four 30 minute classes: a 10-minute slot 35 to 45 minutes ahead, or 2:00 AM after the fall-back hour, never short notice and never in a clock-change hour", async () => {
   const { trip } = await run(BASE);
   let count = 0;
   for (const start of ["2026-10-19T00:00:00Z", "2026-10-31T16:00:00Z", "2027-03-13T16:00:00Z", "2026-12-31T16:00:00Z"]) {
@@ -475,8 +534,9 @@ await test("firstSlot is always bookable online: a 10-minute slot 95 to 105 minu
       const ahead = nycToUtc(date, time).getTime() - now;
       assert.match(time, /^([01]\d|2[0-3]):[0-5]0$/, at);
       assert.ok(ahead >= (MIN_NOTICE_MINUTES + AUTO_LEAD_MINUTES) * 60000, at);
-      assert.ok(ahead < 105 * 60000 || (date === "2026-11-01" && time === "02:00"), at);
-      assert.deepEqual(checkTrip({ ...trip, date, time }, now, ON), { kind: "price", reason: "", hold: "" }, at);
+      assert.ok(ahead < 45 * 60000 || (date === "2026-11-01" && time === "02:00"), at);
+      for (const cls of ["suv", "premium", "sedan", "electric"]) assert.deepEqual(checkTrip({ ...trip, class: cls, date, time }, now, ON), { kind: "price", reason: "", hold: "" }, `${cls} ${at}`);
+      assert.equal(checkTrip({ ...trip, class: "first", date, time }, now, ON).hold, "", at);
     }
   }
   assert.ok(count > 5000, String(count));

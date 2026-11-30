@@ -497,27 +497,34 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK o
   assert.deepEqual(hourly[4].url, "https://www.nycluxride.com/rates#electric-class");
 });
 
-const { MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS } = await import(join(ROOT, "api/_rates.mjs"));
+const { MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, CLASSES } = await import(join(ROOT, "api/_rates.mjs"));
 const COPY = await import(join(ROOT, "api/_copy.mjs"));
+const BY_CLASS = `for the ${CLASSES.sedan.name}, ${CLASSES.suv.name}, ${CLASSES.premium.name} and ${CLASSES.electric.name}, ${NOTICE_MINUTES.first} minutes for ${CLASSES.first.name} and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter`;
 const NOTICE = {
-  N1: `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup.`,
-  N2: `For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, email or WhatsApp us.`,
-  N3: `Online at least ${MIN_NOTICE_MINUTES} minutes before pickup. Sooner by email or WhatsApp when a car is free.`,
+  N1: `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}.`,
+  N2: "For a pickup sooner than that, email or WhatsApp us.",
+  N3: `Online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}. Sooner by email or WhatsApp when a car is free.`,
   N4: `For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, email info@nycluxride.com or message us on WhatsApp.`,
-  N5: `For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, message us on WhatsApp.`,
-  N6: `Send the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup. For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, message us on WhatsApp.`,
-  N7: `For a pickup before the markets open, book online at least ${MIN_NOTICE_MINUTES} minutes ahead.`,
-  N8: `Send us the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup.`,
+  N5: "For a pickup sooner than that, message us on WhatsApp.",
+  N6: `Send the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}. For a pickup sooner than that, message us on WhatsApp.`,
+  N7: `For a pickup before the markets open, book online at least ${MIN_NOTICE_MINUTES} minutes ahead ${BY_CLASS}.`,
+  N8: `Send us the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}.`,
+  N9: "For a pickup sooner than that, email info@nycluxride.com or message us on WhatsApp.",
+  N10: `Online booking stays open until ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}.`,
+  N11: COPY.FIRST_AHEAD,
 };
 const NOTICE_USED = {
-  N1: ["about.html", "chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "faq.html", "index.html", "locations/manhattan.html", "locations/brooklyn.html", "locations/bronx.html", "locations/staten-island.html", "blog/corporate-black-car-nyc-april-3.html"],
-  N2: ["about.html", "chauffeur-service-nyc.html", "index.html", "locations/manhattan.html", "locations/staten-island.html"],
-  N3: ["contact.html", "schedule.html", "limousine-service-nyc.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html", "locations/jfk-airport.html", "locations/queens.html"],
-  N4: ["book.html", "index.html", "faq.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html"],
+  N1: ["about.html", "chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "faq.html", "index.html", "locations/manhattan.html", "locations/brooklyn.html", "locations/bronx.html", "locations/staten-island.html", "locations/republic-airport.html", "blog/corporate-black-car-nyc-april-3.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
+  N2: ["about.html", "chauffeur-service-nyc.html", "index.html", "locations/manhattan.html", "locations/staten-island.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
+  N3: ["contact.html", "schedule.html", "limousine-service-nyc.html", "wedding-car-service-nyc.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html", "locations/jfk-airport.html", "locations/queens.html"],
+  N4: ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"],
   N5: ["corporate-car-service-nyc.html"],
   N6: ["schedule.html"],
   N7: ["locations/financial-district.html"],
   N8: ["limousine-service-nyc.html"],
+  N9: ["faq.html"],
+  N10: ["cruise-terminal-car-service-nyc.html"],
+  N11: ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"],
 };
 const OLD_NOTICE = [/\b(at least|within|less than|under)( the next)? (an?|one|1)[ -]hours?\b/i, /\bnext hour\b/i, /\b(an?|one|1)[ -]hours? (before|ahead of) (the |your )?pickup\b/i, /\b(an?|one|1)[ -]hours? away\b/i];
 const HOUR_ELSEWHERE = [
@@ -540,9 +547,11 @@ const copyStrings = [];
 const walkCopy = (v) => (Array.isArray(v) ? v.forEach(walkCopy) : v && typeof v === "object" ? Object.values(v).forEach(walkCopy) : typeof v === "string" && copyStrings.push(v));
 walkCopy({ ...COPY });
 
-check(`the online cutoff is MIN_NOTICE_MINUTES, ${MIN_NOTICE_MINUTES} minutes (owner change 1), and api/_copy.mjs has no hour notice wording`, () => {
-  assert.equal(MIN_NOTICE_MINUTES, 90);
+check(`the online cutoff is MIN_NOTICE_MINUTES, ${MIN_NOTICE_MINUTES} minutes, with ${NOTICE_MINUTES.first} for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter, and api/_copy.mjs has no hour notice wording`, () => {
+  assert.equal(MIN_NOTICE_MINUTES, 30);
+  assert.deepEqual([NOTICE_MINUTES.suv, NOTICE_MINUTES.premium, NOTICE_MINUTES.sedan, NOTICE_MINUTES.electric, NOTICE_MINUTES.first, NOTICE_MINUTES.sprinter], [30, 30, 30, 30, 90, 180]);
   assert.equal(COPY.REASONS["short-notice"].text, NOTICE.N4);
+  assert.equal(NOTICE.N1, "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.");
   assert.deepEqual(copyStrings.filter((v) => OLD_NOTICE.some((re) => re.test(v))), []);
   assert.deepEqual(copyStrings.flatMap(hourHits), []);
 });
@@ -554,23 +563,25 @@ for (const [file, p] of pages) {
     assert.deepEqual(all.filter((v) => OLD_NOTICE.some((re) => re.test(unCanada(v)))).map((v) => v.slice(0, 160)), []);
     assert.deepEqual(all.flatMap(hourHits), []);
   });
-  check(`${file}: every online notice sentence says ${MIN_NOTICE_MINUTES} minutes, or ${SPRINTER_NOTICE_HOURS} hours in the one Sprinter sentence, and is an approved form`, () => {
+  check(`${file}: every online notice sentence says ${MIN_NOTICE_MINUTES} minutes with ${NOTICE_MINUTES.first} for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter, or ${SPRINTER_NOTICE_HOURS} hours in the one Sprinter sentence, and is an approved form`, () => {
     const notice = /\b(at least|within the next) (\d+) (minutes|hours?)\b(?= before pickup| ahead|,)/g;
     for (const v of [p.text, ...p.strings]) {
       for (const m of v.matchAll(notice)) {
         const near = v.slice(Math.max(0, m.index - 60), m.index + 60);
         if (v.slice(0, m.index).endsWith("Book a Sprinter ")) assert.ok(v.startsWith(COPY.SPRINTER_AHEAD, m.index - "Book a Sprinter ".length) && Number(m[2]) === SPRINTER_NOTICE_HOURS && m[3] === "hours", near);
+        else if (v.slice(0, m.index).endsWith("Book First Class ")) assert.ok(v.startsWith(COPY.FIRST_AHEAD, m.index - "Book First Class ".length) && Number(m[2]) === NOTICE_MINUTES.first, near);
         else assert.equal(Number(m[2]), MIN_NOTICE_MINUTES, near);
       }
     }
     const forms = Object.values(NOTICE);
-    for (const b of p.blocks.filter((x) => /at least \d+ minutes (before pickup|ahead)|within the next \d+ minutes/.test(x))) assert.ok(forms.some((f) => b.includes(f)) || b.includes(NOTICE.N1.replace(" before pickup.", "")), b.slice(0, 200));
+    for (const b of p.blocks.filter((x) => /at least \d+ minutes (before pickup|ahead)|within the next \d+ minutes|until \d+ minutes before pickup/.test(x))) assert.ok(forms.some((f) => b.includes(f)), b.slice(0, 200));
+    for (const v of [p.text, ...p.strings]) assert.doesNotMatch(v, /(within the next|in the next|until|sooner than) 90 minutes|(?<!Book First Class )at least 90 minutes/, "no page keeps the old 90 minute notice");
   });
 }
 
 for (const [id, files] of Object.entries(NOTICE_USED)) {
   for (const file of files) {
-    check(`${file}: carries the ${MIN_NOTICE_MINUTES} minute notice sentence ${id}`, () => {
+    check(`${file}: carries the notice sentence ${id}`, () => {
       const p = pages.get(file);
       assert.ok(p, `${file} is missing`);
       assert.ok(p.blocks.some((b) => b.includes(NOTICE[id])), `${id} not found`);

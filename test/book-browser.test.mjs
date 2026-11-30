@@ -21,7 +21,7 @@ const { MIN_NOTICE_MINUTES, SITE_ORIGIN } = await api("_rates.mjs");
 const nyNow = () => nyClock(Date.now() + MIN_NOTICE_MINUTES * 6e4 + 59999);
 const firstDay = () => { const n = nyNow(); return n.slice(11) <= "23:50" ? n.slice(0, 10) : new Date(Date.parse(n.slice(0, 10)) + 864e5).toISOString().slice(0, 10); };
 const inWindow = () => { const t = nyClock(Math.ceil((Date.now() + 15 * 6e4) / 6e5) * 6e5); return { date: t.slice(0, 10), time: t.slice(11) }; };
-const HOUR_NOTE = "For a pickup within the next 90 minutes, email or WhatsApp us.";
+const HOUR_NOTE = "For a pickup within the next 30 minutes, email or WhatsApp us.";
 const DRIVE_N = "16.8 miles, about 43 min by car. Google Maps";
 const DRIVE_SEEN = "16.8 miles, about 43 min by car.";
 const DATE = nyDate(3);
@@ -584,7 +584,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.evaluate(() => { ED.value = ET.value = ""; AD = AT = 0; bt(); });
     await page.click("#bk-date-btn");
     const none = await page.evaluate(() => document.activeElement.dataset.day);
-    assert.equal(none, firstDay(), `with no date the calendar opens on ${none}, the first day with a pickup time at least 90 minutes away`);
+    assert.equal(none, firstDay(), `with no date the calendar opens on ${none}, the first day with a pickup time at least 30 minutes away`);
     await page.keyboard.press("Escape");
   });
   await check("B5 picking a day shows it as Thu, Oct 15 style text and moves focus to the pickup time", async () => {
@@ -2927,7 +2927,7 @@ const reqBar = (p) => p.evaluate(() => {
   const ctx = await context(P, { viewport: { width: 390, height: 844 } });
   const far = new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10);
   const cases = [
-    ["short-notice", inWindow(), "Less than 90 minutes away", "Change the time", async (p) => { await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && (document.activeElement.id === "bk-time-btn" || !document.getElementById("bk-cal").hidden)); return p.evaluate((d) => document.activeElement.id === "bk-time-btn" || document.activeElement.dataset.day === d, firstDay()); }],
+    ["short-notice", inWindow(), "Less than 30 minutes away", "Change the time", async (p) => { await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && (document.activeElement.id === "bk-time-btn" || !document.getElementById("bk-cal").hidden)); return p.evaluate((d) => document.activeElement.id === "bk-time-btn" || document.activeElement.dataset.day === d, firstDay()); }],
     ["far-ahead", { date: far }, "More than a year away", "Change the date", async (p) => { await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && !document.getElementById("bk-cal").hidden); return true; }],
     ["no-airport", { from: ["350 5th Ave, New York, NY 10118"], to: ["277 Bedford Ave, Brooklyn, NY 11211"] }, "We'll send you a price", "Book by the hour instead", async (p) => { await priced(p); return p.evaluate(() => document.getElementById("bk-hour").checked && document.getElementById("bk-hours").value === "3"); }],
     ["stop-leg", { stop: "277 Bedford Ave, Brooklyn, NY 11211" }, "We can't price this trip with stops online", "Remove the stop", async (p) => { await priced(p); return p.evaluate(() => !document.getElementById("bk-stop1").value && !document.getElementById("bk-stop1-f").classList.contains("is-shown")); }],
@@ -2942,7 +2942,7 @@ const reqBar = (p) => p.evaluate(() => {
       assert.match(b.href, /^mailto:info@nycluxride\.com\?subject=Booking request( [1-9]\d{7})?&body=Hi NYC LUX RIDE, I would like to book this trip\.\n/, reason);
       assert.match(b.wa, /^https:\/\/wa\.me\/16467750556\?text=Hi NYC LUX RIDE, I would like to book this trip\.\n/, reason);
       assert.equal(b.href.split("&body=")[1], b.wa.split("?text=")[1], `${reason}: the email and the WhatsApp message carry the same text`);
-      if (/^(short-notice|far-ahead)$/.test(reason)) assert.deepEqual([b.qline, await cards(p), await scopes(p)], ["", JFK_CARDS, reason === "short-notice" ? [...JFK_CARDS.slice(0, 5).map(() => "ride price"), ...JFK_CARDS.slice(5).map(() => "Book 3 hours ahead")] : Array(10).fill("ride price")], `${reason} holds the payment, the prices stay, and under 90 minutes the Sprinters, which need 3 hours, keep their prices with Book 3 hours ahead`);
+      if (/^(short-notice|far-ahead)$/.test(reason)) assert.deepEqual([b.qline, await cards(p), await scopes(p)], ["", JFK_CARDS, reason === "short-notice" ? ["ride price", "ride price", "Book 90 minutes ahead", "ride price", "ride price", ...JFK_CARDS.slice(5).map(() => "Book 3 hours ahead")] : Array(10).fill("ride price")], `${reason} holds the payment, the prices stay, and under 30 minutes First Class, which needs 90 minutes, keeps its price with Book 90 minutes ahead and the Sprinters, which need 3 hours, keep theirs with Book 3 hours ahead`);
       else assert.equal(b.qline, `Price on request for this trip. ${fix}`, reason);
       await p.evaluate(() => document.getElementById("bk-bar-mail").addEventListener("click", (e) => e.preventDefault()));
       await p.click("#bk-bar-mail");
@@ -3996,7 +3996,7 @@ for (const [name, b] of ENGINES) {
   const plan = name === "chromium" ? [["/services", [768, 1024, 1180, 1280, 1440, 1920]], ["/book", [768, 1024, 1280, 1440]], ["/", [1024, 1440]], ["/locations/jfk-airport", [1024, 1440]]] : [["/services", [1024, 1440]], ["/book", [1440]]];
   for (const [path, widths] of plan) for (const width of widths) {
     const ctx = await engineContext(b, G, { viewport: { width, height: width < 1024 ? 1024 : 900 }, reducedMotion: "reduce" });
-    await check(`B72 ${name} ${path} at ${width}: the flight field, its status, the return flight and the 90 minute line never cover a label, input, underline or divider, and stay inside the bar`, async () => {
+    await check(`B72 ${name} ${path} at ${width}: the flight field, its status, the return flight and the 30 minute line never cover a label, input, underline or divider, and stay inside the bar`, async () => {
       const found = [];
       for (const [state, set] of Object.entries(STATES)) {
         if (state.startsWith("return") && path === "/locations/jfk-airport") continue;
@@ -5491,12 +5491,12 @@ for (const width of [320, 340, 359, 360, 375, 390]) {
 {
   const ctx = await context(P);
   const cases = [
-    ["2026-10-19T10:46:20-04:00", "2026-10-19", "12:30", "Today", "12:30 PM"],
-    ["2026-10-19T10:25:01-04:00", "2026-10-19", "12:10", "Today", "12:10 PM"],
-    ["2026-10-19T22:16:00-04:00", "2026-10-20", "00:00", "Tomorrow", "12:00 AM"],
-    ["2026-12-31T23:00:00-05:00", "2027-01-01", "00:40", "Tomorrow", "12:40 AM"],
+    ["2026-10-19T10:46:20-04:00", "2026-10-19", "11:30", "Today", "11:30 AM"],
+    ["2026-10-19T10:25:01-04:00", "2026-10-19", "11:10", "Today", "11:10 AM"],
+    ["2026-10-19T23:16:00-04:00", "2026-10-20", "00:00", "Tomorrow", "12:00 AM"],
+    ["2026-12-31T23:30:00-05:00", "2027-01-01", "00:10", "Tomorrow", "12:10 AM"],
     ["2026-11-01T00:30:00-04:00", "2026-11-01", "02:00", "Today", "2:00 AM"],
-    ["2027-03-14T00:28:00-05:00", "2027-03-14", "03:10", "Today", "3:10 AM"],
+    ["2027-03-14T01:28:00-05:00", "2027-03-14", "03:10", "Today", "3:10 AM"],
   ];
   await check("B104 the pickup date and time fill in by themselves (owner request 2) with the first 10 minute slot at least MIN_NOTICE_MINUTES and AUTO_LEAD_MINUTES ahead outside a clock change hour, labeled Today or Tomorrow, with no request on load, on /book and on /", async () => {
     for (const [now, date, time, day, label] of cases) {
@@ -5529,40 +5529,40 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const p = await openAt(ctx, P, "/book", new Date(nyAt(D, "10:20:00")));
     const sent = posts(p);
     const at = () => p.evaluate(() => [document.getElementById("bk-date").value, document.getElementById("bk-time").value, document.getElementById("bk-time-btn").textContent.trim()]);
-    assert.deepEqual(await at(), [D, "12:00", "12:00 PM"]);
+    assert.deepEqual(await at(), [D, "11:00", "11:00 AM"]);
     await p.clock.fastForward("09:30");
-    await p.waitForFunction(() => document.getElementById("bk-time").value === "12:10");
-    assert.deepEqual([await at(), await p.textContent("#bk-status"), sent.length], [[D, "12:10", "12:10 PM"], "", 0], "on step 1 only the labels change and nothing is announced");
+    await p.waitForFunction(() => document.getElementById("bk-time").value === "11:10");
+    assert.deepEqual([await at(), await p.textContent("#bk-status"), sent.length], [[D, "11:10", "11:10 AM"], "", 0], "on step 1 only the labels change and nothing is announced");
     await p.click("#bk-time-btn");
     await p.waitForFunction(() => !document.getElementById("bk-tm").hidden);
     await p.clock.fastForward("10:00");
     await p.waitForTimeout(100);
-    assert.equal(await p.inputValue("#bk-time"), "12:10", "never while the time list is open");
+    assert.equal(await p.inputValue("#bk-time"), "11:10", "never while the time list is open");
     await p.keyboard.press("Escape");
     await p.waitForFunction(() => document.getElementById("bk-tm").hidden);
     await p.clock.fastForward("00:20");
-    await p.waitForFunction(() => document.getElementById("bk-time").value === "12:20");
+    await p.waitForFunction(() => document.getElementById("bk-time").value === "11:20");
     await p.clock.pauseAt(new Date(nyAt(D, "10:45:00")));
     await p.clock.setSystemTime(new Date(nyAt(D, "10:49:30")));
-    assert.equal(await p.inputValue("#bk-time"), "12:20", "the clock is past the guard, no timer has run yet");
+    assert.equal(await p.inputValue("#bk-time"), "11:20", "the clock is past the guard, no timer has run yet");
     await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await p.waitForFunction(() => document.getElementById("bk-time").value === "12:30");
+    await p.waitForFunction(() => document.getElementById("bk-time").value === "11:30");
     await p.clock.resume();
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(p, "to", "350 5th Ave, New York, NY 10118");
     await view(p);
     await priced(p);
-    assert.deepEqual(sent.map((b) => [b.action, b.date, b.time]), [["options", D, "12:30"]]);
+    assert.deepEqual(sent.map((b) => [b.action, b.date, b.time]), [["options", D, "11:30"]]);
     const chip = '#bk-sum [data-f="when"]';
-    assert.equal((await p.textContent(chip)).replace(/^Change /, ""), "Today, 12:30 PM");
+    assert.equal((await p.textContent(chip)).replace(/^Change /, ""), "Today, 11:30 AM");
     await p.focus(chip);
     const before = await p.evaluate(() => window.__cls);
     await p.clock.fastForward("09:45");
-    await p.waitForFunction(() => document.getElementById("bk-time").value === "12:40");
+    await p.waitForFunction(() => document.getElementById("bk-time").value === "11:40");
     await p.waitForTimeout(300);
-    assert.deepEqual([(await p.textContent(chip)).replace(/^Change /, ""), await p.evaluate(() => document.activeElement.matches('#bk-sum [data-f="when"]')), await p.textContent("#bk-status")], ["Today, 12:40 PM", true, "Pickup moved to 12:40 PM, the earliest time to book online."], "the chip moves in place, focus stays on it, the move is announced");
+    assert.deepEqual([(await p.textContent(chip)).replace(/^Change /, ""), await p.evaluate(() => document.activeElement.matches('#bk-sum [data-f="when"]')), await p.textContent("#bk-status")], ["Today, 11:40 AM", true, "Pickup moved to 11:40 AM, the earliest time to book online."], "the chip moves in place, focus stays on it, the move is announced");
     await priced(p);
-    assert.deepEqual([sent.at(-1).action, sent.at(-1).time], ["quote", "12:40"], "the move asks for the new price with the new time");
+    assert.deepEqual([sent.at(-1).action, sent.at(-1).time], ["quote", "11:40"], "the move asks for the new price with the new time");
     assert.equal(await p.evaluate(() => window.__cls) - before, 0, "no layout shift from the move on step 2");
     await next(p);
     await priced(p);
@@ -5570,10 +5570,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.focus(when);
     const b3 = await p.evaluate(() => window.__cls);
     await p.clock.fastForward("10:00");
-    await p.waitForFunction(() => document.getElementById("bk-time").value === "12:50");
+    await p.waitForFunction(() => document.getElementById("bk-time").value === "11:50");
     await p.waitForTimeout(300);
     const s3 = await p.evaluate(() => [document.querySelector("#bk-check-rows dd").textContent, document.querySelector("#bk-check-route li").textContent, document.activeElement.id]);
-    assert.deepEqual(s3, [`${new Date(`${D}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}, 12:50 PM, New York time`, "12:50 PMJFK Terminal 4", "bk-check-edit"], "the When row and the route move in place, focus stays on Edit trip");
+    assert.deepEqual(s3, [`${new Date(`${D}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}, 11:50 AM, New York time`, "11:50 AMJFK Terminal 4", "bk-check-edit"], "the When row and the route move in place, focus stays on Edit trip");
     assert.equal(await p.evaluate(() => window.__cls) - b3, 0, "no layout shift from the move on step 3");
     await priced(p);
     await details(p);
@@ -5582,7 +5582,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.clock.setSystemTime(new Date(nyAt(D, "11:19:30")));
     const n = sent.length;
     await Promise.all([p.waitForRequest((r) => r.url().includes("/booking-confirmed")), p.click(await payBtn(p))]);
-    assert.deepEqual(sent.slice(n).map((b) => [b.action, b.date, b.time]), [["pay", D, "13:00"]], "a lapsed time found while the payment is built moves first and sends one request");
+    assert.deepEqual(sent.slice(n).map((b) => [b.action, b.date, b.time]), [["pay", D, "12:00"]], "a lapsed time found while the payment is built moves first and sends one request");
     await p.clock.resume();
     assert.deepEqual(p.errors, []);
     await p.close();
@@ -5594,7 +5594,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   const ctx = await context(P);
   const D = nyDate(2);
   await check("B106 a day the rider picked keeps an automatic time inside that day: it moves until no slot is left, then stops, the flag clears and the within the hour hint shows", async () => {
-    const p = await openAt(ctx, P, "/book", new Date(nyAt(D, "22:00:00")));
+    const p = await openAt(ctx, P, "/book", new Date(nyAt(D, "23:00:00")));
     assert.deepEqual(await p.evaluate(() => [ED.value, ET.value]), [D, "23:40"]);
     await pickDate(p, "#bk-date-btn", D);
     assert.deepEqual(await p.evaluate(() => [ET.value, AD, AT]), ["23:40", 0, 1], "picking the same day keeps the time that filled in by itself");
@@ -5632,9 +5632,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const D = nyDate(2);
     p = await openAt(ctx, P, "/book", new Date(nyAt(D, "10:20:00")));
     await pickDate(p, "#bk-date-btn", D);
-    assert.deepEqual(await p.evaluate(() => [ED.value, ET.value, AD, AT]), [D, "12:00", 0, 1]);
+    assert.deepEqual(await p.evaluate(() => [ED.value, ET.value, AD, AT]), [D, "11:00", 0, 1]);
     await p.clock.fastForward("09:30");
-    await p.waitForFunction(() => ET.value === "12:10");
+    await p.waitForFunction(() => ET.value === "11:10");
     assert.equal(await p.inputValue("#bk-date"), D);
     assert.deepEqual(p.errors, []);
     await p.close();
@@ -5645,14 +5645,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 {
   const ctx = await context(P);
   await check("B108 a restore with a time that filled in by itself and has lapsed comes back bookable: /book#resume and /book without a hash add the sentence to their notice, which reads from the start, a #details reload moves the chip and the When row and announces it", async () => {
-    const stale = nyClock(Math.ceil((Date.now() + 30 * 6e4) / 6e5) * 6e5);
+    const stale = nyClock(Math.ceil((Date.now() + 20 * 6e4) / 6e5) * 6e5);
     const state = (step) => ({ v: 1, fields: { ...JFK_TRIP, date: stale.slice(0, 10), time: stale.slice(11), rider: "me", name: ME.name, email: ME.email, phone: "212 555 0100", phone_cc: "US", reach: "phone" }, stops: 0, return: false, step, at: 1, ad: 1 });
     const sentence = (p) => p.evaluate((d) => "Pickup moved to " + (ED.value != d ? fd(ED.value) + ", " : "") + ft(ET.value) + ", the earliest time to book online.", stale.slice(0, 10));
     let p = await open(ctx, P, "/rates");
     await p.evaluate((s) => sessionStorage.setItem("nlr-book", JSON.stringify(s)), state("details"));
     await p.goto(`${P.base}/book#resume`, { waitUntil: "load" });
     await priced(p);
-    assert.ok(await p.evaluate(() => AT === 1 && !(ED.value + " " + ET.value < ny(Date.now() + 54e5 + 12e4))), "the time moved to a slot that can be booked online");
+    assert.ok(await p.evaluate(() => AT === 1 && !(ED.value + " " + ET.value < ny(Date.now() + 18e5 + 12e4))), "the time moved to a slot that can be booked online");
     const want = await sentence(p);
     assert.equal((await p.innerText("#resume")).replace(/\s+/g, " ").trim(), `Payment not completed. Nothing was charged. Your details are still here. ${want} Book and pay online when you're ready. Book and pay online`);
     assert.deepEqual(await p.evaluate(() => ["resume", "restored"].map((id) => getComputedStyle(document.getElementById(id)).textAlign)), ["start", "start"], "the longer notice reads from the start, like the other notices and its button");
@@ -5673,7 +5673,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
 {
   const ctx = await context(P, { viewport: { width: 1440, height: 900 } });
-  const hold = (r, e, extra = {}) => ({ kind: "quote", ref: "12345678", reason: "short-notice", group: "phone", heading: "Reserve this trip by email or WhatsApp", text: "For a pickup within the next 90 minutes, email info@nycluxride.com or message us on WhatsApp.", hourly: false, field: "", classes: [], tips: TIP_PERCENTS, earliest: e, whatsapp: "https://wa.me/16467750556?text=x", mailto: "mailto:info@nycluxride.com?subject=Booking%20request%2012345678&body=x", ...extra });
+  const hold = (r, e, extra = {}) => ({ kind: "quote", ref: "12345678", reason: "short-notice", group: "phone", heading: "Reserve this trip by email or WhatsApp", text: "For a pickup within the next 30 minutes, email info@nycluxride.com or message us on WhatsApp.", hourly: false, field: "", classes: [], tips: TIP_PERCENTS, earliest: e, whatsapp: "https://wa.me/16467750556?text=x", mailto: "mailto:info@nycluxride.com?subject=Booking%20request%2012345678&body=x", ...extra });
   const later = (p, m) => p.evaluate((m) => { const x = ny(wi(...AQ().split(" ")) + m * 6e4); return { date: x.slice(0, 10), time: x.slice(11) }; }, m);
   await check("B109 the server's earliest time corrects a slow clock (owner request 2): a short notice hold on the payment moves the form to it and pays once more with the new time, two holds in a row show the hold, a held price answer moves the form once and later moves follow the server, and a day the rider picked keeps the hold", async () => {
     let p = await open(ctx, P, "/book");
@@ -5723,7 +5723,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.waitForFunction((x) => ET.value === x, e.time);
     await priced(p);
     assert.deepEqual([await p.isVisible("#q-short-notice"), await p.evaluate(() => AO), sent.map((b) => b.time)], [false, 6e5, [sent[0].time, e.time]], "the held answer moves the form once, keeps the difference and asks again");
-    assert.equal(await p.evaluate(() => wi(...AQ().split(" ")) >= Date.now() + 54e5 + 3e5 + 6e5), true, "later moves add the server's lead");
+    assert.equal(await p.evaluate(() => wi(...AQ().split(" ")) >= Date.now() + 18e5 + 3e5 + 6e5), true, "later moves add the server's lead");
     await p.close();
     p = await open(ctx, P, "/book");
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
@@ -5972,7 +5972,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
       const r = (id) => { const e = document.getElementById(id); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top + scrollY), Math.round(b.height)]; };
       return { sum: r("bk-sum"), cards: r("bk-cards"), route: r("bk-check-route"), rows: r("bk-check-rows"), tip: r("bk-tip"), pay: r("bk-submit"), side: r("bk-side"), chip: document.querySelector('#bk-sum [data-f="when"]').textContent.replace(/^Change /, "") };
     };
-    const p = await openAt(ctx, P, "/book", new Date(nyAt(D, "22:14:00")));
+    const p = await openAt(ctx, P, "/book", new Date(nyAt(D, "23:14:00")));
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(p, "to", ...LONG);
     await view(p);
@@ -5988,7 +5988,7 @@ for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) {
     assert.deepEqual({ ...b, chip: 0 }, { ...a, chip: 0 }, "the vehicle step keeps every box in place when the day changes");
     assert.equal(await p.evaluate(() => window.__cls) - c2, 0);
     await p.close();
-    const q = await openAt(ctx, P, "/book", new Date(nyAt(D, "08:14:00")));
+    const q = await openAt(ctx, P, "/book", new Date(nyAt(D, "09:14:00")));
     await place(q, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(q, "to", ...LONG);
     await view(q);

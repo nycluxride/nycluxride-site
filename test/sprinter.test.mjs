@@ -7,7 +7,7 @@ import { bookingLetters, bookingText, bookingEvents, reminderLetter } from "../a
 import { POST as bookPost, GET as bookGet } from "../api/book.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
 import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY } from "../api/_copy.mjs";
-import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES } from "../api/_rates.mjs";
+import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES, NOTICE_MINUTES } from "../api/_rates.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
@@ -633,7 +633,7 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.equal(new Set(frames).size, frames.length);
 });
 
-await test("the owner's 3 hour Sprinter notice is said once where each page describes booking a Sprinter: both Sprinter tables on the rates page, the fleet page's Sprinter part, the Sprinter van page's booking fact, the FAQ answer on when to book, visible and in its JSON-LD, and after the 90 minute booking facts and the itinerary step on the limousine and wedding pages, and no public page promises two SUVs, since every Sprinter is checked before you pay", async () => {
+await test("the owner's 3 hour Sprinter notice is said once where each page describes booking a Sprinter: both Sprinter tables on the rates page, the fleet page's Sprinter part, the Sprinter van page's booking fact, the FAQ answer on when to book, visible and in its JSON-LD, and in the booking facts and the itinerary step on the limousine and wedding pages, and no public page promises two SUVs, since every Sprinter is checked before you pay", async () => {
   assert.deepEqual([SPRINTER_NOTICE_HOURS, SPRINTER_AHEAD, SPRINTER_SWAP], [3, "Book a Sprinter at least 3 hours ahead.", "If no Sprinter is free, we send two SUVs."]);
   const text = (el) => flat(el.textContent);
   const rates = dom("rates.html");
@@ -643,21 +643,24 @@ await test("the owner's 3 hour Sprinter notice is said once where each page desc
   assert.ok(text(fleet).includes(`By the hour, every Sprinter has a 4-hour minimum. ${SPRINTER_AHEAD} Our luxury limo service page`), text(fleet));
   const van = [...dom("sprinter-van-service-nyc.html").querySelectorAll("dl.facts dt")].map((dt) => [text(dt), text(dt.nextElementSibling)]);
   assert.deepEqual(van.find(([dt]) => dt === "Booking ahead"), ["Booking ahead", SPRINTER_AHEAD]);
-  assert.ok(!sentences(dom("sprinter-van-service-nyc.html")).some((t) => new RegExp(`${MIN_NOTICE_MINUTES} minutes|Sooner by email`).test(t)), "the Sprinter van page offers no Sprinter online sooner than 3 hours");
+  assert.ok(!sentences(dom("sprinter-van-service-nyc.html")).some((t) => new RegExp(`(at least|next) ${MIN_NOTICE_MINUTES} minutes|Sooner by email`).test(t)), "the Sprinter van page offers no Sprinter online sooner than 3 hours");
+  const BY_CLASS = `for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, ${NOTICE_MINUTES.first} minutes for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`;
+  const IN_CLASSES = `${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`;
   const faq = dom("faq.html");
   const answer = text(faq.querySelector("#q-when-to-book .acc__body"));
-  assert.equal(answer, `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup. For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, email info@nycluxride.com or message us on WhatsApp. ${SPRINTER_AHEAD}`);
+  assert.equal(answer, `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS} For a pickup sooner than that, email info@nycluxride.com or message us on WhatsApp.`);
   const ld = [...faq.querySelectorAll('script[type="application/ld+json"]')].flatMap((el) => JSON.parse(el.textContent)["@graph"]).find((g) => g["@type"] === "FAQPage").mainEntity.find((q) => q.name === "When is the best time to schedule my ride?");
   assert.equal(ld.acceptedAnswer.text, answer);
   for (const file of ["rates.html", "fleet.html", "sprinter-van-service-nyc.html", "faq.html", "limousine-service-nyc.html", "wedding-car-service-nyc.html"]) {
     const body = flat(dom(file).querySelector("main").textContent);
-    assert.equal(body.split(SPRINTER_AHEAD).length - 1, file === "limousine-service-nyc.html" ? 3 : file === "rates.html" ? 2 : 1, file);
+    assert.equal(body.split(SPRINTER_AHEAD).length - 1 + body.split(IN_CLASSES).length - 1, file === "limousine-service-nyc.html" ? 3 : file === "rates.html" ? 2 : 1, file);
+    assert.ok(!(body.includes(SPRINTER_AHEAD) && body.includes(IN_CLASSES)), `${file} says the Sprinter notice one way`);
   }
-  const ahead = `Online at least ${MIN_NOTICE_MINUTES} minutes before pickup. Sooner by email or WhatsApp when a car is free. ${SPRINTER_AHEAD}`;
+  const ahead = `Online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS} Sooner by email or WhatsApp when a car is free.`;
   const limo = dom("limousine-service-nyc.html");
   assert.deepEqual([...limo.querySelectorAll("dl.facts dt")].filter((dt) => text(dt) === "Booking ahead").map((dt) => text(dt.nextElementSibling)), [ahead]);
   assert.deepEqual([...limo.querySelectorAll(".assure li")].filter((li) => text(li.querySelector("b")) === "Booking ahead").map((li) => text(li.querySelector("span"))), [ahead]);
-  assert.ok([...limo.querySelectorAll("ol.steps li")].some((li) => text(li) === `Send us the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup. A Sprinter by the hour has a 4-hour minimum. ${SPRINTER_AHEAD}`));
+  assert.ok([...limo.querySelectorAll("ol.steps li")].some((li) => text(li) === `Send us the trip at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS} A Sprinter by the hour has a 4-hour minimum.`));
   const wedding = [...dom("wedding-car-service-nyc.html").querySelectorAll("dl.facts dt")].map((dt) => [text(dt), text(dt.nextElementSibling)]);
   assert.deepEqual(wedding.find(([dt]) => dt === "Booking ahead"), ["Booking ahead", ahead]);
   const swaps = [];
