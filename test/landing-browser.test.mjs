@@ -249,6 +249,33 @@ const CARDS = () => {
   };
 };
 
+{
+  const light = await chromium.launch();
+  const dark = await chromium.launch({ args: ["--blink-settings=forceDarkModeEnabled=true"] });
+  const shot = async (browser, route, width, css) => {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, colorScheme: "dark", reducedMotion: "reduce" });
+    if (!css) await ctx.route(/\.css(\?|$)/, (r) => r.abort());
+    const p = await ctx.newPage();
+    await p.clock.setFixedTime(new Date("2026-12-01T15:00:00-05:00"));
+    await p.goto(`${base}${route}`, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(400);
+    const png = await p.screenshot();
+    await ctx.close();
+    return png;
+  };
+  for (const route of ["/", "/faq", "/book"]) {
+    for (const width of [390, 1440]) {
+      for (const css of [true, false]) {
+        const [a, b] = [await shot(light, route, width, css), await shot(dark, route, width, css)];
+        await check(`chromium ${route} at ${width}px${css ? "" : " with every stylesheet blocked"}: with Chrome's forced dark mode on and a dark system theme the page paints exactly as it does without it`, () => assert.ok(a.equals(b), "the forced dark mode repainted the page"));
+      }
+    }
+  }
+  await light.close();
+  await dark.close();
+}
+
 for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["firefox", firefox]]) {
   const browser = await type.launch();
   for (const width of WIDTHS) {

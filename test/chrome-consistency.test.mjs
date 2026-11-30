@@ -264,6 +264,13 @@ for (const file of FILES) {
     assert.ok(head.includes(tags.join("")), "the font preloads are not one line in this order");
   });
 
+  check(`${file}: right after the viewport the head says the page is light only, with color-scheme only light for the browser and darkreader-lock for Dark Reader night modes such as Brave's, once each`, () => {
+    const head = html.slice(0, html.indexOf("</head>"));
+    assert.ok(head.includes('\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="color-scheme" content="only light">\n<meta name="darkreader-lock">\n'), "the three lines are not together in this order");
+    assert.deepEqual([...document.querySelectorAll('meta[name="color-scheme"]')].map((m) => [m.parentElement.tagName, m.getAttribute("content")]), [["HEAD", "only light"]]);
+    assert.deepEqual([...document.querySelectorAll('meta[name="darkreader-lock"]')].map((m) => [m.parentElement.tagName, m.attributes.length]), [["HEAD", 1]]);
+  });
+
   check(`${file}: the head links the one web app manifest`, () => assert.deepEqual(hrefs('link[rel="manifest"]'), MANIFEST.map((name) => `/assets/${name}`)));
 
   check(`${file}: footer columns are Book, Services, Service areas and Company`, () => {
