@@ -255,6 +255,13 @@ export function textRegion(text) {
   return found || (NY_TAIL.test(plain) ? "NY" : "");
 }
 
+export function placeZip(details) {
+  const parts = details && Array.isArray(details.addressComponents) ? details.addressComponents : [];
+  const found = parts.find((item) => item && Array.isArray(item.types) && item.types.includes("postal_code")) || {};
+  const zip = String(found.shortText || found.longText || "");
+  return /^\d{5}$/.test(zip) ? zip : "";
+}
+
 export function placeRegion(details) {
   const parts = details && Array.isArray(details.addressComponents) ? details.addressComponents : [];
   const part = (type) => parts.find((item) => item && Array.isArray(item.types) && item.types.includes(type)) || {};

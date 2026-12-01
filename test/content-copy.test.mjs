@@ -103,7 +103,7 @@ const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when y
 const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
-const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $166 for JFK, $172 for Teterboro and $182 for Newark, tolls and fees included.";
+const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $165.78 for JFK, $172 for Teterboro and $178.07 for Newark, tolls and fees included.";
 const RATES_LEDE = "Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
 const RATES_HOURLY_CAPTION = "The 12% service fee is included. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
@@ -118,8 +118,8 @@ const RATES_FACTS = {
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
-  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $166 to JFK, $172 to Teterboro and $182 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
-  ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Executive Sedan is $166, Business Premium SUV $228, Electric Class $250, First Class $299 and Luxury Sprinter from $450. A gratuity is optional."],
+  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $165.78 to JFK, $172 to Teterboro and $178.07 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
+  ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Executive Sedan is $165.78, Business Premium SUV $228, Electric Class $250, First Class $299 and Luxury Sprinter from $450. A gratuity is optional."],
   ["How much is a car to LaGuardia?", "For rides before December 10, it's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
   ["How much is a car service by the hour in NYC?", "For rides before December 10, three hours are $320 in an Executive Sedan and $380 in a Business SUV, and each extra hour is $110 and $130, with the service fee included. Sprinters have a 4-hour minimum. Tolls and parking are charged after the ride."],
   ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan before December 10 that's $320 with the service fee, and tolls and parking after the ride."],
@@ -127,9 +127,9 @@ const RATES_FAQ = [
 ];
 const RATES_CLASSES = [
   ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "195", "197", "167"],
-  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "243", "230", "198"],
-  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "299", "311", "293", "257"],
-  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "166", "182", "172", "143"],
+  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "237.99", "230", "198"],
+  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "299", "304.52", "293", "257"],
+  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "165.78", "178.07", "172", "143"],
   ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "250", "215"],
   ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "450", "485", "475", "450"],
 ];
@@ -487,7 +487,7 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
   const hourly = catalog.itemListElement.slice(25);
   const ROUTE = "Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, ";
   assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"].map((c) => `Fixed-price route, Newark and JFK, ${c}`), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
-  assert.deepEqual(hourly.slice(11, 17).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "387"], ["sedan", "224"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
+  assert.deepEqual(hourly.slice(11, 17).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "377.36"], ["sedan", "218.54"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
   assert.deepEqual(hourly.slice(6, 11).map((o) => o.priceSpecification.maxPrice), ["211.43", "251.43", "354.29", "194.28", "285.72"]);
   assert.deepEqual(hourly.at(-3), { "@type": "Offer", name: "Child seat", description: "Child, infant or booster seat, charged once per booking", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price: "20", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price: "20" } });
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));

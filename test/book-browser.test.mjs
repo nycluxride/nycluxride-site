@@ -9,7 +9,7 @@ import { chromium, webkit, firefox } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const api = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
-const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES, ALL_IN_RATES, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_AIRPORTS } = await api("_rates.mjs");
+const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES, ALL_IN_RATES, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_AIRPORTS, TRUE_NORTH_CAPS } = await api("_rates.mjs");
 const { readPhone } = await api("_phone.mjs");
 const { rateKey, hourlyPrice, allInTotal, fixPrice, priceLeg } = await api("_trip.mjs");
 const { HEADINGS, NOTES, REASONS, POLICY, CANADA_SWAP } = await api("_copy.mjs");
@@ -2554,7 +2554,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 
 {
   const ctx = await context(G, { viewport: { width: 390, height: 844 } });
-  await check("B217 tolls on a trip priced by distance: Newark Liberty (EWR) to Montauk shows the all-in note with no Tolls line, then 19 Coventry Ln, Riverside, CT keeps the all-in classes at their total with no Tolls line while Electric Class shows the Google estimate as Tolls $22.50, the note says tolls are included, and the confirmation shows the same lines and note from the first frame", async () => {
+  await check("B217 tolls on a trip priced by distance: Newark Liberty (EWR) to Montauk shows the all-in note with no Tolls line, then 19 Coventry Ln, Riverside, CT keeps the all-in classes at their total with no Tolls line, held at True North's Greenwich station to Newark price since Riverside is in the town of Greenwich, while Electric Class shows the Google estimate as Tolls $22.50, the note says tolls are included, and the confirmation shows the same lines and note from the first frame", async () => {
     const p = await open(ctx, G, "/book");
     await typedTrip(p, { id: ["ewr", "Newark Liberty (EWR)"], to: "1 Ocean Rd, Montauk, NY 11954" });
     await view(p);
@@ -2566,20 +2566,20 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await place(p, "to", "19 Coventry Ln, Riverside, CT 06878");
     await view(p);
     await priced(p);
-    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$318.38"));
+    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$297.00"));
     box = await panel(p);
-    assert.equal(Math.round(14500 + (300 * 380 + 475 * 125) / 10), 31838, "52.5 miles at True North minus $10, New Jersey to Connecticut with no crossing amount");
-    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$318.38") : [["Fare", "$284.27"], ["Service fee", "$34.11"]], total: UP("$318.38"), notes: ALL_IN_AIRPORT });
+    assert.equal(Math.round(14500 + (300 * 380 + 475 * 125) / 10), 31838, "52.5 miles at True North minus $10 is $318.38, New Jersey to Connecticut with no crossing amount, above the $307 True North prints from Greenwich station to Newark");
+    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$297.00") : [["Fare", "$265.18"], ["Service fee", "$31.82"]], total: UP("$297.00"), notes: ALL_IN_AIRPORT });
     assert.equal(await p.$$eval("#price-lines tr.bk-hint", (r) => r.length), 0);
-    assert.deepEqual(await cards(p), [...["$318.38", "$367.25", "$477.25", "$276.25"].map((t) => UP(t)), "$443.44", "$738.82", "$902.57", "$1,025.36", "$1,107.59", "$1,148.07"], "Electric Class and the Sprinters keep their distance and time prices with the tolls on top");
+    assert.deepEqual(await cards(p), [...["$297.00", "$343.00", "$449.00", "$257.00"].map((t) => UP(t)), "$443.44", "$738.82", "$902.57", "$1,025.36", "$1,107.59", "$1,148.07"], "Electric Class and the Sprinters keep their distance and time prices with the tolls on top");
     await plain(p);
     await p.click('label[for="bk-c-electric"]');
     await p.waitForFunction(() => /443\.44/.test(document.getElementById("price-total").textContent));
     assert.deepEqual((await panel(p)).lines.find(([label]) => label === "Tolls"), ["Tolls", "$22.50"], "Electric Class shows the Google estimate as its Tolls line");
     await p.click('label[for="bk-c-sedan"]');
-    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$276.25"));
+    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$257.00"));
     box = await panel(p);
-    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$276.25") : [["Fare", "$246.65"], ["Service fee", "$29.60"]], total: UP("$276.25"), notes: ALL_IN_AIRPORT });
+    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$257.00") : [["Fare", "$229.46"], ["Service fee", "$27.54"]], total: UP("$257.00"), notes: ALL_IN_AIRPORT });
     await next(p);
     await priced(p);
     await details(p);
@@ -2588,7 +2588,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
     assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => tr.cells[0].textContent), document.getElementById("cf-notes").textContent]), [["Fare", "Service fee"], ALL_IN_AIRPORT]);
     await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-    assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]), document.getElementById("cf-total").textContent, document.getElementById("cf-notes").textContent]), [PEAK ? UP_LINES("$276.25") : [["Fare", "$246.65"], ["Service fee", "$29.60"]], UP("$276.25"), ALL_IN_AIRPORT]);
+    assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]), document.getElementById("cf-total").textContent, document.getElementById("cf-notes").textContent]), [PEAK ? UP_LINES("$257.00") : [["Fare", "$229.46"], ["Service fee", "$27.54"]], UP("$257.00"), ALL_IN_AIRPORT]);
     assert.match(await p.textContent("#cf-summary"), /Executive Sedan, 52\.5 miles and 64 min\.$/);
     assert.deepEqual([p.errors, p.failed], [[], []]);
     await p.close();
@@ -7362,7 +7362,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await view(p);
     await priced(p);
     assert.deepEqual([await p.inputValue("#bk-to"), (await p.inputValue("#bk-to-ticket")).slice(0, 3)], ["277 Bedford Avenue, Brooklyn, NY", "v1."]);
-    assert.deepEqual(await cards(p), [UP("$189.40"), ...JFK_ROUTED.slice(1)], "JFK to Brooklyn is priced on its route in every all-in class");
+    const williamsburg = ["suv", "premium", "first", "sedan"].map((cls) => cash(Math.min(allInTotal(cls, 168, ["NY"], 1, RAISE()), TRUE_NORTH_CAPS["jfk-brooklyn-11211"].totals[cls] - (PEAK ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS))));
+    assert.deepEqual(await cards(p), [...williamsburg, ...JFK_ROUTED.slice(4)], "JFK to Brooklyn is priced on its route in every all-in class, held at True North's JFK to Williamsburg price since the pick carries its ZIP code 11211");
     const chip = await p.textContent("#bk-sum .bk-chip");
     assert.ok(chip.includes("277 Bedford Avenue, Brooklyn") && !chip.includes("277 Bedford "  + "Ave,"), chip);
     const options = bodies.find((x) => x.action === "options");
@@ -7378,7 +7379,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const pay = bodies.find((x) => x.action === "pay");
     assert.deepEqual([pay.to_text, pay.to_ticket.slice(0, 3), pay.from_id], ["277 Bedford Avenue, Brooklyn, NY", "v1.", "jfk"]);
     await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-    assert.equal(await p.textContent("#cf-total"), cash(allIn("suv", 168).total), "the JFK pickup pays its route price with the Curbside pickup and no gratuity it opened on");
+    assert.equal(await p.textContent("#cf-total"), williamsburg[0], "the JFK pickup pays its route price, held at the Williamsburg cap, with the Curbside pickup and no gratuity it opened on");
     assert.deepEqual([p.errors, p.failed], [[], []]);
     await p.close();
     const q = await open(ctx, G, "/book");

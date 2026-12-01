@@ -1,0 +1,3414 @@
+{
+ "source": "Every short trip True North VIP prints a price for on truenorthvip.com, read 2026-11-29 (rates-2026-11-29/truenorth, all_tables.txt): the route, airport, area and rates pages, all-in Executive Sedan, Executive SUV, Luxury SUV and Luxury Sedan, null where True North prints no price for the class. A row printed on several pages is listed once, a sedan-only row that repeats a four-class row is left out, and the four long rows held by the long caps (Center City to Times Square and to Newark, King of Prussia Mall to Times Square, Bradley to Grand Central) are in true-north-long.json. Miles are the miles True North prints, null where it prints none. cap is the TRUE_NORTH_CAPS entry the trip falls in, also lists any broader entry the row also sets. The last row, 338 Windsor Ave, Westfield to LaGuardia, is from the owner's screenshot of a True North quote: the Executive SUV, Luxury SUV and Luxury Sedan, the sedan left at True North's terms on the 34.2 miles those prices imply. areas are trips True North does not print that fall in a capped area. hamptons are the printed Hamptons rows and hamptonAreas a Hamptons trip True North does not print: no cap holds a Hamptons trip, it keeps the owner's Hamptons price.",
+ "classes": [
+  "sedan",
+  "suv",
+  "premium",
+  "first"
+ ],
+ "rows": [
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "Borough Hall to EWR Terminal C",
+   "page": "brooklyn-heights-car-service",
+   "from": "209 Joralemon St, Brooklyn, NY 11201",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.6,
+   "printed": [
+    190,
+    216,
+    250,
+    317
+   ]
+  },
+  {
+   "cap": "jfk-brooklyn-11201",
+   "route": "Borough Hall to JFK Terminal 4",
+   "page": "brooklyn-heights-car-service",
+   "from": "209 Joralemon St, Brooklyn, NY 11201",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 18.3,
+   "printed": [
+    176,
+    204,
+    238,
+    309
+   ]
+  },
+  {
+   "cap": "lga-brooklyn-11201",
+   "route": "Borough Hall to LGA Terminal B",
+   "page": "brooklyn-heights-car-service",
+   "from": "209 Joralemon St, Brooklyn, NY 11201",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 10.7,
+   "printed": [
+    157,
+    182,
+    214,
+    275
+   ]
+  },
+  {
+   "cap": "manhattan-10036-brooklyn-11201",
+   "route": "Borough Hall to Times Square",
+   "page": "brooklyn-heights-car-service",
+   "from": "209 Joralemon St, Brooklyn, NY 11201",
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 7.4,
+   "printed": [
+    150,
+    172,
+    204,
+    260
+   ]
+  },
+  {
+   "cap": "manhattan-10005-brooklyn-11201",
+   "route": "Brooklyn Heights Promenade area to Wall Street",
+   "page": "brooklyn-heights-car-service",
+   "from": "Brooklyn Heights Promenade, Brooklyn, NY 11201",
+   "to": "11 Wall St, New York, NY 10005",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 3.3,
+   "printed": [
+    139,
+    160,
+    190,
+    242
+   ]
+  },
+  {
+   "cap": "ewr-greenwich",
+   "route": "Greenwich station to EWR Terminal C",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "CT",
+    "NJ"
+   ],
+   "miles": 50.4,
+   "printed": [
+    278,
+    319,
+    366,
+    474
+   ]
+  },
+  {
+   "cap": "manhattan-10017-greenwich",
+   "route": "Greenwich station to Grand Central",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Ave, Greenwich, CT 06830",
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 30.6,
+   "printed": [
+    207,
+    242,
+    279,
+    365
+   ]
+  },
+  {
+   "cap": "hpn-greenwich",
+   "route": "Greenwich station to HPN",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "hpn"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 7.3,
+   "printed": [
+    149,
+    172,
+    203,
+    259
+   ]
+  },
+  {
+   "cap": "jfk-greenwich",
+   "route": "Greenwich station to JFK Terminal 4",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 34.1,
+   "printed": [
+    216,
+    252,
+    290,
+    381
+   ]
+  },
+  {
+   "cap": "lga-greenwich",
+   "route": "Greenwich station to LGA Terminal B",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 26.5,
+   "printed": [
+    197,
+    229,
+    266,
+    346
+   ]
+  },
+  {
+   "cap": "ewr-stamford",
+   "route": "Stamford Transportation Center to EWR Terminal C",
+   "page": "connecticut-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "CT",
+    "NJ"
+   ],
+   "miles": 55.6,
+   "printed": [
+    301,
+    343,
+    395,
+    508
+   ]
+  },
+  {
+   "cap": "manhattan-10017-stamford",
+   "route": "Stamford Transportation Center to Grand Central",
+   "page": "connecticut-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 35.7,
+   "printed": [
+    220,
+    257,
+    296,
+    387
+   ]
+  },
+  {
+   "cap": "jfk-stamford",
+   "route": "Stamford Transportation Center to JFK Terminal 4",
+   "page": "connecticut-car-service, stamford-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 39.5,
+   "printed": [
+    229,
+    268,
+    307,
+    404
+   ]
+  },
+  {
+   "cap": "lga-stamford",
+   "route": "Stamford Transportation Center to LGA Terminal B",
+   "page": "connecticut-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 31.7,
+   "printed": [
+    210,
+    245,
+    282,
+    369
+   ]
+  },
+  {
+   "cap": "jfk-westport",
+   "route": "Westport station to JFK Terminal 4",
+   "page": "connecticut-car-service",
+   "from": "1 Railroad Pl, Westport, CT 06880",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": 50,
+   "printed": [
+    276,
+    317,
+    364,
+    472
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "EWR Terminal B to Downtown Brooklyn",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "1 MetroTech Center, Brooklyn, NY 11201",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 16.4,
+   "printed": [
+    192,
+    219,
+    252,
+    321
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city",
+   "route": "EWR Terminal B to Exchange Place, Jersey City",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "30 Hudson St, Jersey City, NJ 07302",
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": 11.4,
+   "printed": [
+    159,
+    184,
+    216,
+    278
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "EWR Terminal B to Grand Central, Midtown",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 17.2,
+   "printed": [
+    193,
+    221,
+    255,
+    324
+   ]
+  },
+  {
+   "cap": "ewr-hoboken",
+   "route": "EWR Terminal B to Hoboken Terminal",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "1 Hudson Pl, Hoboken, NJ 07030",
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": 12.7,
+   "printed": [
+    162,
+    188,
+    221,
+    284
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "EWR Terminal B to JFK Terminal 4",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 33.4,
+   "printed": [
+    234,
+    270,
+    307,
+    397
+   ]
+  },
+  {
+   "cap": "ewr-lga",
+   "route": "EWR Terminal B to LaGuardia Terminal B",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 31.4,
+   "printed": [
+    229,
+    264,
+    302,
+    388
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10007",
+   "route": "EWR Terminal B to One World Trade Center, Lower Manhattan",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "285 Fulton St, New York, NY 10007",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 15.2,
+   "printed": [
+    188,
+    215,
+    248,
+    315
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10001",
+   "route": "EWR Terminal B to Penn Station New York",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "8th Ave and W 31st St, New York, NY 10001",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 16.7,
+   "printed": [
+    192,
+    220,
+    254,
+    322
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10036",
+   "route": "EWR Terminal B to Times Square",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 16.6,
+   "printed": [
+    192,
+    219,
+    253,
+    321
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "EWR Terminal C to Grand Central, Midtown",
+   "page": "ewr-car-service",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": 16.9,
+   "printed": [
+    193,
+    220,
+    254,
+    322
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "Grand Central to EWR Terminal B",
+   "page": "ewr-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.2,
+   "printed": [
+    189,
+    215,
+    249,
+    315
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10007",
+   "route": "One World Trade Center to EWR Terminal B",
+   "page": "ewr-car-service",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 13.4,
+   "printed": [
+    184,
+    210,
+    243,
+    307
+   ]
+  },
+  {
+   "cap": "jfk-brooklyn-11238",
+   "route": "Brooklyn Museum to JFK Terminal 5",
+   "page": "faq",
+   "from": "200 Eastern Pkwy, Brooklyn, NY 11238",
+   "to": {
+    "id": "jfk-t5"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    159.64,
+    184.56,
+    217.02,
+    279.34
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10019",
+   "route": "Columbus Circle to LGA Terminal C",
+   "page": "faq",
+   "from": "10 Columbus Cir, New York, NY 10019",
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    158.39,
+    183.06,
+    215.4,
+    277.09
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10019",
+   "route": "Carnegie Hall to JFK Terminal 8",
+   "page": "fleet",
+   "from": "881 7th Ave, New York, NY 10019",
+   "to": {
+    "id": "jfk-t8"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    174.71,
+    202.65,
+    236.62,
+    306.48
+   ]
+  },
+  {
+   "cap": "jfk-greenwich",
+   "route": "Greenwich Avenue to JFK Terminal 4",
+   "page": "greenwich-car-service",
+   "from": "200 Greenwich Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    217,
+    254,
+    292,
+    382
+   ]
+  },
+  {
+   "cap": "lga-greenwich",
+   "route": "Greenwich Avenue to LaGuardia Terminal B",
+   "page": "greenwich-car-service",
+   "from": "200 Greenwich Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    197,
+    230,
+    266,
+    347
+   ]
+  },
+  {
+   "cap": "ewr-greenwich",
+   "route": "Greenwich Avenue to Newark Terminal B",
+   "page": "greenwich-car-service",
+   "from": "200 Greenwich Ave, Greenwich, CT 06830",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "CT",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    267,
+    307,
+    353,
+    459
+   ]
+  },
+  {
+   "cap": "manhattan-10112-greenwich",
+   "route": "Greenwich Avenue to Rockefeller Plaza",
+   "page": "greenwich-car-service",
+   "from": "200 Greenwich Ave, Greenwich, CT 06830",
+   "to": "45 Rockefeller Plaza, New York, NY 10111",
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    209,
+    243,
+    280,
+    367
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "Grand Central to Newark Terminal B",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    189,
+    215,
+    249,
+    315
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10017",
+   "route": "Grand Central to Signature TEB East",
+   "page": "guides_nyc-airport-car-service-price-index, routes_manhattan-teterboro-car-service, teterboro-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 13.3,
+   "printed": [
+    184,
+    209,
+    242,
+    306
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10001",
+   "route": "JFK to Herald Square",
+   "page": "guides_nyc-airport-car-service-price-index, jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "151 W 34th St, New York, NY 10001",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 17.4,
+   "printed": [
+    174,
+    202,
+    236,
+    305
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10005",
+   "route": "JFK to Lower Manhattan",
+   "page": "guides_nyc-airport-car-service-price-index, jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "100 Broadway, New York, NY 10005",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 22.4,
+   "printed": [
+    187,
+    217,
+    252,
+    327
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10036",
+   "route": "JFK to Times Square",
+   "page": "guides_nyc-airport-car-service-price-index, jfk-car-service, rates",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 18.2,
+   "printed": [
+    176,
+    204,
+    238,
+    309
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10028",
+   "route": "JFK to Upper East Side",
+   "page": "guides_nyc-airport-car-service-price-index, jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "1000 5th Ave, New York, NY 10028",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 20,
+   "printed": [
+    181,
+    210,
+    244,
+    317
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10007",
+   "route": "LaGuardia to Lower Manhattan, One World Trade Center",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": {
+    "id": "lga"
+   },
+   "to": "285 Fulton St, New York, NY 10007",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    170,
+    196,
+    230,
+    297
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "LaGuardia to Times Square",
+   "page": "guides_nyc-airport-car-service-price-index, rates",
+   "from": {
+    "id": "lga"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    153,
+    177,
+    208,
+    267
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10112",
+   "route": "Midtown, Rockefeller Center, to JFK Terminal 4",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": "30 Rockefeller Plaza, New York, NY 10112",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    174.41,
+    202.29,
+    236.23,
+    305.93
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10112",
+   "route": "Midtown, Rockefeller Center, to LaGuardia Terminal B",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": "30 Rockefeller Plaza, New York, NY 10112",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    155.45,
+    179.54,
+    211.58,
+    271.8
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "Newark Terminal B to Grand Central",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192.98,
+    220.57,
+    254.37,
+    323.36
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10007",
+   "route": "Newark Terminal B to One World Trade Center",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "285 Fulton St, New York, NY 10007",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    187.99,
+    214.58,
+    247.88,
+    314.37
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10001",
+   "route": "Newark Terminal B to Penn Station New York",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "8th Ave and W 31st St, New York, NY 10001",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192,
+    220,
+    254,
+    322
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10036",
+   "route": "Newark Terminal B to Times Square",
+   "page": "guides_nyc-airport-car-service-price-index, rates",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192,
+    219,
+    253,
+    321
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "Newark Terminal C to Grand Central",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192.21,
+    219.65,
+    253.37,
+    321.98
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10007",
+   "route": "One World Trade Center to Newark Terminal B",
+   "page": "guides_nyc-airport-car-service-price-index",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    184,
+    210,
+    243,
+    307
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10007",
+   "route": "One World Trade Center to Signature TEB East",
+   "page": "guides_nyc-airport-car-service-price-index, routes_manhattan-teterboro-car-service, teterboro-car-service",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.3,
+   "printed": [
+    189,
+    216,
+    249,
+    316
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10036",
+   "route": "Times Square to Atlantic Aviation TEB",
+   "page": "guides_nyc-airport-car-service-price-index, teterboro-car-service",
+   "from": "1535 Broadway, New York, NY 10036",
+   "to": {
+    "id": "teb-atlantic"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 12.6,
+   "printed": [
+    182,
+    207,
+    240,
+    304
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10036",
+   "route": "Times Square to Signature TEB East",
+   "page": "guides_nyc-airport-car-service-price-index, routes_manhattan-teterboro-car-service, teterboro-car-service",
+   "from": "1535 Broadway, New York, NY 10036",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 12.5,
+   "printed": [
+    182,
+    207,
+    240,
+    303
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10028",
+   "route": "Upper East Side, The Met, to Signature TEB East",
+   "page": "guides_nyc-airport-car-service-price-index, teterboro-car-service",
+   "from": "1000 5th Ave, New York, NY 10028",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.3,
+   "printed": [
+    189,
+    216,
+    249,
+    315
+   ]
+  },
+  {
+   "cap": "jfk-hudson",
+   "also": [
+    "queens-brooklyn-hudson"
+   ],
+   "route": "Exchange Place to JFK Terminal 4",
+   "page": "jersey-city-car-service",
+   "from": "30 Hudson St, Jersey City, NJ 07302",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    231,
+    265,
+    303,
+    391
+   ]
+  },
+  {
+   "cap": "lga-hudson",
+   "route": "Exchange Place to LaGuardia Terminal B",
+   "page": "jersey-city-car-service",
+   "from": "30 Hudson St, Jersey City, NJ 07302",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    190,
+    217,
+    251,
+    318
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city",
+   "route": "Exchange Place to Newark Terminal B",
+   "page": "jersey-city-car-service",
+   "from": "30 Hudson St, Jersey City, NJ 07302",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    160,
+    185,
+    217,
+    279
+   ]
+  },
+  {
+   "cap": "manhattan-10112-jersey-city",
+   "route": "Exchange Place to Rockefeller Plaza",
+   "page": "jersey-city-car-service",
+   "from": "30 Hudson St, Jersey City, NJ 07302",
+   "to": "45 Rockefeller Plaza, New York, NY 10111",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    167,
+    189,
+    221,
+    276
+   ]
+  },
+  {
+   "cap": "jfk-brooklyn-11201",
+   "route": "JFK to Brooklyn Heights",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "100 Montague St, Brooklyn, NY 11201",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 20.2,
+   "printed": [
+    181,
+    211,
+    245,
+    318
+   ]
+  },
+  {
+   "cap": "jfk-greenwich",
+   "route": "JFK to Greenwich, Connecticut",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "10 Elm St, Greenwich, CT 06830",
+   "states": [
+    "NY",
+    "CT"
+   ],
+   "miles": 35,
+   "printed": [
+    218,
+    255,
+    293,
+    384
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "JFK to LaGuardia Airport",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": {
+    "id": "lga"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 11.8,
+   "printed": [
+    160,
+    185,
+    218,
+    280
+   ]
+  },
+  {
+   "cap": "jfk-scarsdale",
+   "route": "JFK to Scarsdale",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "2 Popham Rd, Scarsdale, NY 10583",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 28.8,
+   "printed": [
+    203,
+    236,
+    273,
+    356
+   ]
+  },
+  {
+   "cap": "jfk-stamford",
+   "route": "JFK to Stamford, Connecticut",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "888 Washington Blvd, Stamford, CT 06901",
+   "states": [
+    "NY",
+    "CT"
+   ],
+   "miles": 43.1,
+   "printed": [
+    245,
+    284,
+    326,
+    427
+   ]
+  },
+  {
+   "cap": "jfk-brooklyn-11211",
+   "route": "JFK to Williamsburg",
+   "page": "jfk-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "277 Bedford Ave, Brooklyn, NY 11211",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 16.3,
+   "printed": [
+    171,
+    198,
+    232,
+    300
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "JFK to LGA",
+   "page": "lga-car-service",
+   "from": {
+    "id": "jfk"
+   },
+   "to": {
+    "id": "lga"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 11.8,
+   "printed": [
+    160,
+    185,
+    218,
+    280
+   ]
+  },
+  {
+   "cap": "lga-brooklyn-11217",
+   "route": "LGA to Downtown Brooklyn, Barclays Center",
+   "page": "lga-car-service",
+   "from": {
+    "id": "lga"
+   },
+   "to": "620 Atlantic Ave, Brooklyn, NY 11217",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 10,
+   "printed": [
+    156,
+    180,
+    212,
+    272
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10007",
+   "route": "LGA to Lower Manhattan, One World Trade Center",
+   "page": "lga-car-service",
+   "from": {
+    "id": "lga"
+   },
+   "to": "285 Fulton St, New York, NY 10007",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 15.5,
+   "printed": [
+    170,
+    196,
+    230,
+    297
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "LGA to Times Square",
+   "page": "lga-car-service",
+   "from": {
+    "id": "lga"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 8.9,
+   "printed": [
+    153,
+    177,
+    208,
+    267
+   ]
+  },
+  {
+   "cap": "lga-scarsdale",
+   "route": "Scarsdale to LGA Terminal B",
+   "page": "lga-car-service",
+   "from": "2 Popham Rd, Scarsdale, NY 10583",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 20,
+   "printed": [
+    181,
+    210,
+    244,
+    317
+   ]
+  },
+  {
+   "cap": "phl-philadelphia",
+   "route": "30th Street Station to PHL",
+   "page": "philadelphia-car-service",
+   "from": "2955 Market St, Philadelphia, PA 19104",
+   "to": "Philadelphia International Airport (PHL), 8000 Essington Ave, Philadelphia, PA 19153",
+   "states": [
+    "PA",
+    "PA"
+   ],
+   "miles": 9.3,
+   "printed": [
+    168,
+    190,
+    225,
+    283
+   ]
+  },
+  {
+   "cap": "phl-king-of-prussia",
+   "route": "King of Prussia Mall to PHL",
+   "page": "philadelphia-car-service",
+   "from": "160 N Gulph Rd, King of Prussia, PA 19406",
+   "to": "Philadelphia International Airport (PHL), 8000 Essington Ave, Philadelphia, PA 19153",
+   "states": [
+    "PA",
+    "PA"
+   ],
+   "miles": 26.7,
+   "printed": [
+    246,
+    272,
+    321,
+    396
+   ]
+  },
+  {
+   "cap": "phl-philadelphia",
+   "route": "PHL to Center City",
+   "page": "philadelphia-car-service",
+   "from": "Philadelphia International Airport (PHL), 8000 Essington Ave, Philadelphia, PA 19153",
+   "to": "1500 Market St, Philadelphia, PA 19102",
+   "states": [
+    "PA",
+    "PA"
+   ],
+   "miles": 12.2,
+   "printed": [
+    181,
+    204,
+    241,
+    302
+   ]
+  },
+  {
+   "cap": "phl-philadelphia",
+   "route": "PHL to Pennsylvania Convention Center",
+   "page": "philadelphia-car-service",
+   "from": "Philadelphia International Airport (PHL), 8000 Essington Ave, Philadelphia, PA 19153",
+   "to": "1101 Arch St, Philadelphia, PA 19107",
+   "states": [
+    "PA",
+    "PA"
+   ],
+   "miles": 11.7,
+   "printed": [
+    179,
+    201,
+    239,
+    298
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10023",
+   "route": "JFK Terminal 1 to David Geffen Hall, Lincoln Center (arrival)",
+   "page": "rates",
+   "from": {
+    "id": "jfk-t1"
+   },
+   "to": "10 Lincoln Center Plaza, New York, NY 10023",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    179.29,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "lga-brooklyn-11249",
+   "route": "LaGuardia Terminal C to The William Vale, 111 N 12th St, Williamsburg (arrival)",
+   "page": "rates",
+   "from": {
+    "id": "lga-tc"
+   },
+   "to": "111 N 12th St, Brooklyn, NY 11249",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    148.55,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "lga-queens-11101",
+   "route": "LGA Terminal B to Ravel Hotel, 8-08 Queens Plaza South (arrival)",
+   "page": "rates",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "8-08 Queens Plaza South, Long Island City, NY 11101",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    143.14,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "isp-manhattan-10036",
+   "route": "Long Island MacArthur Airport (ISP) to Times Square",
+   "page": "rates",
+   "from": {
+    "id": "isp"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    287,
+    328,
+    377,
+    487
+   ]
+  },
+  {
+   "cap": "ewr-staten-island-10314",
+   "route": "Newark Terminal A to Staten Island Mall, 2655 Richmond Ave (arrival)",
+   "page": "rates",
+   "from": {
+    "id": "ewr-ta"
+   },
+   "to": "2655 Richmond Ave, Staten Island, NY 10314",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    181.55,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10023",
+   "route": "Newark Terminal B to David Geffen Hall, Lincoln Center (arrival)",
+   "page": "rates",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "10 Lincoln Center Plaza, New York, NY 10023",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    193.17,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "jfk-staten-island-10305",
+   "route": "Staten Island University Hospital, 475 Seaview Ave, to JFK Terminal 1",
+   "page": "rates",
+   "from": "475 Seaview Ave, Staten Island, NY 10305",
+   "to": {
+    "id": "jfk-t1"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    194.37,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10024",
+   "route": "The New York Historical, 170 Central Park West, to LGA Terminal B",
+   "page": "rates",
+   "from": "170 Central Park West, New York, NY 10024",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    154.99,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10036",
+   "route": "Times Square to Teterboro, Signature TEB East",
+   "page": "rates",
+   "from": "1535 Broadway, New York, NY 10036",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    182,
+    207,
+    240,
+    303
+   ]
+  },
+  {
+   "cap": "hpn-manhattan-10036",
+   "route": "Westchester County Airport to Times Square",
+   "page": "rates",
+   "from": {
+    "id": "hpn"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    216,
+    252,
+    290,
+    380
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11217",
+   "route": "Barclays Center to EWR Terminal C",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": "620 Atlantic Ave, Brooklyn, NY 11217",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 16,
+   "printed": [
+    191,
+    218,
+    251,
+    319
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "Brooklyn Borough Hall to EWR Terminal A",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": "209 Joralemon St, Brooklyn, NY 11201",
+   "to": {
+    "id": "ewr-ta"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.8,
+   "printed": [
+    190,
+    217,
+    251,
+    318
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "Brooklyn Heights Promenade to EWR Terminal C",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": "Brooklyn Heights Promenade, Brooklyn, NY 11201",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.5,
+   "printed": [
+    190,
+    216,
+    250,
+    317
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "Brooklyn Marriott to EWR Terminal B",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": "333 Adams St, Brooklyn, NY 11201",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.1,
+   "printed": [
+    189,
+    215,
+    248,
+    315
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "DUMBO to EWR Terminal C",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": "55 Water St, Brooklyn, NY 11201",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.6,
+   "printed": [
+    190,
+    217,
+    250,
+    317
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11201",
+   "route": "Newark Terminal B to 1 Hotel Brooklyn Bridge, 60 Furman St",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "60 Furman St, Brooklyn, NY 11201",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    190.52,
+    217.62,
+    251.17,
+    318.93
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11217",
+   "route": "Newark Terminal C to Barclays Center, 620 Atlantic Ave",
+   "page": "routes_downtown-brooklyn-ewr-car-service",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "620 Atlantic Ave, Brooklyn, NY 11217",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192.91,
+    220.49,
+    254.28,
+    323.22
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city",
+   "route": "EWR Terminal C to 30 Hudson St, Exchange Place (arrival)",
+   "page": "routes_jersey-city-ewr-car-service",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "30 Hudson St, Jersey City, NJ 07302",
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    159,
+    182.34,
+    214.62,
+    276.01
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city",
+   "route": "Exchange Place (Hyatt Regency) to EWR Terminal B",
+   "page": "routes_jersey-city-ewr-car-service",
+   "from": "2 Exchange Pl, Jersey City, NJ 07302",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    159.44,
+    184.33,
+    216.77,
+    279
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city-07306",
+   "route": "Journal Square to EWR Terminal A",
+   "page": "routes_jersey-city-ewr-car-service",
+   "from": "1 Path Plaza, Jersey City, NJ 07306",
+   "to": {
+    "id": "ewr-ta"
+   },
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    155.92,
+    180.1,
+    213,
+    272.65
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city-07305",
+   "route": "Liberty Science Center to EWR Terminal C",
+   "page": "routes_jersey-city-ewr-car-service",
+   "from": "222 Jersey City Blvd, Jersey City, NJ 07305",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    155.32,
+    179.38,
+    211.41,
+    271.57
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city-07310",
+   "route": "Newport Centre to EWR Terminal C",
+   "page": "routes_jersey-city-ewr-car-service",
+   "from": "30 Mall Dr W, Jersey City, NJ 07310",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NJ",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    158.93,
+    183.71,
+    216.1,
+    278.06
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "EWR Terminal A to JFK Terminal 8",
+   "page": "routes_jfk-ewr-car-service",
+   "from": {
+    "id": "ewr-ta"
+   },
+   "to": {
+    "id": "jfk-t8"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    233.91,
+    269.69,
+    307.58,
+    397.04
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "JFK Terminal 1 to EWR Terminal B (group)",
+   "page": "routes_jfk-ewr-car-service",
+   "from": {
+    "id": "jfk-t1"
+   },
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    228.54,
+    263.25,
+    300.6,
+    387.36
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "JFK Terminal 4 to EWR Terminal C",
+   "page": "routes_jfk-ewr-car-service",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    229.55,
+    264.46,
+    301.91,
+    389.18
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "JFK Terminal 1 to LGA Terminal B (group)",
+   "page": "routes_jfk-lga-car-service",
+   "from": {
+    "id": "jfk-t1"
+   },
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    158.4,
+    183.08,
+    215.42,
+    277.11
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "JFK Terminal 4 to LGA Terminal B",
+   "page": "routes_jfk-lga-car-service",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    159.25,
+    184.09,
+    216.52,
+    278.64
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "LGA Terminal C to JFK Terminal 8",
+   "page": "routes_jfk-lga-car-service",
+   "from": {
+    "id": "lga-tc"
+   },
+   "to": {
+    "id": "jfk-t8"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    158.82,
+    183.59,
+    215.97,
+    277.88
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "EWR Terminal C to Grand Central (arrival)",
+   "page": "routes_manhattan-ewr-car-service",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192.21,
+    219.65,
+    253.37,
+    321.98
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10007",
+   "route": "Lower Manhattan (One World Trade) to EWR Terminal A",
+   "page": "routes_manhattan-ewr-car-service",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "ewr-ta"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    184.89,
+    210.86,
+    243.85,
+    308.79
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10036",
+   "route": "Midtown (Times Square hotel) to EWR Terminal C",
+   "page": "routes_manhattan-ewr-car-service",
+   "from": "1568 Broadway, New York, NY 10036",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    188.07,
+    214.68,
+    247.99,
+    314.52
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10028",
+   "route": "Upper East Side (The Met) to EWR Terminal B",
+   "page": "routes_manhattan-ewr-car-service",
+   "from": "1000 5th Ave, New York, NY 10028",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    197.5,
+    226,
+    260.25,
+    331.5
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10007",
+   "route": "Lower Manhattan (One World Trade) to JFK Terminal 1",
+   "page": "routes_manhattan-jfk-car-service",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "jfk-t1"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    179.51,
+    208.41,
+    242.86,
+    315.12
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10112",
+   "route": "Midtown (Rockefeller Center) to JFK Terminal 4",
+   "page": "routes_manhattan-jfk-car-service",
+   "from": "30 Rockefeller Plaza, New York, NY 10112",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    174.41,
+    202.29,
+    236.23,
+    305.93
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10028",
+   "route": "Upper East Side (The Met) to JFK Terminal 7",
+   "page": "routes_manhattan-jfk-car-service",
+   "from": "1000 5th Ave, New York, NY 10028",
+   "to": {
+    "id": "jfk-t7"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    179.17,
+    208.01,
+    242.43,
+    314.51
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10023",
+   "route": "Upper West Side (Lincoln Center) to JFK Terminal 8",
+   "page": "routes_manhattan-jfk-car-service",
+   "from": "10 Lincoln Center Plaza, New York, NY 10023",
+   "to": {
+    "id": "jfk-t8"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    176.43,
+    204.71,
+    238.86,
+    309.57
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "LGA Terminal C to a Times Square hotel (arrival)",
+   "page": "routes_manhattan-lga-car-service",
+   "from": {
+    "id": "lga-tc"
+   },
+   "to": "1568 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    154.33,
+    178.19,
+    210.13,
+    269.79
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10007",
+   "route": "Lower Manhattan (One World Trade) to LGA Terminal C",
+   "page": "routes_manhattan-lga-car-service",
+   "from": "285 Fulton St, New York, NY 10007",
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    161.66,
+    187,
+    219.66,
+    282.99
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10112",
+   "route": "Midtown (Rockefeller Center) to LGA Terminal B",
+   "page": "routes_manhattan-lga-car-service",
+   "from": "30 Rockefeller Plaza, New York, NY 10112",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    155.45,
+    179.54,
+    211.58,
+    271.8
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10023",
+   "route": "Upper West Side (Lincoln Center) to LGA Terminal B",
+   "page": "routes_manhattan-lga-car-service",
+   "from": "10 Lincoln Center Plaza, New York, NY 10023",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    158.51,
+    183.21,
+    215.56,
+    277.32
+   ]
+  },
+  {
+   "cap": "teb-manhattan-10028",
+   "route": "Upper East Side, The Met to Signature TEB East",
+   "page": "routes_manhattan-teterboro-car-service",
+   "from": "1000 5th Ave, New York, NY 10028",
+   "to": {
+    "id": "teb-sig-east"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 15.3,
+   "printed": [
+    189,
+    216,
+    249,
+    315
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10017",
+   "route": "Grand Central to JFK Terminal 4",
+   "page": "routes_midtown-jfk-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    172.87,
+    200.45,
+    234.23,
+    303.17
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10017",
+   "route": "JFK Terminal 8 to Grand Central (arrival)",
+   "page": "routes_midtown-jfk-car-service",
+   "from": {
+    "id": "jfk-t8"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    172.52,
+    200.03,
+    233.78,
+    302.54
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10036",
+   "route": "Times Square hotel to JFK Terminal 5",
+   "page": "routes_midtown-jfk-car-service",
+   "from": "1568 Broadway, New York, NY 10036",
+   "to": {
+    "id": "jfk-t5"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    175.78,
+    203.93,
+    238.01,
+    309
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10017",
+   "route": "EWR Terminal B to Grand Central (arrival)",
+   "page": "routes_midtown-manhattan-ewr-car-service",
+   "from": {
+    "id": "ewr-tb"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    192.98,
+    220.57,
+    254.37,
+    323.36
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10001",
+   "route": "Penn Station to EWR Terminal C",
+   "page": "routes_midtown-manhattan-ewr-car-service",
+   "from": "8th Ave and W 31st St, New York, NY 10001",
+   "to": {
+    "id": "ewr-tc"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    187.97,
+    214.56,
+    247.86,
+    314.35
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10112",
+   "route": "Rockefeller Center to EWR Terminal A",
+   "page": "routes_midtown-manhattan-ewr-car-service",
+   "from": "30 Rockefeller Plaza, New York, NY 10112",
+   "to": {
+    "id": "ewr-ta"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    189.84,
+    216.81,
+    250.3,
+    317.72
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10017",
+   "route": "Grand Central to LGA Terminal B",
+   "page": "routes_midtown-manhattan-lga-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    153.92,
+    177.7,
+    209.59,
+    269.05
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10112",
+   "route": "LGA Terminal B to Rockefeller Center (arrival)",
+   "page": "routes_midtown-manhattan-lga-car-service",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "30 Rockefeller Plaza, New York, NY 10112",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    156.57,
+    180.88,
+    213.03,
+    273.82
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10001",
+   "route": "Penn Station to LGA Terminal C",
+   "page": "routes_midtown-manhattan-lga-car-service",
+   "from": "8th Ave and W 31st St, New York, NY 10001",
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    155.26,
+    179.31,
+    211.34,
+    271.47
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "Broadway theater (Majestic) to LGA Terminal C",
+   "page": "routes_times-square-lga-car-service",
+   "from": "245 W 44th St, New York, NY 10036",
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    155.65,
+    179.77,
+    211.84,
+    272.16
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "LGA Terminal C to Times Square hotel (arrival)",
+   "page": "routes_times-square-lga-car-service",
+   "from": {
+    "id": "lga-tc"
+   },
+   "to": "1568 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    154.33,
+    178.19,
+    210.13,
+    269.79
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10036",
+   "route": "Times Square hotel to LGA Terminal B",
+   "page": "routes_times-square-lga-car-service",
+   "from": "1568 Broadway, New York, NY 10036",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    156.41,
+    180.69,
+    212.83,
+    273.54
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10128",
+   "route": "92NY (92nd Street Y), 1395 Lexington Ave, to JFK Terminal 8",
+   "page": "routes_upper-east-side-jfk-car-service",
+   "from": "1395 Lexington Ave, New York, NY 10128",
+   "to": {
+    "id": "jfk-t8"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    175.23,
+    203.28,
+    237.3,
+    307.41
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10021",
+   "route": "Asia Society, 725 Park Ave, to JFK Terminal 5",
+   "page": "routes_upper-east-side-jfk-car-service",
+   "from": "725 Park Ave, New York, NY 10021",
+   "to": {
+    "id": "jfk-t5"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    176.89,
+    205.27,
+    239.45,
+    310.39
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10128",
+   "route": "Guggenheim Museum, 1071 5th Ave, to JFK Terminal 1",
+   "page": "routes_upper-east-side-jfk-car-service",
+   "from": "1071 5th Ave, New York, NY 10128",
+   "to": {
+    "id": "jfk-t1"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    176.17,
+    204.4,
+    238.52,
+    309.1
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10065",
+   "route": "JFK Terminal 4 to The Lowell Hotel, 28 E 63rd St (arrival)",
+   "page": "routes_upper-east-side-jfk-car-service",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": "28 E 63rd St, New York, NY 10065",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    173.79,
+    201.54,
+    235.42,
+    304.81
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10021",
+   "route": "The Carlyle, 35 E 76th St, to JFK Terminal 4 (departures)",
+   "page": "routes_upper-east-side-jfk-car-service",
+   "from": "35 E 76th St, New York, NY 10021",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    177,
+    205.4,
+    239.6,
+    310.6
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10128",
+   "route": "Cooper Hewitt, 2 E 91st St, to LGA Terminal B",
+   "page": "routes_upper-east-side-lga-car-service",
+   "from": "2 E 91st St, New York, NY 10128",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    151.71,
+    175.05,
+    206.72,
+    265.07
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10065",
+   "route": "LGA Terminal B to Weill Cornell Medicine, 525 E 68th St (arrival)",
+   "page": "routes_upper-east-side-lga-car-service",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "525 E 68th St, New York, NY 10065",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    152.12,
+    175.54,
+    207.25,
+    265.81
+   ]
+  },
+  {
+   "cap": "lga-manhattan-10028",
+   "route": "The Met, 1000 5th Ave, to LGA Terminal C",
+   "page": "routes_upper-east-side-lga-car-service",
+   "from": "1000 5th Ave, New York, NY 10028",
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    152.62,
+    176.14,
+    207.91,
+    266.71
+   ]
+  },
+  {
+   "cap": "lga-stamford",
+   "route": "Stamford Transportation Center to LaGuardia Terminal B",
+   "page": "stamford-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": {
+    "id": "lga-tb"
+   },
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    210,
+    245,
+    282,
+    369
+   ]
+  },
+  {
+   "cap": "ewr-stamford",
+   "route": "Stamford Transportation Center to Newark Terminal B",
+   "page": "stamford-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": {
+    "id": "ewr-tb"
+   },
+   "states": [
+    "CT",
+    "NJ"
+   ],
+   "miles": null,
+   "printed": [
+    289,
+    331,
+    380,
+    491
+   ]
+  },
+  {
+   "cap": "manhattan-10112-stamford",
+   "route": "Stamford Transportation Center to Rockefeller Plaza",
+   "page": "stamford-car-service",
+   "from": "30 Station Pl, Stamford, CT 06902",
+   "to": "45 Rockefeller Plaza, New York, NY 10111",
+   "states": [
+    "CT",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    221,
+    257,
+    296,
+    389
+   ]
+  },
+  {
+   "cap": "hpn-manhattan-10017",
+   "route": "HPN to Grand Central",
+   "page": "white-plains-car-service",
+   "from": {
+    "id": "hpn"
+   },
+   "to": "89 E 42nd St, New York, NY 10017",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 33.8,
+   "printed": [
+    215,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "hpn-manhattan-10036",
+   "route": "HPN to Times Square",
+   "page": "white-plains-car-service",
+   "from": {
+    "id": "hpn"
+   },
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 33.9,
+   "printed": [
+    216,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "jfk-white-plains",
+   "route": "White Plains (Westin) to JFK",
+   "page": "white-plains-car-service",
+   "from": "1 Renaissance Square, White Plains, NY 10601",
+   "to": {
+    "id": "jfk"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 33.6,
+   "printed": [
+    215,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "lga-white-plains",
+   "route": "White Plains (Westin) to LGA",
+   "page": "white-plains-car-service",
+   "from": "1 Renaissance Square, White Plains, NY 10601",
+   "to": {
+    "id": "lga"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 26.2,
+   "printed": [
+    196,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "ewr-white-plains",
+   "route": "White Plains station to EWR",
+   "page": "white-plains-car-service",
+   "from": "2 Ferris Ave, White Plains, NY 10601",
+   "to": {
+    "id": "ewr"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 44.2,
+   "printed": [
+    270,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "manhattan-10036-white-plains",
+   "route": "White Plains station to Times Square",
+   "page": "white-plains-car-service",
+   "from": "2 Ferris Ave, White Plains, NY 10601",
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 26.2,
+   "printed": [
+    196,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "cap": "ewr-brooklyn-11211",
+   "route": "Williamsburg to EWR",
+   "page": "williamsburg-car-service",
+   "from": "277 Bedford Ave, Brooklyn, NY 11211",
+   "to": {
+    "id": "ewr"
+   },
+   "states": [
+    "NY",
+    "NJ"
+   ],
+   "miles": 18.4,
+   "printed": [
+    197,
+    225,
+    259,
+    329
+   ]
+  },
+  {
+   "cap": "jfk-brooklyn-11211",
+   "route": "Williamsburg to JFK",
+   "page": "williamsburg-car-service",
+   "from": "277 Bedford Ave, Brooklyn, NY 11211",
+   "to": {
+    "id": "jfk"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 15.8,
+   "printed": [
+    170,
+    197,
+    230,
+    297
+   ]
+  },
+  {
+   "cap": "lga-brooklyn-11211",
+   "route": "Williamsburg to LGA",
+   "page": "williamsburg-car-service",
+   "from": "277 Bedford Ave, Brooklyn, NY 11211",
+   "to": {
+    "id": "lga"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 10.5,
+   "printed": [
+    157,
+    181,
+    214,
+    274
+   ]
+  },
+  {
+   "cap": "manhattan-10036-brooklyn-11211",
+   "route": "Williamsburg to Times Square",
+   "page": "williamsburg-car-service",
+   "from": "277 Bedford Ave, Brooklyn, NY 11211",
+   "to": "1535 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 6.7,
+   "printed": [
+    147,
+    170,
+    201,
+    257
+   ]
+  },
+  {
+   "cap": "lga-westfield",
+   "route": "338 Windsor Ave, Westfield to LaGuardia",
+   "page": "the owner's screenshot of a truenorthvip.com quote",
+   "from": "338 Windsor Ave, Westfield, NJ 07090",
+   "to": {
+    "id": "lga"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    null,
+    271.6,
+    309.65,
+    399.9
+   ]
+  }
+ ],
+ "areas": [
+  {
+   "cap": "jfk-hudson",
+   "route": "JFK Terminal 4 to 500 Communipaw Ave, Jersey City",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": "500 Communipaw Ave, Jersey City, NJ 07304",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "jfk-hudson",
+   "route": "JFK Terminal 8 to 1332 Clinton St, Hoboken",
+   "from": {
+    "id": "jfk-t8"
+   },
+   "to": "1332 Clinton St, Hoboken, NJ 07030",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "jfk-hudson",
+   "route": "JFK to Bayonne",
+   "from": {
+    "id": "jfk"
+   },
+   "to": "550 Avenue A, Bayonne, NJ 07002",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "lga-hudson",
+   "route": "LaGuardia Terminal B to 300 Garden St, Hoboken",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "300 Garden St, Hoboken, NJ 07030",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "lga-hudson",
+   "route": "LaGuardia Terminal C to 500 Communipaw Ave, Jersey City",
+   "from": {
+    "id": "lga-tc"
+   },
+   "to": "500 Communipaw Ave, Jersey City, NJ 07304",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "queens-brooklyn-hudson",
+   "route": "Williamsburg to Exchange Place",
+   "from": "277 Bedford Ave, Brooklyn, NY 11211",
+   "to": "30 Hudson St, Jersey City, NJ 07302",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "queens-brooklyn-hudson",
+   "route": "Jamaica, Queens to 500 Communipaw Ave, Jersey City",
+   "from": "89-00 Sutphin Blvd, Jamaica, NY 11435",
+   "to": "500 Communipaw Ave, Jersey City, NJ 07304",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "queens-brooklyn-hudson",
+   "route": "Long Island City to Hoboken",
+   "from": "8-08 Queens Plaza South, Long Island City, NY 11101",
+   "to": "1 Hudson Pl, Hoboken, NJ 07030",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "ewr-jersey-city",
+   "route": "Newark Terminal C to 500 Communipaw Ave, Jersey City",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": "500 Communipaw Ave, Jersey City, NJ 07304",
+   "states": [
+    "NJ",
+    "NJ"
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "Newark Terminal C to JFK Terminal 4",
+   "from": {
+    "id": "ewr-tc"
+   },
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ]
+  },
+  {
+   "cap": "ewr-jfk",
+   "route": "Newark to JFK",
+   "from": {
+    "id": "ewr"
+   },
+   "to": {
+    "id": "jfk"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ]
+  },
+  {
+   "cap": "ewr-lga",
+   "route": "Newark Terminal A to LaGuardia Terminal C",
+   "from": {
+    "id": "ewr-ta"
+   },
+   "to": {
+    "id": "lga-tc"
+   },
+   "states": [
+    "NJ",
+    "NY"
+   ]
+  },
+  {
+   "cap": "jfk-lga",
+   "route": "JFK Terminal 5 to LaGuardia Terminal A",
+   "from": {
+    "id": "jfk-t5"
+   },
+   "to": {
+    "id": "lga-ta"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ]
+  },
+  {
+   "cap": "jfk-manhattan-10036",
+   "route": "JFK Terminal 8 to 1501 Broadway",
+   "from": {
+    "id": "jfk-t8"
+   },
+   "to": "1501 Broadway, New York, NY 10036",
+   "states": [
+    "NY",
+    "NY"
+   ]
+  },
+  {
+   "cap": "ewr-manhattan-10036",
+   "route": "Newark Terminal A to 1501 Broadway",
+   "from": {
+    "id": "ewr-ta"
+   },
+   "to": "1501 Broadway, New York, NY 10036",
+   "states": [
+    "NJ",
+    "NY"
+   ]
+  },
+  {
+   "cap": "lga-westfield",
+   "route": "LaGuardia to 330 Windsor Ave, Westfield",
+   "from": {
+    "id": "lga"
+   },
+   "to": "330 Windsor Ave, Westfield, NJ 07090",
+   "states": [
+    "NY",
+    "NJ"
+   ]
+  }
+ ],
+ "hamptons": [
+  {
+   "route": "Grand Central to Bridgehampton",
+   "page": "hamptons-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": "2400 Montauk Hwy, Bridgehampton, NY 11932",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 94.5,
+   "printed": [
+    476,
+    529,
+    609,
+    762
+   ]
+  },
+  {
+   "route": "Grand Central to East Hampton village",
+   "page": "hamptons-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": "55 Main St, East Hampton, NY 11937",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 101.2,
+   "printed": [
+    506,
+    560,
+    646,
+    805
+   ]
+  },
+  {
+   "route": "Grand Central to Montauk",
+   "page": "hamptons-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": "742 Montauk Hwy, Montauk, NY 11954",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 120.7,
+   "printed": [
+    594,
+    653,
+    753,
+    932
+   ]
+  },
+  {
+   "route": "Grand Central to Sag Harbor",
+   "page": "hamptons-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": "45 Main St, Sag Harbor, NY 11963",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 100,
+   "printed": [
+    501,
+    555,
+    639,
+    797
+   ]
+  },
+  {
+   "route": "Grand Central to Southampton village",
+   "page": "hamptons-car-service",
+   "from": "89 E 42nd St, New York, NY 10017",
+   "to": "23 Main St, Southampton, NY 11968",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 89.5,
+   "printed": [
+    454,
+    504,
+    581,
+    729
+   ]
+  },
+  {
+   "route": "JFK Terminal 4 to East Hampton village",
+   "page": "hamptons-car-service",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": "55 Main St, East Hampton, NY 11937",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 95.1,
+   "printed": [
+    479,
+    531,
+    612,
+    765
+   ]
+  },
+  {
+   "route": "JFK Terminal 4 to Southampton village",
+   "page": "hamptons-car-service",
+   "from": {
+    "id": "jfk-t4"
+   },
+   "to": "23 Main St, Southampton, NY 11968",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 83.4,
+   "printed": [
+    426,
+    475,
+    547,
+    689
+   ]
+  },
+  {
+   "route": "LaGuardia Terminal B to East Hampton village",
+   "page": "hamptons-car-service",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "55 Main St, East Hampton, NY 11937",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 96.7,
+   "printed": [
+    486,
+    539,
+    621,
+    776
+   ]
+  },
+  {
+   "route": "LaGuardia Terminal B to Southampton village",
+   "page": "hamptons-car-service",
+   "from": {
+    "id": "lga-tb"
+   },
+   "to": "23 Main St, Southampton, NY 11968",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": 85,
+   "printed": [
+    434,
+    483,
+    557,
+    700
+   ]
+  },
+  {
+   "route": "East Hampton Town Hall to JFK Terminal 4",
+   "page": "routes_hamptons-jfk-car-service",
+   "from": "159 Pantigo Rd, East Hampton, NY 11937",
+   "to": {
+    "id": "jfk-t4"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    481.25,
+    534.21,
+    615.58,
+    768.92
+   ]
+  },
+  {
+   "route": "JFK Terminal 8 to The American Hotel, Sag Harbor (arrival)",
+   "page": "routes_hamptons-jfk-car-service",
+   "from": {
+    "id": "jfk-t8"
+   },
+   "to": "49 Main St, Sag Harbor, NY 11963",
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    465.81,
+    517.91,
+    596.71,
+    746.61
+   ]
+  },
+  {
+   "route": "Montauk Point Lighthouse to JFK Terminal 1",
+   "page": "routes_hamptons-jfk-car-service",
+   "from": "2000 Montauk Hwy, Montauk, NY 11954",
+   "to": {
+    "id": "jfk-t1"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    561.85,
+    619.29,
+    714.1,
+    885.34
+   ]
+  },
+  {
+   "route": "Parrish Art Museum, Water Mill to JFK Terminal 5",
+   "page": "routes_hamptons-jfk-car-service",
+   "from": "279 Montauk Hwy, Water Mill, NY 11976",
+   "to": {
+    "id": "jfk-t5"
+   },
+   "states": [
+    "NY",
+    "NY"
+   ],
+   "miles": null,
+   "printed": [
+    423.37,
+    473.11,
+    544.84,
+    685.31
+   ]
+  }
+ ],
+ "hamptonAreas": [
+  {
+   "route": "200 Park Ave to East Hampton",
+   "from": "200 Park Ave, New York, NY 10017",
+   "to": "66 Newtown Ln, East Hampton, NY 11937",
+   "states": [
+    "NY",
+    "NY"
+   ]
+  }
+ ]
+}

@@ -29,6 +29,7 @@ import {
   TIME_CAP_PER_MILE,
   TIME_CAP_BASE,
   ROUTE_CAPS,
+  TRUE_NORTH_AREAS,
   TRUE_NORTH_CAPS,
   CANADA_SWAP_CLASSES,
   DRIVE_HOURS_FROM,
@@ -66,7 +67,7 @@ import {
   CONTACT,
 } from "./_rates.mjs";
 import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP } from "./_copy.mjs";
-import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
+import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
 import { googleOn, placeDetails, computeRoute } from "./_google.mjs";
@@ -131,7 +132,7 @@ export const airportZip = (text) => (text.match(/\b\d{5}\b/g) || []).some((zip) 
 const unplaced = (text) => (airportZip(text) ? "airport-zip" : "unplaced");
 const exact = (end) => !end || !(end.area || end.town);
 const regionOf = (region) => (region ? { region } : {});
-const marks = (ticket) => ({ ...(ticket.area && { area: true }), ...(ticket.town && { town: true }) });
+const marks = (ticket) => ({ ...(ticket.area && { area: true }), ...(ticket.town && { town: true }), ...(ticket.zip && { zip: ticket.zip }) });
 const askFor = (trip, ends) => (!exact(ends.from) ? "pickup-address" : trip.trip_type === "one" && trip.return && !exact(ends.to) ? "return-address" : "");
 const line = (label, cents) => ({ label, cents });
 const tipLabel = (rate) => fill(LABELS.gratuity, { rate });
@@ -366,7 +367,7 @@ export async function resolveEnd(end, trip, context = {}) {
   const lost = () => ({ text, zone: "unknown", place: "", id: "", ...marks(ticket) });
   if (ticket && googleOn()) {
     const known = placeZones.get(ticket.id);
-    if (known && known.until > now) return known.zone === "unknown" ? lost() : { text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks(ticket) };
+    if (known && known.until > now) return known.zone === "unknown" ? lost() : { text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks({ zip: known.zip, ...ticket }) };
     const allowed = (!context.request || clientBudget(context.request, "places-pick", PICK_IP)) && instanceBudget("places-pick", PICK_INSTANCE);
     const result = allowed ? await placeDetails(ticket.id, "") : { ok: false, status: 429 };
     if (result.ok) {
@@ -375,9 +376,9 @@ export async function resolveEnd(end, trip, context = {}) {
       const zone = placeFits(found, result.details.location, region) ? found : "unknown";
       if (zone !== found) console.error("places-pick", "spot");
       placeZones.delete(ticket.id);
-      placeZones.set(ticket.id, { zone, region, until: now + TICKET_TTL * 1000 });
+      placeZones.set(ticket.id, { zone, region, zip: placeZip(result.details), until: now + TICKET_TTL * 1000 });
       if (placeZones.size > PLACE_ZONES) placeZones.delete(placeZones.keys().next().value);
-      return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks(ticket) };
+      return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket }) };
     }
     console.error("places-pick", result.status);
   }
@@ -782,7 +783,11 @@ const keepOk = Object.entries(FLAT_KEEP).every(([key, zones]) => allIn(key) && O
 if (!Object.entries(ALL_IN_RATES).every(([key, rate]) => RATE_KEYS.includes(key) && cardOk(rate, ["start", "near", "far"]) && rate.start > 0) || !milesOk || !keepOk || !Number.isInteger(NY_NJ_CENTS) || NY_NJ_CENTS < 0 || !(ALL_IN_HAMPTONS_FACTOR >= 1)) throw new Error("all-in-config");
 if (!Number.isInteger(HOURLY_CREDIT_CENTS) || HOURLY_CREDIT_CENTS < 0 || Object.keys(VEHICLES).some((key) => !Number.isInteger(VEHICLES[key].hourly) || hourlyPrice(key, HOURS.min).fare <= 0) || !(ELECTRIC_RANGE_MILES > 0)) throw new Error("hourly-config");
 const peakTablesOk = Object.keys(ALL_IN_RATES).every((key) => has(TRUE_NORTH_AIRPORTS, key) && AIRPORT_PLACES.every((airport) => Number.isInteger(TRUE_NORTH_AIRPORTS[key][airport]) && TRUE_NORTH_AIRPORTS[key][airport] > PEAK_LESS_CENTS));
-const northOk = Object.values(TRUE_NORTH_CAPS).every((rule) => rule.from.length > 0 && rule.from.every((zone) => BOROUGHS.includes(zone) || AIRPORT_PLACES.includes(zone)) && [...rule.towns, ...rule.zips].length > 0 && rule.zips.every((zip) => /^\d{5}$/.test(zip)) && Object.keys(rule.totals).length === Object.keys(ALL_IN_RATES).length && Object.keys(ALL_IN_RATES).every((key) => Number.isInteger(rule.totals[key]) && rule.totals[key] > TRUE_NORTH_LESS_CENTS));
+const zipsOk = (zips) => Array.isArray(zips) && zips.every((zip) => /^\d{5}$/.test(zip));
+const zoneAreaOk = (area) => area.zones.length > 0 && area.zones.every((zone) => BOROUGHS.includes(zone) || AIRPORT_ZONES.includes(zone)) && (area.zips === undefined ? !area.zones.includes("airport-other") : area.zips.length > 0 && zipsOk(area.zips)) && (area.zones.includes("airport-other") ? /^[A-Z]{2}$/.test(area.state || "") : area.state === undefined);
+const townAreaOk = (area) => /^[A-Z]{2}$/.test(area.state) && typeof area.stateName === "string" && Array.isArray(area.towns) && zipsOk(area.zips) && [...area.towns, ...area.zips].length > 0 && !area.zips.some((zip) => has(HAMPTONS_ZIPS, zip)) && !area.towns.some((town) => Object.values(HAMPTONS_ZIPS).includes(town));
+const areaOk = (name) => has(TRUE_NORTH_AREAS, name) && (Array.isArray(TRUE_NORTH_AREAS[name].zones) ? zoneAreaOk(TRUE_NORTH_AREAS[name]) : townAreaOk(TRUE_NORTH_AREAS[name]));
+const northOk = Object.values(TRUE_NORTH_CAPS).every((rule) => areaOk(rule.from) && areaOk(rule.to) && Number.isInteger(rule.miles) && rule.miles >= 15 && Object.keys(rule.totals).length === Object.keys(ALL_IN_RATES).length && Object.keys(ALL_IN_RATES).every((key) => Number.isInteger(rule.totals[key]) && rule.totals[key] > TRUE_NORTH_LESS_CENTS));
 if (!northOk) throw new Error("north-config");
 if (!validDate(PEAK_START_DATE) || !(PEAK_END_DATE === null || (validDate(PEAK_END_DATE) && PEAK_END_DATE >= PEAK_START_DATE)) || !Number.isInteger(TRUE_NORTH_LESS_CENTS) || !Number.isInteger(PEAK_LESS_CENTS) || PEAK_LESS_CENTS < 0 || PEAK_LESS_CENTS > TRUE_NORTH_LESS_CENTS || !peakTablesOk) throw new Error("peak-config");
 
@@ -798,22 +803,32 @@ const townIn = (end, cap) =>
   ["outside", "airport-other"].includes(end.zone) &&
   [cap.state, "US"].includes(end.region || "") &&
   (cap.zips.includes(typedZip(end.text)) || cap.towns.some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(${cap.state}|${cap.stateName})\\b`, "i").test(end.text)));
-const capFits = (cap, a, b, fits = townIn) => Boolean(a) && Boolean(b) && cap.from.includes(a.zone) && fits(b, cap);
-const northIn = (end, cap) => townIn(end, cap) && (end.zone === "outside" || cap.zips.includes(typedZip(end.text)));
+const capFits = (cap, a, b) => Boolean(a) && Boolean(b) && cap.from.includes(a.zone) && townIn(b, cap);
+const endZip = (end) => end.zip || typedZip(end.text || "") || (localById(end.place || "") ? typedZip(localById(end.place).sub) : "");
+const stateIn = (end, area, zip = endZip(end)) => endState(end) === area.state || (["", "US"].includes(endState(end)) && area.zips.includes(zip));
+const townNamed = (text, town, area) => new RegExp(`(^|,)\\s*${town}(\\s*,\\s*(${area.state}|${area.stateName})\\b|\\s+(${area.state}|${area.stateName})(\\s+\\d{5}(-\\d{4})?)?(\\s*,\\s*(us|usa|united states))?\\s*$)`, "i").test(text.replace(/\./g, ""));
+const northIn = (end, area, zip = endZip(end)) => stateIn(end, area, zip) && (area.zips.includes(zip) ? ["outside", "airport-other"].includes(end.zone) : end.zone === "outside" && area.towns.some((town) => townNamed(end.text, town, area)));
+const areaIn = (end, area) => Boolean(end) && (area.zones ? area.zones.includes(end.zone) && (!area.zips || area.zips.includes(endZip(end))) && (!area.state || stateIn(end, area)) : northIn(end, area));
+const areasFit = (rule, a, b) => areaIn(a, TRUE_NORTH_AREAS[rule.from]) && areaIn(b, TRUE_NORTH_AREAS[rule.to]);
 
-function capOf(trip, item, key, rules, fits, inside = townIn) {
+function capOf(trip, item, key, rules, fits) {
   const ends = trip.ends;
   if (!ends || ends.stop1 || ends.stop2 || !item.ride || item.flat || item.stops || item.feeStops) return null;
   const [a, b] = item.back ? [ends.to, ends.from] : [ends.from, ends.to];
-  const cap = Object.values(rules).find((rule) => has(rule.totals, key) && fits(rule) && (capFits(rule, a, b, inside) || capFits(rule, b, a, inside)));
+  const cap = Object.values(rules).find((rule) => has(rule.totals, key) && fits(rule) && (capFits(rule, a, b) || capFits(rule, b, a)));
   return cap ? cap.totals[key] : null;
 }
 
 export const routeCap = (trip, item, key) => capOf(trip, item, key, ROUTE_CAPS, (rule) => (allIn(key) ? pricedTenths(item.ride) : item.ride.tenths) <= rule.miles * 10);
 
 export function northCap(trip, item, key) {
-  const total = capOf(trip, item, key, TRUE_NORTH_CAPS, () => true, northIn);
-  return total === null ? null : total - (peakLeg(trip, item) ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS);
+  const ends = trip.ends;
+  if (!allIn(key) || !ends || ends.stop1 || ends.stop2 || item.stops || item.feeStops || (item.via || []).length) return null;
+  const [a, b] = item.back ? [ends.to, ends.from] : [ends.from, ends.to];
+  if ([a, b].some((end) => hamptonsEnd(end) || (Boolean(end) && has(HAMPTONS_ZIPS, endZip(end))))) return null;
+  const ride = item.ride || item.keptRide || item.driven;
+  const totals = Object.values(TRUE_NORTH_CAPS).filter((rule) => (!ride || pricedTenths(ride) <= rule.miles * 10) && (areasFit(rule, a, b) || areasFit(rule, b, a))).map((rule) => rule.totals[key]);
+  return totals.length ? Math.min(...totals) - (peakLeg(trip, item) ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS) : null;
 }
 
 export function capPrice(price, cap) {
@@ -895,17 +910,17 @@ function legPrice(key, item, cap = null, factor = 1, fixed = null, trip = {}) {
   if (!allIn(key)) return item.ride && !item.flat && !flatLeg(item) ? (fixed === null ? capPrice(floorPrice(priceRide(key, item.ride, [item.from, ...(item.via || []), item.to], factor), flatFloor(key, item)), cap) : fixPrice(priceRide(key, item.ride), fixed)) : priceLeg(key, item.airport);
   const peak = peakLeg(trip, item);
   const routed = (ride) => allInTotal(key, pricedTenths(ride), legStates(trip, item), factor, peak ? PEAK_RAISE_CENTS : 0);
+  const north = northCap(trip, item, key);
+  const most = north === null ? Infinity : north;
   if (!item.ride || item.flat || keepFlat(key, item)) {
     const ride = item.ride || item.keptRide || item.driven;
-    if (!peak || !ride) return priceLeg(key, item.airport, peak);
-    const flat = priceLeg(key, item.airport);
-    const total = Math.max(flat.total, routed(ride));
+    const flat = priceLeg(key, item.airport, peak && !ride);
+    const total = Math.min(peak && ride ? Math.max(flat.total, routed(ride)) : flat.total, most);
     return total === flat.total ? flat : fixPrice(flat, total);
   }
   const tn = routed(item.ride);
   const owner = (own) => (peak ? Math.max(own, tn) : own);
-  const north = northCap(trip, item, key);
-  return fixPrice({ tolls: 0 }, Math.min(fixed !== null ? owner(fixed) : Math.min(tn, Number.isInteger(cap) ? owner(cap) : Infinity), north === null ? Infinity : north));
+  return fixPrice({ tolls: 0 }, Math.min(fixed !== null ? owner(fixed) : Math.min(tn, Number.isInteger(cap) ? owner(cap) : Infinity), most));
 }
 
 function flatLegs(legs, key, trip) {

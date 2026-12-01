@@ -32,6 +32,8 @@ import {
   AIRPORT_PAIRS,
   ALL_IN_RATES,
   HOURLY_CREDIT_CENTS,
+  TRUE_NORTH_CAPS,
+  TRUE_NORTH_LESS_CENTS,
 } from "../api/_rates.mjs";
 import * as copy from "../api/_copy.mjs";
 import * as trip from "../api/_trip.mjs";
@@ -84,6 +86,8 @@ const fitsTolls = (key, airport) => {
   assert.deepEqual([tolls, fare + fee + tolls], [airport === "ewr" ? (["first", "sedan", "electric", "premium"].includes(key) ? 2249 : 2250) : 1276, total], `${key} ${airport}: $12.76 of tolls and airport fees in every class, $22.50 at Newark, $22.49 where a 12% fee to the cent cannot land on $22.50`);
 };
 const airportTotal = AIRPORT_TOTALS.suv.jfk;
+const shownAt = (cls, airport) => (cls in ALL_IN_RATES ? Math.min(AIRPORT_TOTALS[cls][airport], TRUE_NORTH_CAPS[`${airport}-manhattan-10036`].totals[cls] - TRUE_NORTH_LESS_CENTS) : AIRPORT_TOTALS[cls][airport]);
+const pairShown = (key) => (key in ALL_IN_RATES ? Math.min(AIRPORT_PAIRS["ewr-jfk"][key], TRUE_NORTH_CAPS["ewr-jfk"].totals[key] - TRUE_NORTH_LESS_CENTS) : AIRPORT_PAIRS["ewr-jfk"][key]);
 const FAR = ["jfk", "teb"];
 const allInKey = (key) => key in ALL_IN_RATES;
 const hourStep = (vehicle) => VEHICLES[vehicle].hourly + feeOf(VEHICLES[vehicle].hourly);
@@ -114,7 +118,7 @@ test("AIRPORT_FARES and AIRPORT_TOTALS cover every car class at every priced air
   for (const [cls, printed] of Object.entries(TIMES_SQUARE)) assert.deepEqual(AIRPORT_PLACES.map((a) => AIRPORT_TOTALS[cls][a]), printed.map((d, i) => (cls === "suv" && [0, 2].includes(i) ? [18500, null, 19500][i] : (d - 10) * 100)), cls);
 });
 
-test("the airport table has one row per class in CLASSES order with the JFK, Newark, Teterboro and LaGuardia totals, and the Luxury Sprinter row gives the lowest Sprinter totals, says so and is booked online", () => {
+test("the airport table has one row per class in CLASSES order with the JFK, Newark, Teterboro and LaGuardia totals from Times Square, each the lower of AIRPORT_TOTALS and the lowest price True North prints from Times Square to that airport minus $10, and the Luxury Sprinter row gives the lowest Sprinter totals, says so and is booked online", () => {
   const rows = [...page.querySelectorAll("#airport-rates tbody tr")];
   assert.deepEqual(rows.map((tr) => tr.id), CLASS_KEYS.map((k) => `airport-${k}`));
   for (const [i, cls] of CLASS_KEYS.entries()) {
@@ -129,7 +133,7 @@ test("the airport table has one row per class in CLASSES order with the JFK, New
       assert.equal(squash(rows[i].querySelector("a")), "Book a Luxury Sprinter");
       continue;
     }
-    assert.deepEqual([...rows[i].querySelectorAll("td")].map((td) => cents(squash(td))), [[AIRPORT_TOTALS[cls].jfk], [AIRPORT_TOTALS[cls].ewr], [AIRPORT_TOTALS[cls].teb], [AIRPORT_TOTALS[cls].lga]], cls);
+    assert.deepEqual([...rows[i].querySelectorAll("td")].map((td) => cents(squash(td))), [[shownAt(cls, "jfk")], [shownAt(cls, "ewr")], [shownAt(cls, "teb")], [shownAt(cls, "lga")]], cls);
   }
 });
 
@@ -216,9 +220,10 @@ for (const [id, cls, vehicle] of hourlyRows) {
   });
 }
 
-test("the rates page lists the Executive Sedan and then the Electric Class in every table: $166, $182, $172 and $143, $320 for three hours, and $250, $250, $250 and $215, $420 for three hours with the fee, each row booking its own class", () => {
+test("the rates page lists the Executive Sedan and then the Electric Class in every table: $165.78, $178.07, $172 and $143, $320 for three hours, and $250, $250, $250 and $215, $420 for three hours with the fee, each row booking its own class", () => {
   assert.deepEqual([squash(row("airport-sedan").querySelector("th small")), squash(row("airport-electric").querySelector("th small"))], ["Mercedes-Benz E-Class or similar", "Cadillac Lyriq or similar"]);
-  assert.deepEqual([...row("airport-sedan").querySelectorAll("td")].map((td) => cents(squash(td))), [[16600], [18200], [17200], [14300]]);
+  assert.deepEqual([...row("airport-sedan").querySelectorAll("td")].map((td) => cents(squash(td))), [[16578], [17807], [17200], [14300]]);
+  assert.deepEqual(AIRPORT_PLACES.map((airport) => shownAt("sedan", airport)), [16578, 14300, 17807, 17200], "True North's Times Square hotel to JFK Terminal 5 and to Newark Terminal C prices minus $10 are under the airport totals");
   assert.deepEqual([...row("airport-electric").querySelectorAll("td")].map((td) => cents(squash(td))), [[25000], [25000], [25000], [21500]]);
   assert.deepEqual([...row("executive-sedan").querySelectorAll("td")].map(squash).map((t, i) => (i ? cents(t) : t)), ["3", [32000], [11000]]);
   assert.equal(row("airport-sedan").nextElementSibling, row("airport-electric"));
@@ -428,6 +433,8 @@ test("every $ figure in the rate tables, the waiting table included, is reproduc
     example.total,
     ...Object.values(ROUTE_CAPS.hudson.totals),
     ...Object.values(AIRPORT_PAIRS["ewr-jfk"]),
+    ...Object.keys(AIRPORT_PAIRS["ewr-jfk"]).map(pairShown),
+    ...CAR_KEYS.flatMap((cls) => AIRPORT_PLACES.map((airport) => shownAt(cls, airport))),
     ...Object.values(WAIT_CENTS_PER_MINUTE),
   ]);
   const unknown = [];
@@ -442,7 +449,7 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   const nodes = [...page.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []);
   const catalog = nodes.find((n) => n["@type"] === "OfferCatalog");
   assert.ok(catalog, "rates.html has no OfferCatalog");
-  const known = new Set([...Object.values(AIRPORT_TOTALS).flatMap((byAirport) => Object.values(byAirport)), ...sprinters.map(([, v]) => v.hourly), ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls !== "sprinter").map((k) => hourTotal(k, HOURS.min)), ...Object.values(ROUTE_CAPS.hudson.totals), ...Object.values(AIRPORT_PAIRS["ewr-jfk"]), MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS]);
+  const known = new Set([...Object.values(AIRPORT_TOTALS).flatMap((byAirport) => Object.values(byAirport)), ...sprinters.map(([, v]) => v.hourly), ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls !== "sprinter").map((k) => hourTotal(k, HOURS.min)), ...Object.values(ROUTE_CAPS.hudson.totals), ...Object.values(AIRPORT_PAIRS["ewr-jfk"]), ...Object.keys(AIRPORT_PAIRS["ewr-jfk"]).map(pairShown), ...CAR_KEYS.flatMap((cls) => AIRPORT_PLACES.map((airport) => shownAt(cls, airport))), MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS]);
   const unknown = [];
   assert.deepEqual(catalog.itemListElement.filter((o) => o.name === "Child seat").map((o) => [Number(o.price) * 100, Number(o.priceSpecification.price) * 100]), [[CHILD_SEAT_CENTS, CHILD_SEAT_CENTS]]);
   assert.deepEqual(catalog.itemListElement.filter((o) => / dog$/.test(o.name)).map((o) => [o.name, Number(o.price) * 100, Number(o.priceSpecification.price) * 100, "valueAddedTaxIncluded" in o.priceSpecification, o.url]), [["Small dog", SMALL_DOG_CENTS, SMALL_DOG_CENTS, false, "https://www.nycluxride.com/rates#add-ons"], ["Large dog", LARGE_DOG_CENTS, LARGE_DOG_CENTS, false, "https://www.nycluxride.com/rates#add-ons"]]);
@@ -459,7 +466,7 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   for (const [i, offer] of airport.slice(0, 4 * CAR_KEYS.length).entries()) {
     const cls = CAR_KEYS[Math.floor(i / 4)];
     const [zone, , code] = AIRPORT_NAMES[i % 4];
-    assert.equal(Number(offer.price) * 100, AIRPORT_TOTALS[cls][zone], offer.name);
+    assert.equal(Math.round(Number(offer.price) * 100), shownAt(cls, zone), offer.name);
     assert.deepEqual(offer.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", price: offer.price }, offer.name);
     assert.deepEqual([].concat(offer.areaServed).map((a) => a.iataCode), [code], offer.name);
     const where = cls === "suv" && ["jfk", "ewr"].includes(zone) ? "any Manhattan address" : cls === "electric" ? "any New York City address" : "Times Square";
@@ -468,7 +475,7 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   const hourly = catalog.itemListElement.filter((o) => o.name.startsWith("Hourly and as directed, ") && !o.name.endsWith("Sprinter"));
   assert.deepEqual(hourly.map((o) => [o.name.split(", ").at(-1), o.price, o.priceSpecification.eligibleQuantity, o.description]), CAR_KEYS.map((cls) => [CLASSES[cls].name, String(hourTotal(trip.rateKey(cls, "") === "suv" ? "suv-suburban" : cls, HOURS.min) / 100), { "@type": "QuantitativeValue", value: HOURS.min, unitCode: "HUR" }, `Three hours${cls === "electric" ? "" : " for rides before December 10,"} with the 12% service fee included. Each extra hour is $${hourStep(cls === "suv" ? "suv-suburban" : cls) / 100}.`]));
   const pairs = catalog.itemListElement.filter((o) => o.name.startsWith("Fixed-price route, Newark and JFK, "));
-  assert.deepEqual(pairs.map((o) => [o.name.split(", ").at(-1), new URL(o.url).hash, o.priceSpecification]), [...CAR_KEYS.map((cls) => [CLASSES[cls].name, `#pair-${cls}`, { "@type": "PriceSpecification", priceCurrency: "USD", price: String(AIRPORT_PAIRS["ewr-jfk"][cls] / 100) }]), [CLASSES.sprinter.name, "#pair-sprinter", { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: String(Math.min(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100), maxPrice: String(Math.max(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100) }]]);
+  assert.deepEqual(pairs.map((o) => [o.name.split(", ").at(-1), new URL(o.url).hash, o.priceSpecification]), [...CAR_KEYS.map((cls) => [CLASSES[cls].name, `#pair-${cls}`, { "@type": "PriceSpecification", priceCurrency: "USD", price: String(pairShown(cls) / 100) }]), [CLASSES.sprinter.name, "#pair-sprinter", { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: String(Math.min(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100), maxPrice: String(Math.max(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100) }]]);
   const routes = catalog.itemListElement.filter((o) => o.name.startsWith("Fixed-price route, ") && o.url.endsWith("#routes"));
   assert.deepEqual(routes.map((o) => [o.name.split(", ").at(-1), o.url, o.priceSpecification]), CAR_KEYS.map((cls) => [CLASSES[cls].name, "https://www.nycluxride.com/rates#routes", { "@type": "PriceSpecification", priceCurrency: "USD", maxPrice: String(ROUTE_CAPS.hudson.totals[cls] / 100) }]));
   assert.deepEqual(catalog.itemListElement.filter((o) => /Sprinter/.test(o.name) && /Hourly/.test(o.name)).map((o) => [o.name, o.url, o.priceSpecification.minPrice, o.priceSpecification.maxPrice, o.priceSpecification.eligibleQuantity.minValue]), [["Hourly and as directed, Luxury Sprinter", "https://www.nycluxride.com/rates#luxury-sprinter", String(Math.min(...sprinters.map(([, v]) => v.hourly)) / 100), String(Math.max(...sprinters.map(([, v]) => v.hourly)) / 100), VEHICLES["sprinter-executive"].minHours]]);

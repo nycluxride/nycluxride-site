@@ -53,6 +53,7 @@ const LEG = [["Fare", 15379], ["Service fee", 1845], ["Tolls and airport fees", 
 const OLD_LEG = [["Fare", 15500], ["NYC sales tax", 1376], ["Black Car Fund", 349], ["Tolls and airport fees", 1275]];
 const FEE = (fare) => percentCents(fare, RATES.FEE_PERCENT);
 const ALL_IN = (cls) => Object.hasOwn(RATES.ALL_IN_RATES, cls);
+const HELD = (cap, cls, total) => (Object.hasOwn(RATES.ALL_IN_RATES, cls) ? Math.min(total, RATES.TRUE_NORTH_CAPS[cap].totals[cls] - RATES.TRUE_NORTH_LESS_CENTS) : total);
 const TN = (cls, tenths, nj = false) => RATES.ALL_IN_RATES[cls].start + Math.round((RATES.ALL_IN_RATES[cls].near * (Math.min(Math.max(tenths, 20), 400) - 20) + RATES.ALL_IN_RATES[cls].far * Math.max(tenths - 400, 0)) / 10) + (nj ? RATES.NY_NJ_CENTS : 0);
 const FAR = (cls, tenths) => RATES.ALL_IN_RATES[cls].start + Math.round((RATES.ALL_IN_RATES[cls].far * (Math.max(tenths, 20) - 20)) / 10);
 const ALL_IN_NOTES = [NOTES.flatTolled, POLICY.later.waiting];
@@ -1017,7 +1018,7 @@ await test("guardrails: both ends outside the five boroughs is priced, over 500 
     const stop = await priced({ ...RIDE, stop1_text: PARK });
     assert.deepEqual([stop.service, stop.legs.length, stop.total, stop.stops, stop.tolls], ["distance", 1, TN("suv", 168) + STOP_FEE_CENTS, STOP_FEE_CENTS, 0]);
     assert.equal((await priced(BASE)).total, AIRPORT_TOTALS.suv.jfk);
-    assert.equal((await priced({ ...FROM_JFK, to_text: BROOKLYN })).total, TN("suv", 168), "the Business SUV flat at JFK is for Manhattan, Brooklyn is priced on the route");
+    assert.equal((await priced({ ...FROM_JFK, to_text: BROOKLYN })).total, HELD("jfk-brooklyn-11211", "suv", TN("suv", 168)), "the Business SUV flat at JFK is for Manhattan, Brooklyn is priced on the route, held at True North's JFK to Williamsburg price minus $10");
     assert.equal((await priced({ ...FROM_JFK, to_text: BROOKLYN, class: "electric" })).total, AIRPORT_TOTALS.electric.jfk);
     const hoboken = await priced({ ...FROM_JFK, to_text: "Hoboken, NJ 07030" });
     assert.deepEqual([pairs(hoboken.lines), hoboken.tolls, hoboken.total, hoboken.service], [[["Fare", SPLIT(TN("suv", 168, true)).fare], ["Service fee", SPLIT(TN("suv", 168, true)).fee]], 0, TN("suv", 168, true), "distance"]);
@@ -1231,7 +1232,7 @@ await test("each ride of a return trip between an airport and an address outside
 await test("guardrails of an airport trip to an address outside New York City: priced over 500 miles or 720 minutes too, an airport ZIP code address keeps its request, other airports and airport to airport are priced by distance, a stop is priced over the whole route at least at the airport fare, and no Google or no route keeps outside-city", async () => {
   await withMock(async () => {
     const LONG = { ...BASE, from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: MONTAUK, to_id: "" };
-    assert.equal((await priced(LONG)).total, Math.round(TN("suv", 1046) * RATES.ALL_IN_HAMPTONS_FACTOR), "JFK is in New York City and Montauk in the Hamptons");
+    assert.equal((await priced(LONG)).total, Math.round(TN("suv", 1046) * RATES.ALL_IN_HAMPTONS_FACTOR), "JFK is in New York City and Montauk in the Hamptons, which keep the owner's Hamptons price with no cap");
     assert.equal((await priced(LONG)).total, 65241);
     assert.equal((await priced({ ...LONG, class: "electric" })).fare, Math.max(AIRPORT_FARES.electric.jfk, Math.round(distanceFare("electric", 1046, 125) * HAMPTONS_FACTOR)));
     assert.equal((await priced({ ...LONG, ...ROUND_TRIP })).legs[0].fare, 58251);
@@ -1770,7 +1771,9 @@ await test("trips between two airports and trips to or from Westchester (HPN), L
             const fixed = (RATES.AIRPORT_PAIRS[[item.from, item.to].sort().join("-")] || {})[cls];
             if (ALL_IN(cls)) {
               const tenths = Number.isInteger(item.ride.free) ? item.ride.free : item.ride.tenths;
-              assert.deepEqual([leg.total, leg.fare + leg.fee + leg.tolls], [fixed || TN(cls, tenths, JSON.stringify([from, to]).includes("Secaucus")), leg.total], `${cls} ${JSON.stringify([from, to, leg])}`);
+              const pair = [item.from, item.to].sort().join("-");
+              const own = fixed || TN(cls, tenths, JSON.stringify([from, to]).includes("Secaucus"));
+              assert.deepEqual([leg.total, leg.fare + leg.fee + leg.tolls], [Object.hasOwn(RATES.TRUE_NORTH_CAPS, pair) ? HELD(pair, cls, own) : own, leg.total], `${cls} ${JSON.stringify([from, to, leg])}`);
               continue;
             }
             const plain = priceRide(cls, item.ride, [item.from, item.to]);
@@ -1844,7 +1847,8 @@ await test("airport transfers to or from a New York City address keep their flat
         const both = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "", ...ROUND_TRIP });
         const flat = AIRPORT_TOTALS[rateKey(cls)][airport];
         if (!google || !ALL_IN(rateKey(cls))) {
-          assert.deepEqual([to.total, from.total, both.total, to.service, to.fare, to.lines.at(-1).label], [flat, flat, 2 * flat, "airport", AIRPORT_FARES[rateKey(cls)][airport], "Tolls and airport fees"], `${cls} ${airport}`);
+          const williamsburg = Object.hasOwn(RATES.TRUE_NORTH_CAPS, `${airport}-brooklyn-11211`) ? HELD(`${airport}-brooklyn-11211`, rateKey(cls), flat) : flat;
+          assert.deepEqual([to.total, from.total, both.total, to.service, to.fare, to.lines.at(-1).label], [flat, williamsburg, 2 * flat, "airport", AIRPORT_FARES[rateKey(cls)][airport], "Tolls and airport fees"], `${cls} ${airport}`);
           continue;
         }
         const kept = cls === "suv" && (airport === "jfk" || airport === "ewr");
@@ -2719,7 +2723,7 @@ await test("trips with stops keep what is not new: a trip between two airports b
       if (ALL_IN(cls)) {
         const hoboken = await priced({ ...STOPS, class: cls, stop1_text: "Hoboken, NJ 07030", to_text: "John F. Kennedy (JFK)", to_id: "jfk" });
         const plain = await priced({ ...STOPS, class: cls, stop1_text: "" });
-        assert.deepEqual([flat.total, flat.service, hoboken.total, plain.total, plain.stops, plain.lines.some((item) => /^Extra/.test(item.label))], [TN(cls, 168) + STOP_FEE_CENTS, "distance", TN(cls, 168, true) + STOP_FEE_CENTS, TN(cls, 168), 0, false], cls);
+        assert.deepEqual([flat.total, flat.service, hoboken.total, plain.total, plain.stops, plain.lines.some((item) => /^Extra/.test(item.label))], [TN(cls, 168) + STOP_FEE_CENTS, "distance", TN(cls, 168, true) + STOP_FEE_CENTS, HELD("lga-manhattan-10007", cls, TN(cls, 168)), 0, false], `${cls}: LaGuardia to Lower Manhattan with no stop is held at True North's LaGuardia to One World Trade Center price minus $10`);
         continue;
       }
       assert.deepEqual([flat.total, flat.service], [await rule(fields), "distance"], cls);

@@ -151,7 +151,7 @@ for (const [file, p] of pages) {
 const rates = pages.get(RATES);
 if (rates) {
   check(`${RATES}: carries the published airport and hourly rates`, () => {
-    for (const fig of ["$185", "$195", "$197", "$167", "$228", "$243", "$230", "$198", "$299", "$311", "$293", "$257", "$166", "$182", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$320", "$380", "$440", "$530", "$420", "$110", "$130", "$150", "$180", "$140", "$224", "$290", "$387", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
+    for (const fig of ["$185", "$195", "$197", "$167", "$228", "$237.99", "$230", "$198", "$299", "$304.52", "$293", "$257", "$165.78", "$178.07", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$320", "$380", "$440", "$530", "$420", "$110", "$130", "$150", "$180", "$140", "$218.54", "$290", "$377.36", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
     assert.match(rates.title, /\$143(?!\d)/);
   });
   check(`${RATES}: the stop fee is STOP_FEE_CENTS / 100 from api/_rates.mjs, in the distance section and the Extra stops fact, and no other price per stop appears`, () => {

@@ -9,7 +9,7 @@ import { bookingLetters, bookingEvents } from "../api/_mail.mjs";
 import { POST as routePost } from "../api/route.mjs";
 import { POST as bookPost } from "../api/book.mjs";
 import { CHECKOUT, NOTES, POLICY, LABELS } from "../api/_copy.mjs";
-import { AIRPORT_TOTALS, AIRPORT_FARES, FEE_PERCENT, STOP_FEE_CENTS, TOLL_CLASS, PA_TOLLS, PA_PEAK, NJTP_TOLLS, TOLL_TABLE_UNTIL, percentCents, ALL_IN_RATES, NY_NJ_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } from "../api/_rates.mjs";
+import { AIRPORT_TOTALS, AIRPORT_FARES, FEE_PERCENT, STOP_FEE_CENTS, TOLL_CLASS, PA_TOLLS, PA_PEAK, NJTP_TOLLS, TOLL_TABLE_UNTIL, percentCents, ALL_IN_RATES, NY_NJ_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
 import { instanceBudget } from "../api/_http.mjs";
 import { distanceFare, nycToUtc, fixPrice } from "../api/_trip.mjs";
 
@@ -52,6 +52,7 @@ const fare = (cls, tenths, minutes, airport = "ewr") => priceRide(rateKey(cls), 
 const feeOf = (cents) => percentCents(cents, FEE_PERCENT);
 const ALL_IN = (cls) => cls in ALL_IN_RATES;
 const raiseOn = (date) => (date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
+const riverside = (cls, total, date) => Math.min(total, TRUE_NORTH_CAPS["ewr-greenwich"].totals[cls] - (raiseOn(date) ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS));
 const allIn = (cls, tenths, nj = false) => ALL_IN_RATES[cls].start + Math.round((ALL_IN_RATES[cls].near * (Math.min(Math.max(tenths, 20), 400) - 20) + ALL_IN_RATES[cls].far * Math.max(tenths - 400, 0)) / 10) + (nj ? NY_NJ_CENTS : 0);
 
 async function run(fields, now = NOW) {
@@ -120,7 +121,7 @@ await test("the Routes request asks for tolls the way Google documents it: extra
   assert.deepEqual(await computeRoute([{ address: STEAMBOAT }, { address: RIVERSIDE }], new Date("2026-10-14T11:30:00.000Z"), null), { ok: false, status: 503 });
 });
 
-await test("the owner's trip, Newark Liberty (EWR) to 19 Coventry Ln, Riverside, CT, 52.5 miles and 64 min: Electric Class and the Sprinters add the Google toll estimate as a Tolls line, with no service fee on it and outside the gratuity, the fare blended between the short and long cards and never below the short card at 50 miles, the four True North classes show it as a Tolls line inside their all-in total, and the after the ride note drops tolls", async () => {
+await test("the owner's trip, Newark Liberty (EWR) to 19 Coventry Ln, Riverside, CT, 52.5 miles and 64 min: Electric Class and the Sprinters add the Google toll estimate as a Tolls line, with no service fee on it and outside the gratuity, the fare blended between the short and long cards and never below the short card at 50 miles, the four True North classes show it as a Tolls line inside their all-in total, held at True North's Greenwich station to Newark price minus $10 since Riverside is in the town of Greenwich, and the after the ride note drops tolls", async () => {
   mock();
   const { trip, price } = await priced(OWNER);
   assert.deepEqual(trip.legs.map((leg) => leg.ride), [{ tenths: 525, minutes: 64, tolls: 2250 }]);
@@ -133,11 +134,12 @@ await test("the owner's trip, Newark Liberty (EWR) to 19 Coventry Ln, Riverside,
   for (const cls of CLASSES) {
     const p = (await priced({ ...OWNER, class: cls, passengers: "2" })).price;
     const f = fare(cls, 525, 64);
-    if (ALL_IN(cls)) assert.deepEqual([p.fare + p.fee, p.tolls, p.total, p.notes, p.lines.map((item) => item.label)], [allIn(cls, 525), 0, allIn(cls, 525), [NOTES.flatTolled, POLICY.later.airport], ["Fare", LABELS.fee]], cls);
+    if (ALL_IN(cls)) assert.deepEqual([p.fare + p.fee, p.tolls, p.total, p.notes, p.lines.map((item) => item.label)], [riverside(cls, allIn(cls, 525), OWNER.date), 0, riverside(cls, allIn(cls, 525), OWNER.date), [NOTES.flatTolled, POLICY.later.airport], ["Fare", LABELS.fee]], cls);
     else assert.deepEqual([p.fare, p.fee, p.tolls, p.total], [f, feeOf(f), 2250, f + feeOf(f) + 2250], cls);
     totals.push(p.total);
   }
-  assert.deepEqual(totals, [31838, 36725, 47725, 27625, 44344, 73882]);
+  assert.deepEqual(totals, [29700, 34300, 44900, 25700, 44344, 73882]);
+  assert.ok(["suv", "premium", "first", "sedan"].every((cls) => allIn(cls, 525) > riverside(cls, allIn(cls, 525), OWNER.date)), "True North's terms at 52.5 miles are above the Greenwich cap");
   assert.deepEqual([fare("suv", 525, 64), fare("premium", 525, 64)], [8500 + 20000 + 64 * 65, 9500 + 23750 + 64 * 80], "the Business SUV and Business Premium SUV never fall below their short card at 50 miles");
   const tipped = (await priced({ ...OWNER, tip: "20" })).price;
   assert.deepEqual([tipped.tip, tipped.value, tipped.total], [percentCents(37584, "20"), 37584, 44344 + percentCents(37584, "20")]);
@@ -372,7 +374,7 @@ await test("tamper: the toll estimate rides in the signed route token, a changed
   const options = await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, route: changed, action: "options", nonce: "nonce-tolls-tamper-0001" }) }));
   const answer = await options.json();
   assert.deepEqual(answer.price.lines.map(({ label, cents }) => [label, cents]), [["Fare", 37584], ["Service fee", 4510], ["Tolls", 2250]]);
-  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...[31838, 36725, 47725, 27625].map((cents) => cents + raiseOn(date)), 44344, 73882]]);
+  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium", "first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525) + raiseOn(date), date)), 44344, 73882]]);
   assert.match(answer.route, ROUTE);
 });
 
@@ -514,11 +516,11 @@ await test("the owner's trip on a weekday at 2:00 PM, Newark Liberty to 19 Coven
   for (const cls of CLASSES) {
     const p = (await priced({ ...WEEKDAY, class: cls }, LATER)).price;
     const cf = fare(cls, 525, 79);
-    if (ALL_IN(cls)) assert.deepEqual([p.tolls, p.total], [0, allIn(cls, 525)], cls);
+    if (ALL_IN(cls)) assert.deepEqual([p.tolls, p.total], [0, riverside(cls, allIn(cls, 525), WEEKDAY.date)], cls);
     else assert.deepEqual([p.fare, p.tolls, p.total], [cf, 2224, cf + feeOf(cf) + 2224], cls);
     totals.push(p.total);
   }
-  assert.deepEqual(totals, [31838, 36725, 47725, 27625, 45484, 76269]);
+  assert.deepEqual(totals, [29700, 34300, 44900, 25700, 45484, 76269]);
   const { metadata, items, submit } = built(trip, price);
   assert.deepEqual([items.at(-1), submit, metadata.tolls_cents, metadata.tolls_est_cents, metadata.miles, metadata.minutes], [["Tolls", 2224], CHECKOUT.submitOutsideTolled, "2224", "2224", "52.5", "79"]);
   assert.deepEqual(shownLines(receipt(metadata, ON).lines).map(({ label, cents }) => [label, cents]), items);
@@ -743,7 +745,7 @@ await test("Newark Liberty to 2700 Richmond Ave is a flat airport transfer: /api
   const sedan = await priced({ ...WEEKDAY, to_text: RICHMOND, class: "sedan" }, LATER);
   const ride = sedan.trip.legs[0].ride;
   assert.deepEqual([ride.tenths, ride.free], [121, 168], "the toll week route is 12.1 miles, the traffic-ignoring mock 16.8");
-  assert.deepEqual([sedan.price.service, sedan.price.total, sedan.price.notes], ["distance", allIn("sedan", ride.free, true), [NOTES.flatTolled, POLICY.later.airport]], "the Executive Sedan is True North minus $10 on the traffic-ignoring route, with the New York to New Jersey amount");
+  assert.deepEqual([sedan.price.service, sedan.price.total, sedan.price.notes], ["distance", Math.min(allIn("sedan", ride.free, true), TRUE_NORTH_CAPS["ewr-staten-island-10314"].totals.sedan - TRUE_NORTH_LESS_CENTS), [NOTES.flatTolled, POLICY.later.airport]], "the Executive Sedan is True North minus $10 on the traffic-ignoring route, with the New York to New Jersey amount, held at True North's Newark Terminal A to Staten Island Mall price minus $10");
 });
 
 const KAPPOCK_LINE = "k_iwFt|ycM?YkATWe@?WBM`AJxAZfBn@`B|@vIzF}GfCkNnFwD`Aw@VaAN}EaAmCWVwAFiACcA[{Bu@kE[mBKqACsATcDCk@K_@OYSOaBc@m@A]FcAVi@AcAW]OSBqBwAsAsAqC{D}FmIq@w@cAeAeBsAK_@qDwCqE_DyBmAuB{@iBa@mDq@cGo@aEUuF@qAMkA[cAg@kAaA}@iAu@yAc@mAoDmOa@}@e@w@k@q@kA_A}@a@kAWqAMsLGk@Se@]]k@Ws@Ky@I}P?wMJeSG[^_M^sHd@_Gh@kEn@wDp@{C~@iD`@oAPSXI`@mA`@wAxC_NZYRw@bA{Cn@oA|@eA~DmD`@o@Pq@@u@Io@Ui@o@m@aAg@kFgB}A{@_CeBcCaCeBsBcBgCeBcDmAuCqAwDsIsZ}AqEyBkFqBeEoBgD}BgDo@{@{@e@aBoA}A}@sBy@sBe@iG}@yFs@aJ{B]LwCcA_C}@oCyAcCgBaCyBmCiD}KcP}DcF_DcDkAaAwBsAcCkAeBo@kBg@wCi@wCQcS_@oDQgC]eUkFaD}@cDoA}CyAcDoB}C{BeD{CiCqCwAeB}A{BqAuByAsC_CeFyEqLeFcNuD}KeDoKiAmEgA{Fk@wD_@cDe@aGSqEKcFW_s@O{EYsEe@sEq@cEu@wD}@iDgAcDeMy\\kWiu@aC{FoB_EaDqFkCwDcBuBuC}CyCoCmEkDqD}BgTkLoHsDqOmI{FsDeGsEwE}DoXmW{]w\\yfAadAaEgDaFsDsFiDqFuC}E{BmFqBwGoBmHeB_Di@}Eo@{Hs@_L}@cLeA}UsBmDa@qDw@{Bs@{BaAoC{AwB}AkX}SmDiCiDsBaCgAgDiAyX}HeDo@{C[uCK_LOaGg@oEs@aHaBmHsBiIsC__@yN{GyCcCu@mE}@_CSsCC{FFiAEeBQmA]_Ai@{@s@w@iAq@}A]yA}AmIa@yA{AyDuA_C}B}CkUaY{CkE_C}DgCcFmBqEoBwFkBkGeBgH{@sEg@uDY}CKwBCqDHgDRqBb@wCt@sCrA{DpAiCjGyKbA{AnFyGvD}D|EoEpEqDzHkEhDyAfCy@xBe@vASbBGpAH~A\\dPbEvCf@p@D`AMf@M`Ai@~@}@p@aA^cAn@cDh@yAnBgD~BcE@c@lA_Cd@wAv@gDr@iC^kBVgCH{AFyDJcBb@kEFqACEvA{LlBcQrQ{}AVYpA_KZi@^W\\Cb@LRTTn@f@nDTr@^\\j@Rn@FzEQtADz@NVJj@t@Pl@@n@E\\U^[Ni@@oBW{Bi@qLkEqASSFcEg@qAa@_Aq@cEmEaBoAsEuCsBu@qAe@m@_@eRaOoCqBs@y@iA}Bm@s@i@a@aAc@u@O}AOeA[qKuFwAe@{EqAcNyGcOsHyGmDmJsFqBwA_B_BqCoDmA}AaC{D_Ro[e@eAq@_Bk@_AwAkBs@u@";

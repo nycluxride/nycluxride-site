@@ -586,7 +586,7 @@ await test("pick with a key: Place Details with the Essentials mask, the zone, a
   assert.deepEqual(calls[0].init.headers, { "X-Goog-Api-Key": SERVER_KEY, "X-Goog-FieldMask": "id,formattedAddress,shortFormattedAddress,addressComponents,types,location" });
   assert.deepEqual(Object.keys(res.body), ["kind", "zone", "area", "airport", "ticket", "map"]);
   assert.deepEqual([res.body.kind, res.body.zone, res.body.area, res.body.airport, res.body.map], ["ok", "manhattan", "Manhattan", false, false]);
-  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJedition", zone: "manhattan", expired: false });
+  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJedition", zone: "manhattan", expired: false, zip: "10010" });
   assert.ok(!JSON.stringify(res.body).includes("Madison Ave, New York, NY 10010"));
   reply = answer(200, details({ state: "NY", county: "Queens County", zip: "11430", types: ["airport"], address: "JFK Terminal 4, Jamaica, NY 11430, USA" }));
   process.env.GOOGLE_MAPS_BROWSER_KEY = "test-browser-key";
@@ -654,7 +654,8 @@ await test("pick marks a New York City borough, New York City, a ZIP code, a cou
     reply = answer(200, place);
     const res = await call(pick("ChIJarea", label));
     assert.deepEqual([res.body.kind, res.body.zone, res.body.exact], ["ok", zone, level ? false : undefined], label);
-    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJarea", zone, expired: false, ...(zone === "outside" && !level && { region: "NJ" }), ...(level === 1 && { area: true }), ...(level === 2 && { town: true }) }, label);
+    const zip = (place.addressComponents.find((part) => part.types.includes("postal_code")) || {}).shortText;
+    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJarea", zone, expired: false, ...(zone === "outside" && !level && { region: "NJ" }), ...(level === 1 && { area: true }), ...(level === 2 && { town: true }), ...(zip && { zip }) }, label);
     assert.equal(JSON.parse(Buffer.from(res.body.ticket.split(".")[1], "base64url").toString()).a, level || undefined, label);
     assert.equal(placeLevel(place.types, zone), level, label);
   }
@@ -749,11 +750,11 @@ await test("pick signs a ticket for the longest place ID of 300 characters, as G
 
 await test("pick signs the region of an address outside New York City from Place Details, with no distance mark: 1332 Clinton Street in Hoboken, Jersey City, Newark, Yonkers, Scarsdale, Stamford and Princeton", async () => {
   process.env.GOOGLE_MOCK = "true";
-  const picks = [["mock-clinton", "1332 Clinton Street, Hoboken, NJ", "NJ"], ["mock-jersey-city", "30 Hudson Street, Jersey City, NJ", "NJ"], ["mock-newark", "1 Gateway Center, Newark, NJ", "NJ"], ["mock-yonkers", "40 South Broadway, Yonkers, NY", "6511"], ["mock-scarsdale", "2 Popham Road, Scarsdale, NY", "5581"], ["mock-stamford", "30 Station Place, Stamford, CT", "CT"], ["mock-princeton", "Nassau Hall, Princeton, NJ", "NJ"]];
-  for (const [id, label, region] of picks) {
+  const picks = [["mock-clinton", "1332 Clinton Street, Hoboken, NJ", "NJ", "07030"], ["mock-jersey-city", "30 Hudson Street, Jersey City, NJ", "NJ", "07302"], ["mock-newark", "1 Gateway Center, Newark, NJ", "NJ", "07102"], ["mock-yonkers", "40 South Broadway, Yonkers, NY", "6511", "10701"], ["mock-scarsdale", "2 Popham Road, Scarsdale, NY", "5581", "10583"], ["mock-stamford", "30 Station Place, Stamford, CT", "CT", "06902"], ["mock-princeton", "Nassau Hall, Princeton, NJ", "NJ", "08544"]];
+  for (const [id, label, region, zip] of picks) {
     const res = await call(pick(id, label));
     assert.deepEqual([res.body.kind, res.body.zone, res.body.area], ["ok", "outside", "Outside New York City"], label);
-    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id, zone: "outside", expired: false, region }, label);
+    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id, zone: "outside", expired: false, region, zip }, label);
     assert.ok(!JSON.parse(Buffer.from(res.body.ticket.split(".")[1], "base64url").toString("utf8")).n, label);
     assert.ok(!("near" in res.body), label);
   }
@@ -765,7 +766,7 @@ await test("pick signs the region of another airport too, so Westchester County 
   const label = "Westchester County Airport, White Plains, NY";
   const res = await call(pick("mock-hpn", label));
   assert.deepEqual([res.body.kind, res.body.zone, res.body.airport], ["ok", "airport-other", true]);
-  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "airport-other", expired: false, region: "5581" });
+  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "airport-other", expired: false, region: "5581", zip: "10604" });
   const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
   assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3429]);
   const one = await resolveTrip(readInput({ trip_type: "one", from_text: label, from_ticket: res.body.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-10-14", time: "07:30", passengers: "2", class: "sedan", tip: "0" }), { now: Date.now() });
@@ -780,7 +781,7 @@ await test("pick of an address far from the city prices by the hour with its reg
   for (const latitude of [41.1165, 41.1171, 42.6526]) {
     reply = answer(200, { ...details({ state: "NY", county: "Rockland County", city: "Valley Cottage", zip: "10989", address: `${label} 10989, USA` }), location: { latitude, longitude: -73.984 } });
     const res = await call(pick("ChIJvalley", label));
-    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJvalley", zone: "outside", expired: false, region: "3921" }, String(latitude));
+    assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJvalley", zone: "outside", expired: false, region: "3921", zip: "10989" }, String(latitude));
     const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
     assert.deepEqual(checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "price", reason: "", hold: "" }, String(latitude));
     assert.deepEqual([priceTrip(trip).fare, priceTrip(trip).fee], [28571, 3429]);
@@ -991,7 +992,7 @@ await test("the server resolves a pick itself: a fresh ticket needs no call, an 
   const old = signTicket("ChIJbedford", "jfk", label, Date.now() - (TICKET_TTL + 60) * 1000);
   reply = answer(200, details({ state: "NY", county: "Kings County", zip: "11211" }));
   const refreshed = await resolveEnd("from", readInput({ ...fields, from_ticket: old }), { now: Date.now() });
-  assert.deepEqual(refreshed, { text: label, zone: "brooklyn", place: "ChIJbedford", id: "", region: "8081" });
+  assert.deepEqual(refreshed, { text: label, zone: "brooklyn", place: "ChIJbedford", id: "", region: "8081", zip: "11211" });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, "https://places.googleapis.com/v1/places/ChIJbedford?languageCode=en&regionCode=us");
   const other = await resolveEnd("from", readInput({ ...fields, from_text: "Hoboken, NJ" }), { now: Date.now() });
@@ -1001,11 +1002,11 @@ await test("the server resolves a pick itself: a fresh ticket needs no call, an 
   const stale = signTicket("ChIJhoboken", "outside", "Hoboken, NJ, USA", Date.now() - (TICKET_TTL + 60) * 1000, true);
   reply = answer(200, details({ state: "NJ", county: "Hudson County", zip: "07030", types: ["locality", "political"] }));
   const before = calls.length;
-  for (let i = 0; i < 2; i++) assert.deepEqual(await resolveEnd("from", readInput({ ...fields, from_text: "Hoboken, NJ, USA", from_ticket: stale }), { now: Date.now() }), { text: "Hoboken, NJ, USA", zone: "outside", place: "ChIJhoboken", id: "", region: "NJ", area: true }, `request ${i + 1}`);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await resolveEnd("from", readInput({ ...fields, from_text: "Hoboken, NJ, USA", from_ticket: stale }), { now: Date.now() }), { text: "Hoboken, NJ, USA", zone: "outside", place: "ChIJhoboken", id: "", region: "NJ", area: true, zip: "07030" }, `request ${i + 1}`);
   assert.equal(calls.length, before + 1);
   const town = signTicket("ChIJhobokentown", "outside", "Hoboken, NJ, USA", Date.now() - (TICKET_TTL + 60) * 1000, 2);
   const once = calls.length;
-  for (let i = 0; i < 2; i++) assert.deepEqual(await resolveEnd("from", readInput({ ...fields, from_text: "Hoboken, NJ, USA", from_ticket: town }), { now: Date.now() }), { text: "Hoboken, NJ, USA", zone: "outside", place: "ChIJhobokentown", id: "", region: "NJ", town: true }, `town request ${i + 1}`);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await resolveEnd("from", readInput({ ...fields, from_text: "Hoboken, NJ, USA", from_ticket: town }), { now: Date.now() }), { text: "Hoboken, NJ, USA", zone: "outside", place: "ChIJhobokentown", id: "", region: "NJ", town: true, zip: "07030" }, `town request ${i + 1}`);
   assert.equal(calls.length, once + 1, "the town mark survives the Place Details refresh and the zone cache, with one call");
   delete process.env.GOOGLE_MAPS_SERVER_KEY;
   calls.length = 0;
@@ -1129,7 +1130,7 @@ await test("sales tax regions: Place Details give the state, the county and Yonk
   reply = answer(200, details({ state: "NY", county: "Nassau County", city: "Mineola", zip: "11501" }));
   const label = "1 Old Country Rd, Mineola, NY";
   const res = await call(pick("ChIJmineola", label));
-  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJmineola", zone: "outside", region: "2811", expired: false });
+  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJmineola", zone: "outside", region: "2811", expired: false, zip: "11501" });
   const end = await resolveEnd("from", readInput({ trip_type: "one", from_text: label, from_ticket: res.body.ticket }), { now: Date.now() });
   assert.deepEqual([end.zone, end.region], ["outside", "2811"], "the county comes from the signed ticket, never from the browser");
   assert.equal(JSON.parse(Buffer.from(signTicket("ChIJx", "manhattan", "x", NOW, 0, "8081").split(".")[1], "base64url").toString()).j, undefined, "a zone that names its own region signs no region");

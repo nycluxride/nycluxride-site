@@ -34,6 +34,8 @@ const NORTH = {
   "Midtown to Boston": { suv: 108400, premium: 125175, first: 152075, sedan: 100300 },
   "Midtown to Philadelphia": { suv: 53300, premium: 61400, first: 76800, sedan: 48100 },
 };
+const AREA = { "JFK to Midtown": "jfk-manhattan-10036", "LaGuardia to Midtown": "lga-manhattan-10036", "Newark to Midtown": "ewr-manhattan-10036", "Teterboro to Midtown": "teb-manhattan-10036", "Midtown to JFK, short": "jfk-manhattan-10036", "Newark to JFK": "ewr-jfk", "JFK to Newark": "ewr-jfk", "Newark to JFK at 2 AM": "ewr-jfk", "JFK to Jersey City": "jfk-hudson", "JFK to Bayonne": "jfk-hudson", "LaGuardia to Westfield": "lga-westfield" };
+const area = (name, cls, date) => (Object.hasOwn(AREA, name) ? RATES.TRUE_NORTH_CAPS[AREA[name]].totals[cls] - less(date) : Infinity);
 const TIMES_SQUARE = "1535 Broadway, New York, NY 10036";
 const PLAZA = "768 5th Ave, New York, NY 10019";
 const WAINSCOTT = "14 Wainscott Main St, Wainscott, NY 11975";
@@ -125,7 +127,7 @@ const own = ([, , , tenths, , , states, kind, zone], cls, date) => {
   if (kind === "hamptons") return Math.round((priced * HAMPTONS) / 100000);
   return priced;
 };
-const expected = (row, cls, date) => (Object.hasOwn(NORTH, row[0]) ? Math.min(own(row, cls, date), NORTH[row[0]][cls] - less(date)) : own(row, cls, date));
+const expected = (row, cls, date) => Math.min(Object.hasOwn(NORTH, row[0]) ? Math.min(own(row, cls, date), NORTH[row[0]][cls] - less(date)) : own(row, cls, date), area(row[0], cls, date));
 
 const gridTrip = async (row, date) => {
   const [, from, to, tenths, minutes, tolls] = row;
@@ -147,10 +149,11 @@ await test("the rule lives in api/_rates.mjs: True North minus $5 from PEAK_STAR
   assert.match(trip, /throw new Error\("peak-config"\)/);
 });
 
-await test("every class on the grid trips on December 9 and December 10: the four all-in classes at True North minus $10 and then minus $5, the owner's numbers rising to True North minus $5 only where that is higher, and Electric Class and every Sprinter unchanged", async () => {
+await test("every class on the grid trips on December 9 and December 10: the four all-in classes at True North minus $10 and then minus $5, the owner's numbers rising to True North minus $5 only where that is higher, every trip True North prints for its area held at that printed price minus the discount, and Electric Class and every Sprinter unchanged", async () => {
   await mock(async () => {
     let rose = 0;
     let stayed = 0;
+    let held = 0;
     for (const row of GRID) {
       const [name, , , , , , , kind] = row;
       const before = await gridTrip(row, BEFORE);
@@ -161,25 +164,28 @@ await test("every class on the grid trips on December 9 and December 10: the fou
         assert.ok(now.total >= was.total, `${name} ${cls}: never lower on December 10`);
         assert.deepEqual([now.fare + now.fee + now.tolls, was.fare + was.fee + was.tolls], [now.total, was.total], `${name} ${cls}`);
         if (kind !== "tn" && kind !== "hamptons" && (kind !== "kept" || cls === "suv")) now.total === was.total ? stayed++ : rose++;
+        if (was.total === area(name, cls, BEFORE) && now.total === area(name, cls, AFTER)) held++;
       }
       for (const car of KEPT_CARS) assert.equal(priceOf(after, car).total, priceOf(before, car).total, `${name} ${car.key} is unchanged`);
     }
-    assert.ok(rose >= 20 && stayed >= 4, `${rose} owner prices rose, ${stayed} stayed`);
+    assert.ok(rose >= 20 && stayed >= 3 && held >= 10, `${rose} owner prices rose, ${stayed} stayed, ${held} held at True North's printed price minus the discount on both dates`);
   });
 });
 
-await test("the owner's numbers on December 10: the Business SUV $185 and $195 become True North minus $5 on the route when that is higher, the Newark and JFK prices rise in every all-in class at 33.4 miles and stay at 15.8 miles, the caps give way to True North minus $5 up to True North's own Boston price minus $5, and the Hamptons keep the factor above True North minus $5", async () => {
+await test("the owner's numbers on December 10: the Business SUV $185 and $195 become True North minus $5 on the route when that is higher, up to True North's printed Times Square price minus $5, the Newark and JFK prices rise in every all-in class at 33.4 miles to True North's lower Newark and JFK price minus $5 and stay at 15.8 miles under it, the caps give way to True North minus $5 up to True North's own Boston price minus $5, and the Hamptons keep the factor above True North minus $5", async () => {
   await mock(async () => {
     const jfk = await gridTrip(GRID[0], AFTER);
     assert.deepEqual([priceOf(jfk, { cls: "suv", vehicle: "" }).total, tn("suv", 175, ["NY"]) - 500], [19650, 19650]);
     const short = await gridTrip(GRID[4], AFTER);
     assert.equal(priceOf(short, { cls: "suv", vehicle: "" }).total, 18500, "9.0 miles to JFK keeps the $185, True North minus $5 is lower");
     const ewr = await gridTrip(GRID[2], AFTER);
-    assert.equal(priceOf(ewr, { cls: "suv", vehicle: "" }).total, 21200);
+    assert.deepEqual([priceOf(ewr, { cls: "suv", vehicle: "" }).total, tn("suv", 160, ["NJ", "NY"]) - 500], [20968, 21200], "held at True North's Times Square hotel to Newark Terminal C price, $214.68, minus $5");
     const pair = await gridTrip(GRID[5], AFTER);
-    assert.deepEqual(ALL_IN.map((cls) => priceOf(pair, { cls, vehicle: "" }).total), [22850, 26420, 30205, 39130]);
+    assert.deepEqual(ALL_IN.map((cls) => priceOf(pair, { cls, vehicle: "" }).total), [22354, 25825, 29560, 38236]);
+    assert.deepEqual(ALL_IN.map((cls) => tn(cls, 334, ["NJ", "NY"]) - 500), [22850, 26420, 30205, 39130], "True North minus $5 on 33.4 miles is above True North's own lower price minus $5");
     const night = await gridTrip(GRID[7], AFTER);
-    assert.deepEqual(ALL_IN.map((cls) => priceOf(night, { cls, vehicle: "" }).total), ALL_IN.map((cls) => PAIR[cls]));
+    assert.deepEqual(ALL_IN.map((cls) => priceOf(night, { cls, vehicle: "" }).total), ALL_IN.map((cls) => Math.min(PAIR[cls], RATES.TRUE_NORTH_CAPS["ewr-jfk"].totals[cls] - 500)));
+    assert.deepEqual(ALL_IN.map((cls) => priceOf(night, { cls, vehicle: "" }).total), [22354, 25000, 29000, 38236]);
     const hudson = await gridTrip(GRID[8], AFTER);
     assert.deepEqual([priceOf(hudson, { cls: "suv", vehicle: "" }).total, priceOf(await gridTrip(GRID[8], BEFORE), { cls: "suv", vehicle: "" }).total], [23900, 21143]);
     const boston = await gridTrip(GRID[11], AFTER);
@@ -192,7 +198,7 @@ await test("the owner's numbers on December 10: the Business SUV $185 and $195 b
   });
 });
 
-await test("with no route, the airport rides on December 10 cost True North's printed price from Times Square minus $5 in the four all-in classes, the Business SUV too, keep their tolls line, and Electric Class and the Sprinters keep their flat totals", async () => {
+await test("with no route, the airport rides on December 10 cost True North's printed price from Times Square minus $5 in the four all-in classes, the Business SUV too, and never more than the lowest price True North prints from Times Square to that airport minus the discount, keep their tolls line, and Electric Class and the Sprinters keep their flat totals", async () => {
   await noGoogle(async () => {
     for (const zone of RATES.AIRPORT_PLACES) {
       for (const [from, to] of [[place(TIMES_SQUARE), airport(zone)], [airport(zone), place(TIMES_SQUARE)]]) {
@@ -201,7 +207,8 @@ await test("with no route, the airport rides on December 10 cost True North's pr
         assert.ok(!before.legs[0].ride && !after.legs[0].ride, zone);
         for (const cls of ALL_IN) {
           const [was, now] = [priceOf(before, { cls, vehicle: "" }), priceOf(after, { cls, vehicle: "" })];
-          assert.deepEqual([was.total, now.total, now.tolls, now.lines.reduce((sum, item) => sum + item.cents, 0)], [RATES.AIRPORT_TOTALS[cls][zone], (PRINTED[cls][zone] - 5) * 100, was.tolls, now.total], `${cls} ${zone}`);
+          const lowest = RATES.TRUE_NORTH_CAPS[`${zone}-manhattan-10036`].totals[cls];
+          assert.deepEqual([was.total, now.total, now.tolls, now.lines.reduce((sum, item) => sum + item.cents, 0)], [Math.min(RATES.AIRPORT_TOTALS[cls][zone], lowest - 1000), Math.min(PRINTED[cls][zone] * 100, lowest) - 500, was.tolls, now.total], `${cls} ${zone}`);
         }
         for (const car of KEPT_CARS) assert.equal(priceOf(after, car).total, RATES.AIRPORT_TOTALS[car.key][zone], `${car.key} ${zone}`);
       }
