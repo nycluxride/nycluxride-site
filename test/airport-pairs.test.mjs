@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, priceRide, floorPrice, fixPrice, tollsIn, fixedTrip, feeOf, nycToUtc, receipt, RATE_KEYS } from "../api/_trip.mjs";
 import { sessionParams, metadataFor } from "../api/_stripe.mjs";
-import { AIRPORT_PAIRS, AIRPORT_TOTALS, CLASSES, VEHICLES, STOP_FEE_CENTS } from "../api/_rates.mjs";
+import { AIRPORT_PAIRS, AIRPORT_TOTALS, CLASSES, VEHICLES, STOP_FEE_CENTS, ALL_IN_RATES, NY_NJ_CENTS } from "../api/_rates.mjs";
 import { NOTES, POLICY, CHECKOUT } from "../api/_copy.mjs";
 import { localById } from "../api/_places.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
@@ -15,7 +15,7 @@ const NOW = new Date("2026-11-29T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
 const MANHATTAN = "350 5th Ave, New York, NY 10118";
-const FIXED = { sedan: 20200, suv: 25000, premium: 29000, first: 31900, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 };
+const FIXED = { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 };
 const CARS = RATE_KEYS.map((key) => {
   const cls = VEHICLES[key] && VEHICLES[key].cls === "sprinter" ? "sprinter" : key;
   return { key, cls, vehicle: cls === "sprinter" ? key : "" };
@@ -28,6 +28,12 @@ const RIDES = [
   { tenths: 296, minutes: 140 },
 ];
 const AFTER_TOLLS = /tolls[^.]*charged|charged[^.]*tolls/i;
+const ALL_IN = (key) => Object.hasOwn(ALL_IN_RATES, key);
+const allInTotal = (key, tenths, nj) => {
+  const rate = ALL_IN_RATES[key];
+  const at = Math.max(tenths, 20);
+  return rate.start + Math.round((rate.near * (Math.min(at, 400) - 20) + rate.far * Math.max(at - 400, 0)) / 10) + (nj ? NY_NJ_CENTS : 0);
+};
 
 let failures = 0;
 async function test(name, fn) {
@@ -66,7 +72,8 @@ const resolved = async (input) => {
   return trip;
 };
 
-await test("AIRPORT_PAIRS in api/_rates.mjs fixes Newark to JFK in every class: the owner's Business SUV $250.00 and Business Premium SUV $290.00, and the rest at their old 10 AM price times 250 / 324.83, so the classes keep their order", () => {
+await test("AIRPORT_PAIRS in api/_rates.mjs fixes Newark to JFK in every class: the owner's Business SUV $250.00 and Business Premium SUV $290.00, the Executive Sedan $224.00 and First Class $387.00 at True North's printed Newark Terminal B to JFK Terminal 4 price minus $10, Electric Class and the Sprinters as before, so the classes keep their order", () => {
+  assert.deepEqual([FIXED.sedan, FIXED.first], [23400 - 1000, 39700 - 1000]);
   assert.deepEqual(Object.keys(AIRPORT_PAIRS), ["ewr-jfk"]);
   assert.deepEqual(AIRPORT_PAIRS["ewr-jfk"], FIXED);
   assert.deepEqual(Object.keys(AIRPORT_PAIRS["ewr-jfk"]).sort(), [...RATE_KEYS].sort());
@@ -96,13 +103,13 @@ await test("Newark to JFK and JFK to Newark with no stop land on the fixed total
         for (const time of ["02:00", "17:30"]) {
           const trip = pairTrip(car, from, to, ride, { time });
           const price = priceTrip(trip, ON);
-          const tolls = ride.tolls || 0;
+          const tolls = ALL_IN(car.key) ? 0 : ride.tolls || 0;
           const label = `${car.key} ${from} ${to} ${time} ${JSON.stringify(ride)}`;
           assert.deepEqual([price.total, price.fare + price.fee + price.tolls, price.tolls, price.estimate, price.service], [FIXED[car.key], FIXED[car.key], tolls, tolls, "distance"], label);
           assert.ok(price.fee - feeOf(price.fare) >= 0 && price.fee - feeOf(price.fare) <= 1, label);
           assert.equal(price.lines.reduce((sum, l) => sum + l.cents, 0), FIXED[car.key], label);
           assert.deepEqual([tollsIn(trip), fixedTrip(trip)], [true, true], label);
-          assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.waiting], label);
+          assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.airport], label);
           assert.ok(price.notes.every((note) => !AFTER_TOLLS.test(note)), label);
         }
       }
@@ -121,42 +128,45 @@ await test("a round trip between Newark and JFK charges each leg its own fixed t
       const price = priceTrip(trip, ON);
       const label = `${car.key} ${JSON.stringify([out, back])}`;
       assert.deepEqual(price.legs.map((l) => l.total), [FIXED[car.key], FIXED[car.key]], label);
-      assert.deepEqual(price.legs.map((l) => l.tolls), [out.tolls || 0, back.tolls || 0], label);
-      assert.deepEqual([price.total, price.tolls], [2 * FIXED[car.key], (out.tolls || 0) + (back.tolls || 0)], label);
-      assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.waiting], label);
+      const tolls = (ride) => (ALL_IN(car.key) ? 0 : ride.tolls || 0);
+      assert.deepEqual(price.legs.map((l) => l.tolls), [tolls(out), tolls(back)], label);
+      assert.deepEqual([price.total, price.tolls], [2 * FIXED[car.key], tolls(out) + tolls(back)], label);
+      assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.airport], label);
     }
   }
 });
 
-await test("a trip with a stop is not a fixed-price trip: Newark to JFK by way of Manhattan is priced by distance and time with the Newark floor, one way and round trip, and the note keeps tolls after the ride when they are not known", () => {
+await test("a trip with a stop is not a fixed-price trip: Newark to JFK by way of Manhattan is priced by distance, the four True North classes at their all-in price for the whole route plus the stop fee with tolls inside, the others by distance and time with the Newark floor, one way and round trip, and the note keeps tolls after the ride when they are not known outside the all-in classes", () => {
   const ride = RIDES[3];
   for (const car of CARS) {
     const trip = pairTrip(car, "ewr", "jfk", ride, { legs: [leg("ewr", "jfk", ride, { stops: 1, via: ["manhattan"] })] });
     trip.ends.stop1 = { text: MANHATTAN, zone: "manhattan", place: "", id: "", region: "8081" };
-    const expected = floorPrice(priceRide(car.key, ride, ["ewr", "manhattan", "jfk"]), Math.max(AIRPORT_TOTALS[car.key].ewr, AIRPORT_TOTALS[car.key].jfk)).total;
+    const expected = ALL_IN(car.key) ? allInTotal(car.key, ride.tenths, true) + STOP_FEE_CENTS : floorPrice(priceRide(car.key, ride, ["ewr", "manhattan", "jfk"]), Math.max(AIRPORT_TOTALS[car.key].ewr, AIRPORT_TOTALS[car.key].jfk)).total;
     const price = priceTrip(trip, ON);
-    assert.equal(fixedTrip(trip), false, car.key);
+    assert.equal(fixedTrip(trip), ALL_IN(car.key), car.key);
     assert.equal(price.total, expected, car.key);
     assert.ok(price.total > FIXED[car.key], car.key);
-    assert.notDeepEqual(price.notes, [NOTES.flatTolled, POLICY.later.waiting], car.key);
+    if (ALL_IN(car.key)) assert.deepEqual([price.stops, price.tolls, price.notes], [STOP_FEE_CENTS, 0, [NOTES.flatTolled, POLICY.later.airport]], car.key);
+    else assert.notDeepEqual(price.notes, [NOTES.flatTolled, POLICY.later.waiting], car.key);
     const round = { ...trip, return: true, return_date: "2026-12-12", return_time: "18:00", legs: [...trip.legs, leg("jfk", "ewr", ride, { airport: "jfk", back: true })] };
     const both = priceTrip(round, ON);
-    assert.equal(fixedTrip(round), false, car.key);
-    assert.ok(both.legs.every((l) => l.total > FIXED[car.key]), `${car.key} the return of a trip with a stop is not fixed either`);
+    assert.equal(fixedTrip(round), ALL_IN(car.key), car.key);
+    if (ALL_IN(car.key)) assert.deepEqual(both.legs.map((l) => l.total), [expected - STOP_FEE_CENTS, allInTotal(car.key, ride.tenths, true)], `${car.key} the return of a trip with a stop is not fixed either, it is all-in at its own miles`);
+    else assert.ok(both.legs.every((l) => l.total > FIXED[car.key]), `${car.key} the return of a trip with a stop is not fixed either`);
   }
-  const unknown = pairTrip(CARS[0], "ewr", "jfk", RIDES[4], { legs: [leg("ewr", "jfk", RIDES[4], { stops: 1, via: ["manhattan"] })] });
+  const unknown = pairTrip(CARS.find((car) => car.key === "electric"), "ewr", "jfk", RIDES[4], { legs: [leg("ewr", "jfk", RIDES[4], { stops: 1, via: ["manhattan"] })] });
   unknown.ends.stop1 = { text: MANHATTAN, zone: "manhattan", place: "", id: "", region: "8081" };
   assert.deepEqual([tollsIn(unknown), priceTrip(unknown, ON).notes], [false, [POLICY.later.outside]]);
 });
 
-await test("other trips between airports keep their prices: JFK to LaGuardia, Newark to LaGuardia and Newark to Teterboro are priced by distance with the flat floor, as before", () => {
+await test("other trips between airports are priced by distance: JFK to LaGuardia, Newark to LaGuardia and Newark to Teterboro at the all-in price in the four True North classes, with the $20 New York to New Jersey amount on Newark to LaGuardia, and with the flat floor in the others, as before", () => {
   const ride = RIDES[3];
   for (const [from, to] of [["jfk", "lga"], ["ewr", "lga"], ["ewr", "teb"]]) {
     for (const car of CARS) {
       const trip = pairTrip(car, from, to, ride);
-      const expected = floorPrice(priceRide(car.key, ride, [from, to]), Math.max(AIRPORT_TOTALS[car.key][from], AIRPORT_TOTALS[car.key][to])).total;
+      const expected = ALL_IN(car.key) ? allInTotal(car.key, ride.tenths, from === "ewr" && to === "lga") : floorPrice(priceRide(car.key, ride, [from, to]), Math.max(AIRPORT_TOTALS[car.key][from], AIRPORT_TOTALS[car.key][to])).total;
       assert.equal(priceTrip(trip, ON).total, expected, `${from} ${to} ${car.key}`);
-      assert.equal(fixedTrip(trip), false, `${from} ${to} ${car.key}`);
+      assert.equal(fixedTrip(trip), ALL_IN(car.key), `${from} ${to} ${car.key}`);
     }
   }
 });
@@ -176,10 +186,10 @@ await test("booked through the route: Newark to JFK Terminal 4 at 2 AM and JFK t
         const price = priceTrip(priced, ON);
         const label = `${car.key} ${JSON.stringify(input)}`;
         assert.equal(price.total, rides.length * FIXED[car.key], label);
-        assert.equal(price.tolls, rides.reduce((sum, r) => sum + r[6], 0), label);
+        assert.equal(price.tolls, ALL_IN(car.key) ? 0 : rides.reduce((sum, r) => sum + r[6], 0), label);
         const params = sessionParams(priced, price, "48213590", ON, NOW, SITE);
         assert.deepEqual([stripeSum(params), Number(params.get("metadata[total_cents]")), Number(params.get("metadata[tolls_cents]"))], [price.total, price.total, price.tolls], label);
-        assert.equal(params.get("custom_text[submit][message]").startsWith(CHECKOUT.submitFlatTolled), true, label);
+        assert.equal(params.get("custom_text[submit][message]").startsWith(CHECKOUT.submitAirportTolled), true, label);
         assert.ok(!AFTER_TOLLS.test(params.get("custom_text[submit][message]")), label);
         const after = receipt(metadataFor(priced, price, "48213590"), ON);
         assert.ok(after.notes.every((note) => !AFTER_TOLLS.test(note)), `${label} the receipt never says tolls come after the ride`);
@@ -194,12 +204,12 @@ await test("the booking options for Newark to JFK show the fixed total on the pr
     const input = { ...fields("ewr", "jfk", "10:00"), date: day, action: "options", nonce: "nonce-airport-pair-000001" };
     const res = await (await POST(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE }, body: JSON.stringify(input) }))).json();
     assert.equal(res.price.total_cents, FIXED.suv, JSON.stringify(res.price));
-    assert.deepEqual(res.price.notes, [NOTES.flatTolled, POLICY.later.waiting]);
+    assert.deepEqual(res.price.notes, [NOTES.flatTolled, POLICY.later.airport]);
     for (const card of res.classes.filter((c) => Number.isInteger(c.total_cents) && c.class !== "sprinter")) assert.equal(card.total_cents, FIXED[card.class], card.class);
     const stopped = await (await POST(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE }, body: JSON.stringify({ ...input, stop1_text: MANHATTAN, nonce: "nonce-airport-pair-000002" }) }))).json();
     assert.deepEqual(stopped.price.lines.at(-1), { label: "Extra stop", cents: STOP_FEE_CENTS }, JSON.stringify(stopped.price));
     assert.notEqual(stopped.price.total_cents, FIXED.suv);
-    assert.deepEqual(stopped.price.notes, [POLICY.later.outside]);
+    assert.deepEqual(stopped.price.notes, [NOTES.flatTolled, POLICY.later.airport], "the Business SUV with a stop is all-in for the whole route plus the stop fee");
   });
 });
 

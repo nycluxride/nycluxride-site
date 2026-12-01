@@ -151,8 +151,8 @@ for (const [file, p] of pages) {
 const rates = pages.get(RATES);
 if (rates) {
   check(`${RATES}: carries the published airport and hourly rates`, () => {
-    for (const fig of ["$185", "$165", "$220", "$190", "$310", "$250", "$170", "$145", "$450", "$475", "$85", "$95", "$100", "$105", "$175", "$525", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
-    assert.match(rates.title, /\$145(?!\d)/);
+    for (const fig of ["$185", "$195", "$197", "$167", "$228", "$243", "$230", "$198", "$299", "$311", "$293", "$257", "$166", "$182", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$320", "$380", "$440", "$530", "$420", "$110", "$130", "$150", "$180", "$140", "$224", "$290", "$387", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
+    assert.match(rates.title, /\$143(?!\d)/);
   });
   check(`${RATES}: the stop fee is STOP_FEE_CENTS / 100 from api/_rates.mjs, in the distance section and the Extra stops fact, and no other price per stop appears`, () => {
     const fee = `$${STOP_FEE_CENTS / 100}`;
@@ -161,16 +161,17 @@ if (rates) {
     const found = [...rates.text.matchAll(/(?:stop adds\s+\$\s*(\d+(?:\.\d+)?)|\$\s*(\d+(?:\.\d+)?)\s+(?:per stop|on top of the price))/g)].map((m) => Number(m[1] || m[2]));
     assert.deepEqual([...new Set(found)], [STOP_FEE_CENTS / 100]);
   });
-  check(`${RATES}: the retired figures appear nowhere: the old $130 LaGuardia total, the old First Class $125 an hour, the old Electric Class $180, $155 and $90 an hour, and no distance card, base or minimum, while $375 is only the Electric Class three hours and $125 only its hourly rate`, () => {
+  check(`${RATES}: the retired figures appear nowhere: the old $130 LaGuardia total, the old First Class $125 and $175 an hour, the old Electric Class $180, $155 and $90 an hour, the old $85 and $95 an hour and $255 and $375 three hours, and no distance card, base or minimum, while $130 is only the Business SUV's extra hour and $420 only the Electric Class three hours with the fee`, () => {
     assert.equal(rates.document.getElementById("distance-rates"), null);
     assert.equal(rates.document.getElementById("distance-premium"), null);
     const all = [rates.title, rates.text, ...rates.attrs.map(([, v]) => v), JSON.stringify(rates.ld)].join(" ");
-    assert.doesNotMatch(all, /\$\s*(?:130|155|90)(?!\d)|"price":"(?:130|155|90)"|\d+(?:\.\d+)? (?:base|minimum)\b/);
+    const rest = all.replace(/\$130 Book by the hour|each extra hour is \$110 and \$130|Each extra hour is \$130\./g, "");
+    assert.doesNotMatch(rest, /\$\s*(?:130|155|90|85|95|255|375)(?!\d)|"price":"(?:130|155|90|85|95|255|375)"|\d+(?:\.\d+)? (?:base|minimum)\b/);
     const electric = rates.document.getElementById("electric-class").textContent.replace(/\s+/g, " ");
-    assert.equal(all.split(/\$375(?![\d.])/).length - 1, 1, "$375 appears once");
-    assert.ok(electric.includes("$375"), electric);
-    assert.equal(VEHICLES.electric.hourly * 3, 37500);
-    assert.equal(VEHICLES.first.hourly, 17500);
+    assert.equal(all.split(/\$420(?![\d.])/).length - 1, 1, "$420 appears once");
+    assert.ok(electric.includes("$420") && electric.includes("$140"), electric);
+    assert.equal((VEHICLES.electric.hourly * 3 * 112) / 100, 42000);
+    assert.equal(VEHICLES.first.hourly, 16071);
   });
   check(`${RATES}: the add-ons carry the child seat price other pages quote, ${SEAT_PRICE}`, () => {
     const row = [...rates.document.querySelectorAll("#add-ons dt")].find((dt) => dt.textContent.trim() === "Child seats");
@@ -221,7 +222,7 @@ if (rates) {
     const ewr = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].ewr)) / 100;
     const lga = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].lga)) / 100;
     assert.deepEqual([far, teb, ewr, lga], [450, 475, 485, 450]);
-    assert.deepEqual([...rates.document.querySelectorAll("#airport-sprinter td")].map((td) => td.firstChild.textContent), [`$${far} to $${teb}`, `$${ewr}`, `$${lga}`]);
+    assert.deepEqual([...rates.document.querySelectorAll("#airport-sprinter td")].map((td) => td.firstChild.textContent), [`$${far}`, `$${ewr}`, `$${teb}`, `$${lga}`]);
     for (const key of keys) {
       const cell = rates.document.querySelector(`#${key.replace("sprinter-", "sprinter-airport-")} td`).textContent.replace(/Request.*/, "");
       assert.deepEqual([...cell.matchAll(/(JFK|Newark|Teterboro|LaGuardia)(?: \$(\d+(?:\.\d\d)?)|, ask for a price)/g)].map((m) => m[2] || ""), ["jfk", "ewr", "teb", "lga"].map((a) => (AIRPORT_TOTALS[key][a] ? String(AIRPORT_TOTALS[key][a] / 100) : "")), key);

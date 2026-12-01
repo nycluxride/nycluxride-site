@@ -268,10 +268,17 @@ await test("route: a trip with two stops and a return whose four ends are ticket
   const body = { from: ends[0], stops: [ends[1], ends[2]], to: ends[3], date: DATE, time: "08:00", back: { date: DATE, time: "20:00" }, map: { width: 640, height: 1000 }, draw: 1 };
   assert.ok(JSON.stringify(body).length > 2300, String(JSON.stringify(body).length));
   assert.deepEqual(await route(body).then((res) => [res.status, res.body.kind]), [200, "ok"]);
-  assert.equal(calls.length, 2);
-  const [out, back] = calls.map((call) => JSON.parse(call.init.body));
+  assert.equal(calls.length, 4);
+  const bodies = calls.map((call) => JSON.parse(call.init.body));
+  const [out, back] = bodies.filter((item) => item.routingPreference === "TRAFFIC_AWARE");
   assert.deepEqual([out.origin, out.intermediates, out.destination], [{ placeId: ids[0] }, [{ placeId: ids[1] }, { placeId: ids[2] }], { placeId: ids[3] }]);
   assert.deepEqual([back.origin, back.intermediates, back.destination], [{ placeId: ids[3] }, [], { placeId: ids[0] }]);
+  const free = calls.filter((call) => JSON.parse(call.init.body).routingPreference === "TRAFFIC_UNAWARE");
+  assert.deepEqual(free.map((call) => JSON.parse(call.init.body)), [
+    { origin: { placeId: ids[0] }, destination: { placeId: ids[3] }, intermediates: [{ placeId: ids[1] }, { placeId: ids[2] }], travelMode: "DRIVE", routingPreference: "TRAFFIC_UNAWARE", languageCode: "en-US", units: "IMPERIAL" },
+    { origin: { placeId: ids[3] }, destination: { placeId: ids[0] }, intermediates: [], travelMode: "DRIVE", routingPreference: "TRAFFIC_UNAWARE", languageCode: "en-US", units: "IMPERIAL" },
+  ], "the traffic-ignoring route of each ride has no departure time, no toll request and the same places");
+  assert.deepEqual(free.map((call) => call.init.headers["X-Goog-FieldMask"]), ["routes.duration,routes.distanceMeters", "routes.duration,routes.distanceMeters"]);
 });
 
 await test("flight probe: the first focus learns whether flights are on, and with Google on whether the route map can show, without a key in the answer", async () => {

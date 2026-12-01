@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
-const { REASONS, ERRORS, NOTES, POLICY } = await load("_copy.mjs");
+const { REASONS, ERRORS, NOTES, POLICY, HEADINGS } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
@@ -297,14 +297,15 @@ check("the pickup that fills in by itself (owner request 2) is the first slot MI
   assert.doesNotMatch(SRC, /NLR-/);
 });
 
-check("the price box and the confirmation receipt (owner change 2) hold the Service fee and Tolls labels in their skeletons, the same in every class hint on Tolls, and no sales tax, Black Car Fund, airport fees or workers' compensation line, and the notice copy says 30 minutes, 90 minutes for First Class and 3 hours for a Sprinter", () => {
-  assert.match(PAY, /\(PLN\|\|\["Fare","Service fee"\]\.concat\(tl\(\)\?\["Tolls"\]:\[\]\)\)/);
-  assert.match(PAY, /nl\(\$\("price-notes"\)\.dataset\[ap\(\)\|\|sq\(\)&&tl\(\)\?"airport":tl\(\)\?"returnFlat":AP\(\)\?"waiting":one\(\)\?"distance":"hourly"\]/, "a trip whose stops take the stop fee has the notes of the same trip without the stops, a trip with an airport on its route priced over the whole route has the notes of an airport trip priced by distance, and while a trip priced by distance loads its note never says tolls come after the ride");
+check("the price box and the confirmation receipt (owner change 2) hold the Service fee and Tolls labels in their skeletons, no hint that the tolls are the same in every class, and no sales tax, Black Car Fund, airport fees or workers' compensation line, and the notice copy says 30 minutes, 90 minutes for First Class and 3 hours for a Sprinter", () => {
+  assert.ok(PAY.includes('r=(PLN||["Fare","Service fee"]).filter(x=>!/^(Meet|Gratuity|Child|Extra|Small|Large|Tolls)/.test(x)).concat(QTL()?["Tolls"]:[])'), "the skeleton has a Tolls row when the chosen class showed one, or when a flat price is expected");
+  assert.ok(PAY.includes('AI=/^(suv|premium|first|sedan)$/,TT={},QRW=1,QTL=(k=kk())=>k in TT?TT[k]:AI.test(k)?tl()&&(!QRW||k=="suv"&&ap()&&/^(ewr|jfk),(manhattan)?$|^(manhattan)?,(ewr|jfk)$/.test(zv(C.from)+","+zv(C.to))):tl()||!!PLN&&PLN.includes("Tolls"),'), "an all-in class expects a Tolls row only on the Business SUV's Manhattan flats, or on any flat when the last answer had no route");
+  assert.ok(PAY.includes('nl((d=>{let a=d[ap()||sq()&&tl()?"airport":tl()?"returnFlat":one()&&AI.test(kk())?"allIn":AP()?"waiting":one()?"distance":"hourly"].split("|");AI.test(kk())&&AP()&&!QTL()&&(a=[d.allIn.split("|")[0],d.airport.split("|")[1]]);return a})($("price-notes").dataset));'), "a one-way trip in an all-in class loads with the all-in notes, a trip whose stops take the stop fee has the notes of the same trip without the stops, a trip with an airport on its route priced over the whole route has the notes of an airport trip priced by distance, and while a trip priced by distance loads its note never says tolls come after the ride");
   assert.match(PAY, /ap=\(\)=>AP\(\)&&!ns&&!EN\.some\(k=>zv\(C\[k\]\)=="outside"\),sq=\(\)=>one\(\)&&ns&&\(za\("from"\)!=za\("to"\)\|\|!AP\(\)\),tl=\(\)=>ap\(\)\|\|one\(\)&&ns&&za\("to"\)!=za\("from"\)&&zv\(C\.to\)!="outside"&&zv\(C\.from\)!="outside"/, "before the first answer only a trip with no stop is an airport transfer at the flat rate, a trip with stops expects the stop fee when the trip without the stops is an airport transfer or runs between two addresses, with the tolls line when it is an airport transfer, and a trip between two airports or between two addresses by an airport stop expects its whole route");
   assert.doesNotMatch(PAY, /ou=\(\)=>|aw=a=>/, "no trip with stops keeps its airport transfers on every part");
   assert.match(PAY, /"stop-address":aq\("stop "\)/);
-  assert.match(PAY, /x\[0\]=="Tolls"&&one\(\)&&!TF\?h\(" bk-hint--same","The same in every class\."\):""/);
-  assert.match(PAY, /PNT=r\.price\.notes;TF=r\.price\.tolls_differ;/);
+  assert.ok(!PAY.includes("bk-hint") && !PAY.includes("The same in every class"), "no hint says the tolls are the same in every class");
+  assert.ok(PAY.includes('PNT=r.price.notes;TT[(x=>x.class=="sprinter"?x.vehicle:x.class)(r.selected)]=PLN.includes("Tolls");QRW=!!r.ride;'));
   assert.match(DONE, /"Service fee",\.\.\.!f\|\|y\?\["Tolls"\]:\[\]/);
   assert.match(DONE, /y=o&&\(b\.ln\|\|\["Tolls"\]\)\.some\(l=>\/\^Tolls\/\.test\(l\)\)/, "a saved Service fee line never counts as a tolls line");
   for (const s of [SRC, DONE]) assert.doesNotMatch(s, /sales tax|Black Car Fund|Taxes and fees|airport fees|workers' compensation|next hour|an hour away/i);
@@ -332,18 +333,30 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('kl=d=>d.kidsp?Math.min(d.kids,+d.kidsp.split(",")[PA.value-1]||0):+d.kids'), "an SUV card's seat limit follows its passenger table");
   assert.ok(PAY.includes('KQ=()=>{let c=kc(),d=c&&c.parentNode.dataset;return d&&d.kidsp?kl(d):99}'));
   assert.ok(PAY.includes('KG=()=>{let e=$("e-child_seats"),n=SN(),m=KQ();KE=KE||e.textContent;tc(e,n<PA.value&&n>=m?"A "+N("n-"+kk()).textContent+" with "+PA.value+" passengers takes "+(m?"up to "+m+" child seat"+(m>1?"s":""):"no child seats")+".":KE)}'), "More pressed at the SUV limit says how many child seats the car takes with that many passengers");
-  assert.ok(PAY.includes('Kx=(k,l)=>k=="too-many-bags"?"Too many bags for this car":k=="adult"?"Needs an adult":(k=="one-adult"?"Fits "+l.dataset.kids1+" with 1 adult":(k=kl(l.dataset))?"Fits "+k+" child seat"+(k>1?"s":""):"No room for child seats")'));
+  assert.ok(PAY.includes('Kx=(k,l)=>k=="too-many-bags"?"Too many bags for this car":k=="electric-range"?"Too far for this car":k=="adult"?"Needs an adult":(k=="one-adult"?"Fits "+l.dataset.kids1+" with 1 adult":(k=kl(l.dataset))?"Fits "+k+" child seat"+(k>1?"s":""):"No room for child seats")'));
   assert.ok(PAY.includes('fc=n=>[...F.querySelectorAll("[name=class]")].find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!F9(i.value)&&!KR(i.parentNode))'));
   assert.ok(PAY.includes('y?{total_cents:null,reason:y}:c.reason?{}:c}'));
-  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags)$/,') && PAY.includes('BN="Too many bags for any of our cars. Send us the trip.",'));
+  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. Send us the trip.",'));
   assert.ok(PAY.includes('qh=(c,l)=>CF.test(c.reason)?null:'));
   assert.ok(PAY.includes('seats:["Too small for N passengers","Show cars for N"],"too-many-bags":["Too many bags for this car","Choose a bigger car"],'));
   assert.ok(PAY.includes('"child-seats":["Too many child seats for this car","Show cars that fit"],adult:["This car needs an adult","Show cars that fit"],"one-adult":["Too many child seats for 1 adult","Show cars that fit"]'));
   assert.ok(PAY.includes('else if(CF.test(r)){let x=fc(+PA.value);x&&(x.checked=!0,dc(x))}'));
   assert.ok(PAY.includes('y=CF.test(r)&&fc(+n),g=!!(f&&y),k=N("fix")') && PAY.includes('tg(N("bar"),"is-f",g);k.hidden=!g;[k,N("bar-fix")].map(b=>(tc(b,g?f:""),b.dataset.r=r));tg($("q-mail"),"btn--ghost",g||!BG.hidden);'), "a car that cannot take the trip, with a car that can, gets its fix as the gold button by the price and in the bar, Email and WhatsApp as the outline buttons");
-  assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BN:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
+  assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BN:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
   assert.ok(PAY.includes('[$("q-fix"),N("fix"),N("bar-fix")].map(b=>b.onclick=()=>fx(b.dataset.r));') && PAY.includes('[cs(N("bar"),"is-q")?cs(N("bar"),"is-f")?"bk-fix":"q-mail":'));
   assert.ok(PAY.includes('k?\'<span class="bk-fig">\'+Kx(k,l)+"</span>"'));
+});
+
+check("an all-in note stays in view and Electric Class never invites a request past its range: pay.js marks the tolls included note is-in, book.css keeps it on step 2 and in the desktop price box, and the electric-range reason offers another car with no email or WhatsApp request", () => {
+  assert.ok(PAY.includes('nl=(a,p=$("price-notes"))=>ih(p,a.map((t,i)=>"<li"+(i<a.length-1&&t==p.dataset.allIn.split("|")[0]?\' class="is-in"\':"")+">"'));
+  assert.equal($("price-notes").dataset.allIn.split("|")[0], NOTES.flatTolled);
+  assert.ok(SHEETS.includes(".bk[data-step=details] #price-notes>li:not(:last-child):not(.is-in)"));
+  assert.ok(SHEETS.includes(".bk[data-step=options] #bk-side #price-notes:not(:has(.is-in)),.bk[data-step=options] #bk-side #price-notes>li:not(.is-in)"));
+  assert.ok(PAY.includes('"electric-range":["Too far for an electric car","Choose another car"]'));
+  assert.equal(HEADINGS.range, "Too far for an electric car");
+  assert.ok(PAY.includes('let er=r=="electric-range";$("q-body").hidden=r=="too-many-bags"&&!!y||er;[N("go"),N("bar")].map(x=>tg(x,"is-far",er));'));
+  assert.ok(SHEETS.includes("#bk-go.is-far :is(.bk-alt__h,.bk-alt),.bk-bar.is-far>#bk-bar-mail{display:none}"));
+  assert.ok($("bk-go").querySelector(".bk-alt #q-mail") && $("bk-go").querySelector(".bk-alt__h"));
 });
 
 check("the busy line: the price box shows the server's busy line of the chosen class, the two SUVs line for a Sprinter under SPRINTER_BUSY_HOURS and the Escalade line for First Class under FIRST_BUSY_HOURS, from an empty hidden #price-busy on every booking form, and no Sprinter is a request", () => {
@@ -418,7 +431,7 @@ check("child seats: pay.js reprices on a change of any seat count, keys the pric
   assert.ok(PAY.includes('XL=["bags","kids","pets"].map((k,j)=>') && PAY.includes('XM[["bags","child_seats","dogs"][j]]=i') && PAY.includes('XM[r.field]&&(ab()=="details"?(BV=r.field,XE=r,N("back").click()):XV(XM[r.field],1));'), "a seat, dog or bag message opens its sheet, from step 2 by going back to step 1 the way the Change links do");
   assert.ok(PAY.includes('i==XM.bags&&qs(i.d,".bk-xr__f").prepend(N("bagfit"))'), "an opened bags sheet takes the over-capacity note in, above its total and Done");
   assert.match(PAY, /r\.seat_cents&&T\("bk-kids-p",\(KC=M\(r\.seat_cents\)\)\+" each"\)/);
-  assert.match(PAY, /filter\(x=>!\/\^\(Meet\|Gratuity\|Child\|Extra\|Small\|Large\)\/\.test\(x\)\)/);
+  assert.match(PAY, /filter\(x=>!\/\^\(Meet\|Gratuity\|Child\|Extra\|Small\|Large\|Tolls\)\/\.test\(x\)\)/);
   assert.match(PAY, /r\.stop_cents&&\(KZ=M\(r\.stop_cents\)\);/);
   assert.match(PAY, /e=one\(\)&&ns&&\(PLN\?PLN\.some\(x=>x\[0\]=="E"\):sq\(\)\)/);
   assert.match(PAY, /N\("meet"\)\.checked&&r\.push\(\["Meet and greet",LV\["Meet and greet"\]\|\|"\.\.\."\]\);e&&r\.push\(\[e=ns>1\?"Extra stops"\+\(KZ\?" \("\+ns\+" x "\+KZ\+"\)":""\):"Extra stop",LV\[e\]\|\|"\.\.\."\]\);n&&r\.push/, "the pending Extra stop line sits after meet and greet and before the child seats, as the answer puts it");

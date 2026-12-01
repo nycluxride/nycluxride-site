@@ -1,4 +1,4 @@
-import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS } from "./_rates.mjs";
+import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS, ELECTRIC_RANGE_MILES } from "./_rates.mjs";
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
 export const FIRST_AHEAD = `Book ${CLASSES.first.name} at least ${NOTICE_MINUTES.first} minutes ahead.`;
@@ -25,6 +25,7 @@ export const HEADINGS = {
   sprinter: `Book a Sprinter ${SPRINTER_NOTICE_HOURS} hours ahead`,
   first: `Book ${CLASSES.first.name} ${NOTICE_MINUTES.first} minutes ahead`,
   bags: "Too many bags for this car",
+  range: "Too far for an electric car",
 };
 export const REASONS = {
   unplaced: { group: "price", text: "Add the ZIP code after the name to see the price, like this: The New York EDITION, 10010.", google: "Add the ZIP code, or pick the address from the list, to see the price." },
@@ -39,11 +40,12 @@ export const REASONS = {
   "no-airport": { group: "price", text: "We can't price this trip online. We'll send you a price, or you can book by the hour and pay now.", short: "We can't price this trip online. We'll send you a price." },
   "outside-us": { group: "price", text: "For trips that start or end outside the United States, we'll send you a price." },
   "canada-province": { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." },
-  "outside-city": { group: "price", text: "Flat airport rates are for New York City addresses. For other places, we'll send you a price." },
+  "outside-city": { group: "price", text: "For this address, we'll send you a price." },
   "outside-hourly": { group: "price", text: "For this pickup, we'll send you a price." },
   "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us to book." },
   seats: { group: "phone", text: "This car doesn't seat that many people. Choose a larger car, or send us the trip for a price." },
   "too-many-bags": { group: "bags", text: "Choose a bigger car to see its price and book online." },
+  "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },
   "child-seats": { group: "phone", text: `An ${SMALL_CARS} takes ${seatCount(SEDAN_SEATS.seats)}, an SUV up to ${SUV_SEATS.seats}, fewer with ${FEWER[0][0]} or more passengers. Choose another car or send the trip.` },
   adult: { group: "phone", text: `A ${SUV} or ${PREMIUM} needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Choose another car, or send us the trip.` },
   "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, a ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
@@ -182,6 +184,7 @@ export const CHECKOUT = {
   submitDistanceTolled: "You pay the total shown today. Parking is charged to this card after the ride, with a receipt.",
   submitOutsideTolled: "You pay the total shown today. Extra waiting and parking are charged to this card after the ride, with a receipt.",
   submitFlatTolled: "You pay the total shown today, including tolls and airport fees. Extra waiting and parking are charged to this card after the ride, with a receipt.",
+  submitAirportTolled: "You pay the total shown today, including tolls and airport fees. Extra waiting, stops added during the ride and parking are charged to this card after the ride, with a receipt.",
   license: "Licensed by the NYC Taxi and Limousine Commission, base license {license}.",
   afterSubmit: `${CONFIRM} ${CHANGE}`,
 };

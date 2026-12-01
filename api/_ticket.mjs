@@ -72,6 +72,8 @@ export function routeKey(from, to, departure, stops = []) {
   return createHash("sha256").update(JSON.stringify([from, ...stops, to, departure])).digest("base64url").slice(0, 22);
 }
 
+export const freeKey = (points) => routeKey(points[0], points[points.length - 1], "traffic-unaware", points.slice(1, -1));
+
 export const routeRide = (key, tenths, minutes, tolls) => [key, tenths, minutes, ...(Number.isInteger(tolls) && tolls >= 0 ? [tolls] : [])];
 
 export function signRoute(rides, now) {

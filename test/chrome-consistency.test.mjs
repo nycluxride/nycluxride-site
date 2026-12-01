@@ -25,7 +25,7 @@ const FOOTER = {
   Company: ["/about", "/contact", "/faq", "/blog", "/privacy-policy", "/terms-of-service"],
 };
 const WA = "https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20ride.";
-const FOOTER_ABOUT = "Black car and SUV service with a chauffeur in New York City. Flat airport rates, cars by the hour across the five boroughs, and corporate accounts billed monthly.";
+const FOOTER_ABOUT = "Black car and SUV service with a chauffeur in New York City. Fixed airport prices, cars by the hour across the five boroughs, and corporate accounts billed monthly.";
 const LINES = [
   '<ul class="site-header__lines" role="list">',
   '<li><a href="tel:+16467750556"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-phone"></use></svg><span>+1 (646) 775-0556</span></a></li>',

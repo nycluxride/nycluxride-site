@@ -436,6 +436,20 @@ const clockOf = (when) => (when instanceof Date && Number.isFinite(when.getTime(
 const dayOf = (when) => (when instanceof Date && Number.isFinite(when.getTime()) ? NEW_YORK_DAY.format(when) : "");
 const lineRoute = (waypoints, when) => (Array.isArray(waypoints) && LINES.find(({ names, at, on }) => same(names, waypoints.map(point)) && (!at || at === clockOf(when)) && (!on || on === dayOf(when)))) || null;
 
+const FREE_ROUTES = [
+  [["LaGuardia Airport Terminal B, East Elmhurst, NY 11371", "1535 Broadway, New York, NY 10036"], 31, 9.2],
+  [["John F. Kennedy International Airport Terminal 4, Queens, NY 11430", "1535 Broadway, New York, NY 10036"], 47, 18.2],
+];
+
+export function mockFree(waypoints) {
+  const ends = Array.isArray(waypoints) ? waypoints.map(point) : [];
+  const free = FREE_ROUTES.find(([names]) => same(names, ends));
+  if (free) return { minutes: free[1], miles: free[2] };
+  const line = LINES.find(({ names, at, on }) => same(names, ends) && !at && !on);
+  const { minutes, miles } = line || mockDrive(waypoints);
+  return { minutes, miles };
+}
+
 function mockDrive(waypoints) {
   const ends = Array.isArray(waypoints) ? waypoints.map(point) : [];
   const row = ends.length === 2 ? ROUTES.find(([from, to]) => same([from, to], ends)) : null;

@@ -181,7 +181,7 @@ function lineDescription(entry, i, trip, price, ref) {
 function submitText(trip, hourly) {
   const flat = flatPart(trip);
   if (hourly) return CHECKOUT.submitHourly;
-  if (tollsIn(trip)) return flat || fixedTrip(trip) ? CHECKOUT.submitFlatTolled : airportDistance(trip) ? CHECKOUT.submitOutsideTolled : CHECKOUT.submitDistanceTolled;
+  if (tollsIn(trip)) return fixedTrip(trip) && airportDistance(trip) ? CHECKOUT.submitAirportTolled : flat || fixedTrip(trip) ? CHECKOUT.submitFlatTolled : airportDistance(trip) ? CHECKOUT.submitOutsideTolled : CHECKOUT.submitDistanceTolled;
   return flat === "return" ? CHECKOUT.submitReturnFlat : flat === "out" ? CHECKOUT.submitOutFlat : airportDistance(trip) ? CHECKOUT.submitOutside : serviceOf(trip) === "distance" ? CHECKOUT.submitDistance : CHECKOUT.submit;
 }
 

@@ -186,7 +186,7 @@ export function classifyText(text) {
   const plain = lite(text);
   if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: !canadaRoad(textProvince(text)) ? "abroad" : TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) ? "airport-other" : "outside", id: "" };
   if (TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) && ["", "outside"].includes(zipBorough((LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain) || [])[1]))) return { zone: "airport-other", id: "" };
-  if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain)) return { zone: cityText(plain) ? "unknown" : "outside", id: "" };
+  if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain) || spaceState(plain)) return { zone: cityText(plain) ? "unknown" : "outside", id: "" };
   const zip = LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain);
   if (zip) {
     const zone = zipBorough(zip[1]) || "unknown";
@@ -249,7 +249,7 @@ export function textRegion(text) {
   const zip = zipOf(plain);
   const found = zipRegion(zip);
   const named = plain.split(",").some((part) => NY_PART.test(part.trim()));
-  if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain)) return inNewYork(found) || named ? "" : "US";
+  if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain) || spaceState(plain)) return inNewYork(found) || named ? "" : "US";
   if (named && found && !inNewYork(found)) return "";
   if (CITY_ZIP.has(zip)) return cityRegion(plain, zip);
   return found || (NY_TAIL.test(plain) ? "NY" : "");
@@ -275,6 +275,16 @@ export function placeRegion(details) {
 }
 
 export const endRegion = (zone, given, text) => zoneRegion(zone) || given || textRegion(text);
+
+const STATE_KEYS = { ...Object.fromEntries(STATE_CODES.split(" ").map((code) => [code, code.toUpperCase()])), ny: "NY", "new york": "NY", "new jersey": "NJ", connecticut: "CT", pennsylvania: "PA", massachusetts: "MA" };
+const STATE_AT = new RegExp(`(?:,\\s*(${STATE_CODES.split(" ").join("|")}|ny|${STATE_NAMES}|new york)|\\s(nj|ct|ny|pa|new jersey|connecticut|new york|pennsylvania))(?:${ZIP_TAIL})?$`);
+
+const spaceState = (plain) => !/^\d/.test(plain.split(",").pop().trim()) && !["", "NY"].includes(textState(plain));
+
+export function textState(text) {
+  const found = STATE_AT.exec(lite(text).replace(/\./g, ""));
+  return found ? STATE_KEYS[found[1] || found[2]] || "US" : "";
+}
 
 const PLACE_BOXES = {
   bronx: [40.78, 40.925, -73.94, -73.74],

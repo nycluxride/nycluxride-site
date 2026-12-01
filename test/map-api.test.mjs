@@ -8,6 +8,9 @@ import { googleUp, reverseGeocode, mapJs } from "../api/_google.mjs";
 import { signTicket, verifyTicket, readRoute, TICKET, TICKET_TTL } from "../api/_ticket.mjs";
 import { readInput, resolveTrip, priceDistance } from "../api/_trip.mjs";
 import { REASONS } from "../api/_copy.mjs";
+import { ALL_IN_RATES, STOP_FEE_CENTS } from "../api/_rates.mjs";
+
+const allIn = (key, tenths) => ALL_IN_RATES[key].start + Math.round((ALL_IN_RATES[key].near * (Math.max(tenths, 20) - 20)) / 10);
 
 const SITE = "https://www.nycluxride.com";
 const SERVER_KEY = "test-server-key-SENTINEL";
@@ -160,17 +163,17 @@ await test("U2 here: a spot whose nearest Google record says 350 5th Ave, New Yo
   assert.equal(calls.length, 0);
 });
 
-await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour with the 12% service fee, and so does a spot in Boston", async () => {
+await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour, True North's 4 hours minus $10 with the service fee inside, and so does a spot in Boston", async () => {
   mock();
   const r = await places({ action: "here", lat: 40.753, lng: -74.0343 });
   assert.deepEqual([r.body.kind, r.body.label, r.body.zone, r.body.area], ["ok", "1332 Clinton St, Hoboken, NJ 07030", "outside", "Outside New York City"]);
   assert.deepEqual(verifyTicket(r.body.ticket, r.body.label, Date.now()), { id: "mock-clinton", zone: "outside", region: "NJ", expired: false });
   const o = await book({ trip_type: "hour", from_text: r.body.label, from_ticket: r.body.ticket, date: DATE, time: "17:40", passengers: "5", hours: "4", class: "premium", tip: "0", action: "options" });
-  assert.deepEqual([o.body.kind, o.body.reason, o.body.price.total_cents, o.body.price.lines], ["options", "", 47040, [{ label: "Fare, 4 hours", cents: 42000 }, { label: "Service fee", cents: 5040 }]]);
+  assert.deepEqual([o.body.kind, o.body.reason, o.body.price.total_cents, o.body.price.lines], ["options", "", 59000, [{ label: "Fare, 4 hours", cents: 52679 }, { label: "Service fee", cents: 6321 }]]);
   const boston = await places({ action: "here", lat: 42.3601, lng: -71.0589 });
   assert.deepEqual([boston.body.kind, verifyTicket(boston.body.ticket, boston.body.label, Date.now()).region, verifyTicket(boston.body.ticket, boston.body.label, Date.now()).near], ["ok", "MA", undefined]);
   const b = await book({ trip_type: "hour", from_text: boston.body.label, from_ticket: boston.body.ticket, date: DATE, time: "17:40", passengers: "5", hours: "4", class: "premium", tip: "0", action: "options" });
-  assert.deepEqual([b.body.kind, b.body.reason, b.body.price.total_cents], ["options", "", 47040]);
+  assert.deepEqual([b.body.kind, b.body.reason, b.body.price.total_cents], ["options", "", 59000]);
 });
 
 await test("U3 classifyPlace reads Geocoding v4 results like Place Details: airports by ZIP and grounds, boroughs by county, outside otherwise", () => {
@@ -273,34 +276,36 @@ await test("U7 one route: the drawn route answers path, points and a token whose
   assert.ok(typeof r.body.path === "string" && r.body.path.length > 4);
   assert.deepEqual(r.body.points, [[40.741389, -73.987193], [40.714224, -73.961452]]);
   const rides = [...readRoute(r.body.route, Date.now())];
-  assert.equal(rides.length, 1);
-  assert.deepEqual([rides[0][1].tenths, rides[0][1].minutes], [46, 27]);
+  assert.equal(rides.length, 2, "the ride and its traffic-ignoring distance");
+  assert.deepEqual(rides.map(([, ride]) => [ride.tenths, ride.minutes]), [[46, 27], [46, 27]]);
   const trip = await resolveTrip(readInput(fields({ from_ticket: from, to_ticket: to, route: r.body.route })), { now: Date.now() });
-  assert.deepEqual([...readRoute(trip.route, Date.now())].map(([k]) => k), [rides[0][0]], "the options trip finds the ride by the same key");
+  assert.deepEqual([...readRoute(trip.route, Date.now())].map(([k]) => k), rides.map(([k]) => k), "the options trip finds the ride and its traffic-ignoring distance by the same keys");
   for (const key of ENV_KEYS) delete process.env[key];
   live();
   reply = answer(500, {});
   const o = await book(fields({ from_ticket: from, to_ticket: to, route: r.body.route, draw: "1" }));
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 0, "no Routes call");
   assert.deepEqual(o.body.ride, { kind: "ok", minutes: 27, miles: 4.6, attribution: "Google Maps" });
-  assert.equal(o.body.classes.find((c) => c.class === "suv").total_cents, priceDistance("suv", { tenths: 46, minutes: 27 }).total);
-  assert.ok(o.body.route && readRoute(o.body.route, Date.now()).size === 1);
+  assert.equal(o.body.classes.find((c) => c.class === "suv").total_cents, allIn("suv", 46));
+  assert.equal(o.body.classes.find((c) => c.class === "electric").total_cents, priceDistance("electric", { tenths: 46, minutes: 27 }).total);
+  assert.ok(o.body.route && readRoute(o.body.route, Date.now()).size === 2);
   for (const key of ENV_KEYS) delete process.env[key];
   mock();
   const back = await route({ from: { ticket: from }, to: { ticket: to }, stops: [], date: DATE, time: "14:30", back: { date: RDATE, time: "18:00" }, draw: 1 });
   assert.deepEqual([back.body.back.minutes, back.body.back.miles, typeof back.body.back.path], [31, 4.8, "string"]);
-  assert.equal(readRoute(back.body.route, Date.now()).size, 2);
+  assert.equal(readRoute(back.body.route, Date.now()).size, 4);
   for (const key of ENV_KEYS) delete process.env[key];
   live();
   const ob = await book(fields({ from_ticket: from, to_ticket: to, route: back.body.route, return: "1", return_date: RDATE, return_time: "18:00", draw: "1" }));
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 0);
-  assert.equal(ob.body.classes.find((c) => c.class === "suv").total_cents, priceDistance("suv", { tenths: 46, minutes: 27 }).total + priceDistance("suv", { tenths: 48, minutes: 31 }).total);
+  assert.equal(ob.body.classes.find((c) => c.class === "suv").total_cents, allIn("suv", 46) + allIn("suv", 48));
+  assert.equal(ob.body.classes.find((c) => c.class === "electric").total_cents, priceDistance("electric", { tenths: 46, minutes: 27 }).total + priceDistance("electric", { tenths: 48, minutes: 31 }).total);
   for (const key of ENV_KEYS) delete process.env[key];
   mock();
   const stop = await route({ from: { ticket: from }, to: { ticket: to }, stops: [{ id: "lga" }], date: DATE, time: "14:30", draw: 1 });
   assert.equal(stop.body.kind, "ok");
   const stopRides = [...readRoute(stop.body.route, Date.now())];
-  assert.deepEqual([stopRides.length, stopRides[0][0] === rides[0][0]], [1, false], "the stop is part of the route key");
+  assert.deepEqual([stopRides.length, stopRides[0][0] === rides[0][0], stopRides[1][0] === rides[1][0]], [2, false, false], "the stop is part of both route keys");
   assert.equal(stop.body.points.length, 3);
   const plain = await route({ from: { ticket: from }, to: { ticket: to }, stops: [], date: DATE, time: "14:30" });
   assert.deepEqual(plain.body, { kind: "ok", minutes: 27, miles: 4.6, attribution: "Google Maps" }, "without the draw flag the answer keeps the release shape");
@@ -311,7 +316,7 @@ await test("U13 a trip with a stop priced by distance: the drawn route through t
   const [from, to] = await pickTickets();
   const PARK = "200 Park Ave, New York, NY 10166";
   const r = await route({ from: { ticket: from }, to: { ticket: to }, stops: [{ text: PARK }], date: DATE, time: "14:30", draw: 1 });
-  assert.deepEqual([r.body.kind, r.body.minutes, r.body.miles, r.body.points.length, readRoute(r.body.route, Date.now()).size], ["ok", 43, 16.8, 3, 1]);
+  assert.deepEqual([r.body.kind, r.body.minutes, r.body.miles, r.body.points.length, readRoute(r.body.route, Date.now()).size], ["ok", 43, 16.8, 3, 2]);
   const drawn = await book(fields({ from_ticket: from, to_ticket: to, stop1_text: PARK, draw: "1" }));
   assert.deepEqual([drawn.body.kind, drawn.body.service, drawn.body.legs, drawn.body.ride.minutes, drawn.body.ride.miles, typeof drawn.body.ride.path, drawn.body.ride.points.length], ["options", "distance", 1, 43, 16.8, "string", 3]);
   const plain = await book(fields({ from_ticket: from, to_ticket: to, draw: "1" }));
@@ -321,13 +326,13 @@ await test("U13 a trip with a stop priced by distance: the drawn route through t
   reply = answer(500, {});
   const o = await book(fields({ from_ticket: from, to_ticket: to, stop1_text: PARK, route: r.body.route }));
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 0, "no Routes call");
-  assert.deepEqual([o.body.kind, o.body.classes.find((c) => c.class === "suv").total_cents], ["options", priceDistance("suv", { tenths: 168, minutes: 43 }).total]);
+  assert.deepEqual([o.body.kind, o.body.classes.find((c) => c.class === "suv").total_cents], ["options", allIn("suv", 168) + STOP_FEE_CENTS]);
   const moved = await book(fields({ from_ticket: from, to_ticket: to, stop1_text: "350 5th Ave, New York, NY 10118", route: r.body.route }));
-  assert.deepEqual([moved.body.kind, moved.body.reason, calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length], ["quote", "stop-leg", 1]);
+  assert.deepEqual([moved.body.kind, moved.body.reason, calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length], ["quote", "stop-leg", 2], "the ride and its traffic-ignoring distance are asked afresh");
   assert.equal(JSON.parse(calls.at(-1).init.body).intermediates[0].address, "350 5th Ave, New York, NY 10118");
 });
 
-await test("U8 a token for another time is not reused: the options request computes once, prices from the new numbers and answers the path", async () => {
+await test("U8 a token for another time is not reused for the ride: the options request computes the ride once and answers its path, while the price stays on the traffic-ignoring miles the token holds, which no departure time changes", async () => {
   mock();
   const [from, to] = await pickTickets();
   const r = await route({ from: { ticket: from }, to: { ticket: to }, stops: [], date: DATE, time: "14:30", draw: 1 });
@@ -337,7 +342,8 @@ await test("U8 a token for another time is not reused: the options request compu
   const o = await book(fields({ from_ticket: from, to_ticket: to, route: r.body.route, time: "15:00", draw: "1" }));
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 1);
   assert.deepEqual(o.body.ride, { kind: "ok", minutes: 33, miles: 5.6, path: "_ibE_seK_seK_seK", attribution: "Google Maps" });
-  assert.equal(o.body.classes.find((c) => c.class === "suv").total_cents, priceDistance("suv", { tenths: 56, minutes: 33 }).total);
+  assert.equal(o.body.classes.find((c) => c.class === "suv").total_cents, allIn("suv", 46));
+  assert.equal(o.body.classes.find((c) => c.class === "electric").total_cents, priceDistance("electric", { tenths: 56, minutes: 33 }).total);
   calls.length = 0;
   const without = await book(fields({ from_ticket: from, to_ticket: to, route: r.body.route, time: "15:10" }));
   assert.deepEqual(without.body.ride, { kind: "ok", minutes: 33, miles: 5.6, attribution: "Google Maps" }, "the static flow gets no path");

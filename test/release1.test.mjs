@@ -44,7 +44,7 @@ check("index.html: the title, description and H1 all say airport transfers and c
   const desc = doc.querySelector('meta[name="description"]').getAttribute("content");
   const h1 = norm(doc.querySelector("main h1").textContent);
   assert.equal(title, "NYC Luxury Airport and Chauffeur Service | NYC LUX RIDE");
-  assert.equal(desc, "Luxury airport transfers and chauffeur service in New York City. Flat rates to JFK, LaGuardia, Newark and Teterboro, and cars by the hour.");
+  assert.equal(desc, "Luxury airport transfers and chauffeur service in New York City. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and cars by the hour.");
   assert.equal(h1, "NYC luxury airport transfers and chauffeur service. Travel in First Class");
   assert.deepEqual([doc.querySelector('meta[property="og:title"]').getAttribute("content"), doc.querySelector('meta[property="og:description"]').getAttribute("content")], [title, desc]);
   assert.ok(title.length <= 59 && desc.length <= 154, `${title.length} ${desc.length}`);
@@ -105,7 +105,7 @@ check("private flights: the Teterboro page and its form promise no flight tracki
   assert.equal(norm(atSearch.querySelector("#bk-flight-status").textContent), "For a private flight, add the details as a note in the Details step.");
   const assure = (f) => [...pages.get(f).querySelectorAll("#bk-assure > li")].map((li) => norm(li.textContent));
   const jets = ["locations/teterboro-airport.html", "private-jet-car-service-nyc.html", "locations/morristown-airport.html", "locations/republic-airport.html", "locations/westchester-airport.html"];
-  for (const f of jets) assert.deepEqual(assure(f), ["Flat airport rates include tolls, airport fees and the service fee", "Free waiting after airline landings", "We answer 24 hours a day, every day"], f);
+  for (const f of jets) assert.deepEqual(assure(f), ["Airport prices include tolls, airport fees and the service fee", "Free waiting after airline landings", "We answer 24 hours a day, every day"], f);
   assert.deepEqual(files.filter((f) => !jets.includes(f) && assure(f).includes("Free waiting after airline landings")), []);
   for (const f of files.filter((x) => pages.get(x).getElementById("bk-incl"))) {
     assert.deepEqual([...pages.get(f).querySelectorAll("#bk-incl > li[data-show]")].map((li) => [li.dataset.show, norm(li.textContent)]), [["from-airline", "Free waiting after you land"], ["from-airline", "Live flight tracking"]], f);
@@ -168,7 +168,7 @@ check("parents tell us the seat they'd like, as the owner's sheet asks: the car 
 });
 
 check("the toll close line says parking is charged after the ride on every trip, and the trust section promises only what the owner confirmed", () => {
-  const line = "On distance trips, tolls are added at booking, and parking, plus tolls on hourly trips, is charged after the ride.";
+  const line = "Tolls are in the price on one-way trips, and parking, plus tolls on hourly trips, is charged after the ride.";
   for (const f of ["about.html", "contact.html", "schedule.html", "blog/teterboro-airport-fbos-manhattan-november-19.html", "blog/car-seats-nyc-car-service-parents-november-19.html"]) assert.ok(main(f).includes(line), f);
   assert.deepEqual(files.filter((f) => /parking and tolls on hourly trips are charged/.test(main(f))), []);
   assert.deepEqual(files.filter((f) => /professionally trained/i.test(main(f))), []);

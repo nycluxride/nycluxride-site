@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch } from "../api/_places.mjs";
+import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch, textState } from "../api/_places.mjs";
 import { mockDetails, mockLocate } from "../api/_mock.mjs";
 import { TICKET, TICKET_TTL, ticketKey, labelHash, signTicket, verifyTicket, placeProof, proofOk } from "../api/_ticket.mjs";
-import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA } from "../api/_rates.mjs";
+import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA, ALL_IN_RATES, NY_NJ_CENTS } from "../api/_rates.mjs";
 import { POST } from "../api/places.mjs";
 import { readInput, readSettings, resolveTrip, resolveEnd, checkTrip, priceTrip } from "../api/_trip.mjs";
 import { LABELS, REASONS } from "../api/_copy.mjs";
@@ -687,7 +687,7 @@ await test("suggest marks a place that is no exact spot with exact false, and th
   const res = await call(suggest("philadelphia"));
   assert.deepEqual(res.body.items.map((item) => [item.id, item.exact, item.match]), [["ChIJphl", false, true], ["ChIJphlair", undefined, undefined], ["ChIJzip", false, undefined], ["ChIJues", false, undefined], ["ChIJbway", false, undefined]]);
   assert.deepEqual(res.body.typed, { zone: "unknown", area: "ZIP code needed", ask: true });
-  for (const [input, match, typed] of [["Philadelphia, PA, USA", true, { zone: "outside", area: "Outside New York City" }], ["Phila", true, { zone: "unknown", area: "ZIP code needed", ask: true }], ["philadelphia pa", true, { zone: "unknown", area: "ZIP code needed", ask: true }], ["philadelphia airport", undefined, { zone: "unknown", area: "ZIP code needed", ask: true }], ["philadelphia nj", undefined, { zone: "unknown", area: "ZIP code needed", ask: true }], ["Philadelphia, NJ", undefined, { zone: "outside", area: "Outside New York City" }]]) {
+  for (const [input, match, typed] of [["Philadelphia, PA, USA", true, { zone: "outside", area: "Outside New York City" }], ["Phila", true, { zone: "unknown", area: "ZIP code needed", ask: true }], ["philadelphia pa", true, { zone: "outside", area: "Outside New York City" }], ["philadelphia airport", undefined, { zone: "unknown", area: "ZIP code needed", ask: true }], ["philadelphia nj", undefined, { zone: "outside", area: "Outside New York City" }], ["Philadelphia, NJ", undefined, { zone: "outside", area: "Outside New York City" }]]) {
     const body = (await call(suggest(input))).body;
     assert.deepEqual([body.items[0].match, body.typed], [typed.ask ? match : undefined, typed], input);
   }
@@ -766,7 +766,7 @@ await test("pick signs the region of another airport too, so Westchester County 
   assert.deepEqual([res.body.kind, res.body.zone, res.body.airport], ["ok", "airport-other", true]);
   assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "airport-other", expired: false, region: "5581" });
   const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
-  assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3060]);
+  assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3429]);
   const one = await resolveTrip(readInput({ trip_type: "one", from_text: label, from_ticket: res.body.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-10-14", time: "07:30", passengers: "2", class: "sedan", tip: "0" }), { now: Date.now() });
   assert.deepEqual(checkTrip(one, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "quote", reason: "airport-to-airport", field: "" });
   for (const zone of ["jfk", "ewr", "teb", "manhattan"]) assert.equal(verifyTicket(signTicket("ChIJairport", zone, label, NOW, 0, "NJ"), label, NOW).region, undefined, zone);
@@ -782,7 +782,7 @@ await test("pick of an address far from the city prices by the hour with its reg
     assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJvalley", zone: "outside", expired: false, region: "3921" }, String(latitude));
     const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
     assert.deepEqual(checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "price", reason: "", hold: "" }, String(latitude));
-    assert.deepEqual([priceTrip(trip).fare, priceTrip(trip).fee], [25500, 3060]);
+    assert.deepEqual([priceTrip(trip).fare, priceTrip(trip).fee], [28571, 3429]);
   }
   const id = `Ei${"x".repeat(298)}`;
   for (const [zone, region] of [["airport-other", "6511"], ["outside", "6511"], ["airport-other", "NJ"]]) {
@@ -1051,7 +1051,8 @@ await test("a Manhattan place labeled Hoboken, NJ never yields a ticket, and JFK
   assert.deepEqual(checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "price", reason: "", hold: "" });
   assert.deepEqual(trip.legs.map((leg) => [leg.from, leg.to, leg.reason, leg.ride]), [["jfk", "outside", "", { tenths: 168, minutes: 43 }]]);
   const price = priceTrip(trip);
-  assert.deepEqual([price.service, price.lines.map(({ label, cents }) => [label, cents]), price.total], ["distance", [["Fare", 18015], ["Service fee", 2162]], 20177], "JFK to New Jersey is priced by distance with the same service fee");
+  assert.deepEqual([price.service, price.lines.map(({ label, cents }) => [label, cents]), price.total], ["distance", [["Fare", 18696], ["Service fee", 2244]], 20940], "JFK to New Jersey is priced by distance with the same service fee");
+  assert.equal(price.total, ALL_IN_RATES.suv.start + ((168 - 20) * ALL_IN_RATES.suv.near) / 10 + NY_NJ_CENTS, "the all-in Business SUV price at 16.8 miles with the New York to New Jersey amount, on the typed New Jersey address");
 });
 
 await test("pick refuses a label whose own words contradict Place Details, and keeps genuine airport and FBO labels", async () => {
@@ -1188,6 +1189,27 @@ await test("budgets: one instance answers at most 100 picks a minute, then 429 b
   assert.ok(first > 0 && first <= 100, String(first));
   assert.ok(statuses.slice(first).every((status) => status === 429));
   assert.deepEqual((await call(pick("mock-edition", "The New York EDITION"), { ip: "192.0.2.50" })).body, { kind: "busy" });
+});
+
+await test("a town typed with its state after a space and no ZIP code, Montclair NJ, 12 Church St, Montclair NJ or Greenwich CT, is outside New York City in that state and priced, Montclair NJ with the $20 New York to New Jersey amount, while 15 Hillside Ct and 350 5th Ave still ask for the ZIP code", async () => {
+  for (const [text, state] of [["Montclair NJ", "NJ"], ["12 Church St, Montclair NJ", "NJ"], ["Greenwich CT", "CT"], ["Stamford ct", "CT"], ["Montclair, NJ", "NJ"]]) {
+    assert.deepEqual([classifyText(text), textRegion(text), textState(text)], [{ zone: "outside", id: "" }, "US", state], text);
+  }
+  for (const text of ["15 Hillside Ct", "350 5th Ave", "Brooklyn NY"]) assert.notEqual(classifyText(text).zone, "outside", text);
+  process.env.GOOGLE_MOCK = "true";
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 10 * 86400000));
+  const at = async (to_text) => {
+    const trip = await resolveTrip(readInput({ trip_type: "one", from_text: "350 5th Ave, New York, NY 10118", to_text, date: day, time: "14:00", passengers: "1", class: "suv", action: "options" }), { now: Date.now() });
+    return [trip.to, checkTrip(trip, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })), priceTrip(trip).total];
+  };
+  const ok = { kind: "price", reason: "", hold: "" };
+  const nj = await at("Montclair NJ");
+  assert.deepEqual(nj, ["outside", ok, nj[2]]);
+  assert.deepEqual(await at("12 Church St, Montclair NJ"), ["outside", ok, nj[2]]);
+  assert.equal((await at("Montclair, NJ"))[2], nj[2], "with or without the comma");
+  const ct = (await at("Greenwich CT"))[2];
+  assert.equal(nj[2] - ct, NY_NJ_CENTS, "the same mock miles, plus the New York to New Jersey amount");
+  delete process.env.GOOGLE_MOCK;
 });
 
 await test("the sentinel key never appears in a response body or a log line, and logs carry codes only", () => {

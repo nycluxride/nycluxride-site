@@ -19,13 +19,13 @@ export const CLASSES = {
   sprinter: { name: "Luxury Sprinter", seats: 14, bags: bagRoom(LUGGAGE_FITS.sprinter) },
 };
 export const VEHICLES = {
-  "suv-suburban": { cls: "suv", model: "Chevrolet Suburban or similar", hourly: 9500 },
-  "suv-denali": { cls: "suv", model: "GMC Denali", hourly: 10000 },
-  "suv-navigator": { cls: "suv", model: "Lincoln Navigator", hourly: 10000 },
-  premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 10500 },
-  sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 },
+  "suv-suburban": { cls: "suv", model: "Chevrolet Suburban or similar", hourly: 11607 },
+  "suv-denali": { cls: "suv", model: "GMC Denali", hourly: 11607 },
+  "suv-navigator": { cls: "suv", model: "Lincoln Navigator", hourly: 11607 },
+  premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 13393 },
+  sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 9821 },
   electric: { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 },
-  first: { cls: "first", model: "", hourly: 17500 },
+  first: { cls: "first", model: "", hourly: 16071 },
   "sprinter-executive": { cls: "sprinter", name: "Executive Sprinter", hourly: 17500, seats: 14, minHours: 4 },
   "sprinter-luxury-jet": { cls: "sprinter", name: "Luxury Jet Sprinter", hourly: 21500, seats: 8, minHours: 4 },
   "sprinter-presidential": { cls: "sprinter", name: "Presidential Sprinter", hourly: 24500, seats: 12, minHours: 4 },
@@ -50,10 +50,10 @@ export const ADDRESS_PLACES = ["manhattan", "brooklyn", "queens", "bronx", "stat
 export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb"];
 export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ" };
 export const AIRPORT_FARES = {
-  suv: { jfk: 15379, lga: 13593, ewr: 15402, teb: 15379 },
-  premium: { jfk: 18504, lga: 15825, ewr: 18527, teb: 18504 },
-  first: { jfk: 26539, lga: 21182, ewr: 26563, teb: 26539 },
-  sedan: { jfk: 14039, lga: 11807, ewr: 14063, teb: 14039 },
+  suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450 },
+  premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396 },
+  first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021 },
+  sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218 },
   electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182 },
   "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41295, teb: 41271 },
   "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
@@ -62,10 +62,10 @@ export const AIRPORT_FARES = {
   "sprinter-white-limo": { jfk: 65825, lga: 61998, ewr: 68080, teb: 68057 },
 };
 export const AIRPORT_TOTALS = {
-  suv: { jfk: 18500, lga: 16500, ewr: 19500, teb: 18500 },
-  premium: { jfk: 22000, lga: 19000, ewr: 23000, teb: 22000 },
-  first: { jfk: 31000, lga: 25000, ewr: 32000, teb: 31000 },
-  sedan: { jfk: 17000, lga: 14500, ewr: 18000, teb: 17000 },
+  suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700 },
+  premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000 },
+  first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300 },
+  sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 },
   electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
   "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
   "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
@@ -74,8 +74,21 @@ export const AIRPORT_TOTALS = {
   "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
 };
 export const AIRPORT_PAIRS = {
-  "ewr-jfk": { sedan: 20200, suv: 25000, premium: 29000, first: 31900, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
+  "ewr-jfk": { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
 };
+export const ALL_IN_RATES = {
+  sedan: { start: 12500, near: 250, far: 450 },
+  suv: { start: 14500, near: 300, far: 475 },
+  premium: { start: 17500, near: 325, far: 550 },
+  first: { start: 22500, near: 450, far: 650 },
+};
+export const ALL_IN_MILES = { included: 2, tier: 40 };
+export const ALL_IN_STATES = ["NY", "NJ", "CT"];
+export const NY_NJ_CENTS = 2000;
+export const ALL_IN_HAMPTONS_FACTOR = 1.15297;
+export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"] } };
+export const HOURLY_CREDIT_CENTS = 1000;
+export const ELECTRIC_RANGE_MILES = 400;
 export const FEE_PERCENT = "12";
 export const SHORT_MILES = 50;
 export const LONG_MILES = 75;

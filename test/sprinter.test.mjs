@@ -7,7 +7,7 @@ import { bookingLetters, bookingText, bookingEvents, reminderLetter } from "../a
 import { POST as bookPost, GET as bookGet } from "../api/book.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
 import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY } from "../api/_copy.mjs";
-import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES, NOTICE_MINUTES } from "../api/_rates.mjs";
+import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, HOURLY_CREDIT_CENTS, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES, NOTICE_MINUTES } from "../api/_rates.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
@@ -65,8 +65,12 @@ function built(trip, price) {
 }
 const session = (metadata) => ({ id: "cs_test_sprinter000000000000000001", livemode: false, status: "complete", payment_status: "paid", amount_total: Number(metadata.total_cents), currency: "usd", client_reference_id: metadata.ref, customer_details: { email: ME.email, name: ME.name, phone: "+12125550100" }, metadata });
 const expected = (key, hours, tip = 0) => {
-  const fare = VEHICLES[key].hourly * hours;
-  const fee = percentCents(fare, FEE_PERCENT);
+  const rate = VEHICLES[key].hourly;
+  const allIn = VEHICLES[key].cls !== "sprinter" && VEHICLES[key].cls !== "electric";
+  const whole = (rate + percentCents(rate, FEE_PERCENT)) * hours - HOURLY_CREDIT_CENTS;
+  let fare = allIn ? Math.floor(whole / 1.12) + 2 : rate * hours;
+  while (allIn && fare + percentCents(fare, FEE_PERCENT) > whole) fare--;
+  const fee = allIn ? whole - fare : percentCents(fare, FEE_PERCENT);
   const gratuity = tip ? percentCents(fare, String(tip)) : 0;
   return { fare, fee, tip: gratuity, total: fare + fee + gratuity };
 };
@@ -288,7 +292,7 @@ await test("tampering: an unknown or retired vehicle key, an SUV key sent for a 
   assert.equal(built(trip, price).metadata.total_cents, String(expected("sprinter-white-limo", 4).total));
   assert.deepEqual((await run({ ...HOURLY, sprinter: "sprinter-luxury-jet", passengers: "9", ...loud })).check.reason, "seats");
   const suv = await priced({ ...HOURLY, class: "suv", passengers: "2", vehicle: "sprinter-limo", sprinter: "sprinter-limo" });
-  assert.deepEqual([suv.trip.vehicle, suv.price.fare], ["suv-suburban", 38000]);
+  assert.deepEqual([suv.trip.vehicle, suv.price.fare, suv.price.total], ["suv-suburban", expected("suv-suburban", 4).fare, 51000]);
   const at = nycToUtc(AIRPORT.date, AIRPORT.time).toISOString();
   const route = signRoute([[routeKey({ address: "350 5th Ave, New York, NY 10118" }, { address: BROOKLYN }, at), 46, 27]], NOW);
   const executive = await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route });

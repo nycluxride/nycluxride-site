@@ -104,8 +104,6 @@ function quoteBody(trip, ref, reason, now, { field = "", scope = "trip", total, 
   };
 }
 
-const tollsDiffer = (trip, price) => trip.trip_type !== "hour" && trip.class !== "suv" && price.tolls !== priceTrip({ ...trip, class: "suv", vehicle: "" }).tolls;
-
 function optionsBody(trip, ref, check, now, size, draw) {
   const hourly = trip.trip_type === "hour";
   const price = check.reason ? null : priceTrip(trip);
@@ -125,7 +123,7 @@ function optionsBody(trip, ref, check, now, size, draw) {
     large_dog_cents: LARGE_DOG_CENTS,
     stop_cents: STOP_FEE_CENTS,
     selected: { class: trip.class, vehicle: hourly || trip.class === "sprinter" ? trip.vehicle : "", tip: trip.tip, tip_amount: trip.tip === "custom" ? Number(trip.tip_amount) : 0, meet: trip.meet },
-    price: price ? { lines: shownLines(price.lines), total_cents: price.total, currency: "usd", notes: price.notes, ...(tollsDiffer(trip, price) && { tolls_differ: true }) } : null,
+    price: price ? { lines: shownLines(price.lines), total_cents: price.total, currency: "usd", notes: price.notes } : null,
     reason: check.reason,
     pay: Boolean(price) && !check.hold && !check.reason,
     hold: check.hold,

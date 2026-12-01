@@ -1,7 +1,7 @@
 import { MAX_STOPS } from "./_rates.mjs";
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
 import { localById, classifyText, routeText } from "./_places.mjs";
-import { verifyTicket, routeKey, signRoute, routeRide } from "./_ticket.mjs";
+import { verifyTicket, routeKey, freeKey, signRoute, routeRide } from "./_ticket.mjs";
 import { googleOn, computeRoute, mapSize, routeMap } from "./_google.mjs";
 import { nycToUtc, validDate, flatPair } from "./_trip.mjs";
 
@@ -65,7 +65,10 @@ export async function POST(request) {
     for (let i = back ? 2 : 1; i > 0; i--) if (!clientBudget(request, "route", ROUTE_IP) || !instanceBudget("route", ROUTE_INSTANCE)) return off();
     const size = mapSize(data.map);
     const flat = flatPair(zoneOf(data.from, now), zoneOf(data.to, now));
-    const [result, home] = await Promise.all([computeRoute(waypoints, departure, size, stops.length > 0 || !flat), back && computeRoute([waypoints[waypoints.length - 1], waypoints[0]], back, size, !flat)]);
+    const draw = data.draw === 1;
+    const paths = [waypoints, ...(back ? [[waypoints[waypoints.length - 1], waypoints[0]]] : [])];
+    const free = draw && paths.every(() => clientBudget(request, "route-free", ROUTE_IP) && instanceBudget("route-free", ROUTE_INSTANCE));
+    const [result, home, ...frees] = await Promise.all([computeRoute(waypoints, departure, size, stops.length > 0 || !flat), back && computeRoute(paths[1], back, size, !flat), ...(free ? paths.map((path) => computeRoute(path, null, null, false, true)) : [])]);
     if (!result.ok) {
       console.error("route", result.status);
       return off();
@@ -73,10 +76,10 @@ export async function POST(request) {
     if (home && !home.ok) console.error("route", home.status);
     const legs = home && home.ok ? [result, home] : [result];
     const map = routeMap(legs, size);
-    const draw = data.draw === 1;
     const [first, last] = [waypoints[0], waypoints[waypoints.length - 1]];
     const keys = [routeKey(first, last, departure.toISOString(), waypoints.slice(1, -1)), legs[1] && routeKey(last, first, back.toISOString())];
-    const token = draw ? signRoute(legs.map((item, i) => routeRide(keys[i], Math.round(item.miles * 10), item.minutes, item.tolls)), now) : "";
+    const unaware = legs.map((item, i) => (frees[i] && frees[i].ok ? routeRide(freeKey(paths[i]), Math.round(frees[i].miles * 10), frees[i].minutes) : routeRide(freeKey(paths[i]), 0, 0)));
+    const token = draw ? signRoute([...legs.map((item, i) => routeRide(keys[i], Math.round(item.miles * 10), item.minutes, item.tolls)), ...unaware], now) : "";
     const points = draw && Array.isArray(result.points) && result.points.every(Array.isArray) ? result.points : null;
     return json(200, { kind: "ok", ...leg(result, draw), ...(points && { points }), ...(legs[1] && { back: leg(home, draw) }), ...(token && { route: token }), ...(map ? { map } : { attribution: "Google Maps" }) });
   } catch {

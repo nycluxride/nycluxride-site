@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { googleMock, mapMock, instanceBudget } from "./_http.mjs";
-import { mockSuggest, mockDetails, mockRoute, mockSplit, mockReverse, mockLocate } from "./_mock.mjs";
+import { mockSuggest, mockDetails, mockRoute, mockFree, mockSplit, mockReverse, mockLocate } from "./_mock.mjs";
 import { tollCents, decodePath, tollPlan, priceSplit, returnCents } from "./_tolls.mjs";
 
 const AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete";
@@ -13,6 +13,7 @@ const SUGGEST_MASK = "suggestions.placePrediction.placeId,suggestions.placePredi
 const DETAILS_MASK = "id,formattedAddress,shortFormattedAddress,addressComponents,types,location";
 const REVERSE_MASK = "results.placeId,results.location,results.granularity,results.formattedAddress,results.addressComponents,results.types";
 const ROUTE_MASK = "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.startLocation,routes.legs.endLocation";
+const FREE_MASK = "routes.duration,routes.distanceMeters";
 const TOLL_MASK = "routes.travelAdvisory.tollInfo,routes.legs.travelAdvisory.tollInfo";
 const SPLIT_MASK = "routes.distanceMeters,routes.legs.distanceMeters,routes.legs.duration,routes.legs.travelAdvisory.tollInfo";
 export const TOLL_PASSES = ["US_NY_EZPASSNY"];
@@ -164,7 +165,23 @@ function withReturn(cents, polyline, arrival) {
   return cents + (extra || 0);
 }
 
-export async function computeRoute(waypoints, departure, size, tolls = true) {
+async function freeRoute(waypoints, key) {
+  const body = { origin: waypoints[0], destination: waypoints[waypoints.length - 1], intermediates: waypoints.slice(1, -1), travelMode: "DRIVE", routingPreference: "TRAFFIC_UNAWARE", languageCode: "en-US", units: "IMPERIAL" };
+  const result = await call(ROUTES_URL, { method: "POST", headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": FREE_MASK }, body: JSON.stringify(body) }, ROUTES_TIMEOUT_MS);
+  if (!result.ok) return result;
+  const route = result.body && Array.isArray(result.body.routes) ? result.body.routes[0] : null;
+  const seconds = route ? parseFloat(String(route.duration || "")) : NaN;
+  const meters = route ? Number(route.distanceMeters) : NaN;
+  if (!Number.isFinite(seconds) || !Number.isFinite(meters)) return { ok: false, status: 0 };
+  return { ok: true, minutes: Math.ceil(seconds / 60), miles: Math.round((meters / 1609.344) * 10) / 10 };
+}
+
+export async function computeRoute(waypoints, departure, size, tolls = true, unaware = false) {
+  if (googleMock() && unaware) return { ok: true, mock: true, ...mockFree(waypoints) };
+  if (unaware) {
+    const key = serverKey();
+    return key && waypoints.length >= 2 ? freeRoute(waypoints, key) : { ok: false, status: 0 };
+  }
   if (googleMock()) {
     const { travelAdvisory, ...route } = mockRoute(size, waypoints, departure);
     const arrival = new Date(departure.getTime() + route.minutes * 60000);

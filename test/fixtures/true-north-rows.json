@@ -1,0 +1,899 @@
+{
+ "source": "True North printed route tables, with the miles each printed price was built on",
+ "classes": [
+  "sedan",
+  "suv",
+  "premium",
+  "first"
+ ],
+ "rows": [
+  {
+   "route": "Borough Hall to EWR Terminal C",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.8,
+   "printed": [
+    190,
+    216,
+    250,
+    317
+   ]
+  },
+  {
+   "route": "Borough Hall to JFK Terminal 4",
+   "from": "NY",
+   "to": "NY",
+   "miles": 18.39,
+   "printed": [
+    176,
+    204,
+    238,
+    309
+   ]
+  },
+  {
+   "route": "Borough Hall to LGA Terminal B",
+   "from": "NY",
+   "to": "NY",
+   "miles": 10.91,
+   "printed": [
+    157,
+    182,
+    214,
+    275
+   ]
+  },
+  {
+   "route": "Borough Hall to Times Square",
+   "from": "NY",
+   "to": "NY",
+   "miles": 7.71,
+   "printed": [
+    150,
+    172,
+    204,
+    260
+   ]
+  },
+  {
+   "route": "Brooklyn Heights Promenade area to Wall Street",
+   "from": "NY",
+   "to": "NY",
+   "miles": 3.58,
+   "printed": [
+    139,
+    160,
+    190,
+    242
+   ]
+  },
+  {
+   "route": "Bradley International Airport (BDL) to Grand Central",
+   "from": "CT",
+   "to": "NY",
+   "miles": 125.95,
+   "printed": [
+    617,
+    677,
+    781,
+    965
+   ]
+  },
+  {
+   "route": "Greenwich station to EWR Terminal C",
+   "from": "CT",
+   "to": "NJ",
+   "miles": 50.51,
+   "printed": [
+    278,
+    319,
+    366,
+    474
+   ]
+  },
+  {
+   "route": "Greenwich station to Grand Central",
+   "from": "CT",
+   "to": "NY",
+   "miles": 30.91,
+   "printed": [
+    207,
+    242,
+    279,
+    365
+   ]
+  },
+  {
+   "route": "Greenwich station to HPN",
+   "from": "CT",
+   "to": "NY",
+   "miles": 7.49,
+   "printed": [
+    149,
+    172,
+    203,
+    259
+   ]
+  },
+  {
+   "route": "Greenwich station to JFK Terminal 4",
+   "from": "CT",
+   "to": "NY",
+   "miles": 34.38,
+   "printed": [
+    216,
+    252,
+    290,
+    381
+   ]
+  },
+  {
+   "route": "Greenwich station to LGA Terminal B",
+   "from": "CT",
+   "to": "NY",
+   "miles": 26.75,
+   "printed": [
+    197,
+    229,
+    266,
+    346
+   ]
+  },
+  {
+   "route": "Stamford Transportation Center to EWR Terminal C",
+   "from": "CT",
+   "to": "NJ",
+   "miles": 55.7,
+   "printed": [
+    301,
+    343,
+    395,
+    508
+   ]
+  },
+  {
+   "route": "Stamford Transportation Center to Grand Central",
+   "from": "CT",
+   "to": "NY",
+   "miles": 35.95,
+   "printed": [
+    220,
+    257,
+    296,
+    387
+   ]
+  },
+  {
+   "route": "Stamford Transportation Center to JFK Terminal 4",
+   "from": "CT",
+   "to": "NY",
+   "miles": 39.59,
+   "printed": [
+    229,
+    268,
+    307,
+    404
+   ]
+  },
+  {
+   "route": "Stamford Transportation Center to LGA Terminal B",
+   "from": "CT",
+   "to": "NY",
+   "miles": 31.87,
+   "printed": [
+    210,
+    245,
+    282,
+    369
+   ]
+  },
+  {
+   "route": "Westport station to JFK Terminal 4",
+   "from": "CT",
+   "to": "NY",
+   "miles": 50.14,
+   "printed": [
+    276,
+    317,
+    364,
+    472
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Downtown Brooklyn",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 16.64,
+   "printed": [
+    192,
+    219,
+    252,
+    321
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Exchange Place, Jersey City",
+   "from": "NJ",
+   "to": "NJ",
+   "miles": 11.59,
+   "printed": [
+    159,
+    184,
+    216,
+    278
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Grand Central, Midtown",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 17.33,
+   "printed": [
+    193,
+    221,
+    255,
+    324
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Hoboken Terminal",
+   "from": "NJ",
+   "to": "NJ",
+   "miles": 12.94,
+   "printed": [
+    162,
+    188,
+    221,
+    284
+   ]
+  },
+  {
+   "route": "EWR Terminal B to JFK Terminal 4",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 33.54,
+   "printed": [
+    234,
+    270,
+    307,
+    397
+   ]
+  },
+  {
+   "route": "EWR Terminal B to LaGuardia Terminal B",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 31.64,
+   "printed": [
+    229,
+    264,
+    302,
+    388
+   ]
+  },
+  {
+   "route": "EWR Terminal B to One World Trade Center, Lower Manhattan",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 15.29,
+   "printed": [
+    188,
+    215,
+    248,
+    315
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Penn Station New York",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 16.94,
+   "printed": [
+    192,
+    220,
+    254,
+    322
+   ]
+  },
+  {
+   "route": "EWR Terminal B to Times Square",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 16.71,
+   "printed": [
+    192,
+    219,
+    253,
+    321
+   ]
+  },
+  {
+   "route": "EWR Terminal C to Grand Central, Midtown",
+   "from": "NJ",
+   "to": "NY",
+   "miles": 16.99,
+   "printed": [
+    193,
+    220,
+    254,
+    322
+   ]
+  },
+  {
+   "route": "Grand Central to EWR Terminal B",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.42,
+   "printed": [
+    189,
+    215,
+    249,
+    315
+   ]
+  },
+  {
+   "route": "One World Trade Center to EWR Terminal B",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 13.62,
+   "printed": [
+    184,
+    210,
+    243,
+    307
+   ]
+  },
+  {
+   "route": "Grand Central to Signature TEB East",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 13.38,
+   "printed": [
+    184,
+    209,
+    242,
+    306
+   ]
+  },
+  {
+   "route": "JFK to Herald Square",
+   "from": "NY",
+   "to": "NY",
+   "miles": 17.62,
+   "printed": [
+    174,
+    202,
+    236,
+    305
+   ]
+  },
+  {
+   "route": "JFK to Lower Manhattan",
+   "from": "NY",
+   "to": "NY",
+   "miles": 22.57,
+   "printed": [
+    187,
+    217,
+    252,
+    327
+   ]
+  },
+  {
+   "route": "JFK to Times Square",
+   "from": "NY",
+   "to": "NY",
+   "miles": 18.39,
+   "printed": [
+    176,
+    204,
+    238,
+    309
+   ]
+  },
+  {
+   "route": "JFK to Upper East Side",
+   "from": "NY",
+   "to": "NY",
+   "miles": 20.25,
+   "printed": [
+    181,
+    210,
+    244,
+    317
+   ]
+  },
+  {
+   "route": "One World Trade Center to Signature TEB East",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.59,
+   "printed": [
+    189,
+    216,
+    249,
+    316
+   ]
+  },
+  {
+   "route": "Times Square to Atlantic Aviation TEB",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 12.81,
+   "printed": [
+    182,
+    207,
+    240,
+    304
+   ]
+  },
+  {
+   "route": "Times Square to Signature TEB East",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 12.71,
+   "printed": [
+    182,
+    207,
+    240,
+    303
+   ]
+  },
+  {
+   "route": "Upper East Side, The Met, to Signature TEB East",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.49,
+   "printed": [
+    189,
+    216,
+    249,
+    315
+   ]
+  },
+  {
+   "route": "Grand Central to Bridgehampton",
+   "from": "NY",
+   "to": "NY",
+   "miles": 94.71,
+   "printed": [
+    476,
+    529,
+    609,
+    762
+   ]
+  },
+  {
+   "route": "Grand Central to East Hampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 101.34,
+   "printed": [
+    506,
+    560,
+    646,
+    805
+   ]
+  },
+  {
+   "route": "Grand Central to Montauk",
+   "from": "NY",
+   "to": "NY",
+   "miles": 120.87,
+   "printed": [
+    594,
+    653,
+    753,
+    932
+   ]
+  },
+  {
+   "route": "Grand Central to Sag Harbor",
+   "from": "NY",
+   "to": "NY",
+   "miles": 100.15,
+   "printed": [
+    501,
+    555,
+    639,
+    797
+   ]
+  },
+  {
+   "route": "Grand Central to Southampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 89.62,
+   "printed": [
+    454,
+    504,
+    581,
+    729
+   ]
+  },
+  {
+   "route": "JFK Terminal 4 to East Hampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 95.22,
+   "printed": [
+    479,
+    531,
+    612,
+    765
+   ]
+  },
+  {
+   "route": "JFK Terminal 4 to Southampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 83.46,
+   "printed": [
+    426,
+    475,
+    547,
+    689
+   ]
+  },
+  {
+   "route": "LaGuardia Terminal B to East Hampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 96.87,
+   "printed": [
+    486,
+    539,
+    621,
+    776
+   ]
+  },
+  {
+   "route": "LaGuardia Terminal B to Southampton village",
+   "from": "NY",
+   "to": "NY",
+   "miles": 85.2,
+   "printed": [
+    434,
+    483,
+    557,
+    700
+   ]
+  },
+  {
+   "route": "JFK to Brooklyn Heights",
+   "from": "NY",
+   "to": "NY",
+   "miles": 20.49,
+   "printed": [
+    181,
+    211,
+    245,
+    318
+   ]
+  },
+  {
+   "route": "JFK to Greenwich, Connecticut",
+   "from": "NY",
+   "to": "CT",
+   "miles": 35.19,
+   "printed": [
+    218,
+    255,
+    293,
+    384
+   ]
+  },
+  {
+   "route": "JFK to LaGuardia Airport",
+   "from": "NY",
+   "to": "NY",
+   "miles": 12.04,
+   "printed": [
+    160,
+    185,
+    218,
+    280
+   ]
+  },
+  {
+   "route": "JFK to Scarsdale",
+   "from": "NY",
+   "to": "NY",
+   "miles": 29,
+   "printed": [
+    203,
+    236,
+    273,
+    356
+   ]
+  },
+  {
+   "route": "JFK to Stamford, Connecticut",
+   "from": "NY",
+   "to": "CT",
+   "miles": 43.22,
+   "printed": [
+    245,
+    284,
+    326,
+    427
+   ]
+  },
+  {
+   "route": "JFK to Williamsburg",
+   "from": "NY",
+   "to": "NY",
+   "miles": 16.42,
+   "printed": [
+    171,
+    198,
+    232,
+    300
+   ]
+  },
+  {
+   "route": "JFK to LGA",
+   "from": "NY",
+   "to": "NY",
+   "miles": 12.04,
+   "printed": [
+    160,
+    185,
+    218,
+    280
+   ]
+  },
+  {
+   "route": "LGA to Downtown Brooklyn, Barclays Center",
+   "from": "NY",
+   "to": "NY",
+   "miles": 10.29,
+   "printed": [
+    156,
+    180,
+    212,
+    272
+   ]
+  },
+  {
+   "route": "LGA to Lower Manhattan, One World Trade Center",
+   "from": "NY",
+   "to": "NY",
+   "miles": 15.8,
+   "printed": [
+    170,
+    196,
+    230,
+    297
+   ]
+  },
+  {
+   "route": "LGA to Times Square",
+   "from": "NY",
+   "to": "NY",
+   "miles": 9.16,
+   "printed": [
+    153,
+    177,
+    208,
+    267
+   ]
+  },
+  {
+   "route": "Scarsdale to LGA Terminal B",
+   "from": "NY",
+   "to": "NY",
+   "miles": 20.25,
+   "printed": [
+    181,
+    210,
+    244,
+    317
+   ]
+  },
+  {
+   "route": "30th Street Station to PHL",
+   "from": "PA",
+   "to": "PA",
+   "miles": 9.34,
+   "printed": [
+    168,
+    190,
+    225,
+    283
+   ]
+  },
+  {
+   "route": "Center City to Newark Liberty Airport",
+   "from": "PA",
+   "to": "NJ",
+   "miles": 82.8,
+   "printed": [
+    423,
+    472,
+    544,
+    684
+   ]
+  },
+  {
+   "route": "Center City to Times Square",
+   "from": "PA",
+   "to": "NY",
+   "miles": 95.65,
+   "printed": [
+    481,
+    533,
+    614,
+    768
+   ]
+  },
+  {
+   "route": "King of Prussia Mall to PHL",
+   "from": "PA",
+   "to": "PA",
+   "miles": 26.71,
+   "printed": [
+    246,
+    272,
+    321,
+    396
+   ]
+  },
+  {
+   "route": "King of Prussia Mall to Times Square",
+   "from": "PA",
+   "to": "NY",
+   "miles": 106.43,
+   "printed": [
+    529,
+    584,
+    674,
+    838
+   ]
+  },
+  {
+   "route": "PHL to Center City",
+   "from": "PA",
+   "to": "PA",
+   "miles": 12.26,
+   "printed": [
+    181,
+    204,
+    241,
+    302
+   ]
+  },
+  {
+   "route": "PHL to Pennsylvania Convention Center",
+   "from": "PA",
+   "to": "PA",
+   "miles": 11.75,
+   "printed": [
+    179,
+    201,
+    239,
+    298
+   ]
+  },
+  {
+   "route": "Barclays Center to EWR Terminal C",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 16.25,
+   "printed": [
+    191,
+    218,
+    251,
+    319
+   ]
+  },
+  {
+   "route": "Brooklyn Borough Hall to EWR Terminal A",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 16.04,
+   "printed": [
+    190,
+    217,
+    251,
+    318
+   ]
+  },
+  {
+   "route": "Brooklyn Heights Promenade to EWR Terminal C",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.8,
+   "printed": [
+    190,
+    216,
+    250,
+    317
+   ]
+  },
+  {
+   "route": "Brooklyn Marriott to EWR Terminal B",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.35,
+   "printed": [
+    189,
+    215,
+    248,
+    315
+   ]
+  },
+  {
+   "route": "DUMBO to EWR Terminal C",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.87,
+   "printed": [
+    190,
+    217,
+    250,
+    317
+   ]
+  },
+  {
+   "route": "Upper East Side, The Met to Signature TEB East",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 15.49,
+   "printed": [
+    189,
+    216,
+    249,
+    315
+   ]
+  },
+  {
+   "route": "Williamsburg to EWR",
+   "from": "NY",
+   "to": "NJ",
+   "miles": 18.58,
+   "printed": [
+    197,
+    225,
+    259,
+    329
+   ]
+  },
+  {
+   "route": "Williamsburg to JFK",
+   "from": "NY",
+   "to": "NY",
+   "miles": 15.87,
+   "printed": [
+    170,
+    197,
+    230,
+    297
+   ]
+  },
+  {
+   "route": "Williamsburg to LGA",
+   "from": "NY",
+   "to": "NY",
+   "miles": 10.74,
+   "printed": [
+    157,
+    181,
+    214,
+    274
+   ]
+  },
+  {
+   "route": "Williamsburg to Times Square",
+   "from": "NY",
+   "to": "NY",
+   "miles": 6.91,
+   "printed": [
+    147,
+    170,
+    201,
+    257
+   ]
+  }
+ ]
+}

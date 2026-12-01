@@ -65,10 +65,14 @@ const squash = (s) => String(s || "").replace(/\s+/g, " ").trim();
 const ldAnswers = (d) => Object.fromEntries([...d.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => [JSON.parse(s.textContent)]).flatMap((j) => j["@graph"] || [j]).flatMap((n) => n.mainEntity || []).map((q) => [q.name, q.acceptedAnswer.text]));
 const visible = (d, question) => squash([...d.querySelectorAll("details")].find((x) => squash(x.querySelector("summary").textContent) === question).querySelector(".acc__body").textContent);
 
+const allIn = (key, tenths) => {
+  const rate = RATES.ALL_IN_RATES[key];
+  return rate.start + Math.round((rate.near * (Math.min(tenths, 400) - 20) + rate.far * Math.max(tenths - 400, 0)) / 10);
+};
 const TRIPS = [
-  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 391074], ["premium", 448445], ["first", 554504], ["sedan", 351408], ["electric", 485694], ["sprinter", 853280]], [853280, 1046227, 1192025, 1288941, 1336973]],
-  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 422799], ["premium", 485614], ["first", 601930], ["sedan", 379438], ["electric", 526633], ["sprinter", 925063]], [925063, 1135544, 1294577, 1400303, 1452721]],
-  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1354649], ["premium", 1555981], ["first", 1929214], ["sedan", 1215826], ["electric", 1687980], ["sprinter", 2939674]], [2939674, 3608830, 4114421, 4450561, 4617251]],
+  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [853280, 1046227, 1192025, 1288941, 1336973]],
+  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [925063, 1135544, 1294577, 1400303, 1452721]],
+  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1332435], ["premium", 1542680], ["first", 1827490], ["sedan", 1259770], ["electric", null], ["sprinter", 2939674]], [2939674, 3608830, 4114421, 4450561, 4617251]],
 ];
 
 await test("DISTANCE_LIMITS and CANADA_CLASSES are gone, the long-trip and canada-class requests are gone, CANADA_SWAP_CLASSES is First Class, Electric Class and the Sprinters, and DRIVE_HOURS_FROM is the 120 minutes from which a drive reads in hours", () => {
@@ -104,22 +108,30 @@ await test("drive times under DRIVE_HOURS_FROM read in minutes as before, and fr
 });
 
 for (const [name, to, tenths, minutes, tolls, time, cars, sprinters] of TRIPS) {
-  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced on the long-distance card in all 10 cards with no Canada line, every card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, both booking emails and the ride reminder carry the trip with ${time}`, async () => {
+  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10 in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, both booking emails and the ride reminder carry the trip with ${time}`, async () => {
     mocked();
     const fields = { ...BASE, to_text: to };
     const options = await json({ ...fields, action: "options" });
     assert.deepEqual([options.kind, options.reason, options.pay, options.service, options.ride.miles, options.ride.minutes], ["options", "", true, "distance", tenths / 10, minutes]);
     assert.deepEqual(totals(options), cars);
+    for (const [cls, cents] of cars) if (Object.hasOwn(RATES.ALL_IN_RATES, cls)) assert.equal(cents, allIn(cls, tenths), cls);
     assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents, v.reason || ""]), SPRINTERS.map((key, i) => [key, sprinters[i], ""]));
-    assert.deepEqual(options.classes.map((c) => [c.class, c.reason, c.busy || ""]), CARS.map((cls) => [cls, "", ""]));
-    assert.deepEqual(options.price.lines.at(-1), { label: "Tolls", cents: tolls });
+    assert.deepEqual(options.classes.map((c) => [c.class, c.reason, c.busy || ""]), CARS.map((cls) => [cls, cls === "electric" ? "electric-range" : "", ""]));
+    assert.deepEqual(options.price.lines.map((l) => l.label), ["Fare", "Service fee"], "the all-in Business SUV has the tolls inside its price");
     for (const [cls, sprinter] of [...CARS.filter((cls) => cls !== "sprinter").map((cls) => [cls, ""]), ...SPRINTERS.map((key) => ["sprinter", key])]) {
       const chosen = { ...fields, class: cls, ...(sprinter && { sprinter }) };
       const key = sprinter || rateKey(cls);
+      if (cls === "electric") {
+        const refused = await json(chosen);
+        assert.deepEqual([refused.kind, refused.reason, refused.text], ["quote", "electric-range", REASONS["electric-range"].text], key);
+        assert.match((await book({ ...chosen, nonce: next() }, true)).headers.get("location"), /^\/book#q-electric-range$/, key);
+        continue;
+      }
       const trip = await resolveTrip(readInput(chosen), { now: Date.now() });
       const price = priceTrip(trip, ON);
       const want = sprinter ? sprinters[SPRINTERS.indexOf(sprinter)] : cars.find(([c]) => c === cls)[1];
-      assert.deepEqual([price.fare, price.fee, price.tolls, price.total], [distanceFare(key, tenths, minutes), RATES.percentCents(price.fare, RATES.FEE_PERCENT), tolls, want], key);
+      if (sprinter) assert.deepEqual([price.fare, price.fee, price.tolls, price.total], [distanceFare(key, tenths, minutes), RATES.percentCents(price.fare, RATES.FEE_PERCENT), tolls, want], key);
+      else assert.deepEqual([price.fare + price.fee, price.tolls, price.total], [want, 0, want], key);
       assert.ok(price.total < RATES.STRIPE_MAX_CENTS, key);
       const params = sessionParams(trip, price, "48213592", ON, Date.now(), SITE);
       const metadata = metadataOf(params);
@@ -148,7 +160,7 @@ for (const [name, to, tenths, minutes, tolls, time, cars, sprinters] of TRIPS) {
       assert.ok(reminder.text.includes(`Drop-off: ${to}`) && reminder.text.includes("Pickup: 350 5th Ave, New York, NY 10118"), key);
     }
     const round = await json({ ...fields, return: "1", return_date: ny(Date.now() + 9 * 86400000), return_time: "10:00", action: "options" });
-    assert.deepEqual([round.kind, round.reason, round.pay, round.classes.every((c) => Number.isInteger(c.total_cents))], ["options", "", true, true], "the round trip is priced too");
+    assert.deepEqual([round.kind, round.reason, round.pay, round.classes.every((c) => Number.isInteger(c.total_cents) === (c.class !== "electric"))], ["options", "", true, true], "the round trip is priced too, Electric Class off");
   });
 }
 
@@ -165,7 +177,7 @@ await test("a Canada trip carries CANADA_SWAP into both booking emails for First
   }
 });
 
-await test("the pages say long trips have no distance limit and book online, every car goes to Toronto, Montreal and the rest of Ontario and Quebec, the 24/7 last-minute promise stays with the Executive Sedan, Business SUV and Business Premium SUV, no page or JSON-LD names a 500 mile limit or promises any place by road, and each FAQ answer in JSON-LD equals its visible text", () => {
+await test("the pages say long trips have no distance limit and book online, we drive to Toronto, Montreal and the rest of Ontario and Quebec with Electric Class under 400 miles, the 24/7 last-minute promise stays with the Executive Sedan, Business SUV and Business Premium SUV, no page or JSON-LD names a 500 mile limit or promises any place by road, and each FAQ answer in JSON-LD equals its visible text", () => {
   const limit = /\b500[- ]miles?\b|500<\/span> miles|up to 500\b|500-mile/i;
   const hits = [];
   for (const file of htmlFiles(ROOT)) {
@@ -183,12 +195,12 @@ await test("the pages say long trips have no distance limit and book online, eve
   assert.equal(squash(ld.querySelector(".facts--lead div dd").textContent), "No distance limit, Toronto and Montreal included, booked online.");
   const far = "As far as you need, with no distance limit. Boston, Washington, North Carolina, Michigan, Toronto and Montreal all book online.";
   assert.deepEqual([visible(ld, "How far will you drive?"), ldAnswers(ld)["How far will you drive?"]], [far, far]);
-  const canada = "Every car drives to Toronto, Montreal and the rest of Ontario and Quebec. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
+  const canada = "We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
   assert.equal(squash(ld.getElementById("canada").nextElementSibling.textContent), canada);
   const faq = doc("faq.html");
   assert.deepEqual([visible(faq, "Do you drive to Canada?"), ldAnswers(faq)["Do you drive to Canada?"]], [`Yes. ${canada}`, `Yes. ${canada}`]);
   const rates = [...doc("rates.html").querySelectorAll("#quotes dt")].find((dt) => dt.textContent === "Canada").nextElementSibling;
-  assert.equal(squash(rates.textContent), "Every car goes to Canada, to Toronto, Montreal and the rest of Ontario and Quebec. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online");
+  assert.equal(squash(rates.textContent), "We drive to Canada, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online");
   assert.ok(squash(doc("rates.html").getElementById("distance").textContent).includes("For other one-way trips at any distance, you see the total before you pay"));
   assert.ok(squash(doc("services.html").body.textContent).includes("We drive one way from New York City to cities near and far, like Philadelphia, Boston, Washington and Toronto, with no distance limit."));
   assert.ok(squash(doc("services.html").body.textContent).includes("DistanceNo limit, booked online"));
