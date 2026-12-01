@@ -87,7 +87,17 @@ export const ALL_IN_STATES = ["NY", "NJ", "CT"];
 export const NY_NJ_CENTS = 2000;
 export const ALL_IN_HAMPTONS_FACTOR = 1.15297;
 export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"] } };
-export const HOURLY_CREDIT_CENTS = 1000;
+export const TRUE_NORTH_LESS_CENTS = 1000;
+export const HOURLY_CREDIT_CENTS = TRUE_NORTH_LESS_CENTS;
+export const PEAK_START_DATE = "2026-12-10";
+export const PEAK_END_DATE = null;
+export const PEAK_LESS_CENTS = 500;
+export const TRUE_NORTH_AIRPORTS = {
+  suv: { jfk: 20400, lga: 17700, ewr: 21900, teb: 20700 },
+  premium: { jfk: 23800, lga: 20800, ewr: 25300, teb: 24000 },
+  first: { jfk: 30900, lga: 26700, ewr: 32100, teb: 30300 },
+  sedan: { jfk: 17600, lga: 15300, ewr: 19200, teb: 18200 },
+};
 export const ELECTRIC_RANGE_MILES = 400;
 export const FEE_PERCENT = "12";
 export const SHORT_MILES = 50;
@@ -122,6 +132,18 @@ export const ROUTE_CAPS = {
   hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: ["Jersey City", "Hoboken", "Bayonne", "North Bergen", "Union City"], zips: ["07002", "07030", "07047", "07087", "07302", "07304", "07305", "07306", "07307", "07310", "07311"], miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
   westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090"], miles: 60, totals: { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 } },
   boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
+};
+const TRUE_NORTH_FROM = ["manhattan"];
+export const TRUE_NORTH_CAPS = {
+  logan: { from: TRUE_NORTH_FROM, state: "MA", stateName: "Massachusetts", towns: [], zips: ["02128"], totals: { sedan: 101800, suv: 110073, premium: 127155, first: 154415 } },
+  boston: { from: TRUE_NORTH_FROM, state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: [], totals: { sedan: 100300, suv: 108400, premium: 125175, first: 152075 } },
+  washington: { from: TRUE_NORTH_FROM, state: "DC", stateName: "District of Columbia", towns: ["Washington"], zips: [], totals: { sedan: 107000, suv: 115488, premium: 133425, first: 161825 } },
+  "philadelphia-30th": { from: TRUE_NORTH_FROM, state: "PA", stateName: "Pennsylvania", towns: [], zips: ["19104"], totals: { sedan: 48800, suv: 54118, premium: 62365, first: 77845 } },
+  philadelphia: { from: TRUE_NORTH_FROM, state: "PA", stateName: "Pennsylvania", towns: ["Philadelphia"], zips: [], totals: { sedan: 48100, suv: 53300, premium: 61400, first: 76800 } },
+  "philadelphia-newark": { from: ["ewr"], state: "PA", stateName: "Pennsylvania", towns: ["Philadelphia"], zips: [], totals: { sedan: 42300, suv: 47200, premium: 54400, first: 68400 } },
+  "atlantic-city": { from: TRUE_NORTH_FROM, state: "NJ", stateName: "New Jersey", towns: ["Atlantic City"], zips: ["08401"], totals: { sedan: 64700, suv: 70653, premium: 81195, first: 99735 } },
+  "king-of-prussia": { from: TRUE_NORTH_FROM, state: "PA", stateName: "Pennsylvania", towns: ["King of Prussia"], zips: ["19406"], totals: { sedan: 52900, suv: 58400, premium: 67400, first: 83800 } },
+  bradley: { from: TRUE_NORTH_FROM, state: "CT", stateName: "Connecticut", towns: [], zips: ["06096"], totals: { sedan: 61700, suv: 67700, premium: 78100, first: 96500 } },
 };
 export const HAMPTONS_ZIPS = { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" };
 export const HAMPTONS_FACTOR = 1.25998;

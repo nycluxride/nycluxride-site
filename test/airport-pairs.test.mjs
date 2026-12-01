@@ -4,7 +4,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, priceRide, floorPrice, fixPrice, tollsIn, fixedTrip, feeOf, nycToUtc, receipt, RATE_KEYS } from "../api/_trip.mjs";
 import { sessionParams, metadataFor } from "../api/_stripe.mjs";
-import { AIRPORT_PAIRS, AIRPORT_TOTALS, CLASSES, VEHICLES, STOP_FEE_CENTS, ALL_IN_RATES, NY_NJ_CENTS } from "../api/_rates.mjs";
+import { AIRPORT_PAIRS, AIRPORT_TOTALS, CLASSES, VEHICLES, STOP_FEE_CENTS, ALL_IN_RATES, NY_NJ_CENTS, PEAK_START_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } from "../api/_rates.mjs";
 import { NOTES, POLICY, CHECKOUT } from "../api/_copy.mjs";
 import { localById } from "../api/_places.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
@@ -34,6 +34,8 @@ const allInTotal = (key, tenths, nj) => {
   const at = Math.max(tenths, 20);
   return rate.start + Math.round((rate.near * (Math.min(at, 400) - 20) + rate.far * Math.max(at - 400, 0)) / 10) + (nj ? NY_NJ_CENTS : 0);
 };
+const RAISE = TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS;
+const fixedOn = (key, ride, date) => (ALL_IN(key) && date >= PEAK_START_DATE ? Math.max(FIXED[key], allInTotal(key, ride.tenths, true) + RAISE) : FIXED[key]);
 
 let failures = 0;
 async function test(name, fn) {
@@ -120,17 +122,17 @@ await test("Newark to JFK and JFK to Newark with no stop land on the fixed total
   assert.ok(priceRide("suv", RIDES[0], ["ewr", "jfk"]).total < FIXED.suv, "a short night ride would cost less by distance");
 });
 
-await test("a round trip between Newark and JFK charges each leg its own fixed total, with each leg's tolls inside it", () => {
+await test("a round trip between Newark and JFK charges each leg its own fixed total for its own date, with each leg's tolls inside it", () => {
   for (const car of CARS) {
     for (const [out, back] of [[RIDES[0], RIDES[3]], [RIDES[2], RIDES[4]], [RIDES[1], RIDES[1]]]) {
       const trip = { ...pairTrip(car, "ewr", "jfk", out), return: true, return_date: "2026-12-12", return_time: "18:00" };
       trip.legs.push(leg("jfk", "ewr", back, { airport: "jfk", back: true }));
       const price = priceTrip(trip, ON);
       const label = `${car.key} ${JSON.stringify([out, back])}`;
-      assert.deepEqual(price.legs.map((l) => l.total), [FIXED[car.key], FIXED[car.key]], label);
+      assert.deepEqual(price.legs.map((l) => l.total), [FIXED[car.key], fixedOn(car.key, back, "2026-12-12")], label);
       const tolls = (ride) => (ALL_IN(car.key) ? 0 : ride.tolls || 0);
       assert.deepEqual(price.legs.map((l) => l.tolls), [tolls(out), tolls(back)], label);
-      assert.deepEqual([price.total, price.tolls], [2 * FIXED[car.key], tolls(out) + tolls(back)], label);
+      assert.deepEqual([price.total, price.tolls], [FIXED[car.key] + fixedOn(car.key, back, "2026-12-12"), tolls(out) + tolls(back)], label);
       assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.airport], label);
     }
   }
@@ -151,7 +153,7 @@ await test("a trip with a stop is not a fixed-price trip: Newark to JFK by way o
     const round = { ...trip, return: true, return_date: "2026-12-12", return_time: "18:00", legs: [...trip.legs, leg("jfk", "ewr", ride, { airport: "jfk", back: true })] };
     const both = priceTrip(round, ON);
     assert.equal(fixedTrip(round), ALL_IN(car.key), car.key);
-    if (ALL_IN(car.key)) assert.deepEqual(both.legs.map((l) => l.total), [expected - STOP_FEE_CENTS, allInTotal(car.key, ride.tenths, true)], `${car.key} the return of a trip with a stop is not fixed either, it is all-in at its own miles`);
+    if (ALL_IN(car.key)) assert.deepEqual(both.legs.map((l) => l.total), [expected - STOP_FEE_CENTS, allInTotal(car.key, ride.tenths, true) + RAISE], `${car.key} the return of a trip with a stop is not fixed either, it is all-in at its own miles and its own date`);
     else assert.ok(both.legs.every((l) => l.total > FIXED[car.key]), `${car.key} the return of a trip with a stop is not fixed either`);
   }
   const unknown = pairTrip(CARS.find((car) => car.key === "electric"), "ewr", "jfk", RIDES[4], { legs: [leg("ewr", "jfk", RIDES[4], { stops: 1, via: ["manhattan"] })] });
@@ -185,7 +187,7 @@ await test("booked through the route: Newark to JFK Terminal 4 at 2 AM and JFK t
         const priced = { ...trip, class: car.cls, vehicle: car.vehicle };
         const price = priceTrip(priced, ON);
         const label = `${car.key} ${JSON.stringify(input)}`;
-        assert.equal(price.total, rides.length * FIXED[car.key], label);
+        assert.equal(price.total, rides.reduce((sum, r) => sum + fixedOn(car.key, { tenths: r[4] }, r[2]), 0), label);
         assert.equal(price.tolls, ALL_IN(car.key) ? 0 : rides.reduce((sum, r) => sum + r[6], 0), label);
         const params = sessionParams(priced, price, "48213590", ON, NOW, SITE);
         assert.deepEqual([stripeSum(params), Number(params.get("metadata[total_cents]")), Number(params.get("metadata[tolls_cents]"))], [price.total, price.total, price.tolls], label);

@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch, textState } from "../api/_places.mjs";
 import { mockDetails, mockLocate } from "../api/_mock.mjs";
 import { TICKET, TICKET_TTL, ticketKey, labelHash, signTicket, verifyTicket, placeProof, proofOk } from "../api/_ticket.mjs";
-import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA, ALL_IN_RATES, NY_NJ_CENTS } from "../api/_rates.mjs";
+import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA, ALL_IN_RATES, NY_NJ_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_AIRPORTS } from "../api/_rates.mjs";
 import { POST } from "../api/places.mjs";
 import { readInput, readSettings, resolveTrip, resolveEnd, checkTrip, priceTrip } from "../api/_trip.mjs";
 import { LABELS, REASONS } from "../api/_copy.mjs";
@@ -598,7 +598,7 @@ await test("pick with a key: Place Details with the Essentials mask, the zone, a
   assert.equal((await call(pick("ChIJjfkt4", "JFK Terminal 4, Queens, NY, USA"))).body.map, false);
 });
 
-await test("pick: the New York City entry of Google has no county, borough or ZIP and still prices as Manhattan at the airport rates as a drop-off, its ticket marks it as an area that gets no distance price and is no exact pickup, and the New York State entry stays outside", async () => {
+await test("pick: the New York City entry of Google has no county, borough or ZIP and still prices as Manhattan at the airport rates as a drop-off, the Business SUV's $185 or from December 10 True North's JFK price minus $5, its ticket marks it as an area that gets no distance price and is no exact pickup, and the New York State entry stays outside", async () => {
   process.env.GOOGLE_MAPS_SERVER_KEY = SERVER_KEY;
   const city = { id: "ChIJOwg_06VPwokRYv534QaPC8g", formattedAddress: "New York, NY, USA", shortFormattedAddress: "New York", addressComponents: [component(["locality", "political"], "New York"), component(["administrative_area_level_1", "political"], "New York", "NY"), component(["country", "political"], "United States", "US")], types: ["locality", "political", "geocode"] };
   reply = answer(200, city);
@@ -608,10 +608,11 @@ await test("pick: the New York City entry of Google has no county, borough or ZI
     assert.deepEqual([res.body.kind, res.body.zone, res.body.area, res.body.airport], ["ok", "manhattan", "Manhattan", false], label);
     assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: city.id, zone: "manhattan", expired: false, area: true });
     const fields = { trip_type: "one", from_text: label, from_ticket: res.body.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: day, time: "14:00", passengers: "1", class: "suv", action: "options" };
+    const flat = day >= PEAK_START_DATE && (PEAK_END_DATE === null || day <= PEAK_END_DATE) ? Math.max(AIRPORT_TOTALS.suv.jfk, TRUE_NORTH_AIRPORTS.suv.jfk - PEAK_LESS_CENTS) : AIRPORT_TOTALS.suv.jfk;
     const airport = await resolveTrip(readInput(fields), { now: Date.now() });
-    assert.deepEqual([airport.from, checkTrip(airport, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })).reason, priceTrip(airport).total], ["manhattan", "pickup-address", AIRPORT_TOTALS.suv.jfk], label);
+    assert.deepEqual([airport.from, checkTrip(airport, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })).reason, priceTrip(airport).total], ["manhattan", "pickup-address", flat], label);
     const back = await resolveTrip(readInput({ ...fields, from_text: "John F. Kennedy (JFK)", from_id: "jfk", from_ticket: "", to_text: label, to_ticket: res.body.ticket, to_id: "" }), { now: Date.now() });
-    assert.deepEqual([back.to, checkTrip(back, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })), priceTrip(back).total], ["manhattan", { kind: "price", reason: "", hold: "" }, AIRPORT_TOTALS.suv.jfk], label);
+    assert.deepEqual([back.to, checkTrip(back, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })), priceTrip(back).total], ["manhattan", { kind: "price", reason: "", hold: "" }, flat], label);
     const before = calls.length;
     const ride = await resolveTrip(readInput({ ...fields, to_text: "277 Bedford Ave, Brooklyn, NY 11211", to_id: "" }), { now: Date.now() });
     assert.deepEqual([checkTrip(ride, Date.now(), readSettings({ PAYMENTS_ENABLED: "true" })), calls.length], [{ kind: "quote", reason: "pickup-address", field: "" }, before], label);

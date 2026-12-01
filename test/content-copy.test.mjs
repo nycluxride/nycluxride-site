@@ -118,11 +118,11 @@ const RATES_FACTS = {
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
-  ["How much does a car service to the airport cost?", "From Times Square, $143 to LaGuardia, $166 to JFK, $172 to Teterboro and $182 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
-  ["How much is a car from Manhattan to JFK?", "$185 in a Business SUV from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Executive Sedan is $166, Business Premium SUV $228, Electric Class $250, First Class $299 and Luxury Sprinter from $450. A gratuity is optional."],
-  ["How much is a car to LaGuardia?", "$167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
-  ["How much is a car service by the hour in NYC?", "Three hours are $320 in an Executive Sedan and $380 in a Business SUV, and each extra hour is $110 and $130, with the service fee included. Sprinters have a 4-hour minimum. Tolls and parking are charged after the ride."],
-  ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan that's $320 with the service fee, and tolls and parking after the ride."],
+  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $166 to JFK, $172 to Teterboro and $182 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
+  ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Executive Sedan is $166, Business Premium SUV $228, Electric Class $250, First Class $299 and Luxury Sprinter from $450. A gratuity is optional."],
+  ["How much is a car to LaGuardia?", "For rides before December 10, it's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
+  ["How much is a car service by the hour in NYC?", "For rides before December 10, three hours are $320 in an Executive Sedan and $380 in a Business SUV, and each extra hour is $110 and $130, with the service fee included. Sprinters have a 4-hour minimum. Tolls and parking are charged after the ride."],
+  ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan before December 10 that's $320 with the service fee, and tolls and parking after the ride."],
   ["When is my fare confirmed?", "We confirm your car, class and fare in writing before the day of your ride."],
 ];
 const RATES_CLASSES = [
@@ -408,12 +408,12 @@ check("rates.html: the lede is exact", () => {
 check("rates.html: the airport table rows, columns and footer are exact", () => {
   const table = rates.document.getElementById("jfk").closest("table");
   assert.equal(table.id, "airport-rates");
-  assert.equal(squash(table.querySelector("caption").textContent), "One way airport transfers to or from Times Square, by vehicle class.");
+  assert.equal(squash(table.querySelector("caption").textContent), "One way airport transfers to or from Times Square for rides before December 10, by vehicle class.");
   assert.deepEqual([...table.querySelectorAll("thead th")].map((th) => squash(th.textContent)), ["Class and vehicles", "JFK", "Newark", "Teterboro", "LaGuardia"]);
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
   assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${price}`)]));
-  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. The Business SUV between Manhattan and JFK or Newark, and Electric Class and Luxury Sprinter anywhere in New York City, have one flat price for every address."]);
+  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark has one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
 });
 
 check("rates.html: both First Class model lines keep S-Class in one nowrap span and join BMW 7 Series with no-break spaces", () => {
@@ -434,7 +434,7 @@ check("rates.html: #airport-total is one line after the airport table with no fa
 check("rates.html: the hourly caption says the service fee is included and tolls and parking come after the ride", () => {
   const caption = squash(rates.document.getElementById("hourly-caption").textContent);
   assert.ok(caption.endsWith(RATES_HOURLY_CAPTION), caption);
-  assert.ok(caption.startsWith("Hourly totals by vehicle class, from the 3-hour minimum."), caption);
+  assert.ok(caption.startsWith("Hourly totals by vehicle class for rides before December 10, from the 3-hour minimum."), caption);
 });
 
 check("rates.html: the add-ons facts and the footnote are exact", () => {

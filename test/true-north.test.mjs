@@ -126,7 +126,7 @@ await test("through the booking: each route is priced at True North minus $10 on
       }
       assert.equal(totals.size, ALL_IN.length, `${name}: one price per class whatever the time or the tolls`);
       const round = await resolved(one(from, to, { return: "1", return_date: "2026-12-12", return_time: "18:00", route: signRoute([[routeKey({ address: from }, { address: to }, nycToUtc("2026-12-09", "10:00").toISOString()), free + 40, 90, 900], [routeKey({ address: to }, { address: from }, nycToUtc("2026-12-12", "18:00").toISOString()), free + 12, 70, 0], [freeKey([{ address: from }, { address: to }]), free, 60], [freeKey([{ address: to }, { address: from }]), free, 60]], NOW) }));
-      for (const cls of ALL_IN) assert.equal(priceTrip({ ...round, class: cls }, ON).total, 2 * (tn(cls, free, states) - 1000), `${name} ${cls} round trip`);
+      for (const cls of ALL_IN) assert.equal(priceTrip({ ...round, class: cls }, ON).total, tn(cls, free, states) - 1000 + tn(cls, free, states) - RATES.PEAK_LESS_CENTS, `${name} ${cls} round trip, the return on December 12 at True North minus $5`);
     }
   });
 });
@@ -370,17 +370,17 @@ await test("a route token with a zero traffic-free entry makes the booking ask G
   };
   try {
     await withEnv({ GOOGLE_MAPS_SERVER_KEY: "route-test-key" }, async () => {
-      const input = one(TIMES_SQUARE, GREENWICH, { date: "2026-12-10" });
+      const input = one(TIMES_SQUARE, GREENWICH, { date: "2026-12-10", time: "09:40" });
       const first = await resolved(input);
       const entries = (trip) => [...readRoute(trip.route, NOW).entries()].map(([k, { tenths, minutes }]) => [k, tenths, minutes]);
       const free = freeKey([{ address: TIMES_SQUARE }, { address: GREENWICH }]);
       assert.deepEqual([first.legs[0].ride.tenths, first.legs[0].ride.free, entries(first).find(([k]) => k === free)], [330, undefined, [free, 0, 0]]);
-      assert.equal(priceTrip(first, ON).total, tn("suv", 330, ["NY", "CT"]) - 1000, "with no traffic-free distance the price falls back to the route miles");
+      assert.equal(priceTrip(first, ON).total, tn("suv", 330, ["NY", "CT"]) - RATES.PEAK_LESS_CENTS, "with no traffic-free distance the price falls back to the route miles, at True North minus $5 on December 10");
       unaware = 200;
       sent.length = 0;
       const again = await resolved({ ...input, route: first.route });
       assert.deepEqual([sent, again.legs[0].ride.free, entries(again).find(([k]) => k === free)], [["TRAFFIC_UNAWARE"], 306, [free, 306, 40]]);
-      assert.equal(priceTrip(again, ON).total, tn("suv", 306, ["NY", "CT"]) - 1000);
+      assert.equal(priceTrip(again, ON).total, tn("suv", 306, ["NY", "CT"]) - RATES.PEAK_LESS_CENTS);
     });
   } finally {
     globalThis.fetch = fetch;
