@@ -768,7 +768,7 @@ await test("pick signs the region of another airport too, so Westchester County 
   assert.deepEqual([res.body.kind, res.body.zone, res.body.airport], ["ok", "airport-other", true]);
   assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "airport-other", expired: false, region: "5581", zip: "10604" });
   const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
-  assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3429]);
+  assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3060]);
   const one = await resolveTrip(readInput({ trip_type: "one", from_text: label, from_ticket: res.body.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-10-14", time: "07:30", passengers: "2", class: "sedan", tip: "0" }), { now: Date.now() });
   assert.deepEqual(checkTrip(one, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "quote", reason: "airport-to-airport", field: "" });
   for (const zone of ["jfk", "ewr", "teb", "manhattan"]) assert.equal(verifyTicket(signTicket("ChIJairport", zone, label, NOW, 0, "NJ"), label, NOW).region, undefined, zone);
@@ -784,7 +784,7 @@ await test("pick of an address far from the city prices by the hour with its reg
     assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "ChIJvalley", zone: "outside", expired: false, region: "3921", zip: "10989" }, String(latitude));
     const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
     assert.deepEqual(checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), { kind: "price", reason: "", hold: "" }, String(latitude));
-    assert.deepEqual([priceTrip(trip).fare, priceTrip(trip).fee], [28571, 3429]);
+    assert.deepEqual([priceTrip(trip).fare, priceTrip(trip).fee], [25500, 3060]);
   }
   const id = `Ei${"x".repeat(298)}`;
   for (const [zone, region] of [["airport-other", "6511"], ["outside", "6511"], ["airport-other", "NJ"]]) {

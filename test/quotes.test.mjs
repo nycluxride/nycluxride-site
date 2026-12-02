@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, chargedTrip, priceRide, distanceFare, billedMinutes, routeCap, capPrice, classReason, classTotal, feeOf, nycToUtc, rateKey, hamptonsTrip, fixPrice } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
-import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, NY_NJ_CENTS, STOP_FEE_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
+import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, NY_NJ_CENTS, STOP_FEE_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, TRUE_NORTH_HOURLY } from "../api/_rates.mjs";
 import { REASONS, HEADINGS } from "../api/_copy.mjs";
 import { classifyText } from "../api/_places.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
@@ -778,8 +778,9 @@ await test("a Hamptons ride is one end at a Hamptons ZIP code, or its town after
       const hourly = await resolveTrip(readInput({ trip_type: "hour", from_text: "10 Main St, Southampton, NY 11968", date: "2026-10-14", time: "17:00", hours: "4", passengers: "2", class: cls, tip: "0", action: "pay" }), { now: NOW });
       const price = priceTrip(hourly, ON);
       const rate = VEHICLES[hourly.vehicle].hourly;
-      assert.equal(price.fare + price.fee, ALL_IN(cls) ? (rate + feeOf(rate)) * 4 - 1000 : rate * 4 + feeOf(rate * 4), cls);
-      if (!ALL_IN(cls)) assert.equal(price.fare, rate * 4, cls);
+      const own = !ALL_IN(cls) || hourly.vehicle in TRUE_NORTH_HOURLY;
+      assert.equal(price.fare + price.fee, own ? rate * 4 + feeOf(rate * 4) : (rate + feeOf(rate)) * 4 - 1000, cls);
+      if (own) assert.equal(price.fare, rate * 4, cls);
     }
   });
 });

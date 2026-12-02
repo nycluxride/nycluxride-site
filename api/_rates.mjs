@@ -19,11 +19,11 @@ export const CLASSES = {
   sprinter: { name: "Luxury Sprinter", seats: 14, bags: bagRoom(LUGGAGE_FITS.sprinter) },
 };
 export const VEHICLES = {
-  "suv-suburban": { cls: "suv", model: "Chevrolet Suburban or similar", hourly: 11607 },
-  "suv-denali": { cls: "suv", model: "GMC Denali", hourly: 11607 },
-  "suv-navigator": { cls: "suv", model: "Lincoln Navigator", hourly: 11607 },
-  premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 13393 },
-  sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 9821 },
+  "suv-suburban": { cls: "suv", model: "Chevrolet Suburban or similar", hourly: 9500 },
+  "suv-denali": { cls: "suv", model: "GMC Denali", hourly: 10000 },
+  "suv-navigator": { cls: "suv", model: "Lincoln Navigator", hourly: 10000 },
+  premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 10500 },
+  sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 },
   electric: { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 },
   first: { cls: "first", model: "", hourly: 16071 },
   "sprinter-executive": { cls: "sprinter", name: "Executive Sprinter", hourly: 17500, seats: 14, minHours: 4 },
@@ -86,9 +86,11 @@ export const ALL_IN_MILES = { included: 2, tier: 40 };
 export const ALL_IN_STATES = ["NY", "NJ", "CT"];
 export const NY_NJ_CENTS = 2000;
 export const ALL_IN_HAMPTONS_FACTOR = 1.15297;
-export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"] } };
+export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"] }, sedan: { jfk: ["manhattan"] }, first: { jfk: ["manhattan"] } };
+export const OWNER_FLATS = { sedan: { jfk: 17000 }, first: { jfk: 31000 } };
 export const TRUE_NORTH_LESS_CENTS = 1000;
 export const HOURLY_CREDIT_CENTS = TRUE_NORTH_LESS_CENTS;
+export const TRUE_NORTH_HOURLY = { "suv-suburban": 11607, "suv-denali": 11607, "suv-navigator": 11607, premium: 13393, sedan: 9821 };
 export const PEAK_START_DATE = "2026-12-10";
 export const PEAK_END_DATE = null;
 export const PEAK_LESS_CENTS = 500;

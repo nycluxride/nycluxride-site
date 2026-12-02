@@ -27,12 +27,13 @@ const SPRINTERS = {
   "sprinter-limo": { jfk: [61361, 7363, 1276, 70000], lga: [59129, 7095, 1276, 67500], ewr: [63616, 7634, 2250, 73500], teb: [63593, 7631, 1276, 72500] },
   "sprinter-white-limo": { jfk: [65825, 7899, 1276, 75000], lga: [61998, 7440, 1276, 70714], ewr: [68080, 8170, 2250, 78500], teb: [68057, 8167, 1276, 77500] },
 };
-const figures = (cls, zone) => TABLE[cls][zone];
-const legOf = (cls, zone) => {
-  const [fare, fee, tolls] = figures(cls, zone);
+const OWNER = { first: { jfk: [26539, 3185, 1276, 31000] }, sedan: { jfk: [14039, 1685, 1276, 17000] } };
+const figures = (cls, zone, table = TABLE) => (table[cls] && table[cls][zone]) || TABLE[cls][zone];
+const legOf = (cls, zone, table) => {
+  const [fare, fee, tolls] = figures(cls, zone, table);
   return [["Fare", fare], ["Service fee", fee], ["Tolls and airport fees", tolls]];
 };
-const totalOf = (cls, zone) => figures(cls, zone)[3];
+const totalOf = (cls, zone, table) => figures(cls, zone, table)[3];
 const LEG = legOf("suv", "jfk");
 const AIRPORT_ROW = Object.fromEntries(AIRPORT_PLACES.map((zone) => [zone, PLACE_LIST.find((row) => row.id === zone)]));
 const BASE = { trip_type: "one", date: "2026-10-14", time: "07:30", passengers: "1", class: "suv", nonce: "airport-total-0001" };
@@ -171,16 +172,27 @@ for (const [key, row] of Object.entries(SPRINTERS)) {
 for (const cls of Object.keys(CLASSES)) {
   for (const zone of AIRPORT_PLACES) {
     for (const [direction, fields] of [["to", toAirport(zone, { class: cls })], ["from", fromAirport(zone, { class: cls })]]) {
-      await test(`${CLASSES[cls].name} ${direction} ${zone}: the four lines of one leg and a total of ${totalOf(cls, zone)}`, async () => {
+      await test(`${CLASSES[cls].name} ${direction} ${zone}: the four lines of one leg and a total of ${totalOf(cls, zone, OWNER)}${OWNER[cls] && OWNER[cls][zone] ? ", the owner's own price from Manhattan" : ""}`, async () => {
         const { price } = await priced(fields);
-        assert.deepEqual(pairs(price.lines), legOf(cls, zone));
-        assert.equal(price.total, totalOf(cls, zone));
+        assert.deepEqual(pairs(price.lines), legOf(cls, zone, OWNER));
+        assert.equal(price.total, totalOf(cls, zone, OWNER));
         assert.equal(sum(price.lines), price.total);
         assert.equal(price.service, "airport");
       });
     }
   }
 }
+
+await test("the owner's Executive Sedan $170 and First Class $310 hold only between Manhattan and JFK: from 277 Bedford Ave in Williamsburg with no route both keep True North's JFK to Williamsburg price minus $10, and the other airports keep their totals from Manhattan", async () => {
+  for (const [cls, total] of [["sedan", 16000], ["first", 28700]]) {
+    for (const fields of [{ ...toAirport("jfk"), from_text: BROOKLYN, class: cls }, { ...fromAirport("jfk"), to_text: BROOKLYN, class: cls }]) {
+      const { price } = await priced(fields);
+      assert.deepEqual([price.total, sum(price.lines)], [total, total], cls);
+    }
+    for (const zone of ["lga", "ewr", "teb"]) assert.equal((await priced(toAirport(zone, { class: cls }))).price.total, TABLE[cls][zone][3], `${cls} ${zone}`);
+    assert.equal((await priced(toAirport("jfk", { class: cls }))).price.total, { sedan: 17000, first: 31000 }[cls]);
+  }
+});
 
 await test("a Brooklyn address prices the same as Manhattan", async () => {
   const { price } = await priced({ ...toAirport("lga"), from_text: BROOKLYN });
@@ -253,19 +265,19 @@ await test("a custom gratuity of 1, 500, 501 and 999999 passes, and 0, 1000000, 
 await test("a custom gratuity by the hour adds the same fixed amount and the same checks", async () => {
   const hourly = { ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "sedan", tip: "custom" };
   const { price } = await priced({ ...hourly, tip_amount: "40" });
-  assert.deepEqual(pairs(price.lines), [["Fare, 3 hours", 28571], ["Service fee", 3429], ["Gratuity for your chauffeur", 4000]]);
-  assert.deepEqual([price.total, price.tipPercent, price.value], [32000 + 4000, 0, 28571]);
+  assert.deepEqual(pairs(price.lines), [["Fare, 3 hours", 25500], ["Service fee", 3060], ["Gratuity for your chauffeur", 4000]]);
+  assert.deepEqual([price.total, price.tipPercent, price.value], [28560 + 4000, 0, 25500]);
   for (const tip_amount of ["0", "1000000", "40.5", "-1", "", "abc"]) assert.deepEqual((await build({ ...hourly, tip_amount })).check, { kind: "invalid", code: "tip_amount" }, tip_amount);
 });
 
 await test("a custom gratuity is the same in every class total and every hourly vehicle, a percent follows each fare", async () => {
   const { trip } = await priced(toAirport("jfk", { tip: "custom", tip_amount: "40" }));
-  for (const cls of Object.keys(CLASSES)) assert.equal(classTotal(trip, cls), AIRPORT_TOTALS[rateKey(cls)].jfk + 4000, cls);
+  for (const cls of Object.keys(CLASSES)) assert.equal(classTotal(trip, cls), totalOf(cls, "jfk", OWNER) + 4000, cls);
   const percent = await priced(toAirport("jfk", { tip: "20" }));
-  for (const cls of Object.keys(CLASSES)) assert.equal(classTotal(percent.trip, cls), AIRPORT_TOTALS[rateKey(cls)].jfk + percentCents(AIRPORT_FARES[rateKey(cls)].jfk, "20"), cls);
+  for (const cls of Object.keys(CLASSES)) assert.equal(classTotal(percent.trip, cls), totalOf(cls, "jfk", OWNER) + percentCents(figures(cls, "jfk", OWNER)[0], "20"), cls);
   const hourly = await priced({ ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "suv", vehicle: "suv-denali", tip: "custom", tip_amount: "40" });
-  for (const [cls, total] of [["suv", 38000], ["premium", 44000], ["first", 53000], ["sedan", 32000], ["electric", 42000], ["sprinter", null]]) assert.equal(classTotal(hourly.trip, cls), total && total + 4000, cls);
-  for (const [vehicle, total] of [["suv-suburban", 38000], ["suv-denali", 38000], ["suv-navigator", 38000]]) assert.equal(priceTrip({ ...hourly.trip, vehicle }, ON).total, total + 4000, vehicle);
+  for (const [cls, total] of [["suv", 33600], ["premium", 35280], ["first", 53000], ["sedan", 28560], ["electric", 42000], ["sprinter", null]]) assert.equal(classTotal(hourly.trip, cls), total && total + 4000, cls);
+  for (const [vehicle, total] of [["suv-suburban", 31920], ["suv-denali", 33600], ["suv-navigator", 33600]]) assert.equal(priceTrip({ ...hourly.trip, vehicle }, ON).total, total + 4000, vehicle);
 });
 
 await test("airport plus 15% tip totals 20807, plus meet and greet 23307", async () => {
@@ -301,19 +313,21 @@ await test("the gratuity is a percent of the class fare with its cents: First Cl
 });
 
 const HOURLY = [
-  ["sedan", "sedan", "3", [28571, 3429], 32000],
+  ["sedan", "sedan", "3", [25500, 3060], 28560],
+  ["sedan", "sedan", "5", [42500, 5100], 47600],
   ["electric", "electric", "3", [37500, 4500], 42000],
   ["electric", "electric", "4", [50000, 6000], 56000],
   ["electric", "electric", "12", [150000, 18000], 168000],
-  ["suv", "suv-suburban", "3", [33929, 4071], 38000],
-  ["suv", "suv-denali", "3", [33929, 4071], 38000],
-  ["suv", "suv-navigator", "3", [33929, 4071], 38000],
-  ["premium", "premium", "3", [39286, 4714], 44000],
+  ["suv", "suv-suburban", "3", [28500, 3420], 31920],
+  ["suv", "suv-denali", "3", [30000, 3600], 33600],
+  ["suv", "suv-navigator", "3", [30000, 3600], 33600],
+  ["suv", "suv-navigator", "8", [80000, 9600], 89600],
+  ["premium", "premium", "3", [31500, 3780], 35280],
   ["first", "first", "3", [47321, 5679], 53000],
   ["first", "first", "12", [191964, 23036], 215000],
-  ["premium", "premium", "4", [52679, 6321], 59000],
+  ["premium", "premium", "4", [42000, 5040], 47040],
 ];
-const TN_HOURLY = { sedan: 11000, suv: 13000, premium: 15000, first: 18000 };
+const TN_HOURLY = { first: 18000 };
 
 for (const [cls, vehicle, hours, [fare, fee], total] of HOURLY) {
   await test(`hourly ${vehicle} for ${hours} hours: ${fare} + ${fee} = ${total}${cls in TN_HOURLY ? `, True North's ${hours} hours minus $10` : ""}`, async () => {
@@ -322,7 +336,7 @@ for (const [cls, vehicle, hours, [fare, fee], total] of HOURLY) {
     if (cls in TN_HOURLY) {
       assert.equal(total, TN_HOURLY[cls] * Number(hours) - HOURLY_CREDIT_CENTS);
       assert.ok(fee - percentCents(fare, FEE_PERCENT) >= 0 && fee - percentCents(fare, FEE_PERCENT) <= 1 && fare + 1 + percentCents(fare + 1, FEE_PERCENT) > total, `${vehicle}: the largest fare whose 12% fee fits the total`);
-    } else assert.equal(fee, percentCents(fare, FEE_PERCENT));
+    } else assert.deepEqual([fare, fee], [VEHICLES[vehicle].hourly * Number(hours), percentCents(fare, FEE_PERCENT)], `${vehicle}: the hourly rate times the hours with the 12% fee on top`);
     assert.deepEqual(pairs(price.lines), [["Fare, " + hours + " hours", fare], ["Service fee", fee]]);
     assert.equal(price.total, total);
     assert.equal(price.tolls, 0);
@@ -334,15 +348,15 @@ for (const [cls, vehicle, hours, [fare, fee], total] of HOURLY) {
 
 await test("hourly tip is a percent of the hourly fare only", async () => {
   const { price } = await priced({ ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "sedan", tip: "20" });
-  assert.deepEqual(pairs(price.lines).at(-1), ["Gratuity for your chauffeur (20%)", 5714]);
-  assert.deepEqual([price.total, percentCents(28571, "20")], [32000 + 5714, 5714]);
+  assert.deepEqual(pairs(price.lines).at(-1), ["Gratuity for your chauffeur (20%)", 5100]);
+  assert.deepEqual([price.total, percentCents(25500, "20")], [28560 + 5100, 5100]);
 });
 
 await test("the Electric Class costs more because it is harder to find a driver: $250 at JFK, Newark and Teterboro, $215 at LaGuardia, $125 an hour, and its distance cards are the old ones times 250/180 rounded to the cent, with the same waiting charge as the Executive Sedan", () => {
   assert.deepEqual(CLASSES.electric, { name: "Electric Class", seats: 3, bags: "2 large plus 1 small bag" });
   assert.deepEqual(VEHICLES.electric, { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 });
   assert.deepEqual(CLASSES.sedan, { name: "Executive Sedan", seats: 3, bags: "2 large plus 1 small bag" });
-  assert.deepEqual(VEHICLES.sedan, { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 9821 });
+  assert.deepEqual(VEHICLES.sedan, { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 });
   assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 });
   assert.deepEqual(AIRPORT_TOTALS.sedan, { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 });
   const old = { base: 7647, mile: 318, minute: 53, minimum: 7647 };

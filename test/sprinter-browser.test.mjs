@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { VEHICLES, AIRPORT_TOTALS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { VEHICLES, AIRPORT_TOTALS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOURS, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, OWNER_FLATS } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { allInTotal } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
 const peakDay = (date) => date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
 const raiseOn = (date) => (peakDay(date) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const jfkTotal = (cls, date) => (!Object.hasOwn(ALL_IN_RATES, cls) ? AIRPORT_TOTALS[cls].jfk : cls === "suv" ? Math.max(AIRPORT_TOTALS.suv.jfk, peakDay(date) ? allInTotal(cls, 168, ["NY"], 1, raiseOn(date)) : 0) : allInTotal(cls, 168, ["NY"], 1, raiseOn(date)));
+const keptJfk = (cls) => (cls === "suv" ? AIRPORT_TOTALS.suv.jfk : Object.hasOwn(OWNER_FLATS, cls) ? OWNER_FLATS[cls].jfk : null);
+const jfkTotal = (cls, date) => (!Object.hasOwn(ALL_IN_RATES, cls) ? AIRPORT_TOTALS[cls].jfk : keptJfk(cls) !== null ? Math.max(keptJfk(cls), peakDay(date) ? allInTotal(cls, 168, ["NY"], 1, raiseOn(date)) : 0) : allInTotal(cls, 168, ["NY"], 1, raiseOn(date)));
 let D = "";
 const dateOf = (page) => page.inputValue("#bk-date");
 const { HEADINGS, REASONS, SPRINTER_SWAP, SPRINTER_BUSY, FIRST_BUSY, NOTES, POLICY, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
@@ -944,7 +945,7 @@ for (const width of [390, 1440]) {
     D = await dateOf(p);
     await totalIs(p, jfkTotal("first", D));
     assert.deepEqual((await line(p)).slice(0, 2), [true, FIRST_BUSY]);
-    assert.deepEqual(await paidNotes(p), [["#i-clock", FIRST_BUSY], ["#i-check", NOTES.flatTolled], ["#i-clock", POLICY.later.airport]], "the confirmation gives the Escalade line the clock of the after-ride line, not the check of what is included");
+    assert.deepEqual(await paidNotes(p), [["#i-clock", FIRST_BUSY], ["#i-check", NOTES.included], ["#i-clock", POLICY.later.airport]], "the confirmation gives the Escalade line the clock of the after-ride line, not the check of what is included, on the owner's $310 flat from Manhattan");
     assert.deepEqual(p.errors, []);
     await p.context().close();
     const q = await open(soonUrl(slotAt(Date.now() + 150 * 60000), "&class=first"), { width, height: 900 });

@@ -12,7 +12,7 @@ const { priceDistance, priceRide, rateKey, allInTotal } = await api("_trip.mjs")
 const { ALL_IN_RATES, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } = await api("_rates.mjs");
 const AIN = (c) => Object.hasOwn(ALL_IN_RATES, rateKey(c));
 const { readRoute } = await api("_ticket.mjs");
-const { AIRPORT_TOTALS, STOP_FEE_CENTS } = await api("_rates.mjs");
+const { AIRPORT_TOTALS, STOP_FEE_CENTS, OWNER_FLATS } = await api("_rates.mjs");
 const { REASONS } = await api("_copy.mjs");
 
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "FLIGHT_API_KEY", "PLACE_TICKET_SECRET", "SALES_TAX_RATE_ID", "SALES_TAX_PERCENT"];
@@ -284,7 +284,7 @@ for (const [from, to, tenths, minutes, note, price] of [[EDITION_ROW, BEDFORD_RO
   });
 }
 
-await check("M5 an airport trip keeps the Business SUV flat rate from Manhattan and prices the other all-in cars on the route: the JFK cards and lines show, the route is drawn and the vehicle step asks for no second route", async () => {
+await check("M5 an airport trip keeps the Business SUV, Executive Sedan and First Class flat rates from Manhattan and prices the Business Premium SUV on the route: the JFK cards and lines show, the route is drawn and the vehicle step asks for no second route", async () => {
   const ctx = await context(M);
   const p = await open(ctx, M, "/book");
   await start(p);
@@ -294,7 +294,9 @@ await check("M5 an airport trip keeps the Business SUV flat rate from Manhattan 
   await view(p);
   await settle(p);
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-  assert.deepEqual(cards.slice(0, 5), ["suv", "premium", "first", "sedan", "electric"].map((c) => cash(!AIN(c) ? AIRPORT_TOTALS[c].jfk : c === "suv" ? Math.max(AIRPORT_TOTALS.suv.jfk, RAISE() ? tnAt(c, 168, ["NY"]) : 0) : tnAt(c, 168, ["NY"]))));
+  const kept = { suv: AIRPORT_TOTALS.suv.jfk, sedan: OWNER_FLATS.sedan.jfk, first: OWNER_FLATS.first.jfk };
+  assert.deepEqual(cards.slice(0, 5), ["suv", "premium", "first", "sedan", "electric"].map((c) => cash(!AIN(c) ? AIRPORT_TOTALS[c].jfk : Object.hasOwn(kept, c) ? Math.max(kept[c], RAISE() ? tnAt(c, 168, ["NY"]) : 0) : tnAt(c, 168, ["NY"]))));
+  assert.deepEqual([cards[2], cards[3]], ["$310.00", "$170.00"], "the owner's First Class and Executive Sedan prices from Manhattan, above True North minus $5 at 16.8 miles on either date");
   assert.ok(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls")));
   assert.equal(routes(ctx).length, 1, "the vehicle step reuses the drawn route");
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("bk-live")).display), "block");

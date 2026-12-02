@@ -103,14 +103,14 @@ const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when y
 const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
-const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $165.78 for JFK, $172 for Teterboro and $178.07 for Newark, tolls and fees included.";
+const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $178.07 for Newark, tolls and fees included.";
 const RATES_LEDE = "Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
-const RATES_HOURLY_CAPTION = "The 12% service fee is included. Tolls and parking are charged after the ride.";
+const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
   "Meet and greet": "Inside the terminal with a name sign, $25 charged at booking, plus any airport parking charged after the ride",
   Gratuity: "Optional. Choose 10%, 15%, 20% or 25% of the fare, or your own amount, before you pay",
   "Tolls and airport fees": "Included on airport rides to or from New York City and on other one-way trips. On hourly trips, they are charged to your card after the ride",
-  "Service fee": "12% of the fare. Every price on this page includes it, apart from the Sprinter hourly rates, where it is added at booking",
+  "Service fee": "12% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking",
   "Extra stops": "$20 per stop, charged at booking, or more if the stop takes the car out of the way. A stop added during an airport ride is charged after the ride",
   "Child seats": "Child, infant and booster seats, $20 per seat, charged once at booking, even on a round trip",
   Pets: "$20 per small dog and $45 per large dog, charged once at booking, even on a round trip. Service animals ride free",
@@ -118,18 +118,18 @@ const RATES_FACTS = {
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
-  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $165.78 to JFK, $172 to Teterboro and $178.07 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
-  ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Executive Sedan is $165.78, Business Premium SUV $228, Electric Class $250, First Class $299 and Luxury Sprinter from $450. A gratuity is optional."],
+  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $170 to JFK, $172 to Teterboro and $178.07 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
+  ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV, $170 in an Executive Sedan and $310 in First Class from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Business Premium SUV is $228, Electric Class $250 and Luxury Sprinter from $450. A gratuity is optional."],
   ["How much is a car to LaGuardia?", "For rides before December 10, it's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
-  ["How much is a car service by the hour in NYC?", "For rides before December 10, three hours are $320 in an Executive Sedan and $380 in a Business SUV, and each extra hour is $110 and $130, with the service fee included. Sprinters have a 4-hour minimum. Tolls and parking are charged after the ride."],
-  ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan before December 10 that's $320 with the service fee, and tolls and parking after the ride."],
+  ["How much is a car service by the hour in NYC?", "For rides before December 10, it's $85 per hour in an Executive Sedan and from $95 in a Business SUV, with a 3-hour minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."],
+  ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan before December 10 that's $255 plus the service fee, with tolls and parking after the ride."],
   ["When is my fare confirmed?", "We confirm your car, class and fare in writing before the day of your ride."],
 ];
 const RATES_CLASSES = [
   ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "195", "197", "167"],
   ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "237.99", "230", "198"],
-  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "299", "304.52", "293", "257"],
-  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "165.78", "178.07", "172", "143"],
+  ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "310", "304.52", "293", "257"],
+  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "178.07", "172", "143"],
   ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "250", "215"],
   ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "450", "485", "475", "450"],
 ];
@@ -413,7 +413,7 @@ check("rates.html: the airport table rows, columns and footer are exact", () => 
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
   assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${Number(price).toFixed(2)}`)]), "every price in the table shows its cents, as /book does");
-  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark has one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
+  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark and the Executive Sedan and First Class between Manhattan and JFK have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
 });
 
 check("rates.html: both First Class model lines keep S-Class in one nowrap span and join BMW 7 Series with no-break spaces", () => {
@@ -431,10 +431,11 @@ check("rates.html: #airport-total is one line after the airport table with no fa
   assert.doesNotMatch(squash(rates.document.querySelector("main").textContent), /What a Business SUV total includes|\$(?:153\.79|153\.75|154\.00|18\.45|18\.48|12\.76|22\.80)/);
 });
 
-check("rates.html: the hourly caption says the service fee is included and tolls and parking come after the ride", () => {
+check("rates.html: the hourly caption says the service fee is added at booking and tolls and parking come after the ride", () => {
   const caption = squash(rates.document.getElementById("hourly-caption").textContent);
   assert.ok(caption.endsWith(RATES_HOURLY_CAPTION), caption);
-  assert.ok(caption.startsWith("Hourly totals by vehicle class for rides before December 10, from the 3-hour minimum."), caption);
+  assert.ok(caption.startsWith("Hourly rates by vehicle class for rides before December 10, with the cost of the 3-hour minimum."), caption);
+  assert.deepEqual([...rates.document.querySelectorAll("#hourly-caption ~ thead th")].map((th) => squash(th.textContent)), ["Class and vehicles", "Seats", "Per hour", "Three hours"]);
 });
 
 check("rates.html: the add-ons facts and the footnote are exact", () => {
@@ -493,8 +494,9 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));
   const dog = (name, price) => ({ "@type": "Offer", name, description: "Charged once per booking. Service animals ride free", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price, priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price } });
   assert.deepEqual(hourly.slice(-2), [dog("Small dog", "20"), dog("Large dog", "45")]);
-  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s.price, s.minPrice, s.maxPrice]; }), [["380", undefined, undefined], ["440", undefined, undefined], ["530", undefined, undefined], ["320", undefined, undefined], ["420", undefined, undefined]]);
-  assert.deepEqual(hourly[0].priceSpecification.eligibleQuantity, { "@type": "QuantitativeValue", value: 3, unitCode: "HUR" });
+  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s["@type"], s.price, s.minPrice, s.maxPrice, s.unitCode]; }), [["UnitPriceSpecification", undefined, "95", "100", "HUR"], ["UnitPriceSpecification", "105", undefined, undefined, "HUR"], ["UnitPriceSpecification", "160.71", undefined, undefined, "HUR"], ["UnitPriceSpecification", "85", undefined, undefined, "HUR"], ["UnitPriceSpecification", "125", undefined, undefined, "HUR"]]);
+  assert.deepEqual(hourly[0].priceSpecification.eligibleQuantity, { "@type": "QuantitativeValue", minValue: 3, unitCode: "HUR" });
+  assert.deepEqual(hourly.slice(0, 5).map((o) => o.description), [...Array(4).fill("Per hour for rides before December 10, with the 12% service fee added at booking."), "A 12% service fee is added at booking."]);
   assert.deepEqual(hourly[3].priceSpecification.eligibleQuantity, hourly[4].priceSpecification.eligibleQuantity);
   assert.deepEqual(hourly[4].url, "https://www.nycluxride.com/rates#electric-class");
 });
@@ -734,19 +736,19 @@ check("the owner's bag sizes: the booking forms ask Large suitcase, Medium suitc
   assert.ok(pages.get("privacy-policy.html").text.includes("the number of passengers and large, medium and small suitcases"));
 });
 
-check("prices are told true: no page says an airport ride has no distance surcharge or that a service fee is added to a car's hourly price, the prom guide's Sprinter sentence stays, and the about page says airport rides show their fixed total", () => {
+check("prices are told true: no page says an airport ride has no distance surcharge or that a car's hourly price includes the service fee, the hourly guides say the fee is added when you book, and the about page says airport rides show their fixed total", () => {
   const all = FILES.map((f) => [f, squash(pages.get(f).document.body.textContent)]);
   for (const [f, text] of all) {
     assert.ok(!/no distance surcharge/i.test(text), f);
-    assert.ok(!/(Our hourly rates|Hourly and other trips|Hourly bookings) add a service fee/i.test(text), f);
-    if (f !== "blog/nyc-prom-limo-booking-guide-march-13.html") assert.ok(!/A service fee is added when you book/i.test(text), f);
+    assert.ok(!/hourly prices?( for cars)? includes? the service fee/i.test(text), f);
+    assert.ok(!/Hourly and other trips add a service fee/i.test(text), f);
   }
   const about = squash(pages.get("about.html").document.body.textContent);
   assert.ok(about.includes("There's no meter, and every airport ride shows its fixed total before you book.") && about.includes("Hourly and other trips show their total, service fee included, before you pay."));
-  assert.ok(squash(pages.get("blog/manhattan-hourly-chauffeur-service-april-10.html").document.body.textContent).includes("The hourly price includes the service fee, and tolls and parking are charged after the ride"));
-  assert.ok(squash(pages.get("blog/nyc-limo-service-comparison-guide-april-29.html").document.body.textContent).includes("Our hourly prices for cars include the service fee, a Sprinter adds it at booking, and tolls and parking are charged after the ride."));
+  assert.ok(squash(pages.get("blog/manhattan-hourly-chauffeur-service-april-10.html").document.body.textContent).includes("A service fee is added when you book, and tolls and parking are charged after the ride"));
+  assert.ok(squash(pages.get("blog/nyc-limo-service-comparison-guide-april-29.html").document.body.textContent).includes("Our hourly rates add a service fee when you book, and tolls and parking are charged after the ride."));
   const wedding = squash(pages.get("blog/wedding-event-limo-nyc-march-27.html").document.body.textContent);
-  assert.ok(wedding.includes("Car hourly prices include the service fee, a Sprinter adds it at booking, and tolls and parking come after the ride.") && wedding.includes("Car hourly prices include the service fee, and a Sprinter adds it at booking."));
+  assert.ok(wedding.includes("A service fee is added when you book, and tolls and parking come after the ride.") && wedding.includes("Hourly bookings add a service fee when you book."));
   assert.ok(squash(pages.get("blog/nyc-prom-limo-booking-guide-march-13.html").document.body.textContent).includes("A service fee is added when you book, and tolls and parking after the ride."));
 });
 
