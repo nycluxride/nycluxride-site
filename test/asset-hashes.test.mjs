@@ -14,7 +14,6 @@ const BUDGETS = [
   [/^pay\..*\.js$/, 77400, true],
   [/^pay2\..*\.js$/, 13800, true],
   [/^done\..*\.js$/, 9300, false],
-  [/^wide\..*\.css$/, 1700, true],
   [/^map\..*\.js$/, 12400, true],
   [/^map\..*\.css$/, 3072, true],
 ];
@@ -90,6 +89,11 @@ for (const [pattern, budget, required] of BUDGETS) {
     test(`budget: ${name} is ${bytes} bytes, under ${budget}`, () => assert.ok(bytes <= budget, `${bytes} exceeds ${budget} by ${bytes - budget}`));
   }
 }
+
+test("the retired wide stylesheet is gone: no assets/wide.*.css and no page links one", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "assets")).filter((f) => /^wide\./.test(f)), []);
+  assert.deepEqual(htmlFiles(ROOT).filter((f) => /href="\/assets\/wide\./.test(readFileSync(f, "utf8"))), []);
+});
 
 const linked = (file, re) =>
   [...readFileSync(join(ROOT, file), "utf8").matchAll(re)].map((m) => m[1]).filter((p) => existsSync(join(ROOT, p)));

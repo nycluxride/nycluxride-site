@@ -9,7 +9,7 @@ import { chromium, webkit } from "playwright";
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const CARS = { "home-hero-phone-v3": [0.43, 0.578, 0.02, 0.985], "home-hero-v3": [0.553, 0.926, 0.01, 0.99] };
 const PLANES = { "home-hero-phone-v3": [0.64, 0.955, 0.15, 0.22], "home-hero-v3": [0.745, 0.958, 0.2, 0.31] };
-const VEIL = { 390: "rgba(251, 248, 242, 0.5)", 1440: "rgba(251, 248, 242, 0.5)" };
+const VEIL = { 390: "rgba(251, 248, 242, 0.5)" };
 const PHONES = [[320, 568], [360, 780], [390, 844], [430, 932]];
 const LANDSCAPE = [[568, 320], [667, 375], [844, 390], [932, 430]];
 const FADE = 24;
@@ -167,33 +167,98 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   await browser.close();
 }
 
-const DESK = [[1024, 768], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [2560, 1440], [2560, 1080], [1920, 800], [1280, 650], [1366, 657], [1440, 790], [1536, 730], [1920, 950]];
-const DESK_MEASURE = (cars) => {
-  const hero = document.querySelector("main > section.hero"), img = hero.querySelector(".hero__photo picture img");
+const settle = async (p) => {
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForFunction(() => {
+    const img = document.querySelector(".hero__photo picture img");
+    return img.complete && img.naturalWidth > 0;
+  });
+  await p.waitForTimeout(300);
+};
+const DESK = [[1024, 640], [1024, 768], [1200, 600], [1280, 609], [1280, 650], [1280, 720], [1366, 657], [1366, 768], [1440, 790], [1440, 900], [1536, 730], [1920, 800], [1920, 950], [1920, 969], [1920, 1080], [2560, 1080], [2560, 1300], [2560, 1440]];
+const NATIVE = 2528 / 1696;
+const WIDEST = 1.75;
+const PHOTO_GAP = 22;
+const DESK_MEASURE = ([cars, planes]) => {
+  const hero = document.querySelector("main > section.hero"), fig = hero.querySelector(".hero__photo"), img = fig.querySelector("picture img");
   const slug = /\/fleet\/([a-z0-9-]+?)-\d+\.(?:avif|webp)$/.exec(img.currentSrc)[1];
-  const [ct, cb, cx0, cx1] = cars[slug];
-  const ib = img.getBoundingClientRect(), hb = hero.getBoundingClientRect(), head = document.querySelector(".site-header__bar").getBoundingClientRect(), cs = getComputedStyle(img);
-  const sc = Math.max(ib.width / img.naturalWidth, ib.height / img.naturalHeight), rw = img.naturalWidth * sc, rh = img.naturalHeight * sc;
+  const ib = img.getBoundingClientRect(), fb = fig.getBoundingClientRect(), hb = hero.getBoundingClientRect(), cs = getComputedStyle(img), fs = getComputedStyle(fig);
+  const [nw, nh] = slug === "home-hero-v3" ? [2528, 1696] : [1696, 2528];
+  const sc = Math.max(ib.width / nw, ib.height / nh), rw = nw * sc, rh = nh * sc;
   const [px, py] = cs.objectPosition.split(" ");
   const at = (v, free) => (v.endsWith("%") ? (free * parseFloat(v)) / 100 : parseFloat(v));
   const ox = ib.left + at(px, ib.width - rw), oy = ib.top + at(py, ib.height - rh);
-  const card = document.getElementById("bk-search").getBoundingClientRect();
-  const car = { t: oy + ct * rh, b: oy + cb * rh, l: ox + cx0 * rw, r: ox + cx1 * rw };
-  const range = document.createRange();
-  const rects = [...hero.querySelectorAll("h1, .hero__tags, .hero__promise > li, .bk-mode, #bk-search, #bk-adds")].filter((e) => e.getClientRects().length).flatMap((e) => {
-    range.selectNodeContents(e);
-    return [...(e.matches("h1, .hero__tags") ? range.getClientRects() : [e.getBoundingClientRect()])].filter((q) => q.width > 1).map((q) => [e.id || e.className.split(" ")[0] || e.tagName, q]);
-  });
-  const text = rects.filter(([n]) => n === "h-hero" || n === "hero__tags").map(([, q]) => q);
-  return {
-    shape: cs.objectFit === "cover" && Math.abs(rh / rw - img.naturalHeight / img.naturalWidth) < 0.01 && rw >= ib.width - 0.5 && rh >= ib.height - 0.5,
-    whole: [car.t - Math.max(hb.top, head.bottom), card.top - car.b, car.l - hb.left, hb.right - car.r].map(Math.round),
-    covered: [...new Set(rects.filter(([, q]) => Math.min(q.right, car.r) - Math.max(q.left, car.l) > 1 && Math.min(q.bottom, car.b) - Math.max(q.top, car.t) > 1).map(([n]) => n))],
-    above: Math.round(car.t - Math.max(...text.map((q) => q.bottom))),
-    fold: Math.round(innerHeight - car.b),
-    cover: ib.left <= 0 && ib.top <= 0 && ib.right >= innerWidth && ib.bottom >= innerHeight,
-    off: [ib.top - hb.top, ib.left - hb.left].map(Math.round),
+  const [ct, cb, cx0, cx1] = cars[slug], [x0, x1, y0, y1] = planes[slug];
+  const inside = (t, b, l, r) => [oy + t * rh - ib.top, ib.bottom - oy - b * rh, ox + l * rw - ib.left, ib.right - ox - r * rw].map(Math.round);
+  const box = (s) => {
+    const e = hero.querySelector(s);
+    if (!e || !e.getClientRects().length) return null;
+    const q = e.getBoundingClientRect();
+    return { l: q.left, r: q.right, t: q.top, b: q.bottom, h: q.height };
   };
+  const range = document.createRange(), h1 = hero.querySelector(":scope > h1"), tops = new Set();
+  for (const n of h1.childNodes) {
+    if (n.nodeType === 1 && n.classList.contains("sr-only")) continue;
+    range.selectNodeContents(n);
+    for (const q of range.getClientRects()) if (q.width > 0) tops.add(Math.round(q.top));
+  }
+  const head = document.querySelector(".site-header__bar").getBoundingClientRect();
+  const rows = [...hero.querySelectorAll(":scope > .hero__promise > li")].map((li) => li.getBoundingClientRect());
+  return {
+    slug,
+    shape: cs.objectFit === "cover" && Math.abs(img.naturalHeight / img.naturalWidth - nh / nw) < 0.01 && rw >= ib.width - 0.5 && rh >= ib.height - 0.5 && Math.abs(fb.width - ib.width) < 0.5 && Math.abs(fb.height - ib.height) < 0.5,
+    sides: Math.round(rw - ib.width),
+    ratio: ib.width / ib.height,
+    frame: [fs.borderTopLeftRadius, fs.borderBottomRightRadius, fs.overflow, fs.boxShadow.includes("rgba(201, 162, 39, 0.45) 0px 0px 0px 1px")],
+    fades: [fs.maskImage, fs.webkitMaskImage, cs.maskImage, cs.webkitMaskImage].map((v) => v || "none"),
+    fill: [fs.backgroundImage, getComputedStyle(fig, "::before").content, getComputedStyle(hero, "::before").display, getComputedStyle(hero, "::after").display, getComputedStyle(fig.querySelector(".plate__twin")).display],
+    car: inside(ct, cb, cx0, cx1),
+    plane: inside(y0, y1, x0, x1),
+    photo: { l: fb.left, r: fb.right, t: fb.top, b: fb.bottom },
+    head: head.bottom,
+    h1: box(":scope > h1"),
+    lines: tops.size,
+    font: parseFloat(getComputedStyle(h1).fontSize),
+    kick: box(":scope > .hero__tags--svc"),
+    tags: box(":scope > .hero__tags:not(.hero__tags--svc)"),
+    promise: box(":scope > .hero__promise"),
+    rows: rows.map((q) => ({ t: q.top, b: q.bottom, h: q.height })),
+    tab: box("#bk-mode"),
+    bar: box("#bk-search"),
+    off: [fb.top - hb.top, fb.left - hb.left].map(Math.round),
+    cover: ib.left <= 0 && ib.top <= 0 && ib.right >= innerWidth && ib.bottom >= innerHeight,
+    flat: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    vw: document.documentElement.clientWidth,
+    vh: innerHeight,
+  };
+};
+const deskPhoto = (m) => {
+  assert.ok(m.shape, "the photo is stretched or does not fill its frame");
+  assert.ok(m.sides <= 0, `${m.sides}px of the photo's width is cut off`);
+  assert.ok(m.ratio >= NATIVE - 0.01 && m.ratio <= WIDEST + 0.01, `the frame is ${m.ratio.toFixed(3)} wide for each 1 tall`);
+  assert.deepEqual(m.frame, ["16px", "16px", "hidden", true]);
+  assert.deepEqual(m.fades, ["none", "none", "none", "none"], "the photo or its frame is masked or faded");
+  assert.deepEqual(m.fill, ["none", "none", "none", "none", "none"], "a painted fill, a veil or the blurred placeholder shows");
+  assert.ok(m.car.every((v) => v >= 0), `the cars are cut by the frame: top, bottom, left, right ${m.car.join(", ")}`);
+  assert.ok(m.plane.every((v) => v >= 0), `the plane is cut by the frame: top, bottom, left, right ${m.plane.join(", ")}`);
+  assert.ok(m.photo.t >= m.head && m.photo.l >= 0 && m.photo.r <= m.vw, `the photo leaves the screen or slides under the header: ${JSON.stringify(m.photo)}`);
+  assert.equal(m.cover, false, "the photo covers the whole screen, so Chromium drops it as the LCP candidate");
+};
+const deskLayout = (m, width) => {
+  assert.equal(m.lines, 2, `${m.lines} lines at ${m.font}px`);
+  assert.equal(m.tags, null, "Professional, Luxury, Reliable shows");
+  if (width >= 1200) {
+    assert.ok(m.kick && m.kick.h <= 16.5, "the service line is missing or wraps");
+    assert.ok(m.kick.b <= m.h1.t && Math.abs(m.kick.l - m.h1.l) < 0.5, "the service line is not above the headline, on its edge");
+  } else assert.equal(m.kick, null, "the service line shows under 1200px");
+  const text = [m.h1, m.kick, m.promise].filter(Boolean);
+  assert.ok(Math.max(...text.map((q) => q.r)) <= m.photo.l - 32, `the text ends ${Math.round(m.photo.l - Math.max(...text.map((q) => q.r)))}px from the photo`);
+  assert.ok(Math.abs(m.h1.l - m.bar.l) < 0.5 && Math.abs(m.photo.r - m.bar.r) < 0.5, `the headline starts at ${m.h1.l} and the photo ends at ${m.photo.r}, the bar runs ${m.bar.l} to ${m.bar.r}`);
+  assert.ok(m.promise.t - m.h1.b >= 16, `the promises start ${Math.round(m.promise.t - m.h1.b)}px under the headline`);
+  assert.ok(Math.abs(m.tab.l - m.bar.l) < 0.5 && Math.abs(m.tab.b - m.bar.t - 1) < 0.5, `the trip type tab does not sit on the bar: ${JSON.stringify([m.tab, m.bar])}`);
+  assert.ok(m.tab.t - m.promise.b >= 8, `the tab starts ${Math.round(m.tab.t - m.promise.b)}px under the promises`);
+  assert.ok(Math.abs(m.bar.t - m.photo.b - PHOTO_GAP) < 1, `the photo ends ${Math.round(m.bar.t - m.photo.b)}px above the bar`);
+  assert.ok(m.flat, "the page scrolls sideways");
 };
 for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await type.launch();
@@ -203,31 +268,40 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       const p = await ctx.newPage();
       if (engine === "chromium") await p.addInitScript(CLS_PROBE);
       await p.goto(`${base}/`, { waitUntil: "load" });
-      await p.evaluate(() => document.fonts.ready);
-      await p.waitForTimeout(300);
-      const m = await p.evaluate(DESK_MEASURE, CARS);
-      await check(`${engine} ${width}x${height}, ${motion} motion: the homepage photo is drawn with object-fit cover, never stretched, the car is whole under the menu, above the booking card and at least 24px above the fold, nothing of the headline, the two lines, the two promises or the booking bar sits on it, the headline and the two lines end at least 24px above it, and the photo stays smaller than the screen so it can be the LCP`, () => {
-        assert.ok(m.shape, "the photo is cropped or stretched");
-        assert.ok(m.whole.every((v) => v >= 0), `car cut: ${m.whole.join(", ")}`);
-        assert.deepEqual(m.covered, []);
-        assert.ok(m.above >= 24, `the text ends ${m.above}px above the car`);
-        assert.ok(m.fold >= 24, `the car ends ${m.fold}px above the fold`);
-        assert.equal(m.cover, false, "the photo covers the whole screen, so Chromium drops it as the LCP candidate");
-      });
+      await settle(p);
+      const m = await p.evaluate(DESK_MEASURE, [CARS, PLANES]);
+      const size = `${width}x${height}`;
+      await check(`${engine} ${size}, ${motion} motion: the ${m.slug} photo sits in a frame with 16px corners and a fine gold edge, drawn with object-fit cover at its own ratio and its full width, at most ${WIDEST} wide for each 1 tall, with no mask, fade, painted side fill, veil or blurred placeholder, both cars and the whole plane inside it, under the header and inside the screen`, () => deskPhoto(m));
+      await check(`${engine} ${size}, ${motion} motion: the two line headline${width >= 1200 ? " under the one line gold service line" : ""}, then the promises, sit on the cream left of the photo, the headline starts with the booking bar and the photo ends with it, the trip type tab stands on the bar's top edge and the photo ends ${PHOTO_GAP}px above the bar`, () => deskLayout(m, width));
+      await check(`${engine} ${size}, ${motion} motion: the whole booking bar, its gold edge included, is in the first screen`, () => assert.ok(m.bar.b <= m.vh, `the bar ends at ${m.bar.b}, the screen at ${m.vh}`));
       const scrolled = [];
       for (const y of [120, 240, 360]) {
         await p.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
         await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        scrolled.push([y, await p.evaluate(DESK_MEASURE, CARS)]);
+        scrolled.push([y, await p.evaluate(DESK_MEASURE, [CARS, PLANES])]);
       }
-      await check(`${engine} ${width}x${height}, ${motion} motion: scrolled 120, 240 and 360 px the photo and its fades move with the hero, and no headline, line under it, promise, switch, add link or bar slides onto the car`, () =>
-        assert.deepEqual(scrolled.filter(([, s]) => s.covered.length || s.off.join() !== m.off.join()).map(([y, s]) => [y, s.covered, s.off, m.off]), []));
+      await check(`${engine} ${size}, ${motion} motion: scrolled 120, 240 and 360 px the framed photo moves with the hero and keeps its frame and crop`, () =>
+        assert.deepEqual(scrolled.filter(([, s]) => s.off.join() !== m.off.join() || s.sides !== m.sides || Math.abs(s.ratio - m.ratio) > 0.001).map(([y, s]) => [y, s.off, m.off]), []));
       if (engine === "chromium") {
         const cls = await p.evaluate(() => window.__cls);
-        await check(`${engine} ${width}x${height}, ${motion} motion: CLS on load is 0`, () => assert.equal(cls, 0));
+        await check(`${engine} ${size}, ${motion} motion: CLS on load is 0`, () => assert.equal(cls, 0));
       }
       await ctx.close();
     }
+  }
+  for (const [width, height] of [[1366, 657], [1440, 790], [1440, 900], [1920, 1080]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    await ctx.route(/\/(geist|castoro)-latin\.[^/]+\.woff2$/, (r) => r.abort());
+    const p = await ctx.newPage();
+    await p.goto(`${base}/`, { waitUntil: "load" });
+    await settle(p);
+    const m = await p.evaluate(DESK_MEASURE, [CARS, PLANES]);
+    await check(`${engine} ${width}x${height}, with Geist and Castoro blocked: the framed photo, the text column and the tab keep their places and the whole booking bar stays in the first screen`, () => {
+      deskPhoto(m);
+      deskLayout(m, width);
+      assert.ok(m.bar.b <= m.vh, `the bar ends at ${m.bar.b}, the screen at ${m.vh}`);
+    });
+    await ctx.close();
   }
   await browser.close();
 }
@@ -248,21 +322,18 @@ async function classicChromium() {
   const cb = await classicChromium();
   if (!cb) console.log("  ..   classic scroll bars cannot be forced here, the classic scroll bar checks are skipped");
   else {
-    for (const [width, height] of [[1024, 768], [1030, 772], [1040, 780], [1060, 795], [1280, 720], [1440, 900], [1920, 1080]]) {
+    for (const [width, height] of [[1024, 768], [1030, 772], [1040, 780], [1060, 795], [1280, 720], [1366, 657], [1440, 790], [1440, 900], [1920, 1080]]) {
       const ctx = await cb.newContext({ viewport: { width, height } });
       const p = await ctx.newPage();
       await p.goto(`${base}/`, { waitUntil: "load" });
-      await p.evaluate(() => document.fonts.ready);
-      await p.waitForTimeout(300);
+      await settle(p);
       const bar = await p.evaluate(() => innerWidth - document.documentElement.scrollWidth);
-      const m = await p.evaluate(DESK_MEASURE, CARS);
-      await check(`chromium ${width}x${height} with classic 15 px scroll bars, as on Windows or a Mac with a mouse: the homepage photo is never stretched, the car is whole and at least 24px above the fold, nothing of the headline, the two lines, the two promises or the booking bar sits on it, and the headline and the two lines end at least 24px above it`, () => {
+      const m = await p.evaluate(DESK_MEASURE, [CARS, PLANES]);
+      await check(`chromium ${width}x${height} with classic 15 px scroll bars, as on Windows or a Mac with a mouse: the framed photo, the text column, the tab and the booking bar keep their places, nothing scrolls sideways and the whole bar is in the first screen`, () => {
         assert.equal(bar, 15, "the scroll bar takes no room, so this run proves nothing");
-        assert.ok(m.shape, "the photo is cropped or stretched");
-        assert.ok(m.whole.every((v) => v >= 0), `car cut: ${m.whole.join(", ")}`);
-        assert.deepEqual(m.covered, []);
-        assert.ok(m.above >= 24, `the text ends ${m.above}px above the car`);
-        assert.ok(m.fold >= 24, `the car ends ${m.fold}px above the fold`);
+        deskPhoto(m);
+        deskLayout(m, width);
+        assert.ok(m.bar.b <= m.vh, `the bar ends at ${m.bar.b}, the screen at ${m.vh}`);
       });
       await ctx.close();
     }
@@ -340,16 +411,8 @@ const PLANE = (planes) => {
   }
   return { slug, hits: [...new Set(rects.filter(([, q]) => Math.min(q.right, plane.r) - Math.max(q.left, plane.l) > 0.5 && Math.min(q.bottom, plane.b) - Math.max(q.top, plane.t) > 0.5).map(([n]) => n))] };
 };
-const settle = async (p) => {
-  await p.evaluate(() => document.fonts.ready);
-  await p.waitForFunction(() => {
-    const img = document.querySelector(".hero__photo picture img");
-    return img.complete && img.naturalWidth > 0;
-  });
-  await p.waitForTimeout(300);
-};
-const PILL_SIZES = [[768, 1024], [820, 1180], [1024, 1366], [1024, 768], [1280, 800], [1366, 657], [1440, 900], [1536, 730], [1920, 1080], [2560, 1440], [2560, 1080]];
-const CENTRED = ["1280x800", "1366x657", "1440x900", "1920x1080", "2560x1440", "2560x1080"];
+const PILL_SIZES = [[768, 1024], [820, 1180], [1024, 1366]];
+const LIST_SIZES = [[1024, 768], [1200, 600], [1280, 800], [1366, 657], [1440, 900], [1536, 730], [1920, 1080], [2560, 1440], [2560, 1080]];
 const PILLS = (cars) => {
   const hero = document.querySelector("main > section.hero"), img = hero.querySelector(".hero__photo picture img");
   const slug = /\/fleet\/([a-z0-9-]+?)-\d+\.(?:avif|webp)$/.exec(img.currentSrc)[1];
@@ -377,7 +440,7 @@ const meet = (a, b) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a
 for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await type.launch();
   for (const fonts of [true, false]) {
-    for (const [width, height] of fonts ? PILL_SIZES : PILL_SIZES.filter(([w]) => [768, 1024, 1440, 1920].includes(w))) {
+    for (const [width, height] of fonts ? PILL_SIZES : PILL_SIZES.filter(([w]) => [768, 1024].includes(w))) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
       if (!fonts) await ctx.route(/\/(geist|castoro)-latin\.[^/]+\.woff2$/, (r) => r.abort());
       const p = await ctx.newPage();
@@ -385,24 +448,61 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       await settle(p);
       const m = await p.evaluate(PILLS, CARS);
       const size = `${width}x${height}`;
-      await check(`${engine} ${size}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking and Upfront fixed pricing. No surprises. are two frosted pills on one line each, white at 72% with a 16px blur, a gold hairline and medium ink text, 14px on tablets and from 12 to 18px but never larger than the service line on the photo, at least 10px under the service line and 24px above the car, apart from each other, inside the hero and the screen, and ${CENTRED.includes(size) ? "centred under the service line" : width >= 1024 && width / height >= 4 / 3 ? "centred on a point of the service line" : "starting where the service line starts"}`, () => {
+      await check(`${engine} ${size}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking and Upfront fixed pricing. No surprises. are two frosted pills on one line each, white at 72% with a 16px blur, a gold hairline and medium 14px ink text, at least 10px under the service line and 24px above the car, apart from each other, inside the hero and the screen, and starting where the service line starts`, () => {
         assert.equal(m.pills.length, 2);
         const q = m.pills.map((x) => x.q);
         for (const x of m.pills) assert.deepEqual(x.look, ["rgba(255, 255, 255, 0.72)", "blur(16px)", "999px", true, "500", "rgb(15, 19, 25)", "rgb(184, 146, 31)"]);
         assert.ok(m.pills.every((x) => x.line), "a pill wraps or shows its second line");
-        const photo = width >= 1024 && width / height >= 4 / 3;
-        for (const x of m.pills) assert.ok(photo ? x.fs >= 12 && x.fs <= Math.min(18, Math.max(12, m.svc.fs)) : x.fs === 14, `the pill text is ${x.fs}px under a ${m.svc.fs}px service line`);
-        if (photo && width >= 1920 && height >= 1080) assert.ok(m.pills.every((x) => x.fs === 18), "the pill text is not 18px on a large screen");
+        for (const x of m.pills) assert.equal(x.fs, 14, `the pill text is ${x.fs}px`);
         assert.ok(!meet(q[0], q[1]) && (q[1].l - q[0].r >= 8 || q[1].t - q[0].b >= 8), `the pills touch: ${JSON.stringify(q)}`);
         assert.ok(Math.min(...q.map((x) => x.t)) - m.svc.b >= 10, `the pills start ${Math.round(Math.min(...q.map((x) => x.t)) - m.svc.b)}px under the service line`);
         assert.ok(m.car.t - Math.max(...q.map((x) => x.b)) >= 24, `the pills end ${Math.round(m.car.t - Math.max(...q.map((x) => x.b)))}px above the car`);
         assert.ok(q.every((x) => !meet(x, m.car)), "a pill sits on the car");
         assert.ok(q.every((x) => x.l >= Math.max(m.hero.l, 0) + 16 && x.r <= Math.min(m.hero.r, m.vw) - 16 && x.t >= Math.max(m.hero.t, m.head) && x.b <= m.hero.b), `a pill leaves the hero or the screen: ${JSON.stringify(q)}`);
         assert.ok(m.flat, "the page scrolls sideways");
-        const mid = (q[0].l + q[1].r) / 2, line = (m.svc.l + m.svc.r) / 2;
-        if (CENTRED.includes(size)) assert.ok(Math.abs(mid - line) <= 2, `the pills are centred at ${mid}, the service line at ${line}`);
-        else if (width >= 1024 && width / height >= 4 / 3) assert.ok(mid > m.svc.l && mid < m.svc.r, `the pills are centred at ${mid}, outside the service line ${m.svc.l} to ${m.svc.r}`);
-        else assert.ok(Math.abs(q[0].l - m.svc.l) <= 1, `the pills start at ${q[0].l}, the service line at ${m.svc.l}`);
+        assert.ok(Math.abs(q[0].l - m.svc.l) <= 1, `the pills start at ${q[0].l}, the service line at ${m.svc.l}`);
+      });
+      await ctx.close();
+    }
+  }
+  await browser.close();
+}
+
+const LIST = () => {
+  const hero = document.querySelector("main > section.hero"), ul = hero.querySelector(":scope > ul.hero__promise"), h1 = hero.querySelector(":scope > h1").getBoundingClientRect();
+  const u = ul.getBoundingClientRect(), us = getComputedStyle(ul), photo = hero.querySelector(".hero__photo").getBoundingClientRect(), tab = document.getElementById("bk-mode").getBoundingClientRect();
+  const rows = [...ul.children].map((li) => {
+    const q = li.getBoundingClientRect(), s = getComputedStyle(li), p = li.querySelector("p"), b = li.querySelector("b"), svg = li.querySelector("svg");
+    return {
+      q: { l: q.left, t: q.top, r: q.right, b: q.bottom },
+      look: [s.backgroundColor, s.backdropFilter || s.webkitBackdropFilter || "none", s.borderTopLeftRadius, s.boxShadow, getComputedStyle(b).fontWeight, getComputedStyle(b).fontSize, getComputedStyle(b).color, getComputedStyle(svg).color, svg.getBoundingClientRect().width],
+      line: p.getBoundingClientRect().height <= Math.ceil(parseFloat(getComputedStyle(p).lineHeight)) && li.querySelector("span").getBoundingClientRect().width <= 1,
+    };
+  });
+  return { rows, rule: [us.backgroundImage.startsWith("linear-gradient(rgb(201, 162, 39)"), us.backgroundSize, us.backgroundPositionX, us.borderTopLeftRadius, us.paddingLeft], ul: { l: u.left, t: u.top }, h1: { l: h1.left, b: h1.bottom }, photo: photo.left, tab: tab.top, flat: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+};
+for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+  const browser = await type.launch();
+  for (const fonts of [true, false]) {
+    for (const [width, height] of fonts ? LIST_SIZES : LIST_SIZES.filter(([w]) => [1024, 1440, 1920].includes(w))) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      if (!fonts) await ctx.route(/\/(geist|castoro)-latin\.[^/]+\.woff2$/, (r) => r.abort());
+      const p = await ctx.newPage();
+      await p.goto(`${base}/`, { waitUntil: "load" });
+      await settle(p);
+      const m = await p.evaluate(LIST);
+      await check(`${engine} ${width}x${height}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking and Upfront fixed pricing. No surprises. are a plain list on the cream under the headline, one line each and 8px apart, with no pill, blur, radius or shadow, medium 15px ink text after 18.75px gold-600 icons, under a 56px gold-500 rule that starts with the headline, at least 16px under the headline, at least 8px above the trip type tab and left of the photo`, () => {
+        assert.equal(m.rows.length, 2);
+        for (const x of m.rows) assert.deepEqual(x.look, ["rgba(0, 0, 0, 0)", "none", "0px", "none", "500", "15px", "rgb(15, 19, 25)", "rgb(184, 146, 31)", 18.75]);
+        assert.ok(m.rows.every((x) => x.line), "a promise wraps or shows its second line");
+        const [a, b] = m.rows.map((x) => x.q);
+        assert.ok(Math.abs(b.t - a.b - 8) < 0.5 && Math.abs(a.l - b.l) < 0.5, `the promises are not stacked 8px apart: ${JSON.stringify([a, b])}`);
+        assert.deepEqual(m.rule, [true, "56px 1px", "0px", "0px", "0px"]);
+        assert.ok(Math.abs(m.ul.l - m.h1.l) < 0.5, `the list starts at ${m.ul.l}, the headline at ${m.h1.l}`);
+        assert.ok(m.ul.t - m.h1.b >= 16, `the rule is ${Math.round(m.ul.t - m.h1.b)}px under the headline`);
+        assert.ok(m.tab - b.b >= 8, `the promises end ${Math.round(m.tab - b.b)}px above the tab`);
+        assert.ok(Math.max(a.r, b.r) <= m.photo - 32, `the promises end ${Math.round(m.photo - Math.max(a.r, b.r))}px from the photo`);
+        assert.ok(m.flat, "the page scrolls sideways");
       });
       await ctx.close();
     }
@@ -412,7 +512,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
 
 for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await type.launch();
-  for (const [width, height] of [[320, 568], [390, 844], [430, 932], [768, 1024], [1024, 768], [1280, 720], [1366, 657], [1440, 900], [1920, 950], [1920, 1080], [2560, 1440]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [430, 932], [768, 1024], [1024, 768], [1200, 600], [1280, 720], [1366, 657], [1440, 790], [1440, 900], [1536, 730], [1920, 950], [1920, 1080], [2560, 1300], [2560, 1440]]) {
     const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
     const p = await ctx.newPage();
     await p.goto(`${base}/`, { waitUntil: "load" });
@@ -428,22 +528,31 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
       worst[q.name] = Math.min(worst[q.name] ?? Infinity, Math.round(ratio * 100) / 100);
     }
-    const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Professional, Luxury, Reliable", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the two promises"];
-    await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the two lines${width >= 1024 ? ", the header links and the brand" : ""} and the two promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
-      assert.deepEqual(Object.keys(worst).sort(), want);
-      assert.deepEqual(Object.entries(worst).filter(([n, r]) => r < (n === "Travel in" || n === "First Class" ? 3 : 4.5)), []);
-    });
+    if (width >= 1024 && width / height >= 4 / 3) {
+      const want = [...(width >= 1200 ? ["Airport Transfers, Hourly Service, Corporate Travel"] : []), "First Class", "Travel in", "the brand name and tag", "the header links", "the two promises"];
+      await check(`${engine} ${width}x${height}: on the cream, with the text hidden, the darkest 1% behind every line keeps Travel in, First Class, ${width >= 1200 ? "the gold service line, " : ""}the two promises, the header links and the brand at 4.5:1`, () => {
+        assert.deepEqual(Object.keys(worst).sort(), want);
+        assert.deepEqual(Object.entries(worst).filter(([, r]) => r < 4.5), []);
+      });
+    } else {
+      const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Professional, Luxury, Reliable", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the two promises"];
+      await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the two lines${width >= 1024 ? ", the header links and the brand" : ""} and the two promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
+        assert.deepEqual(Object.keys(worst).sort(), want);
+        assert.deepEqual(Object.entries(worst).filter(([n, r]) => r < (n === "Travel in" || n === "First Class" ? 3 : 4.5)), []);
+      });
+    }
     await ctx.close();
   }
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     const ctx = await browser.newContext({ viewport: { width, height } });
     const p = await ctx.newPage();
     await p.goto(`${base}/`, { waitUntil: "load" });
-    const veil = await p.evaluate(() => getComputedStyle(document.querySelector(".hero"), "::after").backgroundImage);
-    await check(`${engine} ${width}x${height}: the veil over the photo is painted with its ${VEIL[width]} cream`, () => {
-      assert.notEqual(veil, "none");
-      assert.ok(veil.includes(VEIL[width]), veil);
+    const veil = await p.evaluate(() => [getComputedStyle(document.querySelector(".hero"), "::after").display, getComputedStyle(document.querySelector(".hero"), "::after").backgroundImage]);
+    if (VEIL[width]) await check(`${engine} ${width}x${height}: the veil over the photo is painted with its ${VEIL[width]} cream`, () => {
+      assert.notEqual(veil[1], "none");
+      assert.ok(veil[1].includes(VEIL[width]), veil[1]);
     });
+    else await check(`${engine} ${width}x${height}: the headline sits on plain cream with no veil`, () => assert.equal(veil[0], "none"));
     await ctx.close();
   }
   for (const block of ["Geist", "Castoro", "Geist and Castoro"]) {
@@ -483,6 +592,70 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     await ctx.close();
   }
   await browser.close();
+}
+
+const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx199b/site");
+if (!existsSync(join(REF, "index.html"))) console.log(`  ..   no reference build at ${REF}, set HERO_REF_SITE to compare the unchanged sizes pixel for pixel`);
+else {
+  const ref = createServer((req, res) => {
+    const clean = decodeURIComponent(req.url.split("?")[0]).replace(/\/+$/, "") || "/";
+    const file = [clean === "/" ? "index.html" : `${clean.slice(1)}.html`, clean.slice(1)].map((c) => join(REF, c)).find((f) => existsSync(f) && statSync(f).isFile());
+    res.writeHead(file ? 200 : 404, { "content-type": (file && MIME[extname(file)]) || "text/plain" });
+    res.end(file ? readFileSync(file) : "");
+  });
+  await new Promise((ok) => ref.listen(0, "127.0.0.1", ok));
+  const refBase = `http://127.0.0.1:${ref.address().port}`;
+  const DIFF = async ([x, y]) => {
+    const load = async (src) => {
+      const i = new Image();
+      i.src = src;
+      await i.decode();
+      return i;
+    };
+    const [a, b] = [await load(x), await load(y)];
+    if (a.width !== b.width || a.height !== b.height) return `${a.width}x${a.height} against ${b.width}x${b.height}`;
+    const px = (i) => {
+      const c = document.createElement("canvas");
+      c.width = i.width;
+      c.height = i.height;
+      const g = c.getContext("2d");
+      g.drawImage(i, 0, 0);
+      return g.getImageData(0, 0, i.width, i.height).data;
+    };
+    const [d, e] = [px(a), px(b)];
+    let n = 0;
+    for (let k = 0; k < d.length; k += 4) if (d[k] !== e[k] || d[k + 1] !== e[k + 1] || d[k + 2] !== e[k + 2]) n++;
+    return n;
+  };
+  const shoot = async (browser, url, viewport, js) => {
+    const ctx = await browser.newContext({ viewport, reducedMotion: "reduce", javaScriptEnabled: js });
+    const p = await ctx.newPage();
+    await p.clock.setFixedTime(new Date("2026-12-02T15:04:00-05:00"));
+    await p.goto(url, { waitUntil: "load" });
+    await settle(p);
+    const view = await p.screenshot();
+    await p.evaluate(() => {
+      for (const i of document.querySelectorAll("img[loading=lazy]")) i.loading = "eager";
+    });
+    await p.waitForFunction(() => [...document.images].every((i) => i.complete));
+    await p.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
+    await p.waitForTimeout(300);
+    const full = await p.screenshot({ fullPage: true });
+    await ctx.close();
+    return { view, full };
+  };
+  for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+    const browser = await type.launch();
+    const cmp = await (await browser.newContext()).newPage();
+    for (const [width, height, js] of [[390, 844, true], [768, 1024, true], [1023, 768, true], [1024, 800, true], [1280, 1024, true], [360, 780, true], [844, 390, true], [390, 844, false], [1023, 768, false], [1280, 1024, false]]) {
+      const [a, b] = [await shoot(browser, `${refBase}/`, { width, height }, js), await shoot(browser, `${base}/`, { width, height }, js)];
+      const diff = {};
+      for (const k of ["view", "full"]) diff[k] = a[k].equals(b[k]) ? 0 : await cmp.evaluate(DIFF, [a[k], b[k]].map((x) => `data:image/png;base64,${x.toString("base64")}`));
+      await check(`${engine} ${width}x${height}${js ? "" : ", without JavaScript"}: the homepage outside the desktop photo layout is pixel for pixel the reference build, the first screen and the full page`, () => assert.deepEqual(diff, { view: 0, full: 0 }));
+    }
+    await browser.close();
+  }
+  ref.close();
 }
 
 server.close();

@@ -178,6 +178,10 @@ if (!RECORD) {
           assert.equal(hits.length, 1, `requested ${JSON.stringify(hits)}`);
         });
       }
+      if (route === "/") {
+        check(`/ at ${width}px: the hero photo is ${width < 1024 ? "the phone photo" : "the 900w AVIF, the smallest file that covers the framed photo, where the full-width photo took the 1800w one"}`, () =>
+          assert.match(s.current || "", width < 1024 ? /^\/fleet\/home-hero-phone-v3-\d+\.avif$/ : /^\/fleet\/home-hero-v3-900\.avif$/));
+      }
       if (PRELOADED.has(route)) {
         check(`${route} at ${width}px: the image the page shows is a candidate of its preload`, () => {
           assert.ok(s.preloads.length > 0, "no image preload");

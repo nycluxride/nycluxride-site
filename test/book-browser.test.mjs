@@ -10870,18 +10870,18 @@ for (const width of [390, 1440]) {
     assert.deepEqual(p.errors, []);
     await p.close();
   });
-  await check(`B239 at ${width} the homepage shows Instant booking and Upfront fixed pricing. No surprises. in the hero, ${width === 390 ? "above the booking card with Book your ride still on the first screen" : "on one line right under the service line, on the first screen, with their lines kept for screen readers"}, with their lines, and CLS 0`, async () => {
+  await check(`B239 at ${width} the homepage shows Instant booking and Upfront fixed pricing. No surprises. in the hero, ${width === 390 ? "above the booking card with Book your ride still on the first screen" : "one per line under the headline and its gold rule, above the booking bar, on the first screen, with their lines kept for screen readers"}, with their lines, and CLS 0`, async () => {
     const p = await open(ctx, P, "/");
     await p.waitForTimeout(600);
     const m = await p.evaluate(() => {
       const l = document.querySelector(".hero .hero__promise"), r = l.getBoundingClientRect(), s = document.getElementById("bk-search").getBoundingClientRect(), v = document.getElementById("bk-view").getBoundingClientRect();
       const q = l.querySelector("p"), c = getComputedStyle(q);
-      return { items: [...l.children].map((li) => [li.querySelector("b").textContent, li.querySelector("span").textContent, li.querySelector("svg").getBoundingClientRect().width > 0]), top: Math.round(r.top), bottom: Math.round(r.bottom), search: [Math.round(s.top), Math.round(s.bottom)], view: Math.round(v.bottom), h: innerHeight, inHero: document.querySelector(".hero").contains(l), svc: Math.round(document.querySelector(".hero__tags--svc").getBoundingClientRect().bottom), lines: [...l.querySelectorAll("p")].map((x) => x.getBoundingClientRect().height), lh: parseFloat(c.lineHeight), fs: parseFloat(c.fontSize), spans: [...l.querySelectorAll("span")].map((x) => x.getBoundingClientRect().width) };
+      return { items: [...l.children].map((li) => [li.querySelector("b").textContent, li.querySelector("span").textContent, li.querySelector("svg").getBoundingClientRect().width > 0]), top: Math.round(r.top), bottom: Math.round(r.bottom), search: [Math.round(s.top), Math.round(s.bottom)], view: Math.round(v.bottom), h: innerHeight, inHero: document.querySelector(".hero").contains(l), svc: Math.round(document.querySelector(".hero__tags--svc").getBoundingClientRect().bottom), h1: Math.round(document.querySelector(".hero > h1").getBoundingClientRect().bottom), lines: [...l.querySelectorAll("p")].map((x) => x.getBoundingClientRect().height), lh: parseFloat(c.lineHeight), fs: parseFloat(c.fontSize), spans: [...l.querySelectorAll("span")].map((x) => x.getBoundingClientRect().width) };
     });
     assert.deepEqual(m.items, [["Instant booking", "Pay online and get your booking reference right away.", true], ["Upfront fixed pricing. No surprises.", "Compare car prices before you book.", true]]);
     assert.ok(m.inHero && (await p.isVisible(".hero__promise")));
     if (width === 390) assert.ok(m.bottom <= m.search[0] && m.top < m.h && m.view <= m.h - 16, JSON.stringify(m));
-    else assert.ok(m.top >= m.svc && m.top - m.svc <= 12 && m.bottom <= m.search[0] && m.bottom < m.h && m.fs >= 15 && m.lines.every((x) => x <= Math.ceil(m.lh)) && m.spans.every((x) => x <= 1), JSON.stringify(m));
+    else assert.ok(m.top >= m.svc && m.top - m.h1 >= 16 && m.bottom <= m.search[0] && m.bottom < m.h && m.fs >= 15 && m.lines.every((x) => x <= Math.ceil(m.lh)) && m.spans.every((x) => x <= 1), JSON.stringify(m));
     const [value, shifts] = await cls(p);
     assert.equal(value, 0, shifts.join(" | "));
     await p.close();

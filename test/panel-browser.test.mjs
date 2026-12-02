@@ -62,7 +62,7 @@ const PROBE = () => {
 };
 const BOXES = () => {
   const f = document.getElementById("book-form");
-  const r = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return [b.left + scrollX, b.top + scrollY, b.width, b.height].map(Math.round).join(); };
+  const r = (e) => { if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [b.left + scrollX, b.top + scrollY, b.width, b.height].map(Math.round).join(); };
   const before = (s) => [...document.querySelectorAll(s)].find((e) => e.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING);
   return { eyebrow: r(before("main .eyebrow")), h1: r(document.querySelector("main h1")), lede: r(before("main :is(.lede,.hero__tags--svc)")), mode: r(document.getElementById("bk-mode")), bar: r(document.getElementById("bk-search")) };
 };
@@ -284,9 +284,9 @@ for (const [name, b] of ENGINES) {
 }
 
 for (const [name, b] of ENGINES) {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "no-preference" });
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 657 }, reducedMotion: "no-preference" });
   await ctx.route((url) => !url.href.startsWith(S.base), (route) => route.fulfill({ status: 204, body: "" }));
-  await check(`${name} on /: the page scrolling under a still mouse as the pickup list opens lights no row, so Enter keeps JFK, and a real mouse move lights the row under it`, async () => {
+  await check(`${name} on / at 1366 by 657, where the bar sits low enough that the pickup list scrolls the page as it opens: the page scrolling under a still mouse as the pickup list opens lights no row, so Enter keeps JFK, and a real mouse move lights the row under it`, async () => {
     const page = await ctx.newPage();
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -320,7 +320,7 @@ for (const [name, b] of ENGINES) {
   for (const [width, height, motion] of [[1024, 768, "no-preference"], [1440, 900, "no-preference"], [1920, 1080, "no-preference"], [1440, 900, "reduce"]]) {
     const ctx = await b.newContext({ viewport: { width, height }, reducedMotion: motion });
     await ctx.route((url) => !url.href.startsWith(S.base), (route) => route.fulfill({ status: 204, body: "" }));
-    await check(`${name} / at ${width} by ${height} with ${motion} motion: typing jfk shows no flight row until JFK is picked, then the row comes while the headline, the two lines under it, the bar and the photo keep their places and the hero grows down on its floor, and clearing the pickup puts it back`, async () => {
+    await check(`${name} / at ${width} by ${height} with ${motion} motion: typing jfk shows no flight row until JFK is picked, then the row comes while the headline, the service line, the bar and the framed photo keep their places and the hero grows down on its floor, and clearing the pickup puts it back`, async () => {
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
@@ -328,7 +328,7 @@ for (const [name, b] of ENGINES) {
       await page.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
       await page.waitForTimeout(300);
       const at = () => page.evaluate(() => {
-        const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [Math.round(b.top + scrollY) || 0, Math.round(b.height)]; };
+        const r = (s) => { const e = document.querySelector(s); if (!e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top + scrollY) || 0, Math.round(b.height)]; };
         const f = document.querySelector(".hero__photo"), fb = f.getBoundingClientRect(), i = f.querySelector("picture img"), c = getComputedStyle(f).clipPath.match(/[\d.]+px\)$/);
         const end = getComputedStyle(i).position === "fixed" ? fb.bottom - (c ? parseFloat(c[0]) : 0) : i.getBoundingClientRect().bottom;
         return { h1: r("main h1"), tags: [r(".hero__tags"), r(".hero__tags--svc")], form: r("#book-form"), hero: r(".hero"), figure: r(".hero__photo"), photo: [Math.round(end + scrollY), Math.round(fb.top + scrollY) || 0] };
@@ -345,7 +345,7 @@ for (const [name, b] of ENGINES) {
       const g = await at();
       assert.deepEqual([g.h1, g.tags, g.form[0], g.photo], [a.h1, a.tags, a.form[0], a.photo], "nothing above the flight row moves, and the photo starts and ends where it did");
       assert.ok(g.form[1] > a.form[1] && g.hero[0] === a.hero[0] && g.hero[1] - a.hero[1] === g.form[1] - a.form[1], `the hero grows down with the bar: ${JSON.stringify([a, g])}`);
-      assert.deepEqual(g.figure, g.hero, "the photo figure still spans the whole hero");
+      assert.deepEqual(g.figure, a.figure, "the framed photo keeps its place and size");
       await page.click("#bk-from-x");
       await page.waitForFunction(() => !document.getElementById("bk-flight-f").classList.contains("is-shown"));
       await idle(page);

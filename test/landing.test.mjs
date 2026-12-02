@@ -388,34 +388,31 @@ check(`assets/${cssFile}: outside the hero block and the print block no rule set
 
 const PRELOADS = [...doc.querySelectorAll('head link[rel="preload"][as="image"]')];
 const SOURCES = [...doc.querySelectorAll("main > section.hero > figure.hero__photo picture > source")];
-check("index.html: three hero preloads, for layout L, for 600 px and wider in layout P, and for screens under 600 px, each with the AVIF list of its source, and 1200w for 3x phones but nothing above 1400w under 600 px", () => {
+const SPLIT = "min(60vw, 709px)";
+check(`index.html: three hero preloads, for layout L sized ${SPLIT} like the framed photo, for 600 px and wider in layout P, and for screens under 600 px, each with the AVIF list of its source, and 1200w for 3x phones but nothing above 1400w under 600 px`, () => {
   const L = "(min-width: 1024px) and (min-aspect-ratio: 4/3)";
   assert.deepEqual(PRELOADS.map((l) => [l.getAttribute("type"), l.getAttribute("media"), l.getAttribute("imagesizes"), l.getAttribute("fetchpriority")]), [
-    ["image/avif", L, "100vw", "high"],
+    ["image/avif", L, SPLIT, "high"],
     ["image/avif", `(min-width: 600px) and (not (${L}))`, "100vw", "high"],
     ["image/avif", "(max-width: 599px)", "100vw", "high"],
   ]);
   const avif = SOURCES.filter((x) => x.getAttribute("type") === "image/avif");
   assert.deepEqual(avif.map((x) => x.getAttribute("media")), [L, "(min-width: 600px)", null]);
   assert.deepEqual(PRELOADS.map((l) => l.getAttribute("imagesrcset")), avif.map((x) => x.getAttribute("srcset")));
-  assert.deepEqual(SOURCES.map((x) => x.getAttribute("sizes")), Array(6).fill("100vw"));
+  assert.deepEqual(SOURCES.map((x) => x.getAttribute("sizes")), [SPLIT, SPLIT, ...Array(4).fill("100vw")]);
   const small = [PRELOADS[2].getAttribute("imagesrcset"), ...SOURCES.filter((x) => !x.hasAttribute("media")).map((x) => x.getAttribute("srcset"))];
   assert.deepEqual(small.flatMap((list) => nums(list.replace(/\/fleet\/[a-z0-9-]+?-(?=\d+\.(?:avif|webp))/g, "")).filter((w, i) => i % 2 === 0 && w > 1400)), []);
   assert.deepEqual(small.filter((list) => !/-1200\.(?:avif|webp) 1200w,/.test(list)), [], "no 1200w candidate for 3x phones");
 });
 
-check(`index.html + assets/${cssFile}: the wide stylesheet's media is the fit rule's side margin condition, computed from --header-h, --lb, --ly and the photo ratio, so it never turns on after a margin opens`, () => {
-  const tokens = layer("tokens");
-  const hh = Number(tokens.replace(block(tokens, "@media (max-width:1023px){"), "").match(/--header-h:(\d+)px/)?.[1]);
-  const hero = rules.find(([sel, body]) => sel === ".hero" && body.startsWith("--measure:"))?.[1] || "";
-  const [lb, ly] = ["lb", "ly"].map((v) => Number(hero.match(new RegExp(`--${v}:([\\d.]+)`))?.[1]));
-  const fit = rules.find(([sel, body]) => sel === ".hero" && body.startsWith("--lw:min("))?.[1] || "";
-  const [, ph, pw, gap] = (fit.match(/^--lw:min\(100cqi \* (\d+) \/ (\d+),\(100svh - var\(--header-h\) - (\d+)px\) \/ \(var\(--lb\) - var\(--ly\)\)\)/) || []).map(Number);
-  assert.ok(hh > 0 && lb > ly && ly >= 0 && ph > 0 && pw > 0 && gap >= 0, `header ${hh}px, lb ${lb}, ly ${ly}, fit rule ${fit.slice(0, 96)}`);
-  const k = pw / ph / (lb - ly);
-  const links = [...doc.querySelectorAll('head link[rel="stylesheet"][href^="/assets/wide."]')];
-  assert.equal(links.length, 1, "index.html links no wide stylesheet, or more than one");
-  assert.equal(links[0].getAttribute("media"), `(min-width: 1024px) and (scripting: enabled) and (min-width: calc(${Math.floor(1000 * k) / 10}vh - ${Math.ceil((hh + gap) * k)}px))`);
+check(`index.html + assets/${cssFile}: no wide stylesheet is linked, and ${SPLIT} is the framed photo's widest box in layout L, its share of the 1181px column, rounded up, so the photo never draws from a smaller file than it needs`, () => {
+  assert.equal(doc.querySelectorAll('head link[rel="stylesheet"][href^="/assets/wide."]').length, 0);
+  const fit = block(css, "@media (min-width:1024px) and (min-aspect-ratio:4/3){");
+  const hero = parse(fit).find(([sel]) => sel === ".hero")?.[1] || "";
+  const col = Number(hero.match(/--cw:min\((\d+)px,100cqi - var\(--gutter\) \* 2\)/)?.[1]);
+  const share = Number(hero.match(/--pw:min\(var\(--cw\) \* ([\d.]+),/)?.[1]);
+  assert.ok(col > 0 && share > 0 && share < 1, `column ${col}px, photo share ${share}: ${hero.slice(0, 160)}`);
+  assert.equal(SPLIT, `min(${Math.round(share * 100)}vw, ${Math.ceil(col * share)}px)`);
 });
 
 if (failures) {

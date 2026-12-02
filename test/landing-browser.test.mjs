@@ -73,6 +73,11 @@ const CARD = () => {
     icons: [...document.querySelectorAll(".bk-search :is(.bk-pick, #bk-adds) .icon")].filter((i) => i.getClientRects().length).map((i) => getComputedStyle(i).color),
     pills: [...document.querySelectorAll(".bk-mode label")].map((l) => [getComputedStyle(l).backgroundColor, getComputedStyle(l).color]),
     form: [cs(".bk").backgroundColor, cs(".bk").color],
+    radius: [card.borderTopLeftRadius, card.borderTopRightRadius, card.borderBottomRightRadius, card.borderBottomLeftRadius],
+    tab: (() => {
+      const t = cs("#bk-mode"), q = document.getElementById("bk-mode").getBoundingClientRect(), bar = document.getElementById("bk-search").getBoundingClientRect();
+      return [t.position, t.backgroundColor, [t.borderTopLeftRadius, t.borderTopRightRadius, t.borderBottomRightRadius, t.borderBottomLeftRadius].join(" "), t.boxShadow, Math.round(q.bottom - bar.top), Math.round(q.left - bar.left)];
+    })(),
   };
 };
 
@@ -381,10 +386,12 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
     await p.evaluate(() => document.fonts.ready);
     await p.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
     const c = await p.evaluate(CARD);
-    await check(`${engine} ${width}px: the homepage booking card is solid ink with a 1px gold-500 edge over the whole search part, no blur, ${width < 1024 ? "16px" : "12px, 24px and 24px"} padding, white labels with a 16px gold-300 pin before Pickup location and Drop-off location, gold-300 calendar, clock and plus icons, and One way a gold-300 pill with ink text`, () => {
-      assert.deepEqual(c.card, ['""', INK, "none", "0px 0px 0px 0px", "16px", "none"]);
+    await check(`${engine} ${width}px: the homepage booking card is solid ink with a 1px gold-500 edge over the whole search part, no blur, ${width < 1024 ? "16px padding and 16px corners" : "14px, 24px and 16px padding and 16px corners but the top left one, where the trip type tab stands on it"}, white labels with a 16px gold-300 pin before Pickup location and Drop-off location, gold-300 calendar, clock and plus icons, and One way a gold-300 pill with ink text`, () => {
+      assert.deepEqual(c.card, ['""', INK, "none", "0px 0px 0px 0px", width < 1024 ? "16px" : "0px", "none"]);
+      assert.deepEqual(c.radius, [width < 1024 ? "16px" : "0px", "16px", "16px", "16px"]);
       assert.ok(c.edge.startsWith(`${GOLD_500} 0px 0px 0px 1px inset`), c.edge);
-      assert.equal(c.padding, width < 1024 ? "16px" : "12px 24px 24px");
+      assert.equal(c.padding, width < 1024 ? "16px" : "14px 24px 16px");
+      if (width >= 1024) assert.deepEqual(c.tab, ["absolute", INK, "14px 14px 0px 0px", `${GOLD_500} 1px 1px 0px 0px inset, ${GOLD_500} -1px 0px 0px 0px inset`, 1, 0]);
       assert.deepEqual(c.labels, [WHITE, WHITE]);
       assert.deepEqual(c.pins, Array(2).fill(['""', "16px", "16px", GOLD_300, true]));
       assert.deepEqual(c.icons, Array(4).fill(GOLD_300));
@@ -460,8 +467,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
         h1Left: box(".hero > h1").left, barLeft: box("#bk-search").left,
       };
     });
-    await check(`${engine} ${width}px: the headline and the two lines read ink, First Class the warm gold #946620, the pickup label white on the black card${width < 1024 ? ", and the header brand white on the ink header bar" : " and the header brand ink"}`, () => {
-      assert.deepEqual([m.h1, m.gold, ...m.tags, m.label, m.card], [INK, FIRST_CLASS, INK, INK, WHITE, INK]);
+    await check(`${engine} ${width}px: the headline reads ink, First Class the warm gold #946620, ${width < 1024 ? "the two lines ink" : "the service line gold-700"}, the pickup label white on the black card${width < 1024 ? ", and the header brand white on the ink header bar" : " and the header brand ink"}`, () => {
+      assert.deepEqual([m.h1, m.gold, ...m.tags, m.label, m.card], [INK, FIRST_CLASS, INK, width < 1024 ? INK : GOLD_700, WHITE, INK]);
       assert.deepEqual(width < 1024 ? [m.header, m.bar] : [m.header], width < 1024 ? [WHITE, INK] : [INK]);
     });
     if (width >= 1024) await check(`${engine} ${width}px: the headline lines up with the booking card`, () => assert.ok(Math.abs(m.h1Left - m.barLeft) < 1, `${m.h1Left} vs ${m.barLeft}`));
@@ -537,6 +544,12 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       assert.equal(f.pill, f.highlight);
       assert.deepEqual(f.pins, [f.text, f.text]);
     });
+    const tab = await p.evaluate(() => {
+      const t = document.getElementById("bk-mode"), cs = getComputedStyle(t), a = t.getBoundingClientRect(), b = document.querySelector(".hero__book > .bk").getBoundingClientRect();
+      return { sides: [cs.borderTopStyle, cs.borderRightStyle, cs.borderBottomStyle, cs.borderLeftStyle], left: a.left - b.left, joint: a.bottom - b.top };
+    });
+    await check(`${engine}: with forced colors at 1440 the trip type tab keeps its outline on top and both sides, open into the bar and flush with its left edge`, () =>
+      assert.deepEqual(tab, { sides: ["solid", "solid", "none", "solid"], left: 0, joint: 2 }));
     await ctx.close();
     const fc = await browser.newContext({ viewport: { width: 390, height: 844 }, forcedColors: "active" });
     const q = await fc.newPage();

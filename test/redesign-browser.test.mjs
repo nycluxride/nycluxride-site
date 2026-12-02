@@ -534,6 +534,7 @@ for (const [width, sel, where] of [[1024, ".site-header__desk .tel--wa span", "h
 }
 
 const TRANSPARENT = "rgba(0, 0, 0, 0)";
+const CREAM = "rgb(251, 248, 242)";
 const heroBoxes = (p) =>
   p.evaluate(() => {
     const box = (s) => {
@@ -569,12 +570,13 @@ const wide = await open({ viewport: { width: 1440, height: 900 } });
 await wide.goto(`${base}/`, { waitUntil: "load" });
 await wide.evaluate(() => document.fonts.ready);
 const w1 = await heroBoxes(wide);
-check("/: at 1440x900 the hero photo spans the viewport width and the hero height under a transparent header that shows Book a car, since Book your ride starts below the first screen", () => {
+check("/: at 1440x900 the framed hero photo sits right of the headline, ends with the booking bar and starts under a header painted the same cream as the hero that shows Book a car, and Book your ride is in the first screen", () => {
   assert.ok(w1.form, "no form#book-form alone in .hero__book right after the two promises");
-  assert.ok(Math.abs(w1.photo.left) <= 0.5 && Math.abs(w1.photo.width - w1.vw) <= 0.5, `photo ${w1.photo.left} to ${w1.photo.right}, viewport ${w1.vw}`);
-  assert.ok(Math.abs(w1.photo.top - w1.hero.top) <= 0.5 && Math.abs(w1.photo.height - w1.hero.height) <= 0.5, "the photo does not cover the hero");
-  assert.equal(w1.hdrBg, TRANSPARENT);
-  assert.ok(w1.view.top >= 900, `Book your ride starts at ${w1.view.top}`);
+  assert.ok(w1.photo.left >= w1.h1.right + 32 && Math.abs(w1.photo.right - w1.bar.right) <= 0.5, `photo ${w1.photo.left} to ${w1.photo.right}, headline ends at ${w1.h1.right}, bar ends at ${w1.bar.right}`);
+  assert.ok(w1.photo.top >= w1.header.bottom && w1.photo.bottom <= w1.bar.top, `photo ${w1.photo.top} to ${w1.photo.bottom}, header ends at ${w1.header.bottom}, bar starts at ${w1.bar.top}`);
+  assert.equal(w1.mask, "none");
+  assert.equal(w1.hdrBg, CREAM);
+  assert.ok(w1.view.bottom <= 900 && w1.bar.bottom <= 900, `Book your ride ends at ${w1.view.bottom}, the bar at ${w1.bar.bottom}`);
   assert.equal(w1.btn, "visible");
 });
 check("/: at 1440x900 the hero keeps its twin hidden, no caption chip, and no #bk-help (the booking flow carries no help row, owner change)", () => {
@@ -591,6 +593,25 @@ check("/: after scrolling 1000px the header is no longer transparent and shows B
   assert.notEqual(w2.hdrBg, TRANSPARENT);
   assert.equal(w2.btn, "visible");
 });
+for (const [width, height] of [[1366, 657], [1440, 790], [1920, 969]]) {
+  const p = await open({ viewport: { width, height } });
+  await p.goto(`${base}/`, { waitUntil: "load" });
+  await p.evaluate(() => document.fonts.ready);
+  const seen = [];
+  for (const y of [0, 8, 30, 49, 70, 90]) {
+    await p.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), y);
+    await p.waitForTimeout(250);
+    const s = await heroBoxes(p);
+    const a = /rgba\([^)]*,\s*([\d.]+)\)$/.exec(s.hdrBg);
+    seen.push([y, s.photo.top < s.header.bottom, a ? +a[1] : 1]);
+  }
+  check(`/: at ${width}x${height} the framed photo never slides under a see-through header: whenever it reaches the header, the header is at least 92% opaque`, () => {
+    assert.equal(seen[0][1], false, "the photo starts under the header at the top of the page");
+    assert.ok(seen.some(([, under]) => under), "no scroll offset puts the photo under the header, so this check proves nothing");
+    assert.deepEqual(seen.filter(([, under, alpha]) => under && alpha < 0.92), [], JSON.stringify(seen));
+  });
+  await p.close();
+}
 for (const [width, height] of [[1280, 1000], [1331, 1000], [1024, 1366], [1366, 1024], [1440, 900], [1920, 1080]]) {
   const p = await open({ viewport: { width, height } });
   const at = async (y) => {
@@ -611,11 +632,13 @@ for (const [width, height] of [[1280, 1000], [1331, 1000], [1024, 1366], [1366, 
   const again = await heroBoxes(p);
   const near = await at(top.h1.top - top.header.bottom - 7);
   const down = await at(200);
-  check(`/: at ${width}x${height} the header stays transparent over the hero photo for the first 4px of scroll and after a reload there, and turns solid before the headline comes within 8px of it`, () => {
+  const framed = width >= 1024 && width / height >= 4 / 3;
+  check(`/: at ${width}x${height} the header stays ${framed ? "the same cream as the hero, above the framed photo," : "transparent over the hero photo"} for the first 4px of scroll and after a reload there, and turns solid before the headline comes within 8px of it`, () => {
     for (const s of [top, four, again]) {
       assert.ok(!s.scrolled, "html has is-scrolled at the top of the page");
-      assert.equal(s.hdrBg, TRANSPARENT);
-      assert.ok(s.photo.top <= s.header.top + 0.5 && s.img.top <= s.header.top + 0.5, `the photo starts at ${s.photo.top} and its image at ${s.img.top}, below the header top ${s.header.top}`);
+      assert.equal(s.hdrBg, framed ? CREAM : TRANSPARENT);
+      if (framed) assert.ok(s.photo.top >= s.header.bottom + 8 && Math.abs(s.img.top - s.photo.top) <= 0.5, `the photo starts at ${s.photo.top} and its image at ${s.img.top}, less than 8px under the header that ends at ${s.header.bottom}`);
+      else assert.ok(s.photo.top <= s.header.top + 0.5 && s.img.top <= s.header.top + 0.5, `the photo starts at ${s.photo.top} and its image at ${s.img.top}, below the header top ${s.header.top}`);
       assert.ok(s.h1.top >= s.header.bottom + 8, `the h1 starts at ${s.h1.top}, less than 8px under the header that ends at ${s.header.bottom}`);
     }
     for (const s of [near, down]) {
@@ -644,10 +667,10 @@ await wide.evaluate(() => {
 });
 await wide.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const w3 = await heroBoxes(wide);
-check("/: when the form grows by 300px the figure still covers the whole hero and the photo fades into the floor", () => {
+check("/: when the form grows by 300px the framed photo keeps its place and size, unfaded, and the bar grows down from where it was", () => {
   assert.ok(w3.book.height >= w1.book.height + 290, `the form did not grow (${w1.book.height} to ${w3.book.height})`);
-  assert.match(w3.mask, /linear-gradient\(rgb\(0, 0, 0\) calc\(100% - 24px\), rgba\(0, 0, 0, 0\)\)/);
-  assert.ok(Math.abs(w3.photo.height - w3.hero.height) <= 0.5 && Math.abs(w3.photo.top - w3.hero.top) <= 0.5, `photo ${w3.photo.height}, hero ${w3.hero.height}`);
+  assert.equal(w3.mask, "none");
+  assert.deepEqual([w3.photo.top, w3.photo.left, w3.photo.width, w3.photo.height, w3.bar.top].map(Math.round), [w1.photo.top, w1.photo.left, w1.photo.width, w1.photo.height, w1.bar.top].map(Math.round));
 });
 const chain = await wide.evaluate(() => {
   const out = [];
@@ -715,11 +738,13 @@ const nojsWide = await browser.newContext({ viewport: { width: 1440, height: 900
   const p = await nojsWide.newPage();
   await p.goto(`${base}/`, { waitUntil: "load" });
   const n0 = await heroBoxes(p);
-  check("/: without javascript at 1440 the header is solid with Book a car and every word of the hero sits on the floor below the photo band", () => {
+  check("/: without javascript at 1440 the header is solid with Book a car, the headline sits left of the framed photo and the form starts below it", () => {
     assert.equal(n0.hdrBg, "rgb(255, 255, 255)");
     assert.equal(n0.btn, "visible");
     assert.ok(n0.hero.top >= n0.header.bottom - 0.5, `hero ${n0.hero.top}, header ${n0.header.bottom}`);
-    assert.ok(n0.h1.top >= n0.photo.bottom - 24 - 0.5, `h1 ${n0.h1.top}, band ${n0.photo.bottom}`);
+    assert.ok(n0.photo.top - n0.header.bottom <= 32.5, `the photo starts ${Math.round(n0.photo.top - n0.header.bottom)}px under the header`);
+    assert.ok(n0.h1.right + 32 <= n0.photo.left && n0.h1.top >= n0.photo.top && n0.h1.bottom <= n0.photo.bottom, `h1 ${JSON.stringify(n0.h1)}, photo ${JSON.stringify(n0.photo)}`);
+    assert.ok(n0.book.top >= n0.photo.bottom, `the form starts at ${n0.book.top}, the photo ends at ${n0.photo.bottom}`);
   });
 }
 await nojsWide.close();
