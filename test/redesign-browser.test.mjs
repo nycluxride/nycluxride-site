@@ -12,7 +12,7 @@ function discover() {
   const skipped = [];
   const walk = (dir, prefix) => {
     for (const name of readdirSync(dir)) {
-      if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "cdn-cgi"].includes(name)) continue;
+      if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "portal", "cdn-cgi"].includes(name)) continue;
       const full = join(dir, name);
       if (statSync(full).isDirectory()) walk(full, `${prefix}${name}/`);
       else if (name.endsWith(".html")) {

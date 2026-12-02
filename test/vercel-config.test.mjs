@@ -162,7 +162,7 @@ test("vercel's transformed routes send one identical Content-Security-Policy on 
 });
 
 test("the 83 payment pages use one header rule each with the same policy text in vercel.json", () => {
-  const rules = (config.headers || []).filter((h) => h.headers.some((x) => x.key === "Content-Security-Policy"));
+  const rules = (config.headers || []).filter((h) => h.headers.some((x) => x.key === "Content-Security-Policy") && !h.source.startsWith("/portal"));
   assert.deepEqual(rules.map((r) => r.source).sort(), [...PAYMENT_PAGES].sort());
   const values = new Set(rules.map((r) => r.headers.find((x) => x.key === "Content-Security-Policy").value));
   assert.equal(values.size, 1);
@@ -223,7 +223,7 @@ test("vercel's transformed routes send 301 for the short paths and nothing for t
 test("the Speculation-Rules header points every page at /assets/speculation.json, and the rules file is served as speculation rules for an hour", () => {
   const rule = (config.headers || []).find((h) => h.headers.some((x) => x.key === "Speculation-Rules"));
   assert.ok(rule, "no Speculation-Rules header rule");
-  assert.equal(rule.source, "/((?!api/|assets/|fleet/).*)");
+  assert.equal(rule.source, "/((?!api/|assets/|fleet/|portal(?:/|$)).*)");
   assert.deepEqual(rule.headers, [{ key: "Speculation-Rules", value: '"/assets/speculation.json"' }]);
   const file = (config.headers || []).find((h) => h.source === "/assets/speculation.json");
   assert.ok(file, "no header rule for /assets/speculation.json");
@@ -231,7 +231,7 @@ test("the Speculation-Rules header points every page at /assets/speculation.json
   const { routes } = getTransformedRoutes(config);
   const sends = (path) => routes.filter((r) => r.headers && "Speculation-Rules" in r.headers && new RegExp(r.src).test(path)).length;
   for (const path of ["/", "/book", "/rates", "/locations/manhattan", "/blog/jfk-lga-ewr-airport-transfer-guide-april-17"]) assert.equal(sends(path), 1, path);
-  for (const path of ["/api/book", "/assets/lux.css", "/fleet/gmc-denali-300.webp"]) assert.equal(sends(path), 0, path);
+  for (const path of ["/api/book", "/assets/lux.css", "/fleet/gmc-denali-300.webp", "/portal", "/portal/ride", "/portal/portal.js"]) assert.equal(sends(path), 0, path);
 });
 
 test("assets/speculation.json prefetches same-site documents only, never prerenders, and skips the API, the confirmation page and new-tab or download links", () => {
@@ -249,23 +249,24 @@ test(".vercelignore does not exclude api/", () => {
   assert.deepEqual(lines.filter((l) => /^\/?api(\/.*)?$/.test(l)), []);
 });
 
-test("the files in api/ without a leading underscore are exactly book, flight, places, ride-reminders, route, seo-weekly and stripe-webhook", () => {
-  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
+test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, ride-reminders, route, seo-weekly and stripe-webhook", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
 });
 
 test("every api route answers no-store through the /api rule", () => {
-  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders"]) {
+  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders", "/api/portal", "/api/portal-sweep"]) {
     const values = (config.headers || []).filter((h) => pathToRegexp(h.source).test(path)).flatMap((h) => h.headers.filter((x) => x.key === "Cache-Control").map((x) => x.value));
     assert.deepEqual(values, ["no-store"], path);
   }
 });
 
-test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 21:00 UTC every day, 4 PM in New York in winter and 5 PM in summer, and their routes exist", () => {
+test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 21:00 UTC every day, 4 PM in New York in winter and 5 PM in summer, the portal sweep at minute 15 of every hour, and their routes exist", () => {
   assert.deepEqual(config.crons, [
     { path: "/api/seo-weekly", schedule: "0 13 * * 1" },
     { path: "/api/ride-reminders", schedule: "0 21 * * *" },
+    { path: "/api/portal-sweep", schedule: "15 * * * *" },
   ]);
-  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
+  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
 });
 
 test("the one-time owner update email is gone: no route, no cron, no test file and no run-all entry, while the search email and the ride reminders stay", () => {
@@ -277,9 +278,9 @@ test("the one-time owner update email is gone: no route, no cron, no test file a
   for (const name of ["seo-weekly", "ride-reminders", "search-fixes", "quotes"]) assert.ok(runAll.includes(`"${name}",`), name);
 });
 
-test("every cron fits the Hobby plan: at most 100 jobs, each with a fixed minute and hour, so it runs at most once a day", () => {
+test("every cron fits the Pro plan: at most 100 jobs, each with a fixed minute, the site's own crons at a fixed hour so they run at most once a day, and the portal sweep once an hour", () => {
   assert.ok(config.crons.length <= 100);
-  for (const { schedule } of config.crons) assert.match(schedule, /^\d{1,2} \d{1,2} \* \* [\d*]$/, schedule);
+  for (const { path, schedule } of config.crons) assert.match(schedule, path === "/api/portal-sweep" ? /^\d{1,2} \* \* \* \*$/ : /^\d{1,2} \d{1,2} \* \* [\d*]$/, schedule);
 });
 
 const shippedText = (() => {
