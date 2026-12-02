@@ -135,7 +135,13 @@ async function bags(page, large, small, medium = 0) {
 const openBags = (page) => page.click("#bk-xr-bags-b").then(() => page.waitForFunction(() => document.getElementById("bk-xr-bags-d").open));
 const doneBags = (page) => page.click("#bk-xr-bags-d .bk-xr__done");
 const SPRINTER_CARDS = ["sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"];
-const pick = (page, card) => page.click(`label[for="bk-c-${card}"]`);
+const view = async (page, card) => {
+  if (/^sprinter-(luxury-jet|presidential|limo|white-limo)$/.test(card) && (await page.isVisible("#bk-sx"))) await page.click("#bk-sx");
+};
+const pick = async (page, card) => {
+  await view(page, card);
+  return page.click(`label[for="bk-c-${card}"]`);
+};
 const noteShown = (page) => page.evaluate(() => { const n = document.getElementById("bk-bagfit"); return !n.hidden && n.offsetHeight > 0; });
 const cls = (page) => page.evaluate(() => [window.__cls, window.__shifts]);
 const waText = async (page) => decodeURIComponent((await page.getAttribute(".site-footer a[data-wa]", "href")).split("?text=")[1] || "");
@@ -175,6 +181,7 @@ const status = (page) => page.textContent("#bk-status");
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 async function pickStill(page, cls) {
   const sel = `label[for="bk-c-${cls}"]`;
+  await view(page, cls);
   await page.locator(sel).scrollIntoViewIfNeeded();
   const top = () => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().top, sel);
   const before = await top();
@@ -437,13 +444,15 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
 for (const [width, height] of [[1024, 768], [1280, 800], [1366, 768]]) {
   const ctx = await context({ width, height });
-  await check(`BG12 ${width} by ${height}: the Bags row sits in the passengers and luggage card above the cars and its popover keeps each size name on its stepper row with the steppers lined up, ${width >= 1280 ? "the first four class prices stay inside the first screen and " : ""}the other prices follow below, with CLS 0 and no horizontal scroll`, async () => {
+  await check(`BG12 ${width} by ${height}: the Bags row sits in the passengers and luggage card above the cars and its popover keeps each size name on its stepper row with the steppers lined up, ${width >= 1280 ? "the first four class prices stay inside the first screen and " : ""}the other prices and the 4 more Sprinters row follow below, with CLS 0 and no horizontal scroll`, async () => {
     const page = await options(ctx);
     await page.evaluate(() => scrollTo(0, 0));
     const r = await layout(page);
     sheetRows(r, 40);
-    const prices = await page.$$eval(".bk-card__price", (o) => o.map((x) => Math.round(x.getBoundingClientRect().bottom)));
-    assert.ok(prices.length === 10 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
+    const prices = await page.$$eval(".bk-card__price", (o) => o.filter((x) => x.checkVisibility()).map((x) => Math.round(x.getBoundingClientRect().bottom)));
+    assert.ok(prices.length === 6 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
+    const more = await page.evaluate(() => { const b = document.getElementById("bk-sx"); return [b.checkVisibility(), /^4 more Sprinters, from \$[\d,]+\.\d\d$/.test(b.textContent), Math.round(b.getBoundingClientRect().top)]; });
+    assert.ok(more[0] && more[1] && more[2] >= prices[5], `the 6 visible rows end with the Executive Sprinter, then the 4 more Sprinters row: ${JSON.stringify(more)}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0, true);
     const [value, shifts] = await cls(page);
     assert.equal(value, 0, shifts.join(" | "));

@@ -259,6 +259,29 @@ async function noJsMenu(engine, browser) {
   await check(`${engine}: without JavaScript, Tab stays in the open full screen menu at 390x844 and 320x640 and never lands on the page behind it`, () => assert.deepEqual(behind, []));
 }
 
+async function rateGaps(engine, browser) {
+  const tight = [];
+  for (const width of [320, 360, 390]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    const p = await ctx.newPage();
+    await p.goto(base + "/rates", { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    const gaps = await p.evaluate(() => [...document.querySelectorAll("#airport-rates tbody tr")].flatMap((tr) => {
+      const range = document.createRange();
+      const figs = [...tr.cells].filter((c) => c.getClientRects().length).map((c) => [...c.childNodes].find((n) => n.textContent.includes("$"))).filter(Boolean).map((n) => {
+        range.selectNodeContents(n);
+        const b = range.getBoundingClientRect();
+        return { l: b.left, r: b.right, t: b.top, text: n.textContent.trim() };
+      });
+      return figs.slice(1).map((f, i) => [f.l - figs[i].r, Math.abs(f.t - figs[i].t), figs[i].text, f.text]);
+    }));
+    for (const [gap, rise, a, b] of gaps) if (rise < 4 && gap < 8) tight.push(`${width}px: ${a} and ${b} are ${gap.toFixed(1)}px apart`);
+    await ctx.close();
+  }
+  await check(`${engine}: at 320, 360 and 390 no two prices in a row of the airport table on /rates are closer than 8px`, () => assert.deepEqual(tight, []));
+}
+
 const chrome = await chromium.launch();
 await sweep("chromium", chrome);
 await maps("chromium", chrome);
@@ -267,6 +290,7 @@ await fleetTabs("chromium", chrome);
 await spacedHeader("chromium", chrome);
 await focusRows("chromium", chrome);
 await noJsMenu("chromium", chrome);
+await rateGaps("chromium", chrome);
 await chrome.close();
 for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   const b = await type.launch().catch(() => null);
@@ -281,6 +305,7 @@ for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   await spacedHeader(engine, b);
   await focusRows(engine, b);
   await noJsMenu(engine, b);
+  await rateGaps(engine, b);
   await b.close();
 }
 

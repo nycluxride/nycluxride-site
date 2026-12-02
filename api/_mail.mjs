@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
-import { CONTACT, SITE_ORIGIN, CHILD_SEATS, BAG_SIZES } from "./_rates.mjs";
+import { CONTACT, SITE_ORIGIN, CHILD_SEATS, BAG_SIZES, CANCEL_TIERS } from "./_rates.mjs";
 import { MAIL, CALENDAR, LABELS, POLICY, SEATS } from "./_copy.mjs";
-import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote } from "./_trip.mjs";
+import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, pickupDay, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote } from "./_trip.mjs";
 import { instanceBudget } from "./_http.mjs";
 import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
@@ -44,13 +44,17 @@ const STYLE = {
   h2: "margin:28px 0 8px;font-size:18px;line-height:1.3",
   table: "width:100%;border-collapse:collapse",
   th: "width:40%;padding:6px 16px 6px 0;text-align:left;vertical-align:top;font-weight:bold",
-  td: "padding:6px 0;text-align:left;vertical-align:top",
+  td: "padding:6px 0;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere",
   amount: "padding:6px 0;text-align:right;vertical-align:top;white-space:nowrap",
   rule: "border-top:1px solid #14181f",
   p: "margin:12px 0",
   list: "margin:12px 0;padding:0 0 0 24px",
   item: "margin:0 0 10px",
   link: "color:#0b4fa8;text-decoration:underline",
+  preheader: "display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#ffffff",
+  band: "margin:0 0 24px;padding:18px 16px;background-color:#0F1319;border-bottom:3px solid #C9A227;color:#FBF8F2;text-align:center;font-size:14px;line-height:1.2;font-weight:bold;letter-spacing:4px",
+  lead: "margin:0 0 16px;font-size:18px;line-height:1.4",
+  foot: "margin:28px 0 12px;padding:16px 0 0;border-top:1px solid #E6DFD2",
 };
 
 const text = (value) => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
@@ -143,7 +147,7 @@ function tripRows(b) {
     ...(b.hourly ? [] : [[L.stop1, placeText(f("stop1_text"))], [L.stop2, placeText(f("stop2_text"))], [L.to, placeText(f("to_text"))]]),
     [L.date, dated ? formatDate(f("date")) : ""],
     [L.time, dated ? fill(L.clock, { time: formatTime(f("time")) }) : ""],
-    [L.back, b.back ? fill(L.clock, { time: `${formatDate(f("return_date"))}, ${formatTime(f("return_time"))}` }) : ""],
+    [L.back, b.back ? fill(placeText(f("to_text")) ? L.backFrom : L.clock, { time: `${formatDate(f("return_date"))}, ${formatTime(f("return_time"))}`, place: placeText(f("to_text")) }) : ""],
     [L.backFlight, b.back ? f("return_flight") : ""],
     [L.passengers, f("passengers")],
     [L.bags, bagsOf(b)],
@@ -174,14 +178,14 @@ function whereText(b, leg) {
   const zone = f(`${end}_zone`);
   const airport = airportOf(spot, zone);
   const far = terminal57(spot, zone, f(`${end}_text`));
-  const flight = back ? "" : f("flight");
+  const flight = back ? f("return_flight") : f("flight");
   const o = b.other;
   const fbo = airport === "teb" || (localById(spot) || {}).kind === "fbo";
   const parts = [];
-  if (fbo) parts.push(o ? W.lobbyOther : W.lobby);
+  if (fbo) parts.push(!back && f("meet") === "1" ? (o ? W.lobbySignOther : W.lobbySign) : o ? W.lobbyOther : W.lobby);
   else if (airport && !back && f("meet") === "1") parts.push(o ? W.insideOther : W.inside, ...(far ? [o ? W.farCarOther : W.farCar] : []));
   else if (airport) parts.push(...(far ? [o ? W.terminalsOther : D.terminals] : LANDING_AIRPORTS.includes(airport) ? [o ? W.curbOther : W.curb] : []), o ? D.bagsOther : D.bags, ...(SIGN_AIRPORTS.includes(airport) ? [W.signs] : []));
-  else parts.push(back || b.hourly ? W.address : D.pickup);
+  else parts.push(back && placeText(f("to_text")) ? fill(W.returnAddress, { place: placeText(f("to_text")) }) : back || b.hourly ? W.address : D.pickup);
   if (airport && flight) parts.push(D.tracked, ...(b.hourly || !LANDING_AIRPORTS.includes(airport) ? [] : [W.landing]));
   if (b.hourly) parts.push(fill(D.hourly, { who: o ? D.them : D.you }), D.long);
   return parts.join(" ");
@@ -203,7 +207,7 @@ function whereBlocks(b, legs, ask) {
 
 function told(b) {
   return [
-    { steps: MAIL.steps },
+    { steps: b.field("short_notice") === "1" ? MAIL.stepsSoon : MAIL.steps },
     ...(b.busy ? [{ p: b.busy }] : []),
     ...whereBlocks(b, b.back ? ["a", "b"] : ["a"], true),
     ...(b.other ? [{ p: fill(MAIL.other, { name: b.field("passenger_name") || MAIL.thePassenger }) }] : []),
@@ -214,8 +218,8 @@ function told(b) {
   ];
 }
 
-function payment(b) {
-  return [{ prices: shownLines(b.receipt.lines).map((line) => [line.label, money(line.cents)]), total: b.total === null ? null : [MAIL.paid, money(b.total)] }, ...b.receipt.notes.map((note) => ({ p: note })), ...(b.receipt.summary ? [{ p: b.receipt.summary }] : [])];
+function payment(b, summary = true) {
+  return [{ prices: shownLines(b.receipt.lines).map((line) => [line.label, money(line.cents)]), total: b.total === null ? null : [MAIL.paid, money(b.total)] }, ...b.receipt.notes.map((note) => ({ p: note })), ...(summary && b.receipt.summary ? [{ p: b.receipt.summary }] : [])];
 }
 
 export function textOf(blocks) {
@@ -230,7 +234,7 @@ export function textOf(blocks) {
     else if (block.steps) out.push(...block.steps.map(row), "");
     else if (block.where) out.push(...block.where.map(([label, value]) => (label ? row([label, value]) : value)), "");
     else if (block.help) out.push(fill(MAIL.reminder.help, { phone: CONTACT.phone }), "");
-    else if (block.p) out.push(block.p, "");
+    else if (block.p || block.lead) out.push(block.p || block.lead, "");
     else if (block.change) out.push(block.change, `WhatsApp: ${CONTACT.whatsapp}`);
     else if (block.links) out.push(...block.links.map(row), "");
     else if (block.list) out.push(...block.list.map(([label, value], i) => `${i + 1}. ${label}\n   ${value}`), "");
@@ -244,6 +248,9 @@ export function htmlOf(title, blocks) {
   const whatsapp = (html) => html.replace("WhatsApp", link(CONTACT.whatsapp, "WhatsApp"));
   const cells = (label, value, style = STYLE.td) => `<tr><th scope="row" style="${STYLE.th}">${esc(label)}</th><td style="${style}">${esc(value).replace(/\n/g, "<br>")}</td></tr>`;
   const parts = [];
+  const pre = blocks.find((block) => block.preheader);
+  if (pre) parts.push(`<div style="${STYLE.preheader}">${esc(pre.preheader)}${"&#847;&zwnj;&nbsp;".repeat(90)}</div>`);
+  parts.push(`<div style="${STYLE.band}">${esc(MAIL.brand)}</div>`);
   for (const block of blocks) {
     if (block.notice) parts.push(`<p style="${STYLE.notice}"><strong>${esc(block.notice[0])}</strong> ${esc(block.notice[1])}</p>`);
     else if (block.h1) parts.push(`<h1 style="${STYLE.h1}">${esc(block.h1)}</h1>`);
@@ -255,11 +262,12 @@ export function htmlOf(title, blocks) {
     } else if (block.steps) parts.push(`<ol style="${STYLE.list}">${block.steps.map(([label, value]) => `<li style="${STYLE.item}"><strong>${esc(label)}</strong><br>${whatsapp(esc(value))}</li>`).join("")}</ol>`);
     else if (block.where) parts.push(...block.where.map(([label, value]) => `<p style="${STYLE.p}">${label ? `<strong>${esc(label)}</strong><br>` : ""}${whatsapp(esc(value))}</p>`));
     else if (block.help) parts.push(`<p style="${STYLE.p}">${whatsapp(esc(fill(MAIL.reminder.help, { phone: CONTACT.phone })).replace(esc(CONTACT.phone), link(CONTACT.tel, CONTACT.phone)))}</p>`);
+    else if (block.lead) parts.push(`<p style="${STYLE.lead}">${esc(block.lead)}</p>`);
     else if (block.p) parts.push(`<p style="${STYLE.p}">${esc(block.p)}</p>`);
     else if (block.change) parts.push(`<p style="${STYLE.p}">${whatsapp(esc(block.change).replace(CONTACT.email, link(`mailto:${CONTACT.email}`, CONTACT.email)))}</p>`);
     else if (block.links) parts.push(`<ul style="${STYLE.list}">${block.links.map(([label, href]) => `<li style="${STYLE.item}">${link(href, label)}</li>`).join("")}</ul>`);
     else if (block.list) parts.push(`<ol style="${STYLE.list}">${block.list.map(([label, value]) => `<li style="${STYLE.item}"><strong>${esc(label)}</strong><br>${esc(value)}</li>`).join("")}</ol>`);
-    else if (block.footer) parts.push(`<p style="${STYLE.p}">${esc(MAIL.brand)}<br>${link(CONTACT.tel, CONTACT.phone)}<br>${link(SITE_ORIGIN, SITE_ORIGIN.replace("https://", ""))}</p>`);
+    else if (block.footer) parts.push(`<p style="${STYLE.foot}">${esc(MAIL.brand)}<br>${link(CONTACT.tel, CONTACT.phone)}<br>${link(SITE_ORIGIN, SITE_ORIGIN.replace("https://", ""))}</p>`);
   }
   return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n</head>\n<body style="${STYLE.body}">\n<div style="${STYLE.wrap}">\n${parts.join("\n")}\n</div>\n</body>\n</html>\n`;
 }
@@ -277,12 +285,19 @@ export function bookingLetters(session, settings, now = Date.now()) {
   const id = (kind) => `${kind}.${createHash("sha256").update(`${session.id} ${kind}`).digest("hex").slice(0, 32)}`;
   const letters = [];
   if (b.email) {
-    const subject = `${prefix}${[fill(MAIL.subject, { ref: b.ref }), pickup].filter(Boolean).join(", ")}`;
-    const blocks = [...notice, { h1: MAIL.heading }, { h2: MAIL.trip }, { rows: trip }, { h2: MAIL.payment }, ...payment(b), ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
+    const data = metadataOf(session);
+    const { from, to } = subjectParts(data);
+    const subject = `${prefix}${fill(MAIL.subject, { details: [pickup, routeSummary(data, from, to), fill(MAIL.subjectRef, { ref: b.ref })].filter(Boolean).join(", ") })}`;
+    const day = pickupDay(f("date"), f("time"));
+    const lead = day && from ? fill(MAIL.lead, { when: day, from, ref: b.ref }) : fill(MAIL.leadRef, { ref: b.ref });
+    const night = overnight(f("date"), f("time"));
+    const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
+    const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, { h2: MAIL.payment }, ...payment(b, false), ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {
-    const subject = `${prefix}${ownerSubject(metadataOf(session), b.ref)}`;
+    const subject = `${prefix}${f("short_notice") === "1" ? MAIL.ownerSoon : ""}${ownerSubject(metadataOf(session), b.ref)}`;
     const customer = [[L.name, b.name], [L.email, b.email], [L.phone, b.phone], [L.reach, has(L.reaches, f("reach")) ? L.reaches[f("reach")] : ""]].filter(([, value]) => value);
     const passenger = b.other ? [[L.name, f("passenger_name")], [L.phone, f("passenger_phone")]].filter(([, value]) => value) : [];
     const stripe = b.intent ? [{ links: [[MAIL.stripe, `https://dashboard.stripe.com/${b.test ? "test/" : ""}payments/${b.intent}`]] }] : [];
@@ -303,6 +318,12 @@ export function bookingLetters(session, settings, now = Date.now()) {
     letters.push({ kind: "owner", to: settings.owners.map((address) => ({ name: "", address })), replyTo: b.email ? { name: b.name, address: b.email } : null, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("owner") });
   }
   return letters;
+}
+
+function overnight(date, time) {
+  if (!validDate(date) || !TIME.test(time) || time >= NIGHT_BEFORE) return "";
+  const eve = formatDate(new Date(nycToUtc(date, "00:00").getTime() - 43200000).toISOString().slice(0, 10)).split(", ").slice(0, 2).join(", ");
+  return fill(MAIL.reminder.overnight, { time: formatTime(time), eve });
 }
 
 function reminderRows(b, legs) {
@@ -335,13 +356,15 @@ export function reminderLetter(session, legs) {
   const f = b.field;
   const R = MAIL.reminder;
   const [date, time] = legs[0] === "b" ? [f("return_date"), f("return_time")] : [f("date"), f("time")];
-  const night = validDate(date) && TIME.test(time) && time < NIGHT_BEFORE;
-  const eve = night ? formatDate(new Date(nycToUtc(date, "00:00").getTime() - 43200000).toISOString().slice(0, 10)).split(", ").slice(0, 2).join(", ") : "";
+  const night = overnight(date, time);
   const subject = `${b.test ? MAIL.test : ""}${fill(night ? R.subjectNight : R.subject, { when: pickupWhen(date, time), ref: b.ref })}`;
+  const { from, to } = subjectParts(metadataOf(session));
+  const start = legs[0] === "b" ? to : from;
   const blocks = [
+    ...(start && TIME.test(time) ? [{ preheader: fill(night ? R.preheaderNight : R.preheader, { time: formatTime(time), from: start }) }] : []),
     ...(b.test ? [{ notice: MAIL.testNote }] : []),
     { h1: night ? R.headingNight : R.heading },
-    ...(night ? [{ p: fill(R.overnight, { time: formatTime(time), eve }) }] : []),
+    ...(night ? [{ p: night }] : []),
     ...whereBlocks(b, legs, false),
     ...(b.other ? [{ p: fill(R.other, { name: f("passenger_name") || MAIL.thePassenger }) }] : []),
     { h2: MAIL.trip },

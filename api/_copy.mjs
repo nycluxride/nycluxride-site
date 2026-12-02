@@ -16,7 +16,7 @@ const FEWER = Object.entries(SUV_SEATS.byPassengers).filter(([, n]) => n < SUV_S
 const FEWER_TEXT = FEWER.map(([p, n], i) => `${n || "none"} with ${p}${i ? "" : " passengers"}`);
 export const CHILD_LIMITS = {
   sedan: `An ${SMALL_CARS} car takes ${seatCount(SEDAN_SEATS.seats)}.`,
-  suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult, and needs at least ${SUV_SEATS.adults} adult. It takes ${FEWER_TEXT.slice(0, -1).join(", ")} and ${FEWER_TEXT.at(-1)}.`,
+  suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER_TEXT.slice(0, -1).join(", ")} and ${FEWER_TEXT.at(-1)}. Every car needs at least ${SUV_SEATS.adults} adult.`,
 };
 
 export const HEADINGS = {
@@ -47,7 +47,7 @@ export const REASONS = {
   "too-many-bags": { group: "bags", text: "Choose a bigger car to see its price and book online." },
   "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },
   "child-seats": { group: "phone", text: `An ${SMALL_CARS} takes ${seatCount(SEDAN_SEATS.seats)}, an SUV up to ${SUV_SEATS.seats}, fewer with ${FEWER[0][0]} or more passengers. Choose another car or send the trip.` },
-  adult: { group: "phone", text: `A ${SUV} or ${PREMIUM} needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Choose another car, or send us the trip.` },
+  adult: { group: "phone", text: `Every car needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Add an adult, or send us the trip.` },
   "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, a ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
   "sprinter-notice": { group: "sprinter", text: `We need ${SPRINTER_NOTICE_HOURS} hours to arrange a Sprinter. Choose a later pickup or another car, or send us the trip.` },
   "first-notice": { group: "first", text: `We need ${NOTICE_MINUTES.first} minutes to arrange ${CLASSES.first.name}. Choose a later pickup or another car, or send us the trip.` },
@@ -56,7 +56,7 @@ export const REASONS = {
   "short-notice": { group: "phone", text: `For a pickup within the next ${MIN_NOTICE_MINUTES} minutes, email info@nycluxride.com or message us on WhatsApp.` },
   "far-ahead": { group: "phone", text: "For a pickup or return more than a year from now, email info@nycluxride.com or message us on WhatsApp." },
 };
-export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link." };
+export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link.", busy: "Prices are busy right now. Try again in a minute.", options: "Prices didn't load. Try again, or send us the trip." };
 export const ERRORS = {
   form: { field: "form", text: "We couldn't read that request. Email the trip to info@nycluxride.com or send it on WhatsApp." },
   trip_type: { field: "trip_type", text: "Choose One way or By the hour." },
@@ -75,8 +75,8 @@ export const ERRORS = {
   "sprinter-hours": { field: "hours", text: "A Sprinter is booked for 4 hours or more." },
   "sprinter-notice": { field: "class", text: `${SPRINTER_AHEAD} Choose a later pickup or another car, or send us the trip.` },
   "first-notice": { field: "class", text: `${FIRST_AHEAD} Choose a later pickup or another car, or send us the trip.` },
-  flight: { field: "flight", text: "Type the flight number with letters and numbers only." },
-  return_flight: { field: "return_flight", text: "Type the return flight number with letters and numbers only." },
+  flight: { field: "flight", text: "Type the airline code and flight number, like BA 117." },
+  return_flight: { field: "return_flight", text: "Type the return airline code and flight number, like BA 117." },
   tip: { field: "tip", text: "Choose a gratuity from the list." },
   tip_amount: { field: "tip_amount", text: "Type the gratuity in whole dollars, or choose None." },
   rider: { field: "rider", text: "Choose who is riding." },
@@ -121,6 +121,7 @@ export const SEATS = {
 };
 const INCLUDED = "Tolls, airport fees and the service fee are included.";
 const CONFIRM = "We confirm your car and chauffeur in writing before your ride.";
+const CONFIRM_SOON = "Your pickup is soon. We'll confirm your car and chauffeur in writing shortly.";
 const CHANGE = POLICY.howTo.replace(/\.$/, " {ref}.");
 export const NOTES = {
   included: INCLUDED,
@@ -141,6 +142,7 @@ export const LABELS = {
   tollsShort: "Tolls",
   meet: "Meet and greet",
   meetDescription: "Inside the terminal with a name sign. Airport parking is charged after the ride.",
+  meetFbo: "In the FBO lobby with a name sign. Airport parking is charged after the ride.",
   seats: "Child seats ({count} x {price})",
   seatsAll: "Child seats",
   seatTypes: { toddler: "Child seats", infant: "Infant seats", booster: "Booster seats" },
@@ -187,6 +189,7 @@ export const CHECKOUT = {
   submitAirportTolled: "You pay the total shown today, including tolls and airport fees. Extra waiting, stops added during the ride and parking are charged to this card after the ride, with a receipt.",
   license: "Licensed by the NYC Taxi and Limousine Commission, base license {license}.",
   afterSubmit: `${CONFIRM} ${CHANGE}`,
+  afterSubmitSoon: `${CONFIRM_SOON} ${CHANGE}`,
 };
 export const MESSAGE = {
   intro: "Hi NYC LUX RIDE, I would like to book this trip.",
@@ -194,15 +197,20 @@ export const MESSAGE = {
 };
 export const MAIL = {
   brand: "NYC LUX RIDE",
-  subject: "Your NYC LUX RIDE booking {ref}",
+  subject: "Booked: {details}",
+  subjectRef: "ref {ref}",
   ownerSubject: "New booking {ref}",
+  ownerSoon: "Soon: ",
   textHeading: "NYC LUX RIDE booking",
   route: "{from} to {to}",
   routeReturn: "{from} to {to}, return {when}",
   routeHourly: "{hours} hours from {from}",
   test: "[TEST] ",
   testNote: ["Test booking.", "No real payment was taken."],
-  heading: "Payment received",
+  heading: "Your ride is booked",
+  lead: "{when} from {from}. Reference {ref}.",
+  leadRef: "Reference {ref}.",
+  preheaderPaid: "Paid {total}.",
   ownerHeading: "New booking {ref}",
   trip: "Your trip",
   ownerTrip: "Trip",
@@ -216,6 +224,10 @@ export const MAIL = {
   steps: [
     ["Paid", "Stripe emails your receipt with your reference."],
     ["Confirmed in writing", CONFIRM],
+  ],
+  stepsSoon: [
+    ["Paid", "Stripe emails your receipt with your reference."],
+    ["Confirmed in writing", CONFIRM_SOON],
   ],
   day: {
     label: "On the day",
@@ -242,6 +254,9 @@ export const MAIL = {
     insideOther: "Your chauffeur waits inside the terminal near baggage claim with a name sign and takes their bags.",
     lobby: "Your chauffeur meets you in the lobby or at the aircraft, subject to airport access and rules.",
     lobbyOther: "Your chauffeur meets them in the lobby or at the aircraft, subject to airport access and rules.",
+    lobbySign: "Your chauffeur meets you in the lobby or at the aircraft with a name sign, subject to airport access and rules.",
+    lobbySignOther: "Your chauffeur meets them in the lobby or at the aircraft with a name sign, subject to airport access and rules.",
+    returnAddress: "Your chauffeur comes to {place}.",
     signs: "Don't follow the Ride App Pick Up signs.",
     landing: "You get 45 minutes of free waiting after a domestic landing and 60 minutes after an international landing.",
     terminalsOther: "For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from their terminal.",
@@ -256,6 +271,8 @@ export const MAIL = {
     subjectNight: "Your ride tonight after midnight, {when}, NYC LUX RIDE booking {ref}",
     headingNight: "Your ride is tonight",
     overnight: "Your pickup is at {time}, after midnight on the night of {eve}.",
+    preheader: "Tomorrow at {time} from {from}",
+    preheaderNight: "Tonight after midnight, {time} from {from}",
     returnLeg: "Return ride",
     other: "Your chauffeur contacts {name} on the day of the ride.",
     help: "Call {phone} or message us on WhatsApp. We answer calls and messages 24 hours a day, every day.",
@@ -281,6 +298,7 @@ export const MAIL = {
     time: "Time",
     clock: "{time}, New York time",
     back: "Return",
+    backFrom: "{time}, New York time, from {place}",
     backFlight: "Return flight",
     passengers: "Passengers",
     vehicle: "Vehicle",

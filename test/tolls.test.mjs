@@ -591,12 +591,19 @@ await test("the fallback with a stop sends the stop as it was, in its place betw
   assert.deepEqual(sent[1].body.intermediates.map((item) => (item.location ? "cut" : item)), ["cut", stop]);
 });
 
-await test("when the fallback can not price every part it keeps today's behavior and logs a short reason: a Google error or a dropped call that never marks Google down, a part outside the table with no price, a table toll Google does not see, a detour of more than 2%, a wrong number of legs, and the booking shows no Tolls line and tolls after the ride", async () => {
+await test("when the fallback can not price every part it keeps today's behavior and logs a short reason: a part outside the table with no price, a table toll Google does not see, a detour of more than 2%, a wrong number of legs, and the booking shows no Tolls line and tolls after the ride, while a Google error or a dropped call never marks Google down and makes the route busy, so the booking answers busy and never drops the tolls", async () => {
   process.env.GOOGLE_MAPS_SERVER_KEY = "toll-test-key";
   const departure = nycToUtc("2026-11-09", "14:00");
+  for (const [answer, line] of [[{ status: 503 }, "route-tolls google 503"], [{ thrown: true }, "route-tolls google 0"]]) {
+    googleAnswers(answer);
+    const { value, lines } = await logged(() => computeRoute(OWNER_ENDS, departure, null));
+    assert.deepEqual([value, lines], [{ ok: false, status: 429 }, [line]], line);
+    assert.equal(googleUp(), true, line);
+  }
+  googleAnswers({ status: 503 });
+  const busy = await logged(() => run({ ...WEEKDAY, date: "2026-11-11" }, LATER));
+  assert.equal(busy.value.trip.busy, true, "a failed toll lookup makes the trip busy");
   const cases = [
-    [{ status: 503 }, "route-tolls google 503"],
-    [{ thrown: true }, "route-tolls google 0"],
     [{ legs: [SPLIT_LEGS[0], leg(2710, 48308, { travelAdvisory: { tollInfo: {} } })] }, "route-tolls unpriced leg 2/2 48308m plan njtp+pa,g"],
     [{ legs: [leg(2030, 36182), SPLIT_LEGS[1]] }, "route-tolls facility"],
     [{ total: Math.round(84490 * 1.03) }, "route-tolls detour"],
@@ -609,7 +616,7 @@ await test("when the fallback can not price every part it keeps today's behavior
     assert.deepEqual([value.ok, value.tolls, lines], [true, null, [line]], line);
     assert.equal(googleUp(), true, line);
   }
-  googleAnswers({ status: 503 });
+  googleAnswers({ legs: [leg(2030, 36182), SPLIT_LEGS[1]] });
   const { value } = await logged(() => priced({ ...WEEKDAY, date: "2026-11-10" }, LATER));
   const { trip, price } = value;
   assert.deepEqual([trip.legs[0].ride, price.tolls, price.estimate, price.notes, shownLines(price.lines).map((item) => item.label)], [{ tenths: 525, minutes: 79 }, 0, null, [POLICY.later.outside], ["Fare", "Service fee"]]);
@@ -1233,12 +1240,12 @@ await test("bookings on December 2 into New Jersey over the Lincoln Tunnel: 350 
   assert.deepEqual([home.trip.legs[0].ride.tolls, home.price.tolls], [2079, 2079]);
 });
 
-await test("the second Routes call has its own budget per instance: once 60 split calls are spent in the window, the route keeps today's behavior, logs route-tolls budget and Google is asked only once", async () => {
+await test("the second Routes call has its own budget per instance: once 120 split calls are spent in the window, the route answers busy instead of dropping the tolls, logs route-tolls budget and Google is asked only once", async () => {
   process.env.GOOGLE_MAPS_SERVER_KEY = "toll-test-key";
-  while (instanceBudget("route-split", 60));
+  while (instanceBudget("route-split", 120));
   const sent = googleAnswers();
   const { value, lines } = await logged(() => computeRoute(OWNER_ENDS, nycToUtc("2026-11-09", "14:00"), null));
-  assert.deepEqual([value.ok, value.minutes, value.miles, value.tolls, lines, sent.length], [true, 79, 52.5, null, ["route-tolls budget"], 1]);
+  assert.deepEqual([value, lines, sent.length], [{ ok: false, status: 429 }, ["route-tolls budget"], 1]);
   assert.equal(googleUp(), true);
   const priced = googleAnswers({ first: { travelAdvisory: { tollInfo: { estimatedPrice: [money("14", 790000000)] } } } });
   assert.deepEqual([(await computeRoute(OWNER_ENDS, nycToUtc("2026-11-09", "14:00"), null)).tolls, priced.length], [1479, 1]);

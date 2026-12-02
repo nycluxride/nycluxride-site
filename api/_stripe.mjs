@@ -171,7 +171,7 @@ export function metadataFor(input, price, ref) {
 
 function lineDescription(entry, i, trip, price, ref) {
   if (i === 0) return fareDescription(trip, ref);
-  if (entry.label === LABELS.meet) return LABELS.meetDescription;
+  if (entry.label === LABELS.meet) return trip.ends && trip.ends.from && trip.ends.from.zone === "teb" ? LABELS.meetFbo : LABELS.meetDescription;
   if (price.seats && entry.label === price.seatLabel) return `${seatText(trip)}.`;
   if (price.dogs && price.dogLabels.includes(entry.label)) return LABELS.dogDescription;
   if (price.tip && (entry.label === LABELS.gratuityAmount || entry.label === fill(LABELS.gratuity, { rate: price.tipPercent }))) return LABELS.gratuityDescription;
@@ -193,18 +193,18 @@ export function sessionParams(input, price, ref, settings, now, origin) {
     price_data: { currency: "usd", unit_amount: entry.cents, product_data: { name: entry.label, description: lineDescription(entry, i, trip, price, ref) } },
   }));
   const d = trip.details || {};
-  const afterSubmit = [TLC_BASE_LICENSE ? fill(CHECKOUT.license, { license: TLC_BASE_LICENSE }) : "", fill(CHECKOUT.afterSubmit, { ref })].filter(Boolean).join(" ");
   const metadata = metadataFor(trip, price, ref);
   const expires = Math.floor(Number(now) / 1000) + EXPIRES_AFTER_S;
   const pickup = nycToUtc(trip.date, trip.time).getTime();
   const short = pickup < (expires + PAID_NOTICE_MINUTES * 60) * 1000;
+  const afterSubmit = [TLC_BASE_LICENSE ? fill(CHECKOUT.license, { license: TLC_BASE_LICENSE }) : "", fill(short ? CHECKOUT.afterSubmitSoon : CHECKOUT.afterSubmit, { ref })].filter(Boolean).join(" ");
   if (short) metadata.short_notice = "1";
   return encodeForm({
     mode: "payment",
     ui_mode: "hosted_page",
     submit_type: "book",
     customer_creation: "always",
-    allowed_payment_method_types: ["card", "link"],
+    allowed_payment_method_types: ["card"],
     adaptive_pricing: { enabled: false },
     customer_email: d.email && emailOk(d.email) ? d.email : undefined,
     phone_number_collection: d.phone ? undefined : { enabled: true },
@@ -218,6 +218,7 @@ export function sessionParams(input, price, ref, settings, now, origin) {
     line_items: lineItems,
     payment_intent_data: {
       setup_future_usage: "off_session",
+      receipt_email: d.email && emailOk(d.email) ? d.email : undefined,
       description: intentDescription(trip, bookingData(metadata), ref),
       statement_descriptor_suffix: descriptorSuffix(trip),
       metadata,
@@ -256,8 +257,9 @@ export function createSession(params, key) {
   return call(SESSIONS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params.toString() }, key);
 }
 
-export function retrieveSession(id, key, timeout) {
-  return call(`${SESSIONS}/${encodeURIComponent(id)}`, { method: "GET", headers: {} }, key, timeout);
+export function retrieveSession(id, key, timeout, expand = []) {
+  const query = expand.length ? `?${new URLSearchParams(expand.map((path) => ["expand[]", path]))}` : "";
+  return call(`${SESSIONS}/${encodeURIComponent(id)}${query}`, { method: "GET", headers: {} }, key, timeout);
 }
 
 export function sessionsForIntent(intent, key, timeout) {

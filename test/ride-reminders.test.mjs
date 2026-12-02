@@ -451,7 +451,7 @@ await test("a round trip: the ride out is reminded the day before it, the return
   assert.deepEqual(sectionOf(outMail.text, MAIL.trip), ["Reference: 83558982", "Date: Sun, Nov 22, 2026", "Time: 7:30 AM, New York time", "Pickup: 350 5th Ave, New York, NY 10118", "Drop-off: John F. Kennedy (JFK), Terminal 4", "Vehicle: Business SUV", "Passengers: 2"]);
   assert.deepEqual(sectionOf(outMail.text, MAIL.where.heading), [MAIL.day.pickup]);
   assert.deepEqual(sectionOf(homeMail.text, MAIL.trip), ["Reference: 83558982", "Trip: Return ride", "Date: Sun, Nov 22, 2026", "Time: 6:00 PM, New York time", "Pickup: 350 5th Ave, New York, NY 10118", "Drop-off: John F. Kennedy (JFK), Terminal 4", "Vehicle: Business SUV", "Passengers: 2"]);
-  assert.deepEqual(sectionOf(homeMail.text, MAIL.where.heading), [MAIL.where.address], "a return picked up at an address says where, with no waiting promise");
+  assert.deepEqual(sectionOf(homeMail.text, MAIL.where.heading), [fill(MAIL.where.returnAddress, { place: "350 5th Ave, New York, NY 10118" })], "a return picked up at an address says where, with no waiting promise");
   assert.deepEqual(Object.keys(marks(out)), ["a"]);
   assert.deepEqual(Object.keys(marks(home)), ["b"]);
   smtp.messages.length = 0;
@@ -460,7 +460,7 @@ await test("a round trip: the ride out is reminded the day before it, the return
   assert.equal(sent().length, 1);
   assert.equal(back.headers.get("subject"), "Your ride tomorrow, Wed Nov 25, 6:00 PM, NYC LUX RIDE booking 83558982");
   assert.deepEqual(sectionOf(back.text, MAIL.trip), ["Reference: 83558982", "Trip: Return ride", "Date: Wed, Nov 25, 2026", "Time: 6:00 PM, New York time", "Pickup: John F. Kennedy (JFK), Terminal 4", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: DL 402", "Vehicle: Business SUV", "Passengers: 2"]);
-  assert.deepEqual(sectionOf(back.text, MAIL.where.heading), [`${MAIL.where.curb} ${MAIL.day.bags}`]);
+  assert.deepEqual(sectionOf(back.text, MAIL.where.heading), [`${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`], "a return flight is tracked, with its free waiting");
   assert.deepEqual(Object.keys(marks(out)).sort(), ["a", "b"]);
   assert.ok(marks(out).a.sent && marks(out).b.sent);
   smtp.messages.length = 0;
@@ -477,7 +477,7 @@ await test("a round trip out and back tomorrow gets one email with both pickups,
   assert.equal(sent().length, 2);
   const one = sent().find((m) => m.text.includes("LaGuardia"));
   assert.equal(one.headers.get("subject"), "Your ride tomorrow, Sun Nov 22, 9:00 AM, NYC LUX RIDE booking 83558982");
-  assert.deepEqual(sectionOf(one.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.where.signs}`]);
+  assert.deepEqual(sectionOf(one.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.where.signs} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
   assert.deepEqual(sectionOf(one.text, MAIL.trip), ["Reference: 83558982", "Date: Sun, Nov 22, 2026", "Time: 9:00 AM, New York time", "Pickup: 350 5th Ave, New York, NY 10118", "Drop-off: LaGuardia (LGA)", "Return: Sun, Nov 22, 2026, 8:00 PM, New York time", "Return flight: AA 101", "Vehicle: Business SUV", "Passengers: 2"]);
   assert.deepEqual(Object.keys(marks(both)), ["a", "b"]);
   assert.equal(marks(both).a.n, 1);
@@ -509,11 +509,12 @@ await test("skips: test mode, a session that is not live, a booking made less th
   assert.deepEqual(lines, ["reminders 2026-11-22 recent 1"]);
 });
 
-await test("skips, with the booking calendar on: a full refund marks the event CANCELLED and stops the reminder, so do a refunded amount of the whole payment and an event the owner deleted, a partial refund is still reminded, and a missing event is reminded", async () => {
+await test("skips, with the booking calendar on: a full refund marks the event CANCELLED and stops the reminder, so do a refunded amount of the whole payment or of half of it (a cancellation under 12 hours) and an event the owner deleted, a partial refund is still reminded, and a missing event is reminded", async () => {
   setEnv(liveEnv(GCAL));
   const full = paid(JFK);
   const fullTest = paid(JFK);
   const amount = paid(JFK);
+  const half = paid(JFK);
   const deleted = paid(JFK);
   const gone = paid(JFK);
   const partial = paid(JFK);
@@ -522,16 +523,40 @@ await test("skips, with the booking calendar on: a full refund marks the event C
   google.events.set(event(full).id, { ...event(full), summary: `${CALENDAR.cancelled}${event(full).summary}`, extendedProperties: { private: { nlrRefundedCents: String(JFK.total) } } });
   google.events.set(event(fullTest).id, { ...event(fullTest), summary: `${MAIL.test}${CALENDAR.cancelled}${event(fullTest).summary}` });
   google.events.set(event(amount).id, { ...event(amount), extendedProperties: { private: { nlrRefundedCents: String(JFK.total) } } });
+  google.events.set(event(half).id, { ...event(half), extendedProperties: { private: { nlrRefundedCents: String(Math.ceil(JFK.total / 2)) } } });
   google.events.set(event(deleted).id, { ...event(deleted), status: "cancelled" });
   google.events.set(event(gone).id, "gone");
   google.events.set(event(partial).id, { ...event(partial), description: `${fill(CALENDAR.partlyRefunded, { amount: "$20.00", total: "$185.00", date: "Nov 20, 2026" })}\n${event(partial).description}`, extendedProperties: { private: { nlrRefundedCents: "2000" } } });
   assert.equal((await run()).status, 200);
   assert.deepEqual(sent().map((m) => m.to[0]), ["ana.lopez@example.com", "ana.lopez@example.com"]);
-  for (const session of [full, fullTest, amount, deleted, gone]) assert.equal(stored(session)[MARK], undefined, session.id);
+  for (const session of [full, fullTest, amount, half, deleted, gone]) assert.equal(stored(session)[MARK], undefined, session.id);
   assert.ok(marks(partial).a.sent && marks(missing).a.sent);
   assert.deepEqual(google.calls.filter((c) => c.stage !== "events").map((c) => c.stage), ["sts", "iam"], "one Google token for the whole run");
   assert.ok(google.calls.filter((c) => c.stage === "events").every((c) => c.method === "GET" && c.auth === `Bearer ${ACCESS_TOKEN}`));
-  assert.deepEqual(lines, ["reminders 2026-11-22 sent 2 cancelled 5"]);
+  assert.deepEqual(lines, ["reminders 2026-11-22 sent 2 cancelled 6"]);
+});
+
+await test("skips a refunded ride with the calendar off too: the session is read with its payment's latest charge, and a refund of the whole payment, of 75% of it or of half of it (a cancellation under 12 hours) stops the reminder, while a 25% refund, a charge with nothing refunded and an unexpanded payment are reminded", async () => {
+  setEnv(liveEnv());
+  const charge = (session, refundedCents) => (stripe.sessions.get(session.id).payment_intent = { id: session.payment_intent, object: "payment_intent", latest_charge: { id: `ch_${session.id.slice(8, 24)}`, object: "charge", amount: JFK.total, amount_refunded: refundedCents } });
+  const full = paid(JFK);
+  const late = paid(JFK);
+  const half = paid(JFK);
+  const quarter = paid(JFK);
+  const none = paid(JFK);
+  const plain = paid(JFK);
+  charge(full, JFK.total);
+  charge(late, Math.ceil(JFK.total * 0.75));
+  charge(half, Math.ceil(JFK.total * 0.5));
+  charge(quarter, Math.round(JFK.total * 0.25));
+  charge(none, 0);
+  assert.equal((await run()).status, 200);
+  assert.equal(sent().length, 3);
+  for (const session of [full, late, half]) assert.equal(stored(session)[MARK], undefined, session.id);
+  for (const session of [quarter, none, plain]) assert.ok(marks(session).a.sent, session.id);
+  const reads = stripe.calls.filter((c) => c.method === "GET" && c.path.startsWith("/v1/checkout/sessions/"));
+  assert.ok(reads.length >= 6 && reads.every((c) => new URLSearchParams(c.search).getAll("expand[]").join() === "payment_intent.latest_charge"), reads.map((c) => c.search).join(" "));
+  assert.deepEqual(lines, ["reminders 2026-11-22 sent 3 refunded 3"]);
 });
 
 await test("with the calendar on but unreadable, a ride is never reminded on a guess: a refused token, a failed event read and a bad calendar setting leave it for the catch-up run", async () => {
@@ -823,6 +848,16 @@ await test("a pickup just after midnight says tonight, with the evening it falls
   assert.ok(morning.text.startsWith("Your ride is tomorrow\n\nWhere to meet your chauffeur\n"));
   const monthEnd = reminderLetter(paid(NIGHT, { metadata: { date: "2027-01-01", time: "01:15" } }), ["a"]);
   assert.ok(monthEnd.text.includes("\nYour pickup is at 1:15 AM, after midnight on the night of Thu, Dec 31.\n"));
+});
+
+await test("a reminder opens with a hidden preheader that says when and where, tomorrow at the time from the pickup, tonight after midnight for a night pickup, and from the return pickup on a return leg, padded so no body text runs into the inbox snippet, before the brand band in ink and cream", () => {
+  setEnv();
+  const PAD = "\u034f\u200c\u00a0".repeat(90);
+  const pre = (letter) => { const doc = checkLetter(letter); const wrap = doc.body.firstElementChild; return [wrap.children[0].textContent, /^display:none;/.test(wrap.children[0].getAttribute("style")), wrap.children[1].textContent, /background-color:#0F1319;/.test(wrap.children[1].getAttribute("style"))]; };
+  assert.deepEqual(pre(reminderLetter(paid(JFK), ["a"])), [`Tomorrow at 3:30 PM from JFK${PAD}`, true, "NYC LUX RIDE", true]);
+  assert.deepEqual(pre(reminderLetter(paid(NIGHT), ["a"])), [`Tonight after midnight, 12:30 AM from 253 West 72nd Street${PAD}`, true, "NYC LUX RIDE", true]);
+  assert.deepEqual(pre(reminderLetter(paid(ROUND_HOME), ["b"])), [`Tomorrow at 6:00 PM from 350 5th Ave${PAD}`, true, "NYC LUX RIDE", true]);
+  assert.ok(!reminderLetter(paid(JFK), ["a"]).text.includes("Tomorrow at 3:30 PM"), "the preheader is only in the HTML");
 });
 
 await test("the 12 hour cutoff is set from 4 PM, so the 4 PM run and the 5 PM catch-up agree: a booking made 11.5 hours before 4 PM is counted recent by both, and one made 12 hours before is reminded once", async () => {

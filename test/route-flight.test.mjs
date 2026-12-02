@@ -7,6 +7,7 @@ import { FLIGHT_LOOKUP, FLIGHT_HORIZON_DAYS, FLIGHT_LIVE_HOURS, FLIGHT_DAILY, no
 import { signTicket, TICKET_TTL } from "../api/_ticket.mjs";
 import { nycToUtc } from "../api/_trip.mjs";
 import { localById } from "../api/_places.mjs";
+import { FREE_WAIT_MINUTES } from "../api/_rates.mjs";
 
 const SITE = "https://www.nycluxride.com";
 const SERVER_KEY = "test-server-key-SENTINEL";
@@ -384,12 +385,12 @@ await test("route and flight refuse cross-site, other types and bodies over 3072
   assert.deepEqual(Object.keys(await import("../api/flight.mjs")), ["POST"]);
 });
 
-const leg = ({ arrive = "JFK", date = DATE, time = "14:55", utc = `${date} 19:55Z`, revised, predicted, quality = ["Basic"], terminal = "4", status = "Expected", from = ["Dubai", "DXB"], to = "New York" } = {}) => ({
+const leg = ({ arrive = "JFK", date = DATE, time = "14:55", utc = `${date} 19:55Z`, revised, predicted, quality = ["Basic"], terminal = "4", status = "Expected", from = ["Dubai", "DXB"], to = "New York", country = "AE" } = {}) => ({
   number: "EK 201",
   status,
   lastUpdatedUtc: `${date} 09:12Z`,
   airline: { name: "Emirates", iata: "EK", icao: "UAE" },
-  departure: { airport: { iata: from[1], icao: "OMDB", name: "Dubai", municipalityName: from[0] }, scheduledTime: { utc: `${date} 05:30Z`, local: `${date} 09:30+04:00` }, terminal: "3" },
+  departure: { airport: { iata: from[1], icao: "OMDB", name: "Dubai", municipalityName: from[0], ...(country !== null && { countryCode: country }) }, scheduledTime: { utc: `${date} 05:30Z`, local: `${date} 09:30+04:00` }, terminal: "3" },
   arrival: {
     airport: { iata: arrive, icao: "KJFK", name: "New York John F Kennedy", municipalityName: to },
     scheduledTime: { ...(utc ? { utc } : {}), local: `${date} ${time}-05:00` },
@@ -422,7 +423,7 @@ await test("flight: the AeroDataBox call through API.Market, the key only in the
   assert.ok(!calls[0].url.includes(FLIGHT_KEY));
   assert.deepEqual(res.body, {
     kind: "ok",
-    flight: { airline: "Emirates", number: "EK 201", origin: { city: "Dubai", iata: "DXB" }, destination: { city: "New York", iata: "JFK" }, terminal: "4", scheduled: `${NEAR} 14:55`, estimated: `${NEAR} 15:10`, status: "Expected", updated: `${NEAR} 09:12Z` },
+    flight: { airline: "Emirates", number: "EK 201", origin: { city: "Dubai", iata: "DXB" }, destination: { city: "New York", iata: "JFK" }, terminal: "4", wait: 60, scheduled: `${NEAR} 14:55`, estimated: `${NEAR} 15:10`, status: "Expected", updated: `${NEAR} 09:12Z` },
   });
 });
 
@@ -447,6 +448,21 @@ await test("flight: the provider status reaches the browser as plain words, Unkn
     got[status] = (await lookupFlight(`EK${n++}`, date, "JFK", now)).flight.status;
   }
   assert.deepEqual(got, want);
+});
+
+await test("flight: the answer carries the free waiting minutes of FREE_WAIT_MINUTES from the origin country, domestic from the United States and its territories, international from any other country, and none when the country is missing or not a country code", async () => {
+  process.env.FLIGHT_API_KEY = FLIGHT_KEY;
+  const now = Date.now() + 2 * 86400000;
+  const date = NY_DATE.format(new Date(now + 3 * 86400000));
+  const want = { AE: FREE_WAIT_MINUTES.international, GB: FREE_WAIT_MINUTES.international, CA: FREE_WAIT_MINUTES.international, US: FREE_WAIT_MINUTES.domestic, PR: FREE_WAIT_MINUTES.domestic, VI: FREE_WAIT_MINUTES.domestic, us: 0, USA: 0, "": 0, none: 0 };
+  const got = {};
+  let n = 760;
+  for (const code of Object.keys(want)) {
+    reply = answer(200, [leg({ date, country: code === "none" ? null : code })]);
+    got[code] = (await lookupFlight(`EK${n++}`, date, "JFK", now)).flight.wait;
+  }
+  assert.deepEqual(got, want);
+  assert.deepEqual([FREE_WAIT_MINUTES.domestic, FREE_WAIT_MINUTES.international], [45, 60]);
 });
 
 await test(`flight: the estimate stays only for a Live revised arrival within ${FLIGHT_LIVE_HOURS} hours, judged at answer time, else only the scheduled time`, async () => {
@@ -579,7 +595,7 @@ await test(`FLIGHT_MOCK: EK201 at JFK or with no airport through the same live r
   const ok = (await flight({ number: "EK 201", date: NEAR, airport: "JFK" })).body;
   assert.deepEqual(ok, {
     kind: "ok",
-    flight: { airline: "Emirates", number: "EK 201", origin: { city: "Dubai", iata: "DXB" }, destination: { city: "New York", iata: "JFK" }, terminal: "4", scheduled: `${NEAR} 14:55`, estimated: `${NEAR} 15:10`, status: "Expected", updated: `${NEAR} 09:00Z` },
+    flight: { airline: "Emirates", number: "EK 201", origin: { city: "Dubai", iata: "DXB" }, destination: { city: "New York", iata: "JFK" }, terminal: "4", wait: 60, scheduled: `${NEAR} 14:55`, estimated: `${NEAR} 15:10`, status: "Expected", updated: `${NEAR} 09:00Z` },
   });
   assert.deepEqual((await flight({ number: "EK201", date: DATE, airport: "JFK" })).body, { kind: "ok", flight: { ...ok.flight, scheduled: `${DATE} 14:55`, estimated: "", updated: `${DATE} 09:00Z` } });
   assert.equal((await flight({ number: "EK201", date: DATE, airport: "" })).body.kind, "ok");

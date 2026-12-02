@@ -174,6 +174,7 @@ const settle = async (p) => {
     return img.complete && img.naturalWidth > 0;
   });
   await p.waitForTimeout(300);
+  await p.waitForFunction(() => document.querySelector(".hero__photo picture img").getAnimations().every((a) => a.playState !== "running"), null, { timeout: 5000 });
 };
 const DESK = [[1024, 640], [1024, 768], [1200, 600], [1280, 609], [1280, 650], [1280, 720], [1366, 657], [1366, 768], [1440, 790], [1440, 900], [1536, 730], [1920, 800], [1920, 950], [1920, 969], [1920, 1080], [2560, 1080], [2560, 1300], [2560, 1440]];
 const NATIVE = 2528 / 1696;
@@ -594,7 +595,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   await browser.close();
 }
 
-const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx199b/site");
+const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx204/site");
 if (!existsSync(join(REF, "index.html"))) console.log(`  ..   no reference build at ${REF}, set HERO_REF_SITE to compare the unchanged sizes pixel for pixel`);
 else {
   const ref = createServer((req, res) => {

@@ -83,8 +83,8 @@ check("index.html: a reviews band sits between From booking to pickup and Where 
   assert.equal(norm(rev.querySelector("h2#rev-h").textContent), "What riders say");
   const score = rev.querySelector(":scope > p.rev__score");
   assert.deepEqual([norm(score?.textContent), score?.querySelector("b").getAttribute("aria-hidden"), score?.querySelector(".rev__stars").getAttribute("role"), score?.querySelector(".rev__stars").getAttribute("aria-label"), score?.querySelectorAll(".rev__stars use[href='#i-star']").length], ["Google rating 5.0", "true", "img", "5.0 out of 5 stars", 5]);
-  const region = rev.querySelector(':scope > div.rev-scroll[role=region][tabindex="0"][aria-labelledby="rev-h"]');
-  assert.ok(region, "the reviews row is not a focusable region named by the heading");
+  const region = rev.querySelector(':scope > div.rev-scroll[role=region][tabindex="0"][aria-label="Review cards"]:not([aria-labelledby])');
+  assert.ok(region, "the reviews row is not a focusable region named Review cards, apart from the band the heading names");
   const cards = [...region.querySelectorAll(":scope > ul.rev[role=list] > li > figure.rev__card")];
   assert.deepEqual(cards.map((f) => [norm(f.querySelector("blockquote").textContent), norm(f.querySelector(".rev__who").firstChild.textContent), f.querySelector(".rev__by").textContent]), REVIEWS);
   assert.deepEqual(cards.map((f) => [f.querySelector(".rev__stars").getAttribute("role"), f.querySelector(".rev__stars").getAttribute("aria-label"), [...f.querySelectorAll(".rev__stars use")].map((u) => u.getAttribute("href")).join(" "), f.querySelector(".rev__by").getAttribute("aria-hidden")]), Array(7).fill(["img", "5 out of 5 stars", "#i-star #i-star #i-star #i-star #i-star", "true"]));
@@ -390,7 +390,7 @@ const PRELOADS = [...doc.querySelectorAll('head link[rel="preload"][as="image"]'
 const SOURCES = [...doc.querySelectorAll("main > section.hero > figure.hero__photo picture > source")];
 const SPLIT = "min(60vw, 709px)";
 check(`index.html: three hero preloads, for layout L sized ${SPLIT} like the framed photo, for 600 px and wider in layout P, and for screens under 600 px, each with the AVIF list of its source, and 1200w for 3x phones but nothing above 1400w under 600 px`, () => {
-  const L = "(min-width: 1024px) and (min-aspect-ratio: 4/3)";
+  const L = "(min-width: 928px) and (min-aspect-ratio: 4/3) and (min-height: 501px)";
   assert.deepEqual(PRELOADS.map((l) => [l.getAttribute("type"), l.getAttribute("media"), l.getAttribute("imagesizes"), l.getAttribute("fetchpriority")]), [
     ["image/avif", L, SPLIT, "high"],
     ["image/avif", `(min-width: 600px) and (not (${L}))`, "100vw", "high"],
@@ -407,7 +407,7 @@ check(`index.html: three hero preloads, for layout L sized ${SPLIT} like the fra
 
 check(`index.html + assets/${cssFile}: no wide stylesheet is linked, and ${SPLIT} is the framed photo's widest box in layout L, its share of the 1181px column, rounded up, so the photo never draws from a smaller file than it needs`, () => {
   assert.equal(doc.querySelectorAll('head link[rel="stylesheet"][href^="/assets/wide."]').length, 0);
-  const fit = block(css, "@media (min-width:1024px) and (min-aspect-ratio:4/3){");
+  const fit = block(css, "@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px){");
   const hero = parse(fit).find(([sel]) => sel === ".hero")?.[1] || "";
   const col = Number(hero.match(/--cw:min\((\d+)px,100cqi - var\(--gutter\) \* 2\)/)?.[1]);
   const share = Number(hero.match(/--pw:min\(var\(--cw\) \* ([\d.]+),/)?.[1]);

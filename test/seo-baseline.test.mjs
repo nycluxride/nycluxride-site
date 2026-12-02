@@ -64,7 +64,10 @@ function strip(value, keys) {
   return value;
 }
 
-const ALLOWED_LINK_CHANGES = {"fleet.html":[["/rates#business-suv","/rates#airport-suv"],["/rates#business-premium-suv","/rates#airport-premium"],["/rates#first-class","/rates#airport-first"],["/rates#sedan-electric","/rates#airport-sedan"],["/rates#luxury-sprinter","/rates#airport-sprinter"],["/rates#airport-sprinter","/rates#sprinter-airport-executive"]],"book.html":[["/rates#cancellation","/rates#policies"]],"index.html":[["/rates#cancellation","/rates#policies"],["/fleet#sedan-electric","/fleet#executive-sedan"]],"locations/jfk-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/laguardia-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/newark-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/teterboro-airport.html":[["/rates#cancellation","/rates#policies"]],"chauffeur-service-nyc.html":[["/rates#sedan-electric","/rates#executive-sedan"]],"black-car-service-brooklyn.html":[["/rates#sedan-electric","/rates#executive-sedan"]]};
+const ALLOWED_LINK_CHANGES = {"fleet.html":[["/rates#business-suv","/rates#airport-suv"],["/rates#business-premium-suv","/rates#airport-premium"],["/rates#first-class","/rates#airport-first"],["/rates#sedan-electric","/rates#airport-sedan"],["/rates#luxury-sprinter","/rates#airport-sprinter"],["/rates#airport-sprinter","/rates#sprinter-airport-executive"]],"book.html":[["/rates#cancellation","/rates#policies"]],"index.html":[["/rates#cancellation","/rates#policies"],["/fleet#sedan-electric","/fleet#executive-sedan"]],"locations/jfk-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/laguardia-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/newark-airport.html":[["/rates#cancellation","/rates#policies"]],"locations/teterboro-airport.html":[["/rates#cancellation","/rates#policies"]],"chauffeur-service-nyc.html":[["/rates#sedan-electric","/rates#executive-sedan"]],"black-car-service-brooklyn.html":[["/rates#sedan-electric","/rates#executive-sedan"]],"locations/bronx.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/brooklyn.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/financial-district.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/long-island-city.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/manhattan.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/midtown-manhattan.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/queens.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/soho.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/staten-island.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/upper-east-side.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]],"locations/upper-west-side.html":[["/rates#ewr","/book"],["/rates#jfk","/book"],["/rates#lga","/book"],["/rates#teb","/book"]]};
+
+const SLIM_FOOTER_LINKS = ["/black-car-service-brooklyn", "/car-service-with-car-seat-nyc", "/card-authorization", "/chauffeur-service-nyc", "/corporate-car-service-nyc", "/limousine-service-nyc", "/schedule"];
+const DROPPED_LINKS = { "book.html": SLIM_FOOTER_LINKS, "booking-confirmed.html": SLIM_FOOTER_LINKS };
 
 let failures = 0;
 function check(name, fn) {
@@ -94,7 +97,9 @@ for (const file of files) {
   check(`${file}: every internal link target of the baseline is still linked`, () => {
     const have = new Set(got.links);
     const swaps = new Map(ALLOWED_LINK_CHANGES[file] || []);
-    assert.deepEqual(want.links.filter((l) => !have.has(l) && !(swaps.has(l) && have.has(swaps.get(l)))), []);
+    const dropped = DROPPED_LINKS[file] || [];
+    assert.deepEqual(want.links.filter((l) => !have.has(l) && !(swaps.has(l) && have.has(swaps.get(l))) && !dropped.includes(l)), []);
+    for (const l of dropped) assert.ok(!have.has(l), `${l} is linked again, take it off the dropped list`);
   });
 }
 

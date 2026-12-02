@@ -314,7 +314,7 @@ await test("U7 one route: the drawn route answers path, points and a token whose
   assert.deepEqual(plain.body, { kind: "ok", minutes: 27, miles: 4.6, attribution: "Google Maps" }, "without the draw flag the answer keeps the release shape");
 });
 
-await test("U13 a trip with a stop priced by distance: the drawn route through the stop signs a token the options price reuses with no Routes call, the drawn options answer carries the path and a point for each end, and another stop or order computes afresh", async () => {
+await test("U13 a trip with a stop priced by distance: the drawn route through the stop signs a token the options price reuses with no Routes call, the drawn options answer carries the path and a point for each end, and another stop or order computes afresh and answers busy while Google fails", async () => {
   mock();
   const [from, to] = await pickTickets();
   const PARK = "200 Park Ave, New York, NY 10166";
@@ -331,7 +331,7 @@ await test("U13 a trip with a stop priced by distance: the drawn route through t
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 0, "no Routes call");
   assert.deepEqual([o.body.kind, o.body.classes.find((c) => c.class === "suv").total_cents], ["options", allIn("suv", 168) + STOP_FEE_CENTS]);
   const moved = await book(fields({ from_ticket: from, to_ticket: to, stop1_text: "350 5th Ave, New York, NY 10118", route: r.body.route }));
-  assert.deepEqual([moved.body.kind, moved.body.reason, calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length], ["quote", "stop-leg", 2], "the ride and its traffic-ignoring distance are asked afresh");
+  assert.deepEqual([moved.status, moved.body.kind, moved.body.code, calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length], [503, "error", "busy", 2], "the ride and its traffic-ignoring distance are asked afresh, and with Google failing the answer is busy, never the stop-leg request");
   assert.equal(JSON.parse(calls.at(-1).init.body).intermediates[0].address, "350 5th Ave, New York, NY 10118");
 });
 

@@ -269,6 +269,7 @@ for (const route of PAGES) {
   for (const w of [390, 1200, 1440]) {
     await page.setViewportSize({ width: w, height: 900 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || !(a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest(".hero__photo"))), null, { timeout: 5000 });
     const clipped = await page.evaluate(() => {
       const out = [];
       const scrollable = (el) => {
@@ -620,15 +621,18 @@ for (const [width, height] of [[1280, 1000], [1331, 1000], [1024, 1366], [1366, 
     await p.waitForTimeout(50);
     return heroBoxes(p);
   };
+  const still = () => p.waitForFunction(() => [...document.querySelectorAll(".hero__photo img")].every((i) => i.getAnimations().every((a) => a.playState !== "running")), null, { timeout: 5000 });
   await p.goto(`${base}/`, { waitUntil: "load" });
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(300);
+  await still();
   const top = await heroBoxes(p);
   const four = await at(4);
   await p.waitForTimeout(300);
   await p.reload({ waitUntil: "load" });
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(300);
+  await still();
   const again = await heroBoxes(p);
   const near = await at(top.h1.top - top.header.bottom - 7);
   const down = await at(200);
@@ -1279,10 +1283,12 @@ async function engineChecks(engine, b) {
       g.selectNodeContents(sp.previousSibling);
       const a = [...g.getClientRects()].pop();
       g.selectNodeContents(sp);
-      const s = [...g.getClientRects()];
-      return [Math.round(s[0].left - a.right), Math.round(s[0].top - a.top), s.length];
+      const s = [...g.getClientRects()], start = (() => { const r = document.createRange(); r.selectNodeContents(sp.previousSibling); return r.getClientRects()[0].left; })();
+      g.selectNodeContents(sp.nextSibling);
+      const n = g.getClientRects()[0], wrapped = s[0].top > a.top && Math.abs(s[0].left - start) <= 1;
+      return [wrapped ? 0 : Math.round(s[0].left - a.right), wrapped ? 0 : Math.round(s[0].top - a.top), s.length, Math.round(n.left - s[0].right), Math.round(n.top - s[0].top)];
     });
-    check(`${engine}: /limousine-service-nyc at ${width}: the steps' nowrap words run on in the sentence, unbroken`, () => assert.deepEqual(step, [0, 0, 1]));
+    check(`${engine}: /limousine-service-nyc at ${width}: the steps' nowrap words run on in the sentence, unbroken, right after the words before them or at the start of the next line of the sentence, with the words after them on the same line`, () => assert.deepEqual(step, [0, 0, 1, 0, 0]));
     await done(p);
   }
 
@@ -1317,9 +1323,9 @@ async function engineChecks(engine, b) {
       } catch (e) {
         words.error = String(e.message).split("\n")[0];
       }
-      check(`${engine}: /faq: child's seat finds the child seat answer and the children as passengers answer with its child seat limits, with either apostrophe, and driver finds the answers about the chauffeur's waiting, pickup and fees`, () => {
+      check(`${engine}: /faq: child's seat finds the child seat answer, the children as passengers answer with its child seat limits and the family answer with its car seat, with either apostrophe, and driver finds the answers about the chauffeur's waiting, pickup and fees`, () => {
         assert.equal(words.error, undefined);
-        assert.deepEqual([words["child's seat"], words["child’s seat"]], [["q-child-seats", "q-children-passengers"], ["q-child-seats", "q-children-passengers"]]);
+        assert.deepEqual([words["child's seat"], words["child’s seat"]], [["q-child-seats", "q-children-passengers", "q-family-car"], ["q-child-seats", "q-children-passengers", "q-family-car"]], "the family answer now names the car seat a child needs");
         assert.deepEqual(words.driver, ["q-hourly-service", "q-meet-and-greet", "q-flight-delay", "q-jfk-pickup-point", "q-complimentary-waiting", "q-waiting-charges", "q-no-show", "q-tolls-and-gratuity"]);
         assert.deepEqual(words["driver wait"], ["q-meet-and-greet", "q-flight-delay", "q-jfk-pickup-point", "q-complimentary-waiting", "q-waiting-charges", "q-no-show"]);
         assert.deepEqual(words["will the driver wait"], ["q-jfk-pickup-point", "q-waiting-charges"]);

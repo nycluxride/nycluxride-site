@@ -97,6 +97,12 @@ check("no page uses the retired rate board component", () => {
 });
 
 const AIRPORT_HOME = { "locations/jfk-airport.html": "jfk", "locations/laguardia-airport.html": "lga", "locations/newark-airport.html": "ewr", "locations/teterboro-airport.html": "teb" };
+const AIRPORT_LABELS = { jfk: "John F. Kennedy (JFK)", lga: "LaGuardia (LGA)", ewr: "Newark Liberty (EWR)", teb: "Teterboro (TEB)" };
+const ROUTE_HREF = (name) => {
+  const [from, to] = norm(name).split(" to ");
+  const side = AIRPORT_OF(from) ? ["pickup", AIRPORT_OF(from)] : ["dropoff", AIRPORT_OF(to)];
+  return `/book?${side[0]}=${encodeURIComponent(AIRPORT_LABELS[side[1]])}`;
+};
 const AIRPORT_OF = (name) => (/\bJFK\b/.test(name) ? "jfk" : /LaGuardia/.test(name) ? "lga" : /Newark/.test(name) ? "ewr" : /Teterboro/.test(name) ? "teb" : null);
 const T1_LABELS = ["Airport price", "Free waiting", "By the hour", "Child seats", "Booking ahead"];
 const T1_AIRPORT = ["Where we meet you", "Flight tracking", "Airport price", "Free waiting", "Child seats", "Booking ahead"];
@@ -135,7 +141,7 @@ for (const file of locations.filter((f) => AIRPORT_DISTANCE.includes(f) || OUTSI
 for (const file of locations.filter((f) => !AIRPORT_DISTANCE.includes(f) && !OUTSIDE.includes(f))) {
   const { document } = pages.get(file);
   const home = AIRPORT_HOME[file];
-  check(`${file}: ${home === "ewr" ? "one routes list of six trips from the city to this airport" : home ? "one routes list of six trips from this airport" : "airport routes cover the four airports"}, each row to its rates row, with no figures`, () => {
+  check(`${file}: ${home === "ewr" ? "one routes list of six trips from the city to this airport" : home ? "one routes list of six trips from this airport" : "airport routes cover the four airports"}, each row to the booking page that prices it, never the Times Square table, with no figures`, () => {
     const h = [...document.querySelectorAll("main h2")].find((n) => /^(Airport routes from|Routes into the city|Routes from LaGuardia|Routes from Teterboro|Routes to Newark from the city)/.test(n.textContent.trim()));
     assert.ok(h, "no airport routes heading");
     let n = h.nextElementSibling;
@@ -144,18 +150,19 @@ for (const file of locations.filter((f) => !AIRPORT_DISTANCE.includes(f) && !OUT
     const rows = [...n.querySelectorAll("a.ledger__row")];
     for (const r of rows) {
       assert.doesNotMatch(r.textContent, /\$\s*\d/);
-      assert.equal(norm(r.querySelector(".ledger__name .sr-only")?.textContent || ""), "rates", `${norm(r.textContent)}: no sr-only rates`);
-      const want = home || AIRPORT_OF(r.querySelector(".ledger__name").textContent);
-      assert.equal(r.getAttribute("href"), `/rates#${want}`, norm(r.textContent));
+      assert.equal(norm(r.querySelector(".ledger__name .sr-only")?.textContent || ""), ", see your price", `${norm(r.textContent)}: no sr-only see your price`);
+      assert.ok(home || AIRPORT_OF(r.querySelector(".ledger__name").textContent), `${norm(r.textContent)}: no airport`);
+      assert.equal(r.getAttribute("href"), ROUTE_HREF(r.querySelector(".ledger__name").textContent), norm(r.textContent));
     }
     if (home) {
       assert.equal(rows.length, 6);
-      if (home === "ewr") for (const r of rows) assert.match(norm(r.querySelector(".ledger__name").textContent), /^\S.* to Newark Liberty rates$/, "a row does not run from the city to Newark Liberty");
+      if (home === "ewr") for (const r of rows) assert.match(norm(r.querySelector(".ledger__name").textContent), /^\S.* to Newark Liberty, see your price$/, "a row does not run from the city to Newark Liberty");
       else for (const r of rows) assert.ok(norm(r.querySelector(".ledger__name").textContent).startsWith({ jfk: "JFK to ", lga: "LaGuardia to ", teb: "Teterboro to " }[home]), "a row starts at another airport");
       assert.equal(document.querySelectorAll("main ul.ledger").length, 1, "more than one routes list");
     } else {
       assert.ok(rows.length >= 4 && rows.length <= 5, `${rows.length} rows`);
-      assert.deepEqual([...new Set(rows.map((r) => r.getAttribute("href")))].sort(), ["/rates#ewr", "/rates#jfk", "/rates#lga", "/rates#teb"]);
+      assert.deepEqual([...new Set(rows.map((r) => new URL(r.getAttribute("href"), "https://www.nycluxride.com").pathname))], ["/book"]);
+      assert.deepEqual([...new Set(rows.map((r) => AIRPORT_OF(r.querySelector(".ledger__name").textContent)))].sort(), ["ewr", "jfk", "lga", "teb"]);
       for (const other of document.querySelectorAll("main ul.ledger")) {
         if (other === n) continue;
         for (const r of other.querySelectorAll("a.ledger__row")) assert.equal(AIRPORT_OF(r.querySelector(".ledger__name").textContent), null, `airport row left in the second list: ${norm(r.textContent)}`);
@@ -177,7 +184,7 @@ for (const file of locations) {
     assert.equal(aside.getAttribute("aria-labelledby"), "lf-h");
     assert.equal(h.nextElementSibling.tagName, "DL");
     assert.deepEqual([...aside.querySelectorAll(".facts--lead dt")].map((d) => norm(d.textContent)), T1_FOR(file, home));
-    assert.equal(norm(aside.querySelector(".eyebrow").textContent), "Nearby");
+    assert.equal(aside.querySelector(".eyebrow, .jumps"), null, "the compact box has no Nearby chips");
     assert.ok(aside.querySelector('a[href="/rates"]'), "no See all rates link");
     assert.ok(aside.querySelector('a[href="tel:+16467750556"]'), "no phone link");
     assert.ok([...aside.querySelectorAll("a[href]")].some(isBook), "no Book a car link");
@@ -231,6 +238,16 @@ for (const file of CLOSES) {
     assert.equal(close.querySelectorAll("dl").length, 0, "facts list in the close");
   });
 }
+
+check("no route row on any page opens an airport column of the Times Square price table: every airport route row goes to the booking page with its airport filled in and says see your price", () => {
+  let rows = 0;
+  for (const file of htmlFiles(ROOT)) {
+    const html = readFileSync(join(ROOT, file), "utf8");
+    assert.doesNotMatch(html, /class="ledger__row" href="\/rates#(jfk|lga|ewr|teb)"/, file);
+    rows += (html.match(/class="ledger__row" href="\/book\?(pickup|dropoff)=[^"]+"><span class="ledger__name">[^<]*<span class="sr-only">, see your price<\/span>/g) || []).length;
+  }
+  assert.equal(rows, 70);
+});
 
 if (failures) {
   console.error(`\n${failures} inner page assertion(s) failed`);

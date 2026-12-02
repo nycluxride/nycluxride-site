@@ -80,7 +80,8 @@ for (const file of pages) {
   const count = html.split(BOOK).length - 1;
   total += count + html.split('href="/book?').length - 1;
   if (!html.includes('<header class="site-header">')) continue;
-  check(`${file}: at least four links to /book`, () => assert.ok(count >= 4, `${count} links`));
+  const least = ["book.html", "booking-confirmed.html"].includes(file) ? 3 : 4;
+  check(`${file}: at least ${least} links to /book${least < 4 ? ", with the slim checkout footer" : ""}`, () => assert.ok(count >= least, `${count} links`));
 }
 
 check(`the site links to /book at least 248 times (${total})`, () => assert.ok(total >= 248, `${total} links`));

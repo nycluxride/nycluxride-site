@@ -112,7 +112,7 @@ await test("drive times under DRIVE_HOURS_FROM read in minutes as before, and fr
 
 for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS) {
   const cars = dated(normal);
-  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10, or minus $5 from December 10, in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, both booking emails and the ride reminder carry the trip with ${time}`, async () => {
+  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10, or minus $5 from December 10, in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, the owner booking email and the ride reminder carry the trip with ${time}`, async () => {
     mocked();
     const fields = { ...BASE, to_text: to };
     const options = await json({ ...fields, action: "options" });
@@ -156,7 +156,7 @@ for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS)
       const letters = bookingLetters(session, { owners: ["owner@example.com"] });
       assert.deepEqual(letters.map((l) => l.kind), ["customer", "owner"]);
       for (const letter of letters) {
-        assert.ok(letter.text.includes(`${time}.`) && letter.text.includes(`Drop-off: ${to}`), `${key} ${letter.kind}`);
+        assert.ok(letter.text.includes(`${time}.`) === (letter.kind === "owner") && letter.text.includes(`Drop-off: ${to}`), `${key} ${letter.kind}: the receipt summary with the miles and drive time is in the owner email, the rider email states the trip once`);
         assert.ok(letter.text.includes(`Paid: $${(price.total / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`), `${key} ${letter.kind}`);
         assert.ok(!letter.text.includes(CANADA_SWAP), `${key} ${letter.kind}`);
       }

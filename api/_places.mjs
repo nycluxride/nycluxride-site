@@ -138,6 +138,16 @@ export function clearMatch(text, item) {
   if (at < typed.length && main[at] && start(main[at], typed[at], true)) at++;
   return typed.slice(0, at).some((word) => !/^\d/.test(word)) && typed.slice(at).every((word, i) => /^\d{5}$/.test(word) || place.some((part) => start(part, word, at + i === typed.length - 1)));
 }
+const CITY_TOWNS = ["new york", "new york city", "nyc", "lic", "saint albans", "floral park", "bellerose", "rockaway point", "fort totten", "chelsea", "murray hill", "inwood", "washington heights", "nolita", "noho", "nomad", "yorkville", "koreatown", "theater district", "garment district", "meatpacking district", "seaport", "south street seaport", "alphabet city", "sutton place", "tudor city", "red hook", "kensington", "vinegar hill", "navy yard", "bed stuy", "prospect park south", "fort hamilton", "governors island", "randalls island", "randall's island", "wards island", "ellis island", "liberty island", "rikers island", "central park", "battery park", "prospect park", "seaport district", "the seaport", "flatiron district", "hudson heights", "fort george", "spanish harlem", "el barrio", "west chelsea", "clinton", "hells kitchen", "midtown east", "midtown west", "east side", "west side", "uptown", "downtown", "rockaway", "the rockaways", "south bronx", "penn station", "gramercy park", "rose hill", "beekman", "central harlem", "the village", "fidi", "bowery", "columbus circle", "grand central", "little germany", "saint george", "clifton", "silver lake", "west brighton", "mariners harbor", "elm park", "grant city", "oakwood", "huguenot", "princes bay", "charleston", "travis", "heartland village", "fort wadsworth", "shore acres", "ward hill", "concord", "old town", "melrose", "concourse", "mount hope", "east tremont", "belmont", "norwood", "fieldston", "throggs neck", "eastchester", "schuylerville", "woodlawn", "bronxdale", "laconia", "boro park", "columbia street waterfront district", "wingate", "weeksville", "stuyvesant heights", "madison", "georgetown", "ditmars", "steinway", "neponsit", "roxbury", "hillcrest", "utopia", "malba", "lefrak city", "addisleigh park", "rochdale", "bellaire", "brookville"];
+const STREET_END = new RegExp(`(?:^| )(?:${STREET_WORDS}|way|broadway|square|sq|tpke|turnpike|hwy|highway|suite|ste|apt|unit|floor|fl|level|entrance|lobby|mezzanine)$`);
+const streetPart = (part) => /\d/.test(part) || STREET_END.test(norm(part));
+const TOWN_ZIP = /(?:[\s,]+\d{5}(?:-\d{4})?)+$/;
+function foreignTown(plain) {
+  const parts = ` ${plain}`.replace(TOWN_ZIP, "").replace(/[\s,]+(?:ny|new york)$/, "").replace(TOWN_ZIP, "").split(",");
+  const town = norm(parts.pop());
+  if (!town || !parts.some(streetPart) || streetPart(town)) return false;
+  return !CITY_TOWNS.includes(town) && !owns(NEIGHBORHOODS, town) && !hasBorough(town);
+}
 const cityText = (plain) => CITY_STATE.test(plain) || (plain.match(/[\s,]\d{5}(?!\d)/g) || []).some((zip) => CITY_ZONES.includes(zipBorough(zip.slice(1))));
 const hasBorough = (text) => [...lite(text).matchAll(BOROUGH_WORDS)].length > 0;
 export const routeText = (text, zone) => (!CITY_ZONES.includes(zone) || /\b\d{5}\b|\bny\b|new york|\bnyc\b/i.test(text) ? text : hasBorough(text) ? `${text}, NY` : `${text}, ${AREA_LABELS[zone]}, NY`);
@@ -190,6 +200,7 @@ export function classifyText(text) {
   const zip = LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain);
   if (zip) {
     const zone = zipBorough(zip[1]) || "unknown";
+    if (CITY_ZONES.includes(zone) && foreignTown(plain)) return { zone: "outside", id: "" };
     return { zone: zone === "outside" && cityText(plain) ? "unknown" : zone, id: "" };
   }
   const boroughs = [...plain.matchAll(BOROUGH_WORDS)];
@@ -248,6 +259,7 @@ export function textRegion(text) {
   const plain = lite(text);
   const zip = zipOf(plain);
   const found = zipRegion(zip);
+  if (CITY_ZONES.includes(zipBorough(zip)) && foreignTown(plain)) return "";
   const named = plain.split(",").some((part) => NY_PART.test(part.trim()));
   if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain) || spaceState(plain)) return inNewYork(found) || named ? "" : "US";
   if (named && found && !inNewYork(found)) return "";

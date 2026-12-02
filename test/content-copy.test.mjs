@@ -326,7 +326,7 @@ check("faq.html: the pets answer is exact, visible and in json-ld, right after t
   assert.equal(q.querySelector('a[href="/rates#add-ons"]').textContent, "rates page");
   assert.equal(q.querySelector('a[href="/pet-friendly-car-service-nyc"]').textContent, "pet friendly car service");
   const faq = p.graph.find((n) => n["@type"] === "FAQPage").mainEntity.map((x) => x.name);
-  assert.equal(faq[faq.indexOf("Which car fits a family of 6 or more?") + 1], question);
+  assert.equal(faq[faq.indexOf("Which car fits a family of 7 or more?") + 1], question);
   assert.doesNotMatch(want, /[\u2013\u2014;$]/);
 });
 
@@ -350,10 +350,10 @@ check("services.html: the Rates list names the three bookable extras, with pets 
   assert.equal(pages.get("faq.html").document.getElementById("q-pets").getAttribute("data-k"), "pet pets puppy animal service guide");
 });
 
-check("faq.html: the family answer gives the Luxury Sprinter its 14 seats and says the price shows when you book, exact, visible and in json-ld", () => {
+check("faq.html: the family answer gives the Luxury Sprinter its 14 seats, says the price shows when you book and fits a family of 6 in a Business SUV, exact, visible and in json-ld", () => {
   const p = pages.get("faq.html");
-  const question = "Which car fits a family of 6 or more?";
-  const want = "Book a Luxury Sprinter. It seats up to 14, and you see the price when you book.";
+  const question = "Which car fits a family of 7 or more?";
+  const want = "Book a Luxury Sprinter. It seats up to 14, and you see the price when you book. A family of 6 fits a Business SUV, or a Sprinter when a child needs a car seat.";
   assert.equal(visibleAnswer(p, question), want);
   assert.equal(faqAnswer(p, question), want);
 });
@@ -412,7 +412,7 @@ check("rates.html: the airport table rows, columns and footer are exact", () => 
   assert.deepEqual([...table.querySelectorAll("thead th")].map((th) => squash(th.textContent)), ["Class and vehicles", "JFK", "Newark", "Teterboro", "LaGuardia"]);
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
-  assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${price}`)]));
+  assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${Number(price).toFixed(2)}`)]), "every price in the table shows its cents, as /book does");
   assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark has one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
 });
 
@@ -514,19 +514,20 @@ const NOTICE = {
   N9: "For a pickup sooner than that, email info@nycluxride.com or message us on WhatsApp.",
   N10: `Online booking stays open until ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}.`,
   N11: COPY.FIRST_AHEAD,
+  N12: `Book online ${MIN_NOTICE_MINUTES} minutes ahead, ${NOTICE_MINUTES.first} for First Class, ${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`,
+  N13: `${MIN_NOTICE_MINUTES} minutes online, ${NOTICE_MINUTES.first} for First Class, ${SPRINTER_NOTICE_HOURS} hours for a Sprinter. Sooner by email or WhatsApp if a car is free.`,
+  N14: "For a pickup sooner than the times above, message us on WhatsApp.",
 };
 const NOTICE_USED = {
-  N1: ["about.html", "chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "faq.html", "index.html", "locations/manhattan.html", "locations/brooklyn.html", "locations/bronx.html", "locations/staten-island.html", "locations/republic-airport.html", "blog/corporate-black-car-nyc-april-3.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
-  N2: ["about.html", "chauffeur-service-nyc.html", "index.html", "locations/manhattan.html", "locations/staten-island.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
-  N3: ["contact.html", "schedule.html", "limousine-service-nyc.html", "wedding-car-service-nyc.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html", "locations/jfk-airport.html", "locations/queens.html"],
+  N1: ["faq.html", "blog/corporate-black-car-nyc-april-3.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
+  N2: ["about.html", "index.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
   N4: ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"],
   N5: ["corporate-car-service-nyc.html"],
-  N6: ["schedule.html"],
-  N7: ["locations/financial-district.html"],
-  N8: ["limousine-service-nyc.html"],
   N9: ["faq.html"],
-  N10: ["cruise-terminal-car-service-nyc.html"],
   N11: ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"],
+  N12: ["about.html", "corporate-car-service-nyc.html", "index.html"],
+  N13: ["contact.html", "schedule.html", "limousine-service-nyc.html", "wedding-car-service-nyc.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html", "locations/jfk-airport.html", "locations/queens.html", "locations/manhattan.html", "locations/bronx.html", "locations/staten-island.html", "locations/republic-airport.html", "cruise-terminal-car-service-nyc.html"],
+  N14: ["schedule.html"],
 };
 const OLD_NOTICE = [/\b(at least|within|less than|under)( the next)? (an?|one|1)[ -]hours?\b/i, /\bnext hour\b/i, /\b(an?|one|1)[ -]hours? (before|ahead of) (the |your )?pickup\b/i, /\b(an?|one|1)[ -]hours? away\b/i];
 const HOUR_ELSEWHERE = [
@@ -576,8 +577,17 @@ for (const [file, p] of pages) {
       }
     }
     const forms = Object.values(NOTICE);
-    for (const b of p.blocks.filter((x) => /at least \d+ minutes (before pickup|ahead)|within the next \d+ minutes|until \d+ minutes before pickup/.test(x))) assert.ok(forms.some((f) => b.includes(f)), b.slice(0, 200));
+    for (const b of p.blocks.filter((x) => /at least \d+ minutes (before pickup|ahead)|within the next \d+ minutes|until \d+ minutes before pickup|\d+ minutes (online|ahead), \d+ for First Class/.test(x))) assert.ok(forms.some((f) => b.includes(f)), b.slice(0, 200));
     for (const v of [p.text, ...p.strings]) assert.doesNotMatch(v, /(within the next|in the next|until|sooner than) 90 minutes|(?<!Book First Class )at least 90 minutes/, "no page keeps the old 90 minute notice");
+  });
+}
+
+for (const [file, p] of pages) {
+  if (["faq.html", "rates.html"].includes(file) || file.startsWith("blog/")) continue;
+  check(`${file}: the online booking times are said at most once, in short words`, () => {
+    const said = [p.text, ...p.strings].join(" ").match(/\b90 (minutes )?for First Class\b/g) || [];
+    assert.ok(said.length <= (p.strings.some((v) => /\b90 (minutes )?for First Class\b/.test(v)) ? 2 : 1), `${said.length} times`);
+    assert.doesNotMatch(p.text, /30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class/);
   });
 }
 
@@ -722,6 +732,104 @@ check("the owner's bag sizes: the booking forms ask Large suitcase, Medium suitc
   assert.equal([...pages.values()].filter((p) => p.document.getElementById("bk-bags")).length, 6);
   assert.equal(ERRORS.bags.text, "Choose up to 14 suitcases of each size. For more bags, tell us in the notes.");
   assert.ok(pages.get("privacy-policy.html").text.includes("the number of passengers and large, medium and small suitcases"));
+});
+
+check("prices are told true: no page says an airport ride has no distance surcharge or that a service fee is added to a car's hourly price, the prom guide's Sprinter sentence stays, and the about page says airport rides show their fixed total", () => {
+  const all = FILES.map((f) => [f, squash(pages.get(f).document.body.textContent)]);
+  for (const [f, text] of all) {
+    assert.ok(!/no distance surcharge/i.test(text), f);
+    assert.ok(!/(Our hourly rates|Hourly and other trips|Hourly bookings) add a service fee/i.test(text), f);
+    if (f !== "blog/nyc-prom-limo-booking-guide-march-13.html") assert.ok(!/A service fee is added when you book/i.test(text), f);
+  }
+  const about = squash(pages.get("about.html").document.body.textContent);
+  assert.ok(about.includes("There's no meter, and every airport ride shows its fixed total before you book.") && about.includes("Hourly and other trips show their total, service fee included, before you pay."));
+  assert.ok(squash(pages.get("blog/manhattan-hourly-chauffeur-service-april-10.html").document.body.textContent).includes("The hourly price includes the service fee, and tolls and parking are charged after the ride"));
+  assert.ok(squash(pages.get("blog/nyc-limo-service-comparison-guide-april-29.html").document.body.textContent).includes("Our hourly prices for cars include the service fee, a Sprinter adds it at booking, and tolls and parking are charged after the ride."));
+  const wedding = squash(pages.get("blog/wedding-event-limo-nyc-march-27.html").document.body.textContent);
+  assert.ok(wedding.includes("Car hourly prices include the service fee, a Sprinter adds it at booking, and tolls and parking come after the ride.") && wedding.includes("Car hourly prices include the service fee, and a Sprinter adds it at booking."));
+  assert.ok(squash(pages.get("blog/nyc-prom-limo-booking-guide-march-13.html").document.body.textContent).includes("A service fee is added when you book, and tolls and parking after the ride."));
+});
+
+check("one hourly minimum on the services page, 3 hours or 4 in a Sprinter, in the paragraph and the fact row", () => {
+  const doc = pages.get("services.html").document;
+  const row = [...doc.querySelectorAll("li")].find((li) => squash(li.querySelector("b")?.textContent || "") === "Minimum");
+  assert.equal(squash(row.querySelector("b + span").textContent), "3 hours, or 4 in a Sprinter");
+  assert.ok(!squash(doc.body.textContent).includes("on any hourly booking"));
+});
+
+check("the FAQ sends a family of 7 or more to a Sprinter and a family of 6 to a Business SUV, the same words in the page and the FAQPage JSON-LD", () => {
+  const p = pages.get("faq.html");
+  const q = p.document.getElementById("q-family-car");
+  const answer = "Book a Luxury Sprinter. It seats up to 14, and you see the price when you book. A family of 6 fits a Business SUV, or a Sprinter when a child needs a car seat.";
+  assert.deepEqual([squash(q.querySelector("summary").textContent), squash(q.querySelector(".acc__body").textContent)], ["Which car fits a family of 7 or more?", answer]);
+  const ld = p.graph.find((n) => n["@type"] === "FAQPage").mainEntity.find((e) => /family/.test(e.name));
+  assert.deepEqual([ld.name, ld.acceptedAnswer.text], ["Which car fits a family of 7 or more?", answer]);
+});
+
+check("no blog photo, caption, share image or alt text names a car the fleet does not have, and the sedan posts show the Mercedes-Benz E-Class", () => {
+  for (const f of FILES) {
+    const doc = pages.get(f).document;
+    const named = [...doc.querySelectorAll("img[alt], figcaption, meta[property='og:image:alt'], meta[property='og:image']")].map((e) => e.getAttribute("alt") || e.getAttribute("content") || e.textContent).join(" ");
+    assert.doesNotMatch(named, /Continental|CT5|CT6|XT6|ct5|xt6\.webp|lincoln-continental/, f);
+  }
+  for (const f of ["blog/wedding-event-limo-nyc-march-27.html", "blog/manhattan-hourly-chauffeur-service-april-10.html"]) {
+    const doc = pages.get(f).document;
+    assert.equal(squash(doc.querySelector("main figure figcaption").textContent), "Mercedes-Benz E-Class Executive Sedan", f);
+    const img = doc.querySelector("main figure img");
+    assert.deepEqual([img.getAttribute("alt"), img.getAttribute("width"), img.getAttribute("height")], ["Black Mercedes-Benz E-Class in a white studio", "1800", "1200"], f);
+    assert.equal(doc.querySelector("meta[property='og:image']").getAttribute("content"), "https://www.nycluxride.com/fleet/mercedes-e-class-studio-1400.webp", f);
+  }
+  assert.equal(squash(pages.get("blog/flying-from-new-jersey-jfk-laguardia-november-19.html").document.querySelector("main figure figcaption").textContent), "GMC Denali Business SUV");
+});
+
+check("no page loads, preloads or shares a photo of a car outside the fleet, the homepage closing panel shows the Escalade ESV, and the blog cards of the three changed posts show the photos of their posts", () => {
+  const OFF = /\/fleet\/(cadillac-xt6|lincoln-continental|cadillac-ct5-ct6)[-.]/;
+  for (const f of FILES) {
+    const doc = pages.get(f).document;
+    const urls = [...doc.querySelectorAll("img, source, link[rel=preload][as=image], meta[property='og:image'], meta[name='twitter:image']")].flatMap((e) => ["src", "srcset", "href", "imagesrcset", "content"].map((a) => e.getAttribute(a) || ""));
+    assert.deepEqual(urls.filter((u) => OFF.test(u)), [], f);
+  }
+  const close = pages.get("index.html").document.querySelector(".cta-panel picture img");
+  assert.deepEqual([close.getAttribute("src"), close.getAttribute("alt")], ["/fleet/cadillac-escalade-esv-600.webp", "Black Cadillac Escalade ESV in a showroom with the Cadillac crest on the wall"]);
+  const blog = pages.get("blog.html").document;
+  for (const slug of ["wedding-event-limo-nyc-march-27", "manhattan-hourly-chauffeur-service-april-10", "flying-from-new-jersey-jfk-laguardia-november-19"]) {
+    const card = [...blog.querySelectorAll(`a[href="/blog/${slug}"]`)].map((a) => a.closest("article, li") || a.parentElement).find((c) => c.querySelector("picture"));
+    const post = pages.get(`blog/${slug}.html`).document.querySelector("main figure img").getAttribute("src").replace(/-\d+\.webp$/, "");
+    assert.equal(card.querySelector("picture img").getAttribute("src").replace(/-\d+\.webp$/, ""), post, slug);
+  }
+});
+
+check("every image a page preloads is an image that page shows, with the same type and srcset as one of its picture sources", () => {
+  for (const f of FILES) {
+    const doc = pages.get(f).document;
+    for (const link of doc.querySelectorAll("link[rel=preload][as=image]")) {
+      const set = link.getAttribute("imagesrcset");
+      const shown = [...doc.querySelectorAll("source, img")].filter((e) => (set ? e.getAttribute("srcset") === set : e.getAttribute("src") === link.getAttribute("href") || (e.getAttribute("srcset") || "").split(/,\s*/).some((x) => x.split(" ")[0] === link.getAttribute("href"))));
+      assert.ok(shown.length, `${f}: ${link.getAttribute("href")} is preloaded but not shown`);
+      if (set && link.getAttribute("href")) assert.ok((shown[0].getAttribute("srcset") || "").split(/,\s*/).some((x) => x.split(" ")[0] === link.getAttribute("href")), `${f}: the preload href is not in its srcset`);
+      if (set && link.getAttribute("type")) assert.ok(shown.some((e) => e.getAttribute("type") === link.getAttribute("type")), `${f}: the preload type matches no source`);
+    }
+  }
+});
+
+check("every meta description is at most 160 characters, and fleet and the Brooklyn page use the shorter ones", () => {
+  for (const f of FILES) {
+    const m = pages.get(f).document.querySelector('meta[name="description"]');
+    if (m) assert.ok(m.getAttribute("content").length <= 160, `${f}: ${m.getAttribute("content").length}`);
+  }
+  assert.equal(pages.get("fleet.html").document.querySelector('meta[name="description"]').getAttribute("content"), "Six classes with a chauffeur, from the Executive Sedan to the Luxury Sprinter, with the passengers and bags each one takes.");
+  assert.ok(pages.get("black-car-service-brooklyn.html").document.querySelector('meta[name="description"]').getAttribute("content").endsWith(" and hourly service by vehicle class."));
+});
+
+check("the homepage names every landmark once, and its coverage block has no Beyond the city block, with the airfield and long-distance links in its closing row", () => {
+  const doc = pages.get("index.html").document;
+  const names = [...doc.querySelectorAll("[role=region],section[aria-labelledby],section[aria-label]")].map((e) => e.getAttribute("aria-label") || squash(doc.getElementById(e.getAttribute("aria-labelledby"))?.textContent || ""));
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+  assert.equal(doc.querySelector(".rev-scroll").getAttribute("aria-label"), "Review cards");
+  assert.ok(![...doc.querySelectorAll("h3")].some((h) => squash(h.textContent) === "Beyond the city"));
+  const end = doc.querySelector('main section[aria-labelledby="areas-h"]').lastElementChild;
+  assert.deepEqual([...end.querySelectorAll("a")].map((a) => a.getAttribute("href")), ["/locations", "/private-jet-car-service-nyc", "/long-distance-car-service"]);
+  assert.equal(doc.querySelectorAll('main section[aria-labelledby="areas-h"] .prose a').length, 0);
 });
 
 check("the longest rewritten customer blocks stay under their word caps, like the 90 word cap on the rates distance prose", () => {

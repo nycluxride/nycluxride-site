@@ -358,7 +358,7 @@ await test("Electric Class and the Sprinters keep their bx194 gratuity on the Ne
   });
 });
 
-await test("a route token with a zero traffic-free entry makes the booking ask Google for the traffic-free distance itself, and when that call fails the token keeps the zero entry, so the price never takes the traffic miles under the traffic-free key", async () => {
+await test("a route token with a zero traffic-free entry makes the booking ask Google for the traffic-free distance itself, and when that call fails the trip is busy, so the price never takes the traffic miles", async () => {
   const fetch = globalThis.fetch;
   const sent = [];
   let unaware = 503;
@@ -371,14 +371,17 @@ await test("a route token with a zero traffic-free entry makes the booking ask G
   try {
     await withEnv({ GOOGLE_MAPS_SERVER_KEY: "route-test-key" }, async () => {
       const input = one(TIMES_SQUARE, GREENWICH, { date: "2026-12-10", time: "09:40" });
-      const first = await resolved(input);
+      const first = await resolveTrip(readInput(input), { now: NOW });
+      assert.deepEqual([first.busy, [...sent].sort()], [true, ["TRAFFIC_AWARE", "TRAFFIC_UNAWARE"]], "a failed traffic-free call is busy, never the route miles");
       const entries = (trip) => [...readRoute(trip.route, NOW).entries()].map(([k, { tenths, minutes }]) => [k, tenths, minutes]);
       const free = freeKey([{ address: TIMES_SQUARE }, { address: GREENWICH }]);
-      assert.deepEqual([first.legs[0].ride.tenths, first.legs[0].ride.free, entries(first).find(([k]) => k === free)], [330, undefined, [free, 0, 0]]);
-      assert.equal(priceTrip(first, ON).total, tn("suv", 330, ["NY", "CT"]) - RATES.PEAK_LESS_CENTS, "with no traffic-free distance the price falls back to the route miles, at True North minus $5 on December 10");
+      const zero = signRoute([[routeKey({ address: TIMES_SQUARE }, { address: GREENWICH }, nycToUtc("2026-12-10", "09:40").toISOString()), 330, 60], [free, 0, 0]], NOW);
+      sent.length = 0;
+      const still = await resolveTrip(readInput({ ...input, route: zero }), { now: NOW });
+      assert.deepEqual([still.busy, sent], [true, ["TRAFFIC_UNAWARE"]], "the zero entry makes the booking ask for the traffic-free distance, and while that fails the trip is busy");
       unaware = 200;
       sent.length = 0;
-      const again = await resolved({ ...input, route: first.route });
+      const again = await resolved({ ...input, route: zero });
       assert.deepEqual([sent, again.legs[0].ride.free, entries(again).find(([k]) => k === free)], [["TRAFFIC_UNAWARE"], 306, [free, 306, 40]]);
       assert.equal(priceTrip(again, ON).total, tn("suv", 306, ["NY", "CT"]) - RATES.PEAK_LESS_CENTS);
     });

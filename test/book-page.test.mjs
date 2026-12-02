@@ -63,7 +63,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(PAY, /DX=DS\(\)\.map\(s=>mS\(s,s\.name\.replace\("_"," "\)\)\);BX=BS\(\)\.map\(s=>mS\(s,s\.name\.replace\("_bags"," suitcases"\)\)\);/);
   assert.match(PAY, /KX=\[\],DX=\[\],BX=\[\],/);
   assert.match(PAY, /x\.lastChild\.ariaDisabled=i>=s\.length-1\}\);let c=kc\(\),g=c\?c\.parentNode\.dataset:\{\},h=N\("bagfit"\),u=BT\|\|\(BT=h\.textContent\),K=\[\.\.\.F\.querySelectorAll\("\.bk-card\[data-fits\]"\)\]\.map\(x=>x\.dataset\),f=x=>LF\(x\.fits\),y=!!c&&!\(g\.fits\?f\(g\):K\.every\(f\)\),t=K\.some\(f\)\?u:BN,k=BC&&BC!=c;BC=c;y\?\(h\.hidden\|\|h\.textContent!=t\)&&\(k&&h\.hidden&&!cs\(h,"keep"\)&&c\.parentNode\.after\(h\),h\.textContent=t,h\.hidden=!1,IL\|\|SU\(t\)\):h\.hidden\|\|\(tg\(h,"keep",!!k\),h\.hidden=!0,IL\|\|N\("status"\)\.textContent!=h\.textContent\|\|SU\(""\)\);XU\(\)\}/, "the note shows when no row of the card's luggage chart takes the bags, says so when no car fits, sits after a newly chosen card and keeps its space when a car change hides it so the clicked card stays put, speaks only on a change after load and clears its words from the status line when it hides");
-  assert.ok(PAY.includes('/_bags$/.test(n)&&(tg(N("bagfit"),"keep",0),su(),uk($("e-bags")),y&&(ps(),pz(),sp(),CT(qt),qt=TO(()=>pQ("options"),150)));ch();'), "a bag change marks the cards at once and asks for fresh options");
+  assert.ok(PAY.includes('/_bags$/.test(n)&&(tg(N("bagfit"),"keep",0),su(),uk($("e-bags")),y&&(ps(),pz(),sp(),CT(qt),qt=TO(()=>pQ("options"),300)));ch();'), "a bag change marks the cards at once and asks for fresh options once the taps stop");
   assert.ok(PAY.includes('XW=(a,n)=>{let p=a.filter(s=>+s.value).map(s=>[+s.value,s.labels[0].firstChild.data.split(" ")[0].toLowerCase()]);return p.length>1?p.map(x=>x.join(" ")).join(", "):p.length?p[0].join(" ")+" "+n+(p[0][0]>1?"s":""):"None"}') && PAY.includes('s:[BS,KS,DS][j],n:["bag","seat","dog"][j]'), "each row says None, 2 large bags, 1 child seat or 1 small, 1 large");
   assert.match(PAY, /KX=\[\],DX=\[\],BX=\[\],BC=0,BT="",/);
   assert.match(PAY, /if\(\/\^\(class\|vehicle\|sprinter\|meet\|tip\|passengers\|\\w\+_\(seats\|dogs\)\)\$\/\.test\(n\)\)/);
@@ -135,14 +135,14 @@ check("booking-confirmed.html carries every id of the contract", () => assert.de
 
 const cf = confirmed.document;
 check("booking-confirmed.html is noindex with no canonical", () => {
-  assert.equal(cf.title, "Payment received | NYC LUX RIDE");
+  assert.equal(cf.title, "Your ride is booked | NYC LUX RIDE");
   assert.equal(cf.querySelector('meta[name="robots"]').content, "noindex");
   assert.equal(cf.querySelector('link[rel="canonical"]'), null);
 });
 
 check("booking-confirmed.html static copy works without javascript: seal, H1, the fallback reference line, next steps, P1, help line, home link, every scripted part hidden", () => {
   const h = $("cf-h", cf);
-  assert.deepEqual([norm(h.textContent), h.dataset.missing, h.dataset.none], ["Payment received", "We couldn't find this payment", "We can't show a booking in this tab"]);
+  assert.deepEqual([norm(h.textContent), h.dataset.missing, h.dataset.none], ["Your ride is booked", "We couldn't find this payment", "We can't show a booking in this tab"]);
   const col = cf.querySelector("main > section.section.bk-conf#cf > .frame.bk-conf__col");
   assert.ok(col, "the one centered column");
   assert.deepEqual([...col.children].map((e) => e.id || e.className), ["bk-seal", "cf-h", "cf-test", "cf-refrow", "cf-noref", "cf-missing", "cf-none", "cf-trip", "cf-other", "cf-other-nojs", "cf-next", "cf-policy", "cf-acts", "cf-quiet", "cf-receipt", "cf-help", "", "cf-status"]);
@@ -339,7 +339,7 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. Send us the trip.",'));
   assert.ok(PAY.includes('qh=(c,l)=>CF.test(c.reason)?null:'));
   assert.ok(PAY.includes('seats:["Too small for N passengers","Show cars for N"],"too-many-bags":["Too many bags for this car","Choose a bigger car"],'));
-  assert.ok(PAY.includes('"child-seats":["Too many child seats for this car","Show cars that fit"],adult:["This car needs an adult","Show cars that fit"],"one-adult":["Too many child seats for 1 adult","Show cars that fit"]'));
+  assert.ok(PAY.includes('"child-seats":["Too many child seats for this car","Show cars that fit"],adult:["Every car needs an adult"],"one-adult":["Too many child seats for 1 adult","Show cars that fit"]'));
   assert.ok(PAY.includes('else if(CF.test(r)){let x=fc(+PA.value);x&&(x.checked=!0,dc(x))}'));
   assert.ok(PAY.includes('y=CF.test(r)&&fc(+n),g=!!(f&&y),k=N("fix")') && PAY.includes('tg(N("bar"),"is-f",g);k.hidden=!g;[k,N("bar-fix")].map(b=>(tc(b,g?f:""),b.dataset.r=r));tg($("q-mail"),"btn--ghost",g||!BG.hidden);'), "a car that cannot take the trip, with a car that can, gets its fix as the gold button by the price and in the bar, Email and WhatsApp as the outline buttons");
   assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BN:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
@@ -351,7 +351,7 @@ check("an all-in note stays in view and Electric Class never invites a request p
   assert.ok(PAY.includes('nl=(a,p=$("price-notes"))=>ih(p,a.map((t,i)=>"<li"+(i<a.length-1&&t==p.dataset.allIn.split("|")[0]?\' class="is-in"\':"")+">"'));
   assert.equal($("price-notes").dataset.allIn.split("|")[0], NOTES.flatTolled);
   assert.ok(SHEETS.includes(".bk[data-step=details] #price-notes>li:not(:last-child):not(.is-in)"));
-  assert.ok(SHEETS.includes(".bk[data-step=options] #bk-side #price-notes:not(:has(.is-in)),.bk[data-step=options] #bk-side #price-notes>li:not(.is-in)"));
+  assert.ok(SHEETS.includes(".bk[data-step=options] #bk-side #price-notes>li:not(:first-child),"), "the desktop price box keeps the first note, the included one");
   assert.ok(PAY.includes('"electric-range":["Too far for an electric car","Choose another car"]'));
   assert.equal(HEADINGS.range, "Too far for an electric car");
   assert.ok(PAY.includes('let er=r=="electric-range";$("q-body").hidden=r=="too-many-bags"&&!!y||er;[N("go"),N("bar")].map(x=>tg(x,"is-far",er));'));
@@ -412,7 +412,7 @@ check("a short-notice payment tells the rider on the confirmation page that the 
   const s = $("cf-confirm", confirmed.document);
   assert.ok(s && s.matches("#cf-next > li > span"), "no #cf-confirm in the next steps");
   assert.equal(s.textContent, "We confirm your car and chauffeur in writing before your ride.");
-  assert.equal(s.dataset.soon, "Your pickup is soon, so we'll confirm your car and chauffeur in writing shortly.");
+  assert.equal(s.dataset.soon, "Your pickup is soon. We'll confirm your car and chauffeur in writing shortly.");
   assert.match(DONE, /C=i=>\$\("cf-"\+i\),T=\(i,v\)=>C\(i\)\.textContent=v,/);
   assert.match(DONE, /s\.short_notice&&T\("confirm",C\("confirm"\)\.dataset\.soon\)/);
 });
@@ -453,7 +453,7 @@ check("if pay2.js fails to load, or has not run 4 s in, the form shows the nativ
   assert.match(SRC, /p2=f=>P2>0\?f\(\):P2\|\|PQ\.push\(f\)/);
   assert.match(SRC, /F\.onsubmit=e=>\{let s=F\.dataset\.step;if\(s=="details"&&P2<1\)return;pD\(e\)/);
   assert.match(SRC, /pD=e=>e\.preventDefault\(\),/);
-  assert.match(SRC, /BG\.onclick=\(\)=>F\.dataset\.step=="details"\?P2<1\?F\.requestSubmit\(B\)/);
+  assert.match(SRC, /BG\.onclick=\(\)=>F\.dataset\.step=="details"\?P2<1\?F\.requestSubmit\?F\.requestSubmit\(B\):B\.click\(\)/);
   assert.doesNotMatch(SRC, /p2\([A-Za-z0-9_$]+\)/, "a bare pay2 name is read before pay2.js is there");
   assert.match(SHEETS, /\.bk\.is-js:not\(\.bk-p2off\) \.bk-time::after\{content:none\}/);
 });

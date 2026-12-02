@@ -1,6 +1,7 @@
 import { flightMock, clientBudget, clientKey, instanceBudget } from "./_http.mjs";
 import { mockFlight } from "./_mock.mjs";
 import { PLACE_LIST } from "./_places.mjs";
+import { FREE_WAIT_MINUTES } from "./_rates.mjs";
 
 export const FLIGHT_LOOKUP = /^(?:[A-Z0-9]{2}|[A-Z]{3})\d{1,4}[A-Z]?$/;
 export const FLIGHT_HORIZON_DAYS = 180;
@@ -12,6 +13,7 @@ export const FLIGHT_CLIENT_DAILY = 10;
 const EARLY = /^0[0-3]:[0-5]\d$/;
 const LATE_FROM = "18:00";
 const LOCAL_IATA = new Set(PLACE_LIST.map((row) => row.iata).filter(Boolean));
+const HOME_COUNTRIES = new Set(["US", "PR", "VI", "GU", "AS", "MP"]);
 const clientDaily = new Map();
 const SPLIT = /^([A-Z0-9]{2}|[A-Z]{3})(\d{1,4}[A-Z]?)$/;
 const BASE_URL = "https://prod.api.market/api/v1/aedbx/aerodatabox/flights/number/";
@@ -38,6 +40,7 @@ const dayNumber = (date) => {
 const localTime = (time) => (time && typeof time.local === "string" ? time.local.slice(0, 16).replace("T", " ") : "");
 const string = (value) => (typeof value === "string" ? value : "");
 const instant = (time) => Date.parse(string(time && time.utc).replace(" ", "T"));
+const waitAfter = (code) => (/^[A-Z]{2}$/.test(code) ? (HOME_COUNTRIES.has(code) ? FREE_WAIT_MINUTES.domestic : FREE_WAIT_MINUTES.international) : 0);
 
 function legOf(entry, number) {
   const arrival = (entry && entry.arrival) || {};
@@ -55,6 +58,7 @@ function legOf(entry, number) {
       origin: { city: string(departure.airport && departure.airport.municipalityName), iata: string(departure.airport && departure.airport.iata) },
       destination: { city: string(arrival.airport && arrival.airport.municipalityName), iata: string(arrival.airport && arrival.airport.iata) },
       terminal: string(arrival.terminal),
+      wait: waitAfter(string(departure.airport && departure.airport.countryCode)),
       scheduled: localTime(arrival.scheduledTime),
       estimated: localTime(arrival.revisedTime),
       status: STATUS_TEXT.get(string(entry && entry.status)) || "",

@@ -327,6 +327,7 @@ for (const [name, b] of ENGINES) {
       await page.goto(`${S.base}/`, { waitUntil: "load" });
       await page.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
       await page.waitForTimeout(300);
+      await page.waitForFunction(() => document.querySelector(".hero__photo picture img").getAnimations().every((x) => x.playState !== "running"), null, { timeout: 5000 });
       const at = () => page.evaluate(() => {
         const r = (s) => { const e = document.querySelector(s); if (!e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top + scrollY) || 0, Math.round(b.height)]; };
         const f = document.querySelector(".hero__photo"), fb = f.getBoundingClientRect(), i = f.querySelector("picture img"), c = getComputedStyle(f).clipPath.match(/[\d.]+px\)$/);
@@ -371,6 +372,7 @@ for (const [name, b] of ENGINES) {
       await page.waitForFunction(() => !document.getElementById("bk-from-pop").hidden);
       await idle(page);
       const y0 = await page.evaluate(() => scrollY);
+      await page.evaluate(() => { const room = document.getElementById("bk-from-pop").getBoundingClientRect().top - document.querySelector(".site-header").getBoundingClientRect().bottom + 24 - (document.documentElement.scrollHeight - innerHeight - scrollY); if (room > 0) document.body.append(Object.assign(document.createElement("div"), { style: `height:${Math.ceil(room)}px` })); });
       await page.evaluate(() => scrollBy({ top: document.getElementById("bk-from-pop").getBoundingClientRect().top - document.querySelector(".site-header").getBoundingClientRect().bottom + 24, behavior: "instant" }));
       await idle(page);
       const s = await page.evaluate(() => {

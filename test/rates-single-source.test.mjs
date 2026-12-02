@@ -222,7 +222,7 @@ if (rates) {
     const ewr = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].ewr)) / 100;
     const lga = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].lga)) / 100;
     assert.deepEqual([far, teb, ewr, lga], [450, 475, 485, 450]);
-    assert.deepEqual([...rates.document.querySelectorAll("#airport-sprinter td")].map((td) => td.firstChild.textContent), [`$${far}`, `$${ewr}`, `$${teb}`, `$${lga}`]);
+    assert.deepEqual([...rates.document.querySelectorAll("#airport-sprinter td")].map((td) => td.firstChild.textContent), [far, ewr, teb, lga].map((d) => `$${d.toFixed(2)}`));
     for (const key of keys) {
       const cell = rates.document.querySelector(`#${key.replace("sprinter-", "sprinter-airport-")} td`).textContent.replace(/Request.*/, "");
       assert.deepEqual([...cell.matchAll(/(JFK|Newark|Teterboro|LaGuardia)(?: \$(\d+(?:\.\d\d)?)|, ask for a price)/g)].map((m) => m[2] || ""), ["jfk", "ewr", "teb", "lga"].map((a) => (AIRPORT_TOTALS[key][a] ? String(AIRPORT_TOTALS[key][a] / 100) : "")), key);

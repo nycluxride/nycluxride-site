@@ -1,7 +1,7 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
@@ -31,8 +31,8 @@ function stripeBudget(kind, limit) {
 
 const checkoutUrl = (url) => typeof url === "string" && CHECKOUT_ORIGINS.some((origin) => url.startsWith(`${origin}/`));
 
-function errorBody(code, links) {
-  return { kind: "error", code, group: ERROR_BLOCK.group, heading: HEADINGS[ERROR_BLOCK.group], text: ERROR_BLOCK.text, ...links };
+function errorBody(code, links, action) {
+  return { kind: "error", code, group: ERROR_BLOCK.group, heading: HEADINGS[ERROR_BLOCK.group], text: code === "busy" ? ERROR_BLOCK.busy : action && action !== "pay" ? ERROR_BLOCK.options : ERROR_BLOCK.text, ...links };
 }
 
 function mapOf(text) {
@@ -171,6 +171,32 @@ function rememberMock(params) {
   return id;
 }
 
+const TRIP_FIELDS = ["from_text", "to_text", "stop1_text", "stop2_text", "date", "time", "return_date", "return_time", "hours", "meet", "large_bags", "medium_bags", "small_bags"];
+
+function tripView(metadata) {
+  const data = bookingData(metadata);
+  const text = (key) => (typeof data[key] === "string" ? data[key] : "");
+  if (!text("from_text") || !text("date") || !text("time")) return null;
+  const fields = Object.fromEntries(TRIP_FIELDS.filter((key) => text(key)).map((key) => [key, text(key)]));
+  fields.trip_type = text("service") === "hourly" ? "hour" : "one";
+  if (fields.return_date && fields.return_time) fields.return = "1";
+  if (text("from_place")) fields.from_id = text("from_place");
+  if (text("to_place")) fields.to_id = text("to_place");
+  if (text("rider") === "other") fields.rider = "other";
+  const cls = text("class");
+  const own = Object.hasOwn(VEHICLES, text("vehicle")) && VEHICLES[text("vehicle")].cls === cls ? VEHICLES[text("vehicle")] : null;
+  const model = own ? own.model || (own.name && Object.hasOwn(CLASSES, cls) ? CLASSES[cls].name : "") : (Object.values(VEHICLES).find((vehicle) => vehicle.cls === cls) || {}).model || "";
+  return {
+    fields,
+    stops: ["stop1_text", "stop2_text"].filter((key) => text(key)).length,
+    fl: [text("flight"), text("return_flight")],
+    cn: [vehicleName(cls, text("vehicle"), text("event") === "1"), model],
+    zf: text("from_zone"),
+    zt: text("to_zone"),
+    ...(text("legs") === "1" && /^\d{1,4}$/.test(text("minutes")) && { dm: Number(text("minutes")) }),
+  };
+}
+
 function sessionBody(session) {
   const { status, payment_status } = session;
   if (payment_status !== "paid") return { kind: "session", status, payment_status };
@@ -192,13 +218,14 @@ function sessionBody(session) {
     notes: [busy, ...notes].filter(Boolean),
     ...(busy && { busy: true }),
     ...(metadata.short_notice === "1" && { short_notice: true }),
+    ...(tripView(metadata) && { trip: tripView(metadata) }),
   };
 }
 
-async function handlePost(request) {
+async function handlePost(request, seen) {
   const asJson = wantsJson(request);
   const reply = (status, body, location) => (asJson ? json(status, body) : redirect(location));
-  const fail = (status, code, links) => reply(status, errorBody(code, links), "/book#q-error");
+  const fail = (status, code, links) => reply(status, errorBody(code, links, seen.action), code === "busy" ? "/book#q-busy" : "/book#q-error");
   if (!originAllowed(request)) return fail(403, "origin", contactLinks());
   if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return fail(413, "too-large", contactLinks());
   const type = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
@@ -209,6 +236,7 @@ async function handlePost(request) {
   const fields = parseFields(type, text);
   if (!fields) return invalid("form");
   const input = readInput(asJson ? fields : { ...fields, action: "pay", ...(fields.action === "options" && { meet: "" }) });
+  seen.action = input.action;
   const ref = requestRef({ ...input, action: "options" });
   const settings = readSettings(process.env);
   if (previewDemo()) settings.paymentsEnabled = true;
@@ -223,6 +251,7 @@ async function handlePost(request) {
   const size = input.action === "options" ? mapOf(fields.map) : null;
   const draw = fields.draw === "1";
   const trip = await resolveTrip(input, { env: process.env, request, now, map: size });
+  if (trip.busy) return fail(503, "busy", contactLinks(trip, ref));
   const check = checkTrip(trip, now, settings);
   if (check.kind === "invalid") return invalid(check.code);
   const late = noticeReason(trip, trip.class, now);
@@ -288,11 +317,12 @@ async function handleGet(request) {
 }
 
 export async function POST(request) {
+  const seen = {};
   try {
-    return await handlePost(request);
+    return await handlePost(request, seen);
   } catch {
     console.error("handler");
-    return wantsJson(request) ? json(503, errorBody("unavailable", contactLinks())) : redirect("/book#q-error");
+    return wantsJson(request) ? json(503, errorBody("unavailable", contactLinks(), seen.action)) : redirect("/book#q-error");
   }
 }
 

@@ -21,6 +21,8 @@ const SMTP_MS = 8000;
 const SETTLE_MS = 2000;
 const CONFLICT_MS = 3 * STRIPE_MS + SETTLE_MS + 3000;
 const RUN_MS = 200000;
+const REFUNDED_SHARE = 0.5;
+const EXPAND = ["payment_intent.latest_charge"];
 const DATA_STAGES = ["data", "message"];
 const NEW_YORK = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
 const literal = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -30,6 +32,11 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const tries = (mark) => (mark && Number.isInteger(mark.n) && mark.n > 0 ? mark.n : 0);
 const markOf = (session) => (session && session.metadata ? session.metadata[MARK] : undefined);
+const refunded = (session) => {
+  const charge = session.payment_intent && typeof session.payment_intent === "object" ? session.payment_intent.latest_charge : null;
+  const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
+  return Boolean(charge && typeof charge === "object" && total > 0 && Number.isInteger(charge.amount_refunded) && charge.amount_refunded >= total * REFUNDED_SHARE);
+};
 
 export function newYork(now) {
   const parts = Object.fromEntries(NEW_YORK.formatToParts(now).map(({ type, value }) => [type, value]));
@@ -106,16 +113,17 @@ async function cancelledLegs(session, legs, ctx) {
     if (!event) continue;
     const found = await readEvent(ctx.calendar, token, event.id);
     if (found.state === "unknown") return null;
-    if (found.state === "deleted" || (found.state === "found" && (CANCELLED.test(found.summary) || (total > 0 && found.refunded >= total)))) cancelled.push(leg);
+    if (found.state === "deleted" || (found.state === "found" && (CANCELLED.test(found.summary) || (total > 0 && found.refunded >= total * REFUNDED_SHARE)))) cancelled.push(leg);
   }
   return cancelled;
 }
 
 async function remind(listed, legs, ctx) {
-  const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS);
+  const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
   const session = read.ok && read.body && read.body.id === listed.id ? read.body : null;
   if (!session) return "failed";
   if (session.payment_status !== "paid") return "skipped";
+  if (refunded(session)) return "refunded";
   const marks = marksOf(session);
   if (!marks) return "done";
   const open = legs.filter((leg) => legState(marks[leg]) === "open");

@@ -424,15 +424,15 @@ for (const file of ["services.html", "locations.html", "blog.html"]) {
 const FREE = ["Free waiting", "45 minutes after a domestic landing, 60 after an international landing, 15 at any other pickup."];
 const HOUR = ["By the hour", "Any class, with a 3-hour minimum, or 4 hours in a Sprinter."];
 const CHILD = ["Child seats", `Child, infant and booster seats, ${SEAT}, charged at booking.`];
-const AHEAD = ["Booking ahead", "Online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter. Sooner by email or WhatsApp when a car is free."];
-const PRICE = (area) => ["Airport price", `Each class shows its fixed total from any ${area} before you book, with tolls, airport fees and the service fee included.`];
+const AHEAD = ["Booking ahead", "30 minutes online, 90 for First Class, 3 hours for a Sprinter. Sooner by email or WhatsApp if a car is free."];
+const PRICE = () => ["Airport price", "A fixed total for each class, shown before you book, with tolls, airport fees and the service fee included."];
 const IN_AREA = { "midtown-manhattan": "in Midtown", manhattan: "in Manhattan", brooklyn: "in Brooklyn", queens: "in Queens", bronx: "in the Bronx", "staten-island": "on Staten Island", "financial-district": "in the Financial District", soho: "in SoHo", "upper-east-side": "on the Upper East Side", "upper-west-side": "on the Upper West Side", "long-island-city": "in Long Island City" };
 const RAILS = {};
 for (const [slug, area] of Object.entries(IN_AREA)) RAILS[`locations/${slug}.html`] = [PRICE(`address ${area}`), FREE, HOUR, CHILD, AHEAD];
 for (const [slug, at] of [["jfk-airport", "JFK"], ["laguardia-airport", "LaGuardia"], ["newark-airport", "Newark"]]) RAILS[`locations/${slug}.html`] = [["Where we meet you", `How we meet you at ${at}`], ["Flight tracking", "We move the pickup if your flight lands early or late."], PRICE("New York City address"), FREE, CHILD, AHEAD];
-RAILS["locations/newark-airport.html"][2] = ["Airport price", "Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included."];
+RAILS["locations/newark-airport.html"][2] = PRICE();
 RAILS["chauffeur-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], PRICE("New York City address"), CHILD, AHEAD];
-RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with 10 large and 2 small bags."], HOUR, ["Sprinter by the hour", "Online, with a 4-hour minimum."], ["No smoking", "In any of our vehicles."], AHEAD];
+RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with 10 large and 2 small bags."], HOUR, ["No smoking", "In any of our vehicles."], AHEAD];
 RAILS["black-car-service-brooklyn.html"] = [PRICE("address in Brooklyn"), FREE, HOUR, CHILD, AHEAD];
 const DISTANCE = ["Your price", "You see the price when you book, and you can pay online."];
 const DOGS = ["Dogs", "Small and large dogs, charged once per booking. Service animals ride free."];
@@ -481,13 +481,8 @@ for (const [file, rows] of Object.entries(RAILS)) {
     assert.deepEqual(got, rows);
     for (const dt of aside.querySelectorAll("dl.facts--lead dt")) assert.ok(dt.firstElementChild?.matches("svg.icon[aria-hidden=true]"), "a label has no icon first");
     assert.deepEqual([...aside.querySelectorAll(":scope>a")].map((a) => a.getAttribute("href")), ["/rates", "tel:+16467750556", "/book"]);
-    const near = aside.querySelector(":scope>ul.jumps");
-    if (file.startsWith("locations/")) {
-      assert.equal(norm(aside.querySelector(":scope>p.eyebrow").textContent), "Nearby");
-      const cards = [...main.querySelectorAll("a.loc-card")].map((a) => [a.getAttribute("href"), norm(a.querySelector("h3").textContent)]);
-      assert.equal(cards.length, 3);
-      assert.deepEqual([...near.querySelectorAll("a")].map((a) => [a.getAttribute("href"), norm(a.textContent)]), cards);
-    } else assert.equal(near, null, "a money page box has nearby chips");
+    assert.deepEqual([aside.querySelector("ul.jumps"), aside.querySelector("p.eyebrow")], [null, null], "the box keeps no nearby chips, the Nearby areas section has them");
+    if (file.startsWith("locations/")) assert.equal(main.querySelectorAll("a.loc-card").length, 3);
   });
 }
 
@@ -620,6 +615,21 @@ for (const file of POSTS) {
     const second = cards[0].querySelector("p a.lnk");
     assert.equal(second.getAttribute("tabindex"), "-1");
     assert.equal(second.getAttribute("aria-hidden"), "true");
+  });
+  check("blog.html: every Blog.blogPost entry in the JSON-LD has its card's title as the headline and its card's text as the description", () => {
+    const blog = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []).find((n) => n["@type"] === "Blog");
+    const cards = [...document.querySelectorAll("main article")].map((c) => [`https://www.nycluxride.com${c.querySelector("h2 a").getAttribute("href")}`, norm(c.querySelector("h2").textContent), norm(c.querySelector("h2 ~ p").textContent)]);
+    assert.deepEqual(blog.blogPost.map((post) => [post.url, norm(post.headline), norm(post.description)]).sort(), cards.sort());
+  });
+}
+
+{
+  const { document } = read("faq.html");
+  check("faq.html: the lede under the H1 lists the topics and does not repeat the H1", () => {
+    const h1 = norm(document.querySelector("main h1").textContent);
+    const lede = norm(document.querySelector("main h1 ~ p.lede, main .lede").textContent);
+    assert.equal(lede, "What to know about booking, airports, trains, waiting time, our cars and payment.");
+    assert.ok(!lede.toLowerCase().includes(h1.toLowerCase()), lede);
   });
 }
 

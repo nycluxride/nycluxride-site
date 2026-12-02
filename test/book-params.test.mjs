@@ -1,15 +1,15 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData } from "../api/_trip.mjs";
-import { clientKey, clean } from "../api/_http.mjs";
+import { fill, readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData } from "../api/_trip.mjs";
+import { clientKey, clean, instanceBudget } from "../api/_http.mjs";
 import { sessionParams, encodeForm, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters } from "../api/_mail.mjs";
 import { POST, GET } from "../api/book.mjs";
-import { CHECKOUT, ERRORS, HEADINGS, REASONS, ERROR_BLOCK, NOTES, POLICY, SPRINTER_BUSY, SPRINTER_SWAP, FIRST_BUSY } from "../api/_copy.mjs";
+import { CHECKOUT, ERRORS, HEADINGS, REASONS, ERROR_BLOCK, NOTES, POLICY, SPRINTER_BUSY, SPRINTER_SWAP, FIRST_BUSY, LABELS } from "../api/_copy.mjs";
 import { ALL_IN_RATES, NY_NJ_CENTS, DESCRIPTOR_CODES, AIRPORT_PLACES, AIRPORT_FARES, AIRPORT_TOTALS, STOP_FEE_CENTS, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, TIP_PERCENTS, TIP_DEFAULT, MEET_AND_GREET, percentCents, MIN_NOTICE_MINUTES, AUTO_LEAD_MINUTES, PAID_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, VEHICLES, CLASSES, WAIT_CENTS_PER_MINUTE, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
 import { ROUTE, signTicket, signRoute, routeKey, placeProof } from "../api/_ticket.mjs";
 import { POST as placesPost } from "../api/places.mjs";
@@ -61,14 +61,13 @@ async function build(fields, settings, nonce, now = NOW, origin = SITE) {
 }
 
 function common(ref, { hourly = false, email = "" } = {}) {
-  const fields = email ? { customer_email: email } : { "phone_number_collection[enabled]": "true", "name_collection[individual][enabled]": "true" };
+  const fields = email ? { customer_email: email, "payment_intent_data[receipt_email]": email } : { "phone_number_collection[enabled]": "true", "name_collection[individual][enabled]": "true" };
   return {
     mode: "payment",
     ui_mode: "hosted_page",
     submit_type: "book",
     customer_creation: "always",
     "allowed_payment_method_types[0]": "card",
-    "allowed_payment_method_types[1]": "link",
     "adaptive_pricing[enabled]": "false",
     "consent_collection[terms_of_service]": "required",
     "consent_collection[payment_method_reuse_agreement][position]": "auto",
@@ -611,6 +610,33 @@ await test("builder: a checkout that can still be paid inside the last hour befo
   }
 });
 
+await test("builder: a short-notice checkout says after payment what the confirmation page and the email say, written confirmation shortly, and a checkout in good time keeps the usual sentence", async () => {
+  const pickup = Date.parse("2026-10-14T11:30:00.000Z");
+  const page = readFileSync(join(ROOT, "booking-confirmed.html"), "utf8");
+  const soon = /id="cf-confirm" data-soon="([^"]+)"/.exec(page)[1].replace(/&#39;|&apos;/g, "'");
+  for (const [minutes, short] of [[45, true], [90, true], [91, false], [24 * 60, false]]) {
+    const { params, ref } = await build(DROPOFF, ON, "nonce-short-after-0000", new Date(pickup - minutes * 60000));
+    const after = params.get("custom_text[after_submit][message]");
+    assert.equal(after, fill(short ? CHECKOUT.afterSubmitSoon : CHECKOUT.afterSubmit, { ref }), `${minutes} minutes before pickup`);
+    assert.equal(after.startsWith(soon), short, `${minutes} minutes before pickup`);
+  }
+});
+
+await test("builder: meet and greet at Teterboro describes the FBO lobby with a name sign, as the booking page and the email do, and the other airports keep the terminal sentence", async () => {
+  const teb = { trip_type: "hour", from_text: "Teterboro (TEB), Atlantic Aviation", from_id: "teb-atlantic", date: "2026-10-14", time: "09:00", passengers: "2", hours: "4", class: "suv", vehicle: "suv-denali", meet: "1", tip: "0", rider: "me", ...ME, reach: "phone" };
+  const meetLine = (params) => {
+    for (let i = 0; params.has(`line_items[${i}][quantity]`); i++) if (params.get(`line_items[${i}][price_data][product_data][name]`) === "Meet and greet") return params.get(`line_items[${i}][price_data][product_data][description]`);
+    return null;
+  };
+  assert.equal(LABELS.meetFbo, "In the FBO lobby with a name sign. Airport parking is charged after the ride.");
+  assert.equal(meetLine((await build(teb, ON, "nonce-teb-meet-000000")).params), LABELS.meetFbo);
+  assert.equal(meetLine((await build({ ...teb, from_text: "Teterboro (TEB)", from_id: "teb" }, ON, "nonce-teb-meet-000001")).params), LABELS.meetFbo);
+  assert.equal(meetLine((await build(PICKUP, ON, "nonce-teb-meet-000002")).params), MEET_TEXT);
+  assert.equal(meetLine((await build({ ...teb, from_text: "Newark Liberty (EWR), Terminal C", from_id: "ewr-tc" }, ON, "nonce-teb-meet-000003")).params), MEET_TEXT);
+  const pay = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((n) => /^pay\..*\.js$/.test(n))), "utf8");
+  assert.ok(pay.includes('"Your chauffeur waits in the FBO lobby with a name sign. "'), "the booking page names the FBO lobby and the sign at Teterboro");
+});
+
 await test("builder: short_notice is set only when paying at the end of the Checkout lifetime would leave less than PAID_NOTICE_MINUTES, 1 hour, before pickup", async () => {
   assert.deepEqual([MIN_NOTICE_MINUTES, PAID_NOTICE_MINUTES], [30, 60]);
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
@@ -728,6 +754,22 @@ await test("builder: no custom fields are sent, the email prefills Stripe, and S
   await check({ ...PICKUP, email: "not an email" }, null, null, null);
   await check({ ...PICKUP, phone: "" }, ME.email, "true", null);
   await check({ ...PICKUP, name: "" }, ME.email, null, "true");
+});
+
+await test("builder: Checkout takes cards only, Apple Pay and Google Pay come with the card type, so every later charge has a card, and Stripe emails its receipt to the rider's valid email", async () => {
+  for (const fields of [PICKUP, DROPOFF, HOURLY, ROUND, CUSTOM]) {
+    const { params } = await build(fields, ON, "nonce-card-only-000000");
+    assert.deepEqual(params.getAll("allowed_payment_method_types[0]"), ["card"]);
+    assert.ok([...params.keys()].every((key) => !key.startsWith("allowed_payment_method_types[") || key === "allowed_payment_method_types[0]"), JSON.stringify([...params.keys()]));
+    assert.ok([...params.values()].every((value) => value !== "link" && value !== "us_bank_account"), JSON.stringify(fields));
+    assert.equal(params.get("payment_intent_data[setup_future_usage]"), "off_session");
+  }
+  const receiptOf = async (fields) => (await build(fields, ON, "nonce-receipt-0000000")).params.get("payment_intent_data[receipt_email]");
+  assert.equal(await receiptOf(PICKUP), ME.email);
+  assert.equal(await receiptOf(HOURLY), ME.email);
+  assert.equal(await receiptOf(DROPOFF), null);
+  assert.equal(await receiptOf({ ...PICKUP, email: "not an email" }), null);
+  assert.equal(await receiptOf({ ...PICKUP, email: "" }), null);
 });
 
 await test("builder: none of the parameters the spec leaves out are sent", async () => {
@@ -1458,6 +1500,34 @@ await test("handler: a trip reason answers the quote shape: classes all null wit
   assert.equal(calls.length, 0);
 });
 
+await test("handler: a typed street address that names a town outside the city with a city ZIP code, like 1 Main St, Niagara Falls, NY 10036, answers the county request with and without Google, by JSON and without JavaScript, with no class priced and no airport flat, and typed city addresses keep their airport flats", async () => {
+  const city = ["1535 Broadway, New York, NY 10036", "1535 Broadway, New York, NY", "Times Square", "60 Furman St, Brooklyn, NY 11201", "60 Furman St, Brooklyn, NY"];
+  for (const env of [LIVE, { ...LIVE, GOOGLE_MOCK: "true" }]) {
+    setEnv(env);
+    const google = Boolean(env.GOOGLE_MOCK);
+    for (const from_text of ["1 Main St, Niagara Falls, NY 10036", "1 Main St, Buffalo, NY 10001"]) {
+      const fields = { ...STRIPE_JFK, from_text, action: "options" };
+      const body = await readJson(await post(fields), 200);
+      assert.deepEqual([body.kind, body.reason, body.group, body.field, body.text], ["quote", "county", "price", "from_text", google ? REASONS.county.google : REASONS.county.text], from_text);
+      assert.ok(body.classes.every((item) => item.total_cents === null && item.reason === "county"), from_text);
+      assert.ok(!("price" in body), from_text);
+      const back = await readJson(await post({ ...fields, from_text: STRIPE_JFK.to_text, from_id: "jfk", to_text: from_text, to_id: "" }), 200);
+      assert.deepEqual([back.kind, back.reason, back.field], ["quote", "county", "to_text"], from_text);
+      assertRedirect(await formPost({ ...fields, action: "pay" }), "/book#q-county");
+    }
+    const totals = async (from_text) => (await readJson(await post({ ...STRIPE_JFK, from_text, action: "options" }), 200)).classes.map((item) => item.total_cents);
+    const manhattan = await totals(MANHATTAN);
+    const brooklyn = await totals("100 Van Brunt St, Brooklyn, NY 11231");
+    assert.ok(manhattan.some(Number.isInteger) && brooklyn.some(Number.isInteger));
+    const capped = (cap) => Object.keys(CLASSES).map((key, i) => (Object.hasOwn(TRUE_NORTH_CAPS[cap].totals, key) ? Math.min(manhattan[i], TRUE_NORTH_CAPS[cap].totals[key] - TRUE_NORTH_LESS_CENTS + raiseAt()) : manhattan[i]));
+    for (const from_text of city) {
+      assert.deepEqual(await totals(from_text), from_text.includes("Brooklyn") ? brooklyn : from_text.includes("10036") ? capped("jfk-manhattan-10036") : manhattan, from_text);
+      assertRedirect(await formPost({ ...STRIPE_JFK, from_text, action: "pay" }), CHECKOUT_URL);
+    }
+    assert.deepEqual([calls.length, calls.every((call) => call.url.startsWith("https://api.stripe.com/"))], [city.length, true]);
+  }
+});
+
 await test("handler: an end that names only an area answers its request with its text, every class on that reason, no field and its redirect: a pickup area asks for the pickup street address on every trip type, a drop-off area on a trip with no airport end or to New Jersey asks for the street address, a round trip asks for the return pickup, the text offers the map only to a request sent with the map on the page, and Google off keeps the earlier requests", async () => {
   setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
   const ride = trip({ trip_type: "one", from_text: "Manhattan", to_text: "Brooklyn", passengers: "2", class: "suv", ...ME, reach: "phone" });
@@ -1869,9 +1939,9 @@ const PAID_SESSION = {
     chauffeur: "Sam",
   },
 };
-const SESSION_KEYS = ["kind", "status", "payment_status", "ref", "summary", "lines", "total_cents", "value_cents", "currency", "notes"];
+const SESSION_KEYS = ["kind", "status", "payment_status", "ref", "summary", "lines", "total_cents", "value_cents", "currency", "notes", "trip"];
 
-await test("handler: GET with a paid session returns exactly the keys of 13.1.7, the checkout lines, and no address, flight, name, email or phone", async () => {
+await test("handler: GET with a paid session returns exactly the keys of 13.1.7, the checkout lines, the trip rows from the session metadata so any device shows the whole trip, and no name, email or phone", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY });
   stripe = () => new Response(JSON.stringify(PAID_SESSION), { status: 200 });
   const body = await readJson(await get(PAID_SESSION.id), 200);
@@ -1892,10 +1962,18 @@ await test("handler: GET with a paid session returns exactly the keys of 13.1.7,
     value_cents: 17879,
     currency: "usd",
     notes: AIRPORT_NOTES,
+    trip: {
+      fields: { from_text: "John F. Kennedy (JFK), Terminal 4", to_text: MANHATTAN, date: "2026-10-14", time: "07:30", meet: "1", trip_type: "one", from_id: "jfk-t4" },
+      stops: 0,
+      fl: ["DL 401", ""],
+      cn: ["Business SUV", "Chevrolet Suburban or similar"],
+      zf: "jfk",
+      zt: "manhattan",
+    },
   });
   assert.deepEqual(Object.keys(body), SESSION_KEYS);
   const text = JSON.stringify(body);
-  for (const secret of [MANHATTAN, "DL 401", "Pat Example", "pat@example.com", "+12125550100", "9 Secret Lane", "Sam", "Terminal 4"]) assert.ok(!text.includes(secret), secret);
+  for (const secret of ["Pat Example", "pat@example.com", "+12125550100", "9 Secret Lane", "Sam"]) assert.ok(!text.includes(secret), secret);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, `https://api.stripe.com/v1/checkout/sessions/${PAID_SESSION.id}`);
   assert.equal(calls[0].init.method, "GET");
@@ -1917,7 +1995,7 @@ await test("handler: GET rebuilds an hourly receipt with the hourly note and no 
   stripe = () => new Response(JSON.stringify({ ...hourly, amount_total: 46673, metadata: { ...hourly.metadata, tax_cents: "3728", bcf_cents: "945", total_cents: "46673" } }), { status: 200 });
   const before = await readJson(await get(PAID_SESSION.id), 200);
   assert.deepEqual([before.lines, before.total_cents], [[{ label: "Fare, 4 hours", cents: 42000 }, { label: "Taxes and fees", cents: 4673 }], 46673], "a session paid with sales tax and the Black Car Fund keeps them as one Taxes and fees line");
-  assert.ok(!JSON.stringify(body).includes("1 Main Street"));
+  assert.deepEqual(body.trip, { fields: { from_text: "1 Main Street", date: "2026-12-01", time: "14:00", hours: "4", meet: "0", trip_type: "hour" }, stops: 0, fl: ["", ""], cn: ["Business Premium SUV", "Cadillac Escalade ESV"], zf: "brooklyn", zt: "" });
   assert.deepEqual(logged, []);
 });
 
@@ -1954,10 +2032,33 @@ await test("handler: GET with a paid short-notice session adds short_notice for 
   setEnv({ STRIPE_SECRET_KEY: KEY });
   stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, metadata: { ...PAID_SESSION.metadata, short_notice: "1" } }), { status: 200 });
   const body = await readJson(await get(PAID_SESSION.id), 200);
-  assert.deepEqual(Object.keys(body), [...SESSION_KEYS, "short_notice"]);
+  assert.deepEqual(Object.keys(body), [...SESSION_KEYS.slice(0, -1), "short_notice", "trip"]);
   assert.equal(body.short_notice, true);
   stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, status: "open", payment_status: "unpaid", metadata: { ...PAID_SESSION.metadata, short_notice: "1" } }), { status: 200 });
   assert.deepEqual(await readJson(await get(PAID_SESSION.id), 200), { kind: "session", status: "open", payment_status: "unpaid" });
+});
+
+await test("handler: GET returns the trip rows of a round trip with stops, bags, a return flight and someone else riding, a Sprinter's name and the drive minutes of a single ride, but never the notes, the passenger's name or phone, and no trip for a session with no pickup", async () => {
+  setEnv({ STRIPE_SECRET_KEY: KEY });
+  const metadata = { ...PAID_SESSION.metadata, service: "distance", class: "sprinter", vehicle: "sprinter-limo", from_text: MANHATTAN, from_zone: "manhattan", from_place: "", to_text: "John F. Kennedy (JFK), Terminal 5", to_zone: "jfk", zones: "from manhattan, stop1 brooklyn, to jfk", places: "to jfk-t5", stop1_text: "277 Bedford Ave, Brooklyn, NY 11211", return_date: "2026-10-18", return_time: "18:00", return_flight: "B6 1234", passengers: "9, 4 large bags, 2 small bags", notes: "Two strollers", rider: "other", passenger_name: "Ben Ortiz", passenger_phone: "+44 20 7946 0958", legs: "2", miles: "21.4", minutes: "96" };
+  delete metadata.from_zone;
+  delete metadata.to_zone;
+  delete metadata.from_place;
+  stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, metadata }), { status: 200 });
+  const body = await readJson(await get(PAID_SESSION.id), 200);
+  assert.deepEqual(body.trip, {
+    fields: { from_text: MANHATTAN, to_text: "John F. Kennedy (JFK), Terminal 5", stop1_text: "277 Bedford Ave, Brooklyn, NY 11211", date: "2026-10-14", time: "07:30", return_date: "2026-10-18", return_time: "18:00", meet: "1", large_bags: "4", small_bags: "2", trip_type: "one", return: "1", to_id: "jfk-t5", rider: "other" },
+    stops: 1,
+    fl: ["DL 401", "B6 1234"],
+    cn: ["Limo Sprinter", "Luxury Sprinter"],
+    zf: "manhattan",
+    zt: "jfk",
+  });
+  for (const secret of ["Ben Ortiz", "7946", "Pat Example", "pat@example.com", "Two strollers"]) assert.ok(!JSON.stringify(body).includes(secret), secret);
+  stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, metadata: { ...metadata, legs: "1", return_date: "", return_time: "", return_flight: "" } }), { status: 200 });
+  assert.equal((await readJson(await get(PAID_SESSION.id), 200)).trip.dm, 96);
+  stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, metadata: { ...metadata, from_text: "" } }), { status: 200 });
+  assert.equal("trip" in (await readJson(await get(PAID_SESSION.id), 200)), false);
 });
 
 await test("handler: GET with an unpaid session returns only kind, status and payment_status", async () => {
@@ -2366,6 +2467,21 @@ await test("handler: odd text never throws, and a body that fails mid-read gives
   const res = await POST(new Request(`${LOCAL}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: broken, duplex: "half" }));
   assert.equal((await readJson(res, 503)).code, "unavailable");
   assert.deepEqual(logged, ["handler"]);
+});
+
+await test("handler: a crash while pricing says the prices didn't load, a crash while paying keeps the payment line", async () => {
+  setEnv(LIVE);
+  const RealDate = globalThis.Date;
+  const crash = async (action) => {
+    logged.length = 0;
+    globalThis.Date = class extends RealDate { constructor(...a) { if (!a.length) throw new Error("clock"); super(...a); } };
+    try { return await readJson(await post({ ...STRIPE_JFK, action }), 503); } finally { globalThis.Date = RealDate; }
+  };
+  const priced = await crash("options");
+  assert.deepEqual([priced.kind, priced.code, priced.text, logged], ["error", "unavailable", "Prices didn't load. Try again, or send us the trip.", ["handler"]]);
+  assert.equal(ERROR_BLOCK.options, priced.text);
+  const paid = await crash("pay");
+  assert.deepEqual([paid.code, paid.text], ["unavailable", ERROR_BLOCK.text]);
 });
 
 await test("handler: read-back lines that do not add up to amount_total are logged, a session without metadata has no lines", async () => {
@@ -2806,6 +2922,148 @@ await test("handler: with real keys the options call with a map size routes afre
   assert.ok(!JSON.stringify([first, again, quote, round]).includes("test-server-key-SENTINEL") && !JSON.stringify(round).includes(SECRET));
 });
 
+await test("handler: a spent route budget never prices a trip as unpriceable and never changes a price: 30 pickup times a minute from one address price Times Square to Boston, then the next answers 503 busy with Try again text and asks Google nothing, another address still prices, and Manhattan to JFK is busy instead of the flat price once the instance budget is spent", async () => {
+  await later(-36000000, async (clock, start) => {
+    setEnv({ ...LIVE, GOOGLE_MAPS_SERVER_KEY: "test-server-key-SENTINEL" });
+    const leg = (latitude, longitude) => ({ latLng: { latitude, longitude } });
+    stripe = (url, init) => {
+      if (!url.startsWith("https://routes.googleapis.com/")) return STRIPE_OK(url, init);
+      const far = JSON.parse(init.body).destination.address !== MANHATTAN && !String(JSON.parse(init.body).destination.address || "").includes("JFK");
+      return new Response(JSON.stringify({ routes: [{ duration: `${far ? 13800 : 3000}s`, distanceMeters: far ? 346000 : 27000, polyline: { encodedPolyline: "a~l~Fjk~uOwHJy@P|bA`@\\" }, legs: [{ startLocation: leg(40.758, -73.985), endLocation: leg(42.352, -71.055) }] }] }), { status: 200 });
+    };
+    const boston = { ...trip({ trip_type: "one", from_text: "1535 Broadway, New York, NY 10036", to_text: "700 Atlantic Ave, Boston, MA 02111", passengers: "2", class: "suv", ...ME, reach: "phone" }), action: "options" };
+    const at = (i) => `${String(6 + Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`;
+    const from = (ip, i, fields = boston) => post({ ...fields, time: at(i), nonce: `nonce-route-budget-${String(i).padStart(4, "0")}` }, { headers: { "x-real-ip": ip } });
+    const prices = [];
+    for (let i = 0; i < 30; i++) {
+      const body = await readJson(await from("203.0.113.40", i), 200);
+      assert.equal(body.kind, "options", `pickup ${at(i)}: ${body.kind} ${body.reason || ""}`);
+      prices.push(body.classes.find((c) => c.class === "suv").total_cents);
+    }
+    assert.equal(new Set(prices).size, 1, "every pickup time has the same price");
+    const asked = calls.length;
+    const busy = await readJson(await from("203.0.113.40", 30), 503);
+    assert.deepEqual([busy.kind, busy.code, busy.text, calls.length], ["error", "busy", ERROR_BLOCK.busy, asked]);
+    assert.equal(ERROR_BLOCK.busy, "Prices are busy right now. Try again in a minute.");
+    assert.ok(busy.whatsapp && busy.mailto, "the busy answer keeps the email and WhatsApp links");
+    const other = await readJson(await from("198.51.100.40", 30), 200);
+    assert.deepEqual([other.kind, other.classes.find((c) => c.class === "suv").total_cents], ["options", prices[0]]);
+    clock.now = start + 60001;
+    assert.equal((await readJson(await from("203.0.113.40", 31), 200)).kind, "options");
+    const jfk = { ...trip({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", passengers: "2", class: "premium", ...ME, reach: "phone" }), action: "options" };
+    const routed = await readJson(await from("192.0.2.41", 100, jfk), 200);
+    assert.ok(routed.route, "Manhattan to JFK is priced on its route");
+    while (instanceBudget("book-route", 1000));
+    const before = calls.length;
+    const flat = await readJson(await from("192.0.2.42", 101, jfk), 503);
+    assert.deepEqual([flat.code, flat.text, calls.length], ["busy", ERROR_BLOCK.busy, before], "never the old flat price");
+    const pay = await formPost({ ...jfk, action: "pay", time: at(102), nonce: "nonce-route-budget-pay01" }, { headers: { "x-real-ip": "192.0.2.43" } });
+    assertRedirect(pay, "/book#q-busy");
+    clock.now = start + 120002;
+    while (instanceBudget("book-free", 1000));
+    const free = await readJson(await from("192.0.2.44", 103, { ...boston, to_text: "1 Avenue de Lafayette, Boston, MA 02111" }), 503);
+    assert.deepEqual([free.code, free.text], ["busy", ERROR_BLOCK.busy], "a spent traffic-free budget never prices on the traffic miles");
+  });
+});
+
+await test("handler: a spent toll lookup budget never drops the tolls: 120 split-toll routes a minute to 1332 Clinton Street, Hoboken, price the Sprinter and the Electric Class the same with the tolls included, the next answers 503 busy with Try again text, and a minute later the same total comes back", async () => {
+  await later(21600000, async (clock, start) => {
+    setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
+    const label = "1332 Clinton Street, Hoboken, NJ";
+    const res = await placesPost(new Request(`${LOCAL}/api/places`, { method: "POST", headers: { "content-type": "application/json", origin: LOCAL }, body: JSON.stringify({ action: "pick", id: "mock-clinton", label, session: "3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b", proof: placeProof("mock-clinton", label) }) }));
+    const ticket = (await res.json()).ticket;
+    const fields = { ...trip({ trip_type: "one", from_text: MANHATTAN, to_text: label, to_ticket: ticket, passengers: "2", class: "sprinter", ...ME, reach: "phone" }), action: "options" };
+    const at = (i) => `${String(6 + Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`;
+    const ask = (i) => post({ ...fields, time: at(i), nonce: `nonce-split-budget-${String(i).padStart(4, "0")}` }, { headers: { "x-real-ip": `10.9.${i % 250}.1` } });
+    const totals = [];
+    for (let i = 0; i < 120; i++) {
+      const body = await readJson(await ask(i), 200);
+      assert.equal(body.kind, "options", `pickup ${at(i)}`);
+      totals.push(JSON.stringify([body.classes.find((c) => c.class === "sprinter").total_cents, body.classes.find((c) => c.class === "electric").total_cents, body.price.notes]));
+    }
+    assert.equal(new Set(totals).size, 1, "every pickup time has the same totals");
+    assert.ok(!JSON.parse(totals[0])[2].includes(HOURLY_NOTE), "the tolls are in the price");
+    const busy = await readJson(await ask(120), 503);
+    assert.deepEqual([busy.kind, busy.code, busy.text], ["error", "busy", ERROR_BLOCK.busy]);
+    assert.ok(logged.includes("route-tolls budget"));
+    clock.now = start + 60001;
+    const back = await readJson(await ask(121), 200);
+    assert.equal(JSON.stringify([back.classes.find((c) => c.class === "sprinter").total_cents, back.classes.find((c) => c.class === "electric").total_cents, back.price.notes]), totals[0]);
+  });
+});
+
+await test("handler: Google answering 503 never prices a trip as unpriceable or on the traffic miles: both route calls failing and only the traffic-free call failing answer 503 busy with Try again text, both calls working price the trip, and a route Google cannot find keeps the request answer", async () => {
+  await later(25200000, async () => {
+    setEnv({ ...LIVE, GOOGLE_MAPS_SERVER_KEY: "test-server-key-SENTINEL" });
+    let mode = "down";
+    const leg = (latitude, longitude) => ({ latLng: { latitude, longitude } });
+    const route = { routes: [{ duration: "3120s", distanceMeters: 50534, legs: [{ startLocation: leg(40.7484, -73.9857), endLocation: leg(41.0262, -73.6282), travelAdvisory: { tollInfo: { estimatedPrice: [{ currencyCode: "USD", units: "2", nanos: 0 }] } } }], travelAdvisory: { tollInfo: { estimatedPrice: [{ currencyCode: "USD", units: "2", nanos: 0 }] } }, polyline: { encodedPolyline: "_p~iF~ps|U_ulLnnqC" } }] };
+    stripe = (url, init) => {
+      if (!url.startsWith("https://routes.googleapis.com/")) return STRIPE_OK(url, init);
+      const free = JSON.parse(init.body).routingPreference === "TRAFFIC_UNAWARE";
+      if (mode === "down" || (mode === "freedown" && free)) return new Response("{}", { status: 503 });
+      if (mode === "none") return new Response(JSON.stringify({ routes: [] }), { status: 200 });
+      return new Response(JSON.stringify(free ? { routes: [{ duration: "2700s", distanceMeters: 45000 }] } : route), { status: 200 });
+    };
+    const fields = { ...trip({ trip_type: "one", from_text: MANHATTAN, to_text: "Greenwich, CT 06830", passengers: "2", class: "suv", ...ME, reach: "phone" }), action: "options" };
+    const ask = (time, extra = {}) => post({ ...fields, ...extra, time, nonce: `nonce-google-down-${time.replace(":", "")}` }, { headers: { "x-real-ip": "203.0.113.77" } });
+    for (const [m, time] of [["down", "10:00"], ["freedown", "10:10"]]) {
+      mode = m;
+      const body = await readJson(await ask(time), 503);
+      assert.deepEqual([body.kind, body.code, body.text], ["error", "busy", ERROR_BLOCK.busy], m);
+      assert.ok(body.whatsapp && body.mailto, `${m}: the busy answer keeps the email and WhatsApp links`);
+    }
+    mode = "freedown";
+    assertRedirect(await formPost({ ...fields, action: "pay", time: "10:15", nonce: "nonce-google-down-pay01" }, { headers: { "x-real-ip": "203.0.113.77" } }), "/book#q-busy");
+    mode = "up";
+    const up = await readJson(await ask("10:20"), 200);
+    assert.deepEqual([up.kind, up.reason, up.ride.miles, Number.isInteger(up.classes.find((c) => c.class === "suv").total_cents)], ["options", "", 31.4, true]);
+    mode = "none";
+    const none = await readJson(await ask("10:30", { to_text: "1 Lake Ave, Greenwich, CT 06830" }), 200);
+    assert.equal(none.kind, "quote", "a route Google cannot find keeps the request answer");
+    mode = "up";
+    assert.equal((await readJson(await ask("10:40"), 200)).kind, "options");
+  });
+});
+
+await test("handler: a restored trip whose picked address ticket is older than 6 hours answers 503 busy, never the can't-price request, when the address lookup budget is spent or Google fails, and prices again once the lookup works", async () => {
+  await later(28800000, async (clock) => {
+    setEnv({ ...LIVE, GOOGLE_MAPS_SERVER_KEY: "test-server-key-SENTINEL" });
+    const label = "277 Bedford Ave, Brooklyn, NY 11211";
+    const ticket = signTicket("ChIJexpiredBedford0001", "brooklyn", label, clock.now - 7 * 3600000);
+    let google = 200;
+    stripe = (url, init) => {
+      if (url.startsWith("https://places.googleapis.com/v1/places/")) return google === 200 ? new Response(JSON.stringify({ id: "ChIJexpiredBedford0001", formattedAddress: `${label}, USA`, types: ["street_address"], addressComponents: [{ longText: "Brooklyn", shortText: "Brooklyn", types: ["sublocality_level_1", "sublocality"] }, { longText: "Kings County", shortText: "Kings County", types: ["administrative_area_level_2"] }, { longText: "New York", shortText: "NY", types: ["administrative_area_level_1"] }, { longText: "11211", shortText: "11211", types: ["postal_code"] }, { longText: "United States", shortText: "US", types: ["country"] }], location: { latitude: 40.7146, longitude: -73.9613 } }), { status: 200 }) : new Response("{}", { status: google });
+      return STRIPE_OK(url, init);
+    };
+    const fields = { ...trip({ trip_type: "hour", from_text: label, from_ticket: ticket, from_id: "", passengers: "2", hours: "3", class: "suv", vehicle: "suv-suburban", ...ME, reach: "phone" }), action: "options" };
+    while (instanceBudget("places-pick", 1000));
+    const before = calls.length;
+    const spent = await readJson(await post(fields, { headers: { "x-real-ip": "198.51.100.91" } }), 503);
+    assert.deepEqual([spent.code, spent.text, calls.length], ["busy", ERROR_BLOCK.busy, before], "a spent lookup budget asks Google nothing and answers busy");
+    clock.now += 60001;
+    google = 503;
+    const failed = await readJson(await post(fields, { headers: { "x-real-ip": "198.51.100.92" } }), 503);
+    assert.deepEqual([failed.code, failed.text], ["busy", ERROR_BLOCK.busy], "a failed lookup answers busy");
+    google = 200;
+    const priced = await readJson(await post(fields, { headers: { "x-real-ip": "198.51.100.93" } }), 200);
+    assert.deepEqual([priced.kind, priced.reason], ["options", ""]);
+  });
+});
+
+await test("handler: a typed gratuity with thousands commas posts without JavaScript, 1,000 reaches the confirmation with a $1,000.00 gratuity line, and 1,5 is refused with the gratuity error", async () => {
+  setEnv({ BOOK_MOCK: "true", PAYMENTS_ENABLED: "true" });
+  const fields = { ...STRIPE_JFK, tip: "custom", tip_amount: "1,000", nonce: "nonce-comma-tip-000001" };
+  const res = await formPost(fields);
+  assert.equal(res.status, 303);
+  const id = new URL(res.headers.get("location"), LOCAL).searchParams.get("session_id");
+  assert.match(id, /^cs_mock_[1-9]\d{7}$/, res.headers.get("location"));
+  const session = await readJson(await get(id), 200);
+  assert.deepEqual(session.lines.find((item) => /^Gratuity/.test(item.label)), { label: "Gratuity for your chauffeur", cents: 100000 });
+  assert.equal(readInput({ ...fields, tip_amount: "12,345" }).tip_amount, "12345");
+  for (const amount of ["1,5", "1,00", "10,00,000", ",100"]) assertRedirect(await formPost({ ...fields, tip_amount: amount, nonce: "nonce-comma-tip-000002" }), "/book#e-tip_amount");
+});
+
 await test("handler: the distance requests and their redirects for outside-us, trips past the old 500 miles or 720 minutes priced and sent to Checkout with no request but with Electric Class off past 400 miles, the Luxury Sprinter priced and sent to Checkout, and no-airport when there is no route", async () => {
   setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
   const fields = trip({ trip_type: "one", from_text: MANHATTAN, to_text: "277 Bedford Ave, Brooklyn, NY 11211", passengers: "2", class: "suv", ...ME, reach: "phone" });
@@ -3227,7 +3485,9 @@ await test("handler: the child seat limits per class turn the cards off with the
   setEnv(LIVE);
   const cards = async (extra) => (await readJson(await post({ ...STRIPE_JFK, ...extra, action: "options" }), 200)).classes.map((c) => [c.class, c.total_cents === null ? null : "priced", c.reason]);
   assert.deepEqual(await cards({ passengers: "2", infant_seats: "1" }), [["suv", "priced", ""], ["premium", "priced", ""], ["first", "priced", ""], ["sedan", "priced", ""], ["electric", "priced", ""], ["sprinter", "priced", ""]]);
-  assert.deepEqual(await cards({ passengers: "2", toddler_seats: "2" }), [["suv", null, "adult"], ["premium", null, "adult"], ["first", null, "child-seats"], ["sedan", null, "child-seats"], ["electric", null, "child-seats"], ["sprinter", "priced", ""]]);
+  assert.deepEqual(await cards({ passengers: "2", toddler_seats: "2" }), [["suv", null, "adult"], ["premium", null, "adult"], ["first", null, "child-seats"], ["sedan", null, "child-seats"], ["electric", null, "child-seats"], ["sprinter", null, "adult"]]);
+  assert.deepEqual(await cards({ passengers: "1", infant_seats: "1" }), [["suv", null, "adult"], ["premium", null, "adult"], ["first", null, "adult"], ["sedan", null, "adult"], ["electric", null, "adult"], ["sprinter", null, "adult"]], "a party of children only needs an adult in every class");
+  assert.deepEqual(await cards({ passengers: "3", toddler_seats: "3" }), [["suv", null, "adult"], ["premium", null, "adult"], ["first", null, "child-seats"], ["sedan", null, "child-seats"], ["electric", null, "child-seats"], ["sprinter", null, "adult"]]);
   assert.deepEqual(await cards({ passengers: "4", toddler_seats: "3" }), [["suv", null, "one-adult"], ["premium", null, "one-adult"], ["first", null, "seats"], ["sedan", null, "seats"], ["electric", null, "seats"], ["sprinter", "priced", ""]]);
   assert.deepEqual(await cards({ passengers: "6", toddler_seats: "4" }), [["suv", null, "child-seats"], ["premium", null, "child-seats"], ["first", null, "seats"], ["sedan", null, "seats"], ["electric", null, "seats"], ["sprinter", "priced", ""]]);
   assert.deepEqual(await cards({ passengers: "6", toddler_seats: "2" }), [["suv", null, "child-seats"], ["premium", null, "child-seats"], ["first", null, "seats"], ["sedan", null, "seats"], ["electric", null, "seats"], ["sprinter", "priced", ""]]);
@@ -3236,7 +3496,7 @@ await test("handler: the child seat limits per class turn the cards off with the
   assert.deepEqual(await cards({ passengers: "5", toddler_seats: "2" }), [["suv", null, "child-seats"], ["premium", null, "child-seats"], ["first", null, "seats"], ["sedan", null, "seats"], ["electric", null, "seats"], ["sprinter", "priced", ""]]);
   assert.deepEqual(await cards({ passengers: "4", toddler_seats: "2" }), [["suv", "priced", ""], ["premium", "priced", ""], ["first", null, "seats"], ["sedan", null, "seats"], ["electric", null, "seats"], ["sprinter", "priced", ""]]);
   assert.deepEqual(await cards({ passengers: "3", booster_seats: "1" }), [["suv", "priced", ""], ["premium", "priced", ""], ["first", "priced", ""], ["sedan", "priced", ""], ["electric", "priced", ""], ["sprinter", "priced", ""]]);
-  for (const [extra, reason] of [[{ class: "sedan", passengers: "3", infant_seats: "2" }, "child-seats"], [{ class: "electric", passengers: "2", toddler_seats: "1", booster_seats: "1" }, "child-seats"], [{ class: "suv", passengers: "2", toddler_seats: "2" }, "adult"], [{ class: "premium", passengers: "4", booster_seats: "3" }, "one-adult"], [{ class: "suv", passengers: "6", toddler_seats: "4" }, "child-seats"], [{ class: "first", passengers: "3", infant_seats: "2" }, "child-seats"], [{ class: "suv", passengers: "5", toddler_seats: "2" }, "child-seats"], [{ class: "premium", passengers: "6", booster_seats: "1" }, "child-seats"]]) {
+  for (const [extra, reason] of [[{ class: "sedan", passengers: "3", infant_seats: "2" }, "child-seats"], [{ class: "electric", passengers: "2", toddler_seats: "1", booster_seats: "1" }, "child-seats"], [{ class: "suv", passengers: "2", toddler_seats: "2" }, "adult"], [{ class: "sprinter", passengers: "2", toddler_seats: "2" }, "adult"], [{ class: "sedan", passengers: "1", booster_seats: "1" }, "adult"], [{ class: "premium", passengers: "4", booster_seats: "3" }, "one-adult"], [{ class: "suv", passengers: "6", toddler_seats: "4" }, "child-seats"], [{ class: "first", passengers: "3", infant_seats: "2" }, "child-seats"], [{ class: "suv", passengers: "5", toddler_seats: "2" }, "child-seats"], [{ class: "premium", passengers: "6", booster_seats: "1" }, "child-seats"]]) {
     const body = await readJson(await post({ ...STRIPE_JFK, ...extra, nonce: `nonce-kids-${reason}-${extra.class}-01` }), 200);
     assert.deepEqual([body.kind, body.reason, body.heading, body.text], ["quote", reason, HEADINGS[REASONS[reason].group], REASONS[reason].text], JSON.stringify(extra));
     assert.equal(body.classes.find((c) => c.class === extra.class).reason, reason);
@@ -3354,7 +3614,7 @@ await test("builder: the largest booking with stop fees and pets, two Manhattan 
 
 const OLD_KEYS = ["from_zone", "from_place", "to_zone", "to_place", "stop1_zone", "stop2_zone", "child_seats", "infant_seats", "toddler_seats", "booster_seats"];
 const picked = (name, id, zone, text, at, region = "") => ({ [`${name}_text`]: text, [`${name}_ticket`]: signTicket(id, zone, text, at, 0, region) });
-const worstFields = (at, date, time, returnDate) => ({ trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", ...picked("stop1", "ChIJb8Jg9pZYwokR-qHGtvSkLzs", "manhattan", "350 5th Ave, New York, NY 10118, USA", at), ...picked("stop2", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at), ...picked("to", "ChIJ7cv00DwsDogRAMDACa2m4K8", "outside", "1 Old Country Rd, Mineola, NY 11501, USA", at, "2811"), date, time, return: "1", return_date: returnDate, return_time: "18:00", flight: "DL 401", return_flight: "B6 1234", passengers: "12", class: "sprinter", meet: "1", tip: "custom", tip_amount: "40", rider: "other", ...ME, reach: "whatsapp", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", sign: "Ortiz family", notes: "Kids aged 1, 3 and 6", infant_seats: "4", toddler_seats: "4", booster_seats: "4", small_dogs: "3", large_dogs: "3" });
+const worstFields = (at, date, time, returnDate) => ({ trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", ...picked("stop1", "ChIJb8Jg9pZYwokR-qHGtvSkLzs", "manhattan", "350 5th Ave, New York, NY 10118, USA", at), ...picked("stop2", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at), ...picked("to", "ChIJ7cv00DwsDogRAMDACa2m4K8", "outside", "1 Old Country Rd, Mineola, NY 11501, USA", at, "2811"), date, time, return: "1", return_date: returnDate, return_time: "18:00", flight: "DL 401", return_flight: "B6 1234", passengers: "13", class: "sprinter", meet: "1", tip: "custom", tip_amount: "40", rider: "other", ...ME, reach: "whatsapp", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", sign: "Ortiz family", notes: "Kids aged 1, 3 and 6", infant_seats: "4", toddler_seats: "4", booster_seats: "4", small_dogs: "3", large_dogs: "3" });
 
 await test("builder: the true worst case, every optional field filled from real form input, a round trip from JFK Terminal 4 with two stops and a drop-off picked from Google suggestions, priced by distance with stop fees and the service fee, a flight, meet and greet with a sign name, 12 child seats of every type, 3 dogs of each size, someone else riding, notes, a typed gratuity and short notice, writes 44 metadata keys, and every other shape, at the flat airport rate, to New Jersey, from an address to LaGuardia with a return flight, without dogs and by the hour, stays at most 48, so email_attempt and emailed_at always fit in Stripe's 50", async () => {
   setEnv();
@@ -3392,7 +3652,7 @@ await test("builder: the true worst case, every optional field filled from real 
     assert.deepEqual(bookingData({ ...meta, seats: "4 infant, 4 toddler, 4 booster" }), { ...bookingData(meta), seats: "4 infant, 4 toddler, 4 booster" }, "a booking paid before the child seat came first reads the same");
     const description = params.get("payment_intent_data[description]");
     assert.ok(description.includes(`. Stop 1 "350 5th Ave, New York, NY 10118, USA". Stop 2 "277 Bedford Ave, Brooklyn, NY 11211, USA". Drop-off "1 Old Country Rd, Mineola, NY 11501, USA".`), description);
-    assert.ok(description.includes(", Executive Sprinter, JFK to 1 Old Country Rd, return ") && description.includes(". 12 passengers. 4 child seats, 4 infant seats and 4 booster seats. 3 small dogs and 3 large dogs. Meet and greet. "), description);
+    assert.ok(description.includes(", Executive Sprinter, JFK to 1 Old Country Rd, return ") && description.includes(". 13 passengers. 4 child seats, 4 infant seats and 4 booster seats. 3 small dogs and 3 large dogs. Meet and greet. "), description);
     assert.equal(price.total, stripeTotal(params.toString()));
   } finally {
     delete process.env.GOOGLE_MOCK;
@@ -3592,9 +3852,9 @@ await test("handler: when Google expects tolls but gives no price, the owner's t
   assert.deepEqual([premium.kind, stripeTotal(stripeCalls()[2].init.body), plus["metadata[service]"], plus["metadata[stops_cents]"], plus["line_items[2][price_data][product_data][name]"], plus["custom_text[submit][message]"]], ["pay", 25725 + up, "distance", "4000", "Extra stops (2 x $20.00)", SUBMIT_AIRPORT], "the all-in Business Premium SUV pays the whole route plus the two stop fees, with tolls and airport fees included");
   for (const [name, change] of [["changed", { stop1_text: "30 Ann St, New York, NY 10038" }], ["reordered", { stop1_text: WALL, stop2_text: ANN }], ["dropped", { stop2_text: "" }], ["added", { stop2_text: WALL, stop1_text: ANN, to_text: "1 Liberty St, New York, NY 10006" }]]) {
     const before = sent.length;
-    const body = await readJson(await post({ ...fields, ...change, route: options.route, nonce: `nonce-stops-${name}-0001` }), 200);
-    assert.deepEqual([body.kind, body.reason, body.text, "route" in body, body.classes.every((c) => c.total_cents === null && c.reason === "stop-leg"), sent.length, stripeCalls().length], ["quote", "stop-leg", REASONS["stop-leg"].text, false, true, before + 2, 3], name);
-    assertRedirect(await formPost({ ...fields, ...change, route: options.route }), "/book#q-stop-leg");
+    const body = await readJson(await post({ ...fields, ...change, route: options.route, nonce: `nonce-stops-${name}-0001` }), 503);
+    assert.deepEqual([body.kind, body.code, body.text, "route" in body, sent.length, stripeCalls().length], ["error", "busy", ERROR_BLOCK.busy, false, before + 2, 3], `${name}: the signed route is not reused, and with Google down the answer is busy, never a price`);
+    assertRedirect(await formPost({ ...fields, ...change, route: options.route }), "/book#q-busy");
   }
   assert.deepEqual([8000 + 150 * 90 + 40 * 145, AIRPORT_FARES["sprinter-executive"].lga], [27300, 39039]);
   const looked = sent.length;
@@ -3785,12 +4045,12 @@ await test("builder: the true worst case with 14 large, 14 medium and 14 small b
     assert.deepEqual(MARKERS.filter((k) => keysOf(bagged.params).includes(k)), []);
     assert.ok(keysOf(bagged.params).length + MARKERS.length <= 50, "the booking keys and every marker the site writes fit in Stripe's 50");
     assert.equal([...bagged.params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, 46);
-    assert.equal(bagged.params.get("metadata[passengers]"), "12, 14 large bags, 14 medium bags, 14 small bags");
+    assert.equal(bagged.params.get("metadata[passengers]"), "13, 14 large bags, 14 medium bags, 14 small bags");
     assert.ok(bagged.params.get("metadata[passengers]").length <= 500);
     assert.deepEqual(shownLines(receipt(metadataOf(bagged.params), ON).lines), stripeItems(bagged.params));
     assert.equal(stripeTotal(bagged.params.toString()), bare.price.total);
     const description = bagged.params.get("payment_intent_data[description]");
-    assert.ok(description.length <= 1000 && description.includes(". 12 passengers. 14 large suitcases, 14 medium suitcases and 14 small suitcases or hand carry. 4 child seats, 4 infant seats and 4 booster seats. 3 small dogs and 3 large dogs. Meet and greet. "), description);
+    assert.ok(description.length <= 1000 && description.includes(". 13 passengers. 14 large suitcases, 14 medium suitcases and 14 small suitcases or hand carry. 4 child seats, 4 infant seats and 4 booster seats. 3 small dogs and 3 large dogs. Meet and greet. "), description);
     for (const [name, fields, count] of [
       ["at the flat airport rate with stop fees", { ...worst, ...picked("stop2", "ChIJmanhattanWallStreet00000", "manhattan", "40 Wall St, New York, NY 10005, USA", at), ...picked("to", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at) }, 43],
       ["to New Jersey", { ...worst, ...picked("to", "ChIJhobokenGardenStreet00000", "outside", "300 Garden St, Hoboken, NJ 07030, USA", at, "NJ") }, 45],
@@ -3878,6 +4138,33 @@ await test("builder: the Stripe fare line of every class gives that class's extr
   assert.doesNotMatch(hourly.params.get("line_items[0][price_data][product_data][description]"), /Extra waiting|a minute/);
   assert.equal(base.params.get("custom_text[terms_of_service_acceptance][message]"), CHECKOUT.terms);
   assert.ok(CHECKOUT.terms.includes(`[${POLICY.link.toLowerCase()}](https://www.nycluxride.com/rates#policies)`), CHECKOUT.terms);
+});
+
+await test("handler: the route lookups allow 30 a minute per address and 120 per instance: four addresses price 30 pickup times each of Times Square to Boston, then a fifth address answers 503 busy with Try again text and asks Google nothing, and a minute later it prices at the same total", async () => {
+  await later(36000000, async (clock, start) => {
+    setEnv({ ...LIVE, GOOGLE_MAPS_SERVER_KEY: "test-server-key-SENTINEL" });
+    const leg = (latitude, longitude) => ({ latLng: { latitude, longitude } });
+    stripe = (url, init) => {
+      if (!url.startsWith("https://routes.googleapis.com/")) return STRIPE_OK(url, init);
+      return new Response(JSON.stringify({ routes: [{ duration: "13800s", distanceMeters: 346000, polyline: { encodedPolyline: "a~l~Fjk~uOwHJy@P|bA`@\\" }, legs: [{ startLocation: leg(40.758, -73.985), endLocation: leg(42.352, -71.055) }] }] }), { status: 200 });
+    };
+    const boston = { ...trip({ trip_type: "one", from_text: "1535 Broadway, New York, NY 10036", to_text: "700 Atlantic Ave, Boston, MA 02111", passengers: "2", class: "suv", ...ME, reach: "phone" }), action: "options" };
+    const at = (i) => `${String(12 + Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}`;
+    const from = (ip, i) => post({ ...boston, time: at(i), nonce: `nonce-instance-budget-${String(i).padStart(4, "0")}` }, { headers: { "x-real-ip": ip } });
+    const prices = [];
+    for (let i = 0; i < 120; i++) {
+      const body = await readJson(await from(`203.0.113.${50 + Math.floor(i / 30)}`, i), 200);
+      assert.equal(body.kind, "options", `pickup ${at(i)}: ${body.kind} ${body.reason || ""}`);
+      prices.push(body.classes.find((c) => c.class === "suv").total_cents);
+    }
+    assert.equal(new Set(prices).size, 1, "every pickup time has the same price");
+    const asked = calls.length;
+    const busy = await readJson(await from("203.0.113.60", 120), 503);
+    assert.deepEqual([busy.kind, busy.code, busy.text, calls.length], ["error", "busy", ERROR_BLOCK.busy, asked]);
+    clock.now = start + 60001;
+    const back = await readJson(await from("203.0.113.60", 121), 200);
+    assert.deepEqual([back.kind, back.classes.find((c) => c.class === "suv").total_cents], ["options", prices[0]]);
+  });
 });
 
 server.child.kill();

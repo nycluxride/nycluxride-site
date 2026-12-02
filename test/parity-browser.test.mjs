@@ -155,6 +155,8 @@ async function options(page, hourly = false) {
   await page.waitForFunction(() => document.getElementById("bk-time").value === "12:40");
   await page.click("#bk-view");
   await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && !document.getElementById("bk-wait").textContent.startsWith("Finding") && /\$/.test(document.getElementById("bk-p-suv").textContent));
+  if (await page.isVisible("#bk-sx")) await page.click("#bk-sx");
+  await page.waitForFunction(() => [...document.querySelectorAll("label.bk-card")].every((c) => c.checkVisibility()));
   await page.evaluate(() => [...document.querySelectorAll("label.bk-card")].pop().scrollIntoView({ block: "end", behavior: "instant" }));
   await page.waitForFunction(() => [...document.querySelectorAll(".bk-card img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
@@ -264,6 +266,7 @@ for (const [engine, type] of ENGINES) {
       await p.mouse.move(0, 0);
       await p.waitForTimeout(100);
       cardLook(await look(p), "first", width < 600);
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
       await p.click('label[for="bk-c-sprinter-limo"]');
       await p.waitForFunction(() => document.getElementById("bk-c-sprinter-limo").checked);
       await p.mouse.move(0, 0);

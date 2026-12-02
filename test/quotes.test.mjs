@@ -299,6 +299,42 @@ await test("ROUTE_CAPS.westfield: between LaGuardia and Westfield, NJ the total 
   assert.deepEqual(["sedan", "suv", "premium", "first"].map((cls) => priceTrip(rideTrip(cls, lga, town, ride), ON).total), [22550, 24120, 27450, 35991], "the owner's Business SUV, Business Premium SUV and First Class stay, the Executive Sedan comes down from $229.50 to $225.50");
 });
 
+await test("the owner's caps also hold a town typed with a space before the state and no comma, like 330 Windsor Ave, Westfield NJ or Jersey City NJ 07302, in every class, both ways and both dates, at the price of the same town typed with commas: LaGuardia to Westfield NJ is the owner's $241.20 in the Business SUV before December 10, not True North's $261.60, while another town, another state and a street named for a town still get no owner cap", async () => {
+  const tenths = { lga: 402, jfk: 256 };
+  const priceOf = async (text, airport, cls, date, back) => {
+    const ends = back ? { from_text: text, to_text: airport.text, to_id: airport.id } : { from_text: airport.text, from_id: airport.id, to_text: text };
+    const trip = await resolveTrip(readInput({ ...BASE, ...ends, class: cls, date }), { now: NOW });
+    const ride = { tenths: tenths[airport.id] + 30, minutes: 78, free: tenths[airport.id], tolls: 3036 };
+    const priced = { ...trip, legs: trip.legs.map((item) => ({ ...item, ride })) };
+    return { zone: trip.ends[back ? "from" : "to"], cap: routeCap(priced, priced.legs[0], rateKey(cls, "")), total: priceTrip(priced, ON).total };
+  };
+  const lga = { text: "LaGuardia (LGA)", id: "lga" };
+  const jfk = { text: "John F. Kennedy (JFK)", id: "jfk" };
+  const forms = [
+    [lga, "westfield", "330 Windsor Ave, Westfield, NJ", ["330 Windsor Ave, Westfield NJ", "338 Windsor Ave, Westfield New Jersey", "Westfield NJ", "330 Windsor Ave, Westfield NJ, USA"]],
+    [lga, "hudson", "30 Hudson St, Jersey City, NJ", ["30 Hudson St, Jersey City NJ", "Jersey City NJ", "Jersey City NJ 07302", "Jersey City New Jersey"]],
+    [jfk, "hudson", "1 Main St, Hoboken, NJ", ["1 Main St, Hoboken NJ", "Hoboken NJ", "630 Avenue C, Bayonne NJ", "North Bergen NJ", "3911 Bergenline Ave, Union City New Jersey"]],
+  ];
+  for (const [airport, cap, comma, spaced] of forms) {
+    for (const date of ["2026-10-14", "2026-12-10"]) {
+      for (const cls of CARS) {
+        for (const back of [false, true]) {
+          const want = await priceOf(comma, airport, cls, date, back);
+          assert.equal(want.cap, ROUTE_CAPS[cap].totals[cls], `${comma} ${cls}`);
+          for (const text of spaced) {
+            const got = await priceOf(text, airport, cls, date, back);
+            assert.deepEqual([got.zone.zone, got.cap, got.total], ["outside", ROUTE_CAPS[cap].totals[cls], want.total], `${text} ${airport.id} ${cls} ${date} ${back ? "to the airport" : "from the airport"}`);
+          }
+        }
+      }
+    }
+  }
+  for (const text of ["330 Windsor Ave, Westfield NJ", "Westfield NJ"]) assert.deepEqual(await Promise.all(["sedan", "suv", "premium", "first"].map(async (cls) => (await priceOf(text, lga, cls, "2026-10-14", true)).total)), [22550, 24120, 27450, 35991], text);
+  for (const [airport, text] of [[lga, "100 Mountain Ave, Springfield NJ"], [lga, "330 Windsor Ave, Westfield MA"], [lga, "10 Westfield Ave, Elizabeth NJ"], [lga, "1 Main St, North Westfield NJ"], [jfk, "1 Hackensack Ave, Weehawken NJ"], [jfk, "40 Jersey City Blvd, Secaucus NJ"]]) {
+    for (const cls of CARS) assert.equal((await priceOf(text, airport, cls, "2026-10-14", false)).cap, null, `${text} ${cls}`);
+  }
+});
+
 await test("a rush-hour detour does not lift the cap: JFK to North Bergen, NJ at 40.0, 40.1, 45.5 and 74.0 miles and 95 to 180 minutes stays at the cap of every class, where 40.1 miles used to cost $371.21 in a Business SUV", () => {
   const bergen = end("7000 Kennedy Blvd E, North Bergen, NJ 07047", "outside");
   for (const [tenths, minutes] of [[400, 95], [401, 95], [455, 95], [455, 180], [740, 180]]) {

@@ -552,7 +552,7 @@ export function mockFlight(number, date) {
       status: "Expected",
       lastUpdatedUtc: `${date} 09:00Z`,
       airline: { name: "Emirates", iata: "EK" },
-      departure: { airport: { iata: "DXB", municipalityName: "Dubai" }, quality: ["Basic", "Live"] },
+      departure: { airport: { iata: "DXB", municipalityName: "Dubai", countryCode: "AE" }, quality: ["Basic", "Live"] },
       arrival: {
         airport: { iata: "JFK", municipalityName: "New York" },
         scheduledTime: newYorkTime(date, "14:55"),

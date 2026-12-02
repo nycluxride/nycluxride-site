@@ -81,7 +81,7 @@ const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
 const ROUTED = ["no-airport", "outside-city", "airport-to-airport"];
 const ROUTE_REASONS = ["street-address", "stop-address", "airport-zip"];
 const NONCE = /^[A-Za-z0-9-]{16,64}$/;
-const FLIGHT = /^[A-Za-z0-9 -]{1,20}$/;
+const FLIGHT = /^(?:[A-Za-z]\d|\d[A-Za-z]|[A-Za-z]{2,3})\s?-?\d{1,4}[A-Za-z]?$/;
 const EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -98,6 +98,8 @@ const ZONE_PART = /^(from|stop1|stop2|to) ([a-z0-9-]+)$/;
 const PLACE_PART = /^(from|to) (\S+)$/;
 const PICK_IP = 15;
 const PICK_INSTANCE = 100;
+const ROUTE_IP = 30;
+const ROUTE_INSTANCE = 120;
 const PLACE_ZONES = 1000;
 const placeZones = new Map();
 const routeRides = new Map();
@@ -230,7 +232,7 @@ export function readInput(fields) {
     sprinterVehicle,
     meet: raw.meet === "1",
     tip: raw.tip === "" ? 0 : raw.tip === "custom" ? "custom" : tips.includes(raw.tip) ? Number(raw.tip) : null,
-    tip_amount: raw.tip === "custom" ? canonical(raw.tip_amount) : "",
+    tip_amount: raw.tip === "custom" ? canonical(/^\d{1,3}(?:,\d{3})+$/.test(raw.tip_amount) ? raw.tip_amount.replace(/,/g, "") : raw.tip_amount) : "",
     action,
     nonce: NONCE.test(raw.nonce) ? raw.nonce : "",
     nlr_hp: raw.nlr_hp,
@@ -381,6 +383,7 @@ export async function resolveEnd(end, trip, context = {}) {
       return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket }) };
     }
     console.error("places-pick", result.status);
+    if (!allowed || result.status === 0 || result.status === 429 || result.status >= 500) return { ...lost(), busy: true };
   }
   if (ticket) return lost();
   const row = localById(trip[`${end}_id`]);
@@ -396,6 +399,7 @@ export async function resolveTrip(trip, context = {}) {
   names.forEach((name, i) => {
     ends[name] = found[i];
   });
+  if (found.some((end) => end && end.busy)) return { ...trip, ends, busy: true };
   const from = ends.from ? ends.from.zone : "";
   const to = ends.to ? ends.to.zone : "";
   const meetOffered = AIRPORT_PLACES.includes(from);
@@ -425,11 +429,11 @@ async function rideOf(points, departure, known, context, now, alone = false, fla
   const saved = known.get(key) || routeRides.get(key);
   const fresh = Boolean(saved) && saved.at + TICKET_TTL * 1000 > now;
   if (fresh && !context.map) return { key, ...saved };
-  const allowed = googleMock() || ((!context.request || clientBudget(context.request, "book-route", PICK_IP)) && instanceBudget("book-route", PICK_INSTANCE));
+  const allowed = googleMock() || ((!context.request || clientBudget(context.request, "book-route", ROUTE_IP)) && instanceBudget("book-route", ROUTE_INSTANCE));
   const result = allowed ? await computeRoute(points, departure, context.map || null, !alone && !flat) : { ok: false, status: 429 };
   if (!result.ok) {
     console.error("book-route", result.status);
-    return fresh ? { key, ...saved } : null;
+    return fresh ? { key, ...saved } : allowed && result.none ? null : { busy: true };
   }
   const ride = { tenths: Math.round(result.miles * 10), minutes: result.minutes, at: now, ...tollsOf(result) };
   routeRides.delete(key);
@@ -444,11 +448,11 @@ async function freeOf(points, known, context, now, aware) {
   if (known.has(aware) && !known.has(key)) return { ok: false, key, legacy: true };
   const saved = (known.has(key) && known.get(key).tenths > 0 ? known.get(key) : null) || rides.get(key);
   if (saved && saved.at + TICKET_TTL * 1000 > now) return { ok: true, key, ...saved };
-  const allowed = googleMock() || ((!context.request || clientBudget(context.request, "book-free", PICK_IP)) && instanceBudget("book-free", PICK_INSTANCE));
+  const allowed = googleMock() || ((!context.request || clientBudget(context.request, "book-free", ROUTE_IP)) && instanceBudget("book-free", ROUTE_INSTANCE));
   const result = allowed ? await computeRoute(points, null, null, false, true) : { ok: false, status: 429 };
   if (!result.ok) {
     console.error("book-free", result.status);
-    return { ok: false, key };
+    return { ok: false, key, busy: !allowed || !result.none };
   }
   const ride = { tenths: Math.round(result.miles * 10), minutes: result.minutes, at: now };
   rides.delete(key);
@@ -490,6 +494,7 @@ async function driveTrip(trip, token, context) {
     ]),
     Promise.all(routes.map((item) => freeOf(pathOf(item), known, context, now, awareKey(item)))),
   ]);
+  if ([...found, ...frees].some((ride) => ride && ride.busy)) return { ...trip, busy: true };
   if (found.some((ride) => !ride)) return trip;
   const rides = found.slice(0, routes.length);
   const free = rides.map((ride, i) => (frees[i].ok ? frees[i] : ride));
@@ -798,15 +803,15 @@ export function classPrice(trip, cls) {
 
 export const classTotal = (trip, cls) => (classPrice(trip, cls) || { total: null }).total;
 
+const townNamed = (text, town, area) => new RegExp(`(^|,)\\s*${town}(\\s*,\\s*(${area.state}|${area.stateName})\\b|\\s+(${area.state}|${area.stateName})(\\s+\\d{5}(-\\d{4})?)?(\\s*,\\s*(us|usa|united states))?\\s*$)`, "i").test(text.replace(/\./g, ""));
 const townIn = (end, cap) =>
   Boolean(end) &&
   ["outside", "airport-other"].includes(end.zone) &&
   [cap.state, "US"].includes(end.region || "") &&
-  (cap.zips.includes(typedZip(end.text)) || cap.towns.some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(${cap.state}|${cap.stateName})\\b`, "i").test(end.text)));
+  (cap.zips.includes(typedZip(end.text)) || cap.towns.some((town) => townNamed(end.text, town, cap)));
 const capFits = (cap, a, b) => Boolean(a) && Boolean(b) && cap.from.includes(a.zone) && townIn(b, cap);
 const endZip = (end) => end.zip || typedZip(end.text || "") || (localById(end.place || "") ? typedZip(localById(end.place).sub) : "");
 const stateIn = (end, area, zip = endZip(end)) => endState(end) === area.state || (["", "US"].includes(endState(end)) && area.zips.includes(zip));
-const townNamed = (text, town, area) => new RegExp(`(^|,)\\s*${town}(\\s*,\\s*(${area.state}|${area.stateName})\\b|\\s+(${area.state}|${area.stateName})(\\s+\\d{5}(-\\d{4})?)?(\\s*,\\s*(us|usa|united states))?\\s*$)`, "i").test(text.replace(/\./g, ""));
 const northIn = (end, area, zip = endZip(end)) => stateIn(end, area, zip) && (area.zips.includes(zip) ? ["outside", "airport-other"].includes(end.zone) : end.zone === "outside" && area.towns.some((town) => townNamed(end.text, town, area)));
 const areaIn = (end, area) => Boolean(end) && (area.zones ? area.zones.includes(end.zone) && (!area.zips || area.zips.includes(endZip(end))) && (!area.state || stateIn(end, area)) : northIn(end, area));
 const areasFit = (rule, a, b) => areaIn(a, TRUE_NORTH_AREAS[rule.from]) && areaIn(b, TRUE_NORTH_AREAS[rule.to]);
@@ -1102,6 +1107,11 @@ export function pickupWhen(date, time) {
   return `${weekday} ${day}, ${formatTime(time)}`;
 }
 
+export function pickupDay(date, time) {
+  if (!validDate(date) || !TIME.test(time)) return "";
+  return `${formatDate(date).split(", ").slice(0, 2).join(", ")}, ${formatTime(time)}`;
+}
+
 export function shortPlace(words, zone) {
   if (/^(jfk|lga|ewr|teb)$/.test(zone)) return PLACES[zone];
   return Array.from(headerText(placeText(words)).split(",")[0].trim()).slice(0, 60).join("");
@@ -1140,7 +1150,8 @@ export function composeMessage(trip, ref, totalCents) {
   const hour = trip.trip_type === "hour";
   const lines = [MESSAGE.intro];
   if (ref) lines.push(`Reference: ${ref}`);
-  if (one) lines.push("Trip: One way");
+  const round = one && trip.return && validDate(trip.return_date) && TIME.test(trip.return_time || "");
+  if (one) lines.push(round ? "Trip: Round trip" : "Trip: One way");
   if (hour && trip.hours) lines.push(`Trip: By the hour, ${trip.hours} ${trip.hours === "1" ? "hour" : "hours"}`);
   const labels = { from: "Pickup", stop1: "Stop 1", stop2: "Stop 2", to: "Drop-off" };
   for (const name of one ? ENDS : ["from"]) {
@@ -1150,7 +1161,7 @@ export function composeMessage(trip, ref, totalCents) {
   if (validDate(trip.date)) lines.push(`Date: ${formatDate(trip.date)}`);
   if (TIME.test(trip.time || "")) lines.push(`Time: ${formatTime(trip.time)}`);
   if (trip.flight) lines.push(`Flight: ${trip.flight}`);
-  if (one && trip.return && validDate(trip.return_date) && TIME.test(trip.return_time || "")) lines.push(`Return: ${formatDate(trip.return_date)}, ${formatTime(trip.return_time)}`);
+  if (round) lines.push(`Return: ${formatDate(trip.return_date)}, ${formatTime(trip.return_time)}`);
   if (one && trip.return && trip.return_flight) lines.push(`Return flight: ${trip.return_flight}`);
   if (trip.passengers) lines.push(`Passengers: ${trip.passengers}`);
   for (const [k, n] of Object.entries(bagCounts(trip))) if (n) lines.push(`${LABELS.bagTypes[k]}: ${n}`);

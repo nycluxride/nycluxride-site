@@ -20,7 +20,7 @@ export const TOLL_PASSES = ["US_NY_EZPASSNY"];
 const BIAS = { circle: { center: { latitude: 40.758, longitude: -73.9855 }, radius: 50000 } };
 const PLACES_TIMEOUT_MS = 2500;
 const ROUTES_TIMEOUT_MS = 3000;
-const SPLIT_INSTANCE = 60;
+const SPLIT_INSTANCE = 120;
 const MAX_ITEMS = 5;
 const MAX_URL = 16000;
 const MAP_W = [120, 640];
@@ -132,9 +132,11 @@ const routeBody = (waypoints, intermediates, departure, tolls) => ({
   ...(tolls && { extraComputations: ["TOLLS"], routeModifiers: { vehicleInfo: { emissionType: "GASOLINE" }, tollPasses: TOLL_PASSES } }),
 });
 
-function missed(reason) {
+const SPENT = {};
+
+function missed(reason, spent = false) {
   console.error("route-tolls", reason);
-  return null;
+  return spent ? SPENT : null;
 }
 
 async function splitTolls(waypoints, departure, first) {
@@ -144,13 +146,13 @@ async function splitTolls(waypoints, departure, first) {
   if (stops.length !== waypoints.length - 2 || !stops.every(Array.isArray)) return missed("stop");
   const plan = tollPlan(path, stops);
   if (plan.reason) return plan.reason === "none" ? null : missed(plan.reason);
-  if (!instanceBudget("route-split", SPLIT_INSTANCE)) return missed("budget");
+  if (!instanceBudget("route-split", SPLIT_INSTANCE)) return missed("budget", true);
   const intermediates = plan.marks.map((mark) => (mark.cut ? { location: { latLng: { latitude: mark.cut.latitude, longitude: mark.cut.longitude }, heading: mark.cut.heading } } : waypoints[mark.stop + 1]));
   const body = routeBody(waypoints, intermediates, departure, true);
   const key = serverKey();
   const headers = { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": SPLIT_MASK };
   const result = googleMock() ? { ok: true, body: mockSplit(body) } : key ? await call(ROUTES_URL, { method: "POST", headers, body: JSON.stringify(body) }, ROUTES_TIMEOUT_MS, false) : { ok: false, status: 0 };
-  if (!result.ok) return missed(`google ${result.status}`);
+  if (!result.ok) return missed(`google ${result.status}`, true);
   const route = result.body && Array.isArray(result.body.routes) ? result.body.routes[0] : null;
   const priced = priceSplit(plan, route, departure, first.meters);
   return priced.reason ? missed(priced.detail ? `${priced.reason} ${priced.detail}` : priced.reason) : priced.cents;
@@ -172,7 +174,7 @@ async function freeRoute(waypoints, key) {
   const route = result.body && Array.isArray(result.body.routes) ? result.body.routes[0] : null;
   const seconds = route ? parseFloat(String(route.duration || "")) : NaN;
   const meters = route ? Number(route.distanceMeters) : NaN;
-  if (!Number.isFinite(seconds) || !Number.isFinite(meters)) return { ok: false, status: 0 };
+  if (!Number.isFinite(seconds) || !Number.isFinite(meters)) return { ok: false, status: 0, none: true };
   return { ok: true, minutes: Math.ceil(seconds / 60), miles: Math.round((meters / 1609.344) * 10) / 10 };
 }
 
@@ -185,7 +187,9 @@ export async function computeRoute(waypoints, departure, size, tolls = true, una
   if (googleMock()) {
     const { travelAdvisory, ...route } = mockRoute(size, waypoints, departure);
     const arrival = new Date(departure.getTime() + route.minutes * 60000);
-    return { ok: true, mock: true, ...route, ...(tolls && { tolls: withReturn(await fallback(waypoints, departure, tollCents({ travelAdvisory }), { polyline: route.polyline, points: route.points || [], meters: route.miles * 1609.344 }), route.polyline, arrival) }) };
+    const cents = tolls && withReturn(await fallback(waypoints, departure, tollCents({ travelAdvisory }), { polyline: route.polyline, points: route.points || [], meters: route.miles * 1609.344 }), route.polyline, arrival);
+    if (cents === SPENT) return { ok: false, status: 429 };
+    return { ok: true, mock: true, ...route, ...(tolls && { tolls: cents }) };
   }
   const key = serverKey();
   if (!key || waypoints.length < 2) return { ok: false, status: 0 };
@@ -199,15 +203,17 @@ export async function computeRoute(waypoints, departure, size, tolls = true, una
   const route = result.body && Array.isArray(result.body.routes) ? result.body.routes[0] : null;
   const seconds = route ? parseFloat(String(route.duration || "")) : NaN;
   const meters = route ? Number(route.distanceMeters) : NaN;
-  if (!Number.isFinite(seconds) || !Number.isFinite(meters)) return { ok: false, status: 0 };
+  if (!Number.isFinite(seconds) || !Number.isFinite(meters)) return { ok: false, status: 0, none: true };
   const legs = Array.isArray(route.legs) ? route.legs : [];
   const polyline = route.polyline && typeof route.polyline.encodedPolyline === "string" ? route.polyline.encodedPolyline : "";
   const points = legs.length ? [...legs.map((item) => point(item.startLocation)), point(legs[legs.length - 1].endLocation)].map((item) => item && [round6(item.lat), round6(item.lng)]) : [];
+  const cents = tolls && withReturn(await fallback(waypoints, departure, legs.some((item) => tollCents(item) === null) ? null : tollCents(route), { polyline, points, meters }), polyline, new Date(departure.getTime() + seconds * 1000));
+  if (cents === SPENT) return { ok: false, status: 429 };
   return {
     ok: true,
     minutes: Math.ceil(seconds / 60),
     miles: Math.round((meters / 1609.344) * 10) / 10,
-    ...(tolls && { tolls: withReturn(await fallback(waypoints, departure, legs.some((item) => tollCents(item) === null) ? null : tollCents(route), { polyline, points, meters }), polyline, new Date(departure.getTime() + seconds * 1000)) }),
+    ...(tolls && { tolls: cents }),
     polyline,
     start: legs.length ? point(legs[0].startLocation) : null,
     end: legs.length ? point(legs[legs.length - 1].endLocation) : null,

@@ -55,8 +55,9 @@ const STATIC = [
   "true-north",
   "peak-dates",
   "true-north-caps",
+  "compat",
 ];
-const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser"];
+const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser"];
 
 const files = process.argv.includes("--static") ? STATIC : [...STATIC, ...BROWSER];
 const failed = [];

@@ -544,7 +544,7 @@ await test("Westfield, New Jersey and LaGuardia are held at the owner's True Nor
   assert.equal(northCap(other, other.legs[0], "suv"), null, "Westfield, New York is not the New Jersey town");
 });
 
-await test("a cap holds only the trip it describes: every entry has a mileage limit of True North's miles for that pair plus a quarter, at least 15 miles, and past it the trip keeps its own price; a typed ZIP code with another state's name, a far address typed with a Manhattan ZIP code and a Jersey City ZIP code typed in Niagara Falls keep their own prices", async () => {
+await test("a cap holds only the trip it describes: every entry has a mileage limit of True North's miles for that pair plus a quarter, at least 15 miles, and past it the trip keeps its own price; a typed ZIP code with another state's name and a Jersey City ZIP code typed in Niagara Falls keep their own prices, and a far town typed with a Manhattan ZIP code gets the county request", async () => {
   const tenthsOf = {};
   for (const row of [...LONG.rows, ...AREAS.rows]) for (const name of [row.cap, ...(row.also || [])]) tenthsOf[name] = Math.max(tenthsOf[name] || 0, milesOf({ ...row, miles: null }), row.miles === null ? 0 : Math.round(row.miles * 10));
   assert.deepEqual(Object.keys(tenthsOf).sort(), Object.keys(RATES.TRUE_NORTH_CAPS).sort());
@@ -568,13 +568,15 @@ await test("a cap holds only the trip it describes: every entry has a mileage li
       [{ id: "ewr" }, "1 Main St, Niagara Falls, NY 07305", 101, "outside"],
       [{ id: "jfk" }, "100 Main St, Trenton, NJ 06902", 395, "outside"],
       [{ id: "lga" }, "1 Main St, Albany, NY 06830", 268, "outside"],
-      [{ id: "jfk" }, "1 Main St, Niagara Falls, NY 10036", 4050, "manhattan"],
-      [{ id: "lga" }, "1 Main St, Niagara Falls 10036", 4050, "manhattan"],
+      [{ id: "jfk" }, "1 Main St, Niagara Falls, NY 10036", 4050, "outside"],
+      [{ id: "lga" }, "1 Main St, Niagara Falls 10036", 4050, "outside"],
       ["Regional Airport, Columbus, OH 10604", { id: "jfk" }, 342, "airport-other"],
     ]) {
       const resolved = await resolveTrip(readInput({ trip_type: "one", ...endFields("from", from), ...endFields("to", to), date, time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "pay" }), { now: NOW });
       assert.equal((typeof to === "string" ? resolved.ends.to : resolved.ends.from).zone, zone, JSON.stringify([from, to]));
-      if (checkTrip(resolved, NOW, ON).kind !== "price") {
+      const checked = checkTrip(resolved, NOW, ON);
+      if (checked.kind !== "price") {
+        if (/ 10036$/.test(to)) assert.deepEqual([checked.kind, checked.reason], ["quote", "county"], to);
         unpriced++;
         continue;
       }
@@ -584,7 +586,7 @@ await test("a cap holds only the trip it describes: every entry has a mileage li
         assert.equal(priceTrip({ ...trip, class: cls }, ON).total, await withoutCaps(async () => priceTrip({ ...trip, class: cls }, ON).total), `${JSON.stringify([from, to])} ${cls} ${date}`);
       }
     }
-    assert.equal(unpriced, 4, "a New York address outside the city with another state's ZIP code, and the Ohio airport, are not priced at all");
+    assert.equal(unpriced, 6, "a New York address outside the city with another state's ZIP code, a town outside the city typed with a Manhattan ZIP code, and the Ohio airport, are not priced at all");
     const matched = await at({ id: "jfk" }, "222 Jersey City Blvd, Jersey City, NJ 07305", 320);
     assert.equal(northCap(matched, matched.legs[0], "sedan"), RATES.TRUE_NORTH_CAPS["jfk-hudson"].totals.sedan - less(date));
     const zipOnly = await at({ id: "ewr" }, "1 Main St 07305", 101);

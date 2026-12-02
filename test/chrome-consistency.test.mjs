@@ -119,7 +119,8 @@ check("assets/site.webmanifest sets id, start_url and scope to the site root, so
   assert.deepEqual([app.id, app.start_url, app.scope, app.display], ["/", "/", "/", "standalone"]);
 });
 
-const shared = { header: new Map(), footer: new Map(), actionbar: new Map(), sprite: new Map() };
+const SLIM_FOOTER = ["book.html", "booking-confirmed.html"];
+const shared = { header: new Map(), footer: new Map(), "slim footer": new Map(), actionbar: new Map(), sprite: new Map() };
 for (const file of FILES) {
   const html = readFileSync(join(ROOT, file), "utf8");
   const { document } = new JSDOM(html).window;
@@ -127,7 +128,9 @@ for (const file of FILES) {
 
   check(`${file}: one header, footer and action bar`, () => {
     shared.header.set(file, block(html, '<header class="site-header">', "</header>").replace(/ aria-current="[^"]*"/g, ""));
-    shared.footer.set(file, block(html, '<footer class="site-footer">', "</footer>"));
+    if (SLIM_FOOTER.includes(file)) shared["slim footer"].set(file, block(html, '<footer class="site-footer site-footer--slim">', "</footer>"));
+    else shared.footer.set(file, block(html, '<footer class="site-footer">', "</footer>"));
+    assert.equal(document.querySelectorAll("footer").length, 1);
     shared.actionbar.set(file, block(html, '<nav class="actionbar"', "</nav>"));
   });
 
@@ -143,7 +146,9 @@ for (const file of FILES) {
     assert.equal(document.querySelectorAll(".topbar").length, 0, "the old top bar is still in the header");
     const brand = document.querySelector(".site-header__bar > a.site-header__brand:first-child");
     const img = brand.querySelector(":scope > picture > img.site-header__logo:last-child");
-    assert.deepEqual(["src", "width", "height", "alt", "loading", "decoding"].map((k) => img?.getAttribute(k)), ["/fleet/logo-128.webp", "900", "900", "NYC LUX RIDE", "lazy", "async"]);
+    assert.deepEqual(["src", "width", "height", "alt", "loading", "decoding"].map((k) => img?.getAttribute(k)), ["/fleet/logo-128.webp", "900", "900", "NYC LUX RIDE", null, "async"], "the header logo loads with the page, not after the first paint");
+    const menu = document.querySelector(".nav-panel img.site-header__logo");
+    if (menu) assert.equal(menu.getAttribute("loading"), "lazy", "the menu copy of the logo stays lazy");
     const sizes = "(min-width: 1440px) 71px, (min-width: 1024px) 57px, (min-width: 600px) 50px, (min-width: 414px) 46px, 39px";
     assert.deepEqual([...brand.querySelectorAll(":scope > picture > source")].map((x) => [x.getAttribute("type"), x.getAttribute("srcset"), x.getAttribute("sizes")]), [["image/avif", LOGO("avif"), sizes], ["image/webp", LOGO("webp"), sizes]]);
     const word = brand.querySelector(':scope > span.site-header__word[aria-hidden="true"]');
@@ -199,7 +204,7 @@ for (const file of FILES) {
     const links = [...panel.querySelectorAll("a")];
     assert.deepEqual(links.slice(0, 6).map((a) => a.getAttribute("href")), PANEL_ORDER);
     assert.ok(links[0].matches(".nav-panel__head > a.nav-panel__brand"), "the first menu link is not the brand in the head");
-    assert.equal(links[0].innerHTML, document.querySelector(".site-header__brand").innerHTML, "the menu panel brand is not the header brand, byte exact");
+    assert.equal(links[0].innerHTML, document.querySelector(".site-header__brand").innerHTML.replace('alt="NYC LUX RIDE" decoding="async"', 'alt="NYC LUX RIDE" loading="lazy" decoding="async"'), "the menu panel brand is not the header brand, byte exact apart from its lazy logo");
     assert.deepEqual([links[0].querySelector("img.site-header__logo")?.alt, links[0].querySelector(":scope > .sr-only:last-child")?.textContent], ["NYC LUX RIDE", ", home"]);
     assert.ok(panel.querySelector(".nav-panel__head > [data-nav-close]"), "Close is not in the sticky head");
     assert.equal(links[1].textContent.trim(), "Book a car");
@@ -240,7 +245,17 @@ for (const file of FILES) {
     assert.equal(document.querySelectorAll("footer [aria-current]").length, 0, "footer carries aria-current");
   });
 
-  check(`${file}: the footer top row is the brand, the phone, the email and WhatsApp, the bottom row the copyright, the reviews and three social links`, () => {
+  if (SLIM_FOOTER.includes(file)) check(`${file}: the checkout footer is slim: the full footer's top row with the brand, the line about the company, the phone, the email and WhatsApp, then the copyright, the reviews, Terms of service and Privacy policy, and no columns or social links`, () => {
+    const full = new JSDOM(readFileSync(join(ROOT, "index.html"), "utf8")).window.document;
+    const foot = document.querySelector("footer.site-footer.site-footer--slim");
+    assert.equal(foot.querySelector(".site-footer__top").outerHTML, full.querySelector(".site-footer__top").outerHTML);
+    assert.deepEqual([...foot.querySelectorAll("a")].map((a) => [a.getAttribute("href").split("?")[0], (a.querySelector(".sr-only") || a).textContent.trim()]), [["/", "NYC LUX RIDE, home"], ["tel:+16467750556", "+1 (646) 775-0556"], ["mailto:info@nycluxride.com", "info@nycluxride.com"], ["https://wa.me/16467750556", "WhatsApp"], [REVIEWS.split("?")[0], "(opens in a new tab)"], ["/terms-of-service", "Terms of service"], ["/privacy-policy", "Privacy policy"]]);
+    assert.equal(foot.querySelector(".site-footer__bottom > p").textContent.trim(), "Copyright 2026 NYC LUX RIDE, New York, NY.");
+    assert.equal(foot.querySelectorAll("nav, .social, .site-footer__grid").length, 0);
+    assert.equal(foot.querySelector(".site-footer__about").textContent.trim(), FOOTER_ABOUT, "the LocalBusiness description stays visible");
+  });
+
+  if (!SLIM_FOOTER.includes(file)) check(`${file}: the footer top row is the brand, the phone, the email and WhatsApp, the bottom row the copyright, the reviews and three social links`, () => {
     const top = document.querySelector(".site-footer__top");
     assert.ok(top, "no .site-footer__top");
     assert.deepEqual([...top.querySelectorAll("a")].map((a) => a.getAttribute("href").split("?")[0]), ["/", "tel:+16467750556", "mailto:info@nycluxride.com", "https://wa.me/16467750556"]);
@@ -273,7 +288,7 @@ for (const file of FILES) {
 
   check(`${file}: the head links the one web app manifest`, () => assert.deepEqual(hrefs('link[rel="manifest"]'), MANIFEST.map((name) => `/assets/${name}`)));
 
-  check(`${file}: footer columns are Book, Services, Service areas and Company`, () => {
+  if (!SLIM_FOOTER.includes(file)) check(`${file}: footer columns are Book, Services, Service areas and Company`, () => {
     const cols = [...document.querySelectorAll(".site-footer nav")].map((n) => n.querySelector("h2").textContent.trim());
     assert.deepEqual(cols, ["Book", "Services", "Service areas", "Company"]);
     for (const [title, want] of Object.entries(FOOTER)) {
@@ -303,7 +318,7 @@ for (const file of FILES) {
 for (const [name, map] of Object.entries(shared)) {
   check(`the ${name} is byte-identical on every page${name === "header" ? " apart from aria-current" : ""}`, () => {
     const variants = new Set(map.values());
-    assert.equal(map.size, FILES.length, `${map.size} of ${FILES.length} pages parsed`);
+    assert.equal(map.size, name === "slim footer" ? SLIM_FOOTER.length : name === "footer" ? FILES.length - SLIM_FOOTER.length : FILES.length, `${map.size} of ${FILES.length} pages parsed`);
     assert.equal(variants.size, 1, `${variants.size} variants`);
   });
 }
