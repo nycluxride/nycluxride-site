@@ -10,7 +10,7 @@ const { VEHICLES, AIRPORT_TOTALS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOU
 const { allInTotal } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
 const peakDay = (date) => date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
 const raiseOn = (date) => (peakDay(date) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const keptJfk = (cls) => (cls === "suv" ? AIRPORT_TOTALS.suv.jfk : Object.hasOwn(OWNER_FLATS, cls) ? OWNER_FLATS[cls].jfk : null);
+const keptJfk = (cls) => (cls === "suv" ? AIRPORT_TOTALS.suv.jfk : Object.hasOwn(OWNER_FLATS, cls) && Object.hasOwn(OWNER_FLATS[cls], "jfk") ? OWNER_FLATS[cls].jfk : null);
 const jfkTotal = (cls, date) => (!Object.hasOwn(ALL_IN_RATES, cls) ? AIRPORT_TOTALS[cls].jfk : keptJfk(cls) !== null ? Math.max(keptJfk(cls), peakDay(date) ? allInTotal(cls, 168, ["NY"], 1, raiseOn(date)) : 0) : allInTotal(cls, 168, ["NY"], 1, raiseOn(date)));
 let D = "";
 const dateOf = (page) => page.inputValue("#bk-date");

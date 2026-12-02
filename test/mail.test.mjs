@@ -535,7 +535,7 @@ await test("one way trip, live: both emails' headers, the whole plain text and t
   assert.deepEqual(owner.replyTo, { name: "Ana Lopez", address: "ana.lopez@example.com" });
   const steps = ["What happens next", "Paid: Stripe emails your receipt with your reference.", "Confirmed in writing: We confirm your car and chauffeur in writing before your ride.", "", "Where to meet your chauffeur", "Your chauffeur comes to the pickup address. You get 15 minutes of free waiting from the pickup time.", ""];
   const trip = ["Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", ""];
-  const pay = ["Fare: $154.02", "Service fee: $18.48", "Tolls: $22.50", "Paid: $195.00", "", NOTES.included, "", POLICY.later.airport, "", "Sun, Nov 8, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.", ""];
+  const pay = ["Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", "Sun, Nov 8, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.", ""];
   const change = ["Free cancellation up to 24 hours before pickup. Under 24 hours, the charge is 25% of the price. Under 12 hours, it's 50%. Under 2 hours, it's the full price.", "", "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference 83558982.", "WhatsApp: https://wa.me/16467750556", "Terms of service: https://www.nycluxride.com/terms-of-service", "Cancellation, no-show and waiting terms: https://www.nycluxride.com/rates#policies"];
   assert.equal(change[0], POLICY.cancel);
   assert.equal(customer.text, [`Your ride is booked`, "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", ...trip, "Your payment", ...pay.slice(0, -2), ...steps.slice(0, 1), ...steps.slice(1), ...change, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
@@ -544,12 +544,12 @@ await test("one way trip, live: both emails' headers, the whole plain text and t
   assert.deepEqual([...doc.querySelectorAll("h2")].map((h) => h.textContent), ["Your trip", "Your payment", "What happens next", "Where to meet your chauffeur"]);
   assert.equal(doc.querySelector("h1").textContent, "Your ride is booked");
   assert.equal(doc.querySelector("h1").nextElementSibling.textContent, "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.");
-  assert.equal(doc.body.firstElementChild.firstElementChild.textContent, `Paid $195.00. ${POLICY.cancelShort}${"\u034f\u200c\u00a0".repeat(90)}`, "the hidden preheader comes first, says what the subject does not and is padded so no body text runs into the inbox snippet");
+  assert.equal(doc.body.firstElementChild.firstElementChild.textContent, `Paid $190.00. ${POLICY.cancelShort}${"\u034f\u200c\u00a0".repeat(90)}`, "the hidden preheader comes first, says what the subject does not and is padded so no body text runs into the inbox snippet");
   assert.match(doc.body.firstElementChild.firstElementChild.getAttribute("style"), /^display:none;/);
   assert.deepEqual([doc.body.firstElementChild.children[1].textContent, /background-color:#0F1319;.*color:#FBF8F2/.test(doc.body.firstElementChild.children[1].getAttribute("style"))], ["NYC LUX RIDE", true], "the brand band is live text in ink and cream");
   assert.deepEqual(tripTable(doc)[0][1], trip.slice(0, -1).map((line) => line.split(": ")));
-  assert.deepEqual(tripTable(doc)[1][1], [["Fare", "$154.02"], ["Service fee", "$18.48"], ["Tolls", "$22.50"], ["Paid", "$195.00"]]);
-  assert.deepEqual([session.metadata.fare_cents, session.metadata.tax_cents, session.metadata.bcf_cents], ["15402", "1848", undefined], "the 12% service fee rides in tax_cents and no bcf_cents key is written");
+  assert.deepEqual(tripTable(doc)[1][1], [["Fare", "$149.55"], ["Service fee", "$17.95"], ["Tolls", "$22.50"], ["Paid", "$190.00"]]);
+  assert.deepEqual([session.metadata.fare_cents, session.metadata.tax_cents, session.metadata.bcf_cents], ["14955", "1795", undefined], "the 12% service fee rides in tax_cents and no bcf_cents key is written");
   assert.deepEqual([...doc.querySelectorAll("ol li")].map((li) => [li.querySelector("strong").textContent, li.textContent.slice(li.querySelector("strong").textContent.length)]), [["Paid", "Stripe emails your receipt with your reference."], ["Confirmed in writing", "We confirm your car and chauffeur in writing before your ride."]]);
   const where = [...doc.querySelectorAll("h2")].find((h) => h.textContent === "Where to meet your chauffeur").nextElementSibling;
   assert.deepEqual([where.tagName, where.innerHTML], ["P", "Your chauffeur comes to the pickup address. You get 15 minutes of free waiting from the pickup time."]);
@@ -936,7 +936,7 @@ await test("once the pickup, and the return when there is one, has passed, the c
   assert.ok(before.text.includes("\nWhat happens next\n") && ownerBefore.text.includes(`\n${MAIL.ownerNext}\n`));
   const [customer, owner] = bookingLetters(session, SETTINGS, pickup);
   assert.deepEqual([customer.subject, owner.subject], [before.subject, ownerBefore.subject]);
-  assert.equal(customer.text, ["Your ride is booked", "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", "Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", "", "Your payment", "Fare: $154.02", "Service fee: $18.48", "Tolls: $22.50", "Paid: $195.00", "", NOTES.included, "", POLICY.later.airport, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
+  assert.equal(customer.text, ["Your ride is booked", "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", "Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", "", "Your payment", "Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
   const doc = checkHtml(customer);
   assert.deepEqual([...doc.querySelectorAll("h2")].map((h) => h.textContent), ["Your trip", "Your payment"]);
   assert.equal(doc.querySelectorAll("ol, ul").length, 0);
@@ -1118,11 +1118,11 @@ await test("non-ASCII names and places: RFC 2047 words in To, Reply-To and the o
 await test("service fee in both emails: a Nassau pickup, a round trip to Newark and a trip from JFK to Connecticut each pay the same 12% service fee, and every payment section adds up to the total paid", async () => {
   setEnv();
   assert.deepEqual([NASSAU.metadata.fare_cents, NASSAU.metadata.tax_cents, NASSAU.metadata.bcf_cents, NASSAU.total], ["16911", "2029", undefined, 18940]);
-  assert.deepEqual([NEWARK_ROUND.metadata.fare_cents, NEWARK_ROUND.metadata.tax_cents, NEWARK_ROUND.metadata.tolls_cents, NEWARK_ROUND.total], ["30804", "3696", "4500", 39000]);
+  assert.deepEqual([NEWARK_ROUND.metadata.fare_cents, NEWARK_ROUND.metadata.tax_cents, NEWARK_ROUND.metadata.tolls_cents, NEWARK_ROUND.total], ["29910", "3590", "4500", 38000]);
   assert.deepEqual([CONNECTICUT.metadata.tax_cents, CONNECTICUT.total], ["2029", 18940]);
   const want = {
     [NASSAU.metadata.date + NASSAU.metadata.from_text]: ["Fare: $169.11", "Service fee: $20.29", "Paid: $189.40"],
-    [NEWARK_ROUND.metadata.date + NEWARK_ROUND.metadata.from_text]: ["Fare: $308.04", "Service fee: $36.96", "Tolls: $45.00", "Paid: $390.00"],
+    [NEWARK_ROUND.metadata.date + NEWARK_ROUND.metadata.from_text]: ["Fare: $299.10", "Service fee: $35.90", "Tolls: $45.00", "Paid: $380.00"],
     [CONNECTICUT.metadata.date + CONNECTICUT.metadata.from_text]: ["Fare: $169.11", "Service fee: $20.29", "Paid: $189.40"],
   };
   for (const fix of [NASSAU, NEWARK_ROUND, CONNECTICUT]) {

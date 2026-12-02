@@ -151,7 +151,7 @@ for (const [file, p] of pages) {
 const rates = pages.get(RATES);
 if (rates) {
   check(`${RATES}: carries the published airport and hourly rates`, () => {
-    for (const fig of ["$185", "$195", "$197", "$167", "$228", "$237.99", "$230", "$198", "$310", "$304.52", "$293", "$257", "$170", "$178.07", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$95", "$100", "$285", "$300", "$105", "$315", "$160.71", "$473.21", "$85", "$255", "$125", "$375", "$285.60", "$218.54", "$290", "$377.36", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
+    for (const fig of ["$185", "$190", "$197", "$167", "$228", "$225", "$230", "$198", "$310", "$304.52", "$293", "$257", "$170", "$175", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$95", "$100", "$285", "$300", "$105", "$315", "$160.71", "$473.21", "$85", "$255", "$125", "$375", "$285.60", "$218.54", "$290", "$377.36", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
     assert.match(rates.title, /\$143(?!\d)/);
   });
   check(`${RATES}: the stop fee is STOP_FEE_CENTS / 100 from api/_rates.mjs, in the distance section and the Extra stops fact, and no other price per stop appears`, () => {
@@ -161,11 +161,11 @@ if (rates) {
     const found = [...rates.text.matchAll(/(?:stop adds\s+\$\s*(\d+(?:\.\d+)?)|\$\s*(\d+(?:\.\d+)?)\s+(?:per stop|on top of the price))/g)].map((m) => Number(m[1] || m[2]));
     assert.deepEqual([...new Set(found)], [STOP_FEE_CENTS / 100]);
   });
-  check(`${RATES}: the retired figures appear nowhere: the old $130 LaGuardia total, the old Electric Class $155 and $90 an hour, the hourly totals with the fee of the last round, $320, $380, $440, $530 and $420 for three hours, $110, $130, $150, $180 and $140 each extra hour and $430 for four hours, the $165.78 and $299 JFK prices, and no distance card, base or minimum, while $375 is only the Electric Class three hours before the fee`, () => {
+  check(`${RATES}: the retired figures appear nowhere: the old $130 LaGuardia total, the old Electric Class $155 and $90 an hour, the hourly totals with the fee of the last round, $320, $380, $440, $530 and $420 for three hours, $110, $130, $150, $180 and $140 each extra hour and $430 for four hours, the $165.78 and $299 JFK prices, the $195, $237.99 and $178.07 Newark prices, and no distance card, base or minimum, while $375 is only the Electric Class three hours before the fee`, () => {
     assert.equal(rates.document.getElementById("distance-rates"), null);
     assert.equal(rates.document.getElementById("distance-premium"), null);
     const all = [rates.title, rates.text, ...rates.attrs.map(([, v]) => v), JSON.stringify(rates.ld)].join(" ");
-    assert.doesNotMatch(all, /\$\s*(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299)(?![\d.])|"price":"(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299)"|\d+(?:\.\d+)? (?:base|minimum)\b/);
+    assert.doesNotMatch(all, /\$\s*(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299|195|237\.99|178\.07)(?![\d.])|"price":"(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299|195|237\.99|178\.07)"|\d+(?:\.\d+)? (?:base|minimum)\b/);
     const electric = rates.document.getElementById("electric-class").textContent.replace(/\s+/g, " ");
     assert.equal(all.split(/\$375(?![\d.])/).length - 1, 1, "$375 appears once");
     assert.ok(electric.includes("$375") && electric.includes("$125"), electric);

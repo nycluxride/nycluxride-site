@@ -394,16 +394,16 @@ await test("hourly is unaffected: no Tolls line, tolls still charged after the r
   assert.deepEqual([submit, "tolls_est_cents" in metadata, receipt(metadata, ON).notes, asked], [CHECKOUT.submitHourly, false, [POLICY.later.hourly], 0]);
 });
 
-await test("flat airport transfers are unaffected: Manhattan to Newark in the Business SUV keeps its fixed tolls and airport fees, its notes and Checkout text, and when Google fails for the route the other cars ask for, every class falls back to its flat", async () => {
+await test("flat airport transfers are unaffected: Manhattan to Newark in the Business SUV keeps the owner's $190 with its fixed tolls and airport fees, its notes and Checkout text, and when Google fails for the route the other cars ask for, every class falls back to its flat", async () => {
   process.env.GOOGLE_MAPS_SERVER_KEY = "toll-test-key";
   let asked = 0;
   globalThis.fetch = async () => (asked++, new Response("{}", { status: 503 }));
   const { trip, price } = await priced({ ...OWNER, from_text: MANHATTAN, from_id: "", to_text: "Newark Liberty (EWR)", to_id: "ewr", class: "suv" });
-  assert.deepEqual([price.service, price.total, price.tolls, price.estimate, price.notes], ["airport", AIRPORT_TOTALS.suv.ewr, 2250, null, [NOTES.included, POLICY.later.airport]]);
+  assert.deepEqual([price.service, price.total, price.tolls, price.estimate, price.notes], ["airport", 19000, 2250, null, [NOTES.included, POLICY.later.airport]]);
   const { metadata, submit } = built(trip, price);
   assert.deepEqual([submit, "tolls_est_cents" in metadata, metadata.tolls_cents, receipt(metadata, ON).notes, asked], [CHECKOUT.submit, false, "2250", [NOTES.included, POLICY.later.airport], asked]);
   assert.ok(asked >= 1, "the route is asked for the cars priced by distance");
-  assert.deepEqual(["sedan", "premium", "first", "electric"].map((cls) => priceTrip({ ...trip, class: cls }, ON).total), ["sedan", "premium", "first", "electric"].map((cls) => AIRPORT_TOTALS[cls].ewr));
+  assert.deepEqual(["sedan", "premium", "first", "electric"].map((cls) => priceTrip({ ...trip, class: cls }, ON).total), [17500, 22500, AIRPORT_TOTALS.first.ewr, AIRPORT_TOTALS.electric.ewr]);
 });
 
 await test("laterNotes picks one note set per service, flat part and toll estimate", () => {
@@ -973,8 +973,8 @@ await test("flat airport transfers are unchanged although the line crosses into 
   delete process.env.GOOGLE_MAPS_SERVER_KEY;
   mock();
   const { price } = await run({ trip_type: "one", from_text: MANHATTAN, to_text: "Newark Liberty (EWR)", to_id: "ewr", date: "2026-12-01", time: "17:00", passengers: "2", class: "suv", action: "pay", ...ME }, R_NOW);
-  assert.equal(price.total, AIRPORT_TOTALS.suv.ewr);
-  assert.deepEqual(shownLines(price.lines).find((item) => item.label === "Tolls").cents, AIRPORT_TOTALS.suv.ewr - price.fare - price.fee);
+  assert.equal(price.total, 19000);
+  assert.deepEqual(shownLines(price.lines).find((item) => item.label === "Tolls").cents, 19000 - price.fare - price.fee);
 });
 
 await test("hourly is unchanged: 4 hours from JFK T4 or from 500 Communipaw Ave shows no Tolls line, keeps tolls after the ride and never asks Google", async () => {

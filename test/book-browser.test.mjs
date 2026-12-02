@@ -9414,7 +9414,7 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B271 at ${width} Manhattan to Newark keeps the Business SUV fixed total with $22.50 of tolls inside, Fare $154.02, Service fee $18.48 and Tolls $22.50 for $195.00, and First Class is priced on its route at $311.60 with the all-in note`, async () => {
+    await check(`B271 at ${width} Manhattan to Newark keeps the Business SUV fixed total with $22.50 of tolls inside, Fare $149.55, Service fee $17.95 and Tolls $22.50 for the owner's $190.00, the Business Premium SUV and Executive Sedan at the owner's $225.00 and $175.00, and First Class is priced on its route at $311.60 with the all-in note`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
       await place(p, "to", "newark", "Newark Liberty (EWR)");
@@ -9423,9 +9423,9 @@ for (const width of [1440, 390]) {
       await view(p);
       await priced(p);
       await settle(p, 600);
-      assert.deepEqual((await cards(p)).slice(0, 5), [cash(SUV_ROUTED(168, DATE, "ewr").total), UP("$243.10"), UP("$311.60"), UP("$182.00"), "$250.00"], "the Business SUV and Electric Class keep their Newark totals and the other all-in classes are priced on the 16.8 mile route");
-      assert.deepEqual((await panel(p)).lines, PEAK ? ROUTED_LINES(168, DATE, "ewr") : [["Fare", "$154.02"], [L_FEES, "$18.48"], ["Tolls", "$22.50"]]);
-      assert.equal((await panel(p)).total, cash(SUV_ROUTED(168, DATE, "ewr").total));
+      assert.deepEqual((await cards(p)).slice(0, 5), PEAK ? [cash(SUV_ROUTED(168, DATE, "ewr").total), UP("$243.10"), UP("$311.60"), UP("$182.00"), "$250.00"] : ["$190.00", "$225.00", "$311.60", "$175.00", "$250.00"], "the owner's Newark prices in the Business SUV, Business Premium SUV and Executive Sedan, Electric Class at its Newark total and First Class priced on the 16.8 mile route");
+      assert.deepEqual((await panel(p)).lines, PEAK ? ROUTED_LINES(168, DATE, "ewr") : [["Fare", "$149.55"], [L_FEES, "$17.95"], ["Tolls", "$22.50"]]);
+      assert.equal((await panel(p)).total, PEAK ? cash(SUV_ROUTED(168, DATE, "ewr").total) : "$190.00");
       await p.click('label[for="bk-c-first"]');
       await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), UP("$311.60"));
       await priced(p);

@@ -103,7 +103,7 @@ const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when y
 const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
-const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $178.07 for Newark, tolls and fees included.";
+const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $175 for Newark, tolls and fees included.";
 const RATES_LEDE = "Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
 const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
@@ -118,7 +118,7 @@ const RATES_FACTS = {
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
-  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $170 to JFK, $172 to Teterboro and $178.07 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
+  ["How much does a car service to the airport cost?", "For rides before December 10, it's $143 from Times Square to LaGuardia, $170 to JFK, $172 to Teterboro and $175 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
   ["How much is a car from Manhattan to JFK?", "For rides before December 10, it's $185 in a Business SUV, $170 in an Executive Sedan and $310 in First Class from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Business Premium SUV is $228, Electric Class $250 and Luxury Sprinter from $450. A gratuity is optional."],
   ["How much is a car to LaGuardia?", "For rides before December 10, it's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
   ["How much is a car service by the hour in NYC?", "For rides before December 10, it's $85 per hour in an Executive Sedan and from $95 in a Business SUV, with a 3-hour minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."],
@@ -126,10 +126,10 @@ const RATES_FAQ = [
   ["When is my fare confirmed?", "We confirm your car, class and fare in writing before the day of your ride."],
 ];
 const RATES_CLASSES = [
-  ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "195", "197", "167"],
-  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "237.99", "230", "198"],
+  ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "190", "197", "167"],
+  ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "225", "230", "198"],
   ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "310", "304.52", "293", "257"],
-  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "178.07", "172", "143"],
+  ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "175", "172", "143"],
   ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "250", "215"],
   ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "450", "485", "475", "450"],
 ];
@@ -413,7 +413,7 @@ check("rates.html: the airport table rows, columns and footer are exact", () => 
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
   assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${Number(price).toFixed(2)}`)]), "every price in the table shows its cents, as /book does");
-  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark and the Executive Sedan and First Class between Manhattan and JFK have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
+  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
 });
 
 check("rates.html: both First Class model lines keep S-Class in one nowrap span and join BMW 7 Series with no-break spaces", () => {

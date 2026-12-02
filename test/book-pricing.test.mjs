@@ -68,7 +68,7 @@ const SPLIT = (total) => {
   return { fare, fee: total - fare };
 };
 const FLAT_AT = (cls, airport) => (Object.hasOwn(RATES.OWNER_FLATS, rateKey(cls)) && Object.hasOwn(RATES.OWNER_FLATS[rateKey(cls)], airport) ? RATES.OWNER_FLATS[rateKey(cls)][airport] : AIRPORT_TOTALS[rateKey(cls)][airport]);
-const OWN_FARES = { sedan: { jfk: 14039 }, first: { jfk: 26539 } };
+const OWN_FARES = { suv: { ewr: 14955 }, premium: { ewr: 18081 }, sedan: { jfk: 14039, ewr: 13617 }, first: { jfk: 26539 } };
 const FARE_AT = (cls, airport) => (Object.hasOwn(OWN_FARES, rateKey(cls)) && Object.hasOwn(OWN_FARES[rateKey(cls)], airport) ? OWN_FARES[rateKey(cls)][airport] : AIRPORT_FARES[rateKey(cls)][airport]);
 const HOUR_TOTAL = (vehicle, hours) => (ALL_IN(rateKey(VEHICLES[vehicle].cls, vehicle)) && !Object.hasOwn(RATES.TRUE_NORTH_HOURLY, vehicle) ? (VEHICLES[vehicle].hourly + FEE(VEHICLES[vehicle].hourly)) * hours - RATES.HOURLY_CREDIT_CENTS : VEHICLES[vehicle].hourly * hours + FEE(VEHICLES[vehicle].hourly * hours));
 
@@ -118,8 +118,11 @@ const PRICED = [
   ["JFK Terminal 4 to Manhattan with meet and greet", { ...FROM_JFK, meet: "1" }, 21000],
   ["Brooklyn to LaGuardia, First Class", { ...BASE, from_text: BROOKLYN, to_text: "LaGuardia (LGA)", to_id: "lga", class: "first" }, 25700],
   ["LaGuardia to Manhattan, Business Premium SUV", { ...FROM_JFK, from_text: "LaGuardia (LGA)", from_id: "lga", class: "premium" }, 19800],
-  ["Manhattan to Newark Terminal B, Executive Sedan", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb", class: "sedan" }, 18200],
-  ["Manhattan to Newark Terminal B, Business SUV", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb" }, 19500],
+  ["Manhattan to Newark Terminal B, Executive Sedan", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb", class: "sedan" }, 17500],
+  ["Manhattan to Newark Terminal B, Business SUV", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb" }, 19000],
+  ["Manhattan to Newark Terminal B, Business Premium SUV", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb", class: "premium" }, 22500],
+  ["Manhattan to Newark Terminal B, First Class", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb", class: "first" }, 31100],
+  ["Newark Terminal C to Manhattan, Business Premium SUV", { ...FROM_JFK, from_text: "Newark Liberty (EWR), Terminal C", from_id: "ewr-tc", class: "premium" }, 22500],
   ["Manhattan to Newark Terminal B, Electric Class", { ...BASE, to_text: "Newark Liberty (EWR), Terminal B", to_id: "ewr-tb", class: "electric" }, 25000],
   ["Manhattan to JFK, Electric Class", { ...BASE, class: "electric" }, 25000],
   ["LaGuardia to Manhattan, Electric Class", { ...FROM_JFK, from_text: "LaGuardia (LGA)", from_id: "lga", class: "electric" }, 21500],
@@ -1083,7 +1086,7 @@ await test("an airport typed as a street address with its ZIP code gets the airp
       assert.deepEqual([trip.route, trip.legs.map((leg) => [leg.reason, leg.ride])], ["", [["airport-zip", undefined]]], text);
     }
     assert.equal((await priced({ ...RIDE, to_text: "12 Washington St, Hoboken, NJ 07030", class: "suv" })).service, "distance");
-    assert.equal((await priced({ ...BASE, to_text: "Newark Liberty International Airport, 3 Brewster Rd, Newark, NJ 07114", to_id: "" })).total, AIRPORT_TOTALS.suv.ewr);
+    assert.equal((await priced({ ...BASE, to_text: "Newark Liberty International Airport, 3 Brewster Rd, Newark, NJ 07114", to_id: "" })).total, 19000);
   });
   const fetch = globalThis.fetch;
   process.env.GOOGLE_MAPS_SERVER_KEY = "route-test-key";
@@ -1551,8 +1554,12 @@ await test("an airport typed with its code or named after a terminal gets its fl
       const price = await priced({ ...BASE, to_text, to_id: "", class: "electric" });
       assert.deepEqual([price.service, price.total], ["airport", AIRPORT_TOTALS.electric[airport]], to_text);
       const suv = await priced({ ...BASE, to_text, to_id: "" });
-      if (airport === "jfk" || airport === "ewr") assert.deepEqual([suv.service, suv.total], ["airport", AIRPORT_TOTALS.suv[airport]], to_text);
+      if (airport === "jfk" || airport === "ewr") assert.deepEqual([suv.service, suv.total], ["airport", { jfk: 18500, ewr: 19000 }[airport]], to_text);
       else assert.equal(suv.service, "distance", to_text);
+      if (airport === "ewr") for (const [cls, total] of [["premium", 22500], ["sedan", 17500]]) {
+        const own = await priced({ ...BASE, to_text, to_id: "", class: cls });
+        assert.deepEqual([own.service, own.total], ["airport", total], `${to_text} ${cls}`);
+      }
     }
     const T4 = { ...FROM_JFK, from_text: "Terminal 4, JFK Airport, Queens, NY", from_id: "" };
     const { trip, price } = await run({ ...T4, flight: "B6 123", meet: "1" });
@@ -1872,7 +1879,7 @@ await test("Philadelphia to JFK, 97.5 miles and 118 minutes, is priced by distan
   });
 });
 
-await test("airport transfers to or from a New York City address keep their flat totals in every class at JFK, LaGuardia, Newark and Teterboro with no route, with the tolls line, one way and round trip, while with a route the all-in classes are priced by distance apart from the Business SUV between Manhattan and JFK or Newark and the Executive Sedan and First Class between Manhattan and JFK, which keep their flat totals, $185, $195, $170 and $310, with any route token", async () => {
+await test("airport transfers to or from a New York City address keep their flat totals in every class at JFK, LaGuardia, Newark and Teterboro with no route, with the tolls line, one way and round trip, while with a route the all-in classes are priced by distance apart from the Business SUV between Manhattan and JFK or Newark, the Executive Sedan and First Class between Manhattan and JFK and the Business Premium SUV and Executive Sedan between Manhattan and Newark, which keep their flat totals, $185, $190, $170, $310, $225 and $175, with any route token", async () => {
   const CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB" };
   const check = async (google) => {
     for (const cls of Object.keys(CLASSES)) {
@@ -2298,8 +2305,8 @@ await test("a part of the ride out between two airports, an airport stop next to
         const price = await priced({ ...fields, class: cls });
         if (ALL_IN(rateKey(cls))) {
           const [nj, count, legs] = ALL_IN_CASES[i];
-          const own = [1, 4].includes(i) ? FLAT_AT(cls, "jfk") : 0;
-          if (Object.hasOwn(RATES.OWNER_FLATS, rateKey(cls)) && own > TN(cls, 168, nj)) {
+          const own = [1, 4].includes(i) && Object.hasOwn(RATES.OWNER_FLATS, rateKey(cls)) && Object.hasOwn(RATES.OWNER_FLATS[rateKey(cls)], "jfk") ? FLAT_AT(cls, "jfk") : 0;
+          if (own > TN(cls, 168, nj)) {
             assert.deepEqual([price.total, price.service, price.stops, price.notes], [own + count * STOP_FEE_CENTS, "airport", count * STOP_FEE_CENTS, [NOTES.included, POLICY.later.airport]], `${cls} ${name}: the owner's JFK and Manhattan price plus the stop fee, above the whole route`);
             owned++;
             continue;
@@ -2859,7 +2866,7 @@ await test("places: legTax places a trip that starts and ends in New York State 
   assert.deepEqual([ride(legTax([at("2811"), at("8081")])), ride(legTax([at("NY"), at("8081")])), ride(legTax([at("NJ"), at("8081")]))].map((price) => [price.fare, price.fee, price.total]), Array(3).fill([18598, 2232, 20830]));
 });
 
-await test("service fee: Manhattan to JFK, LaGuardia, Newark and Teterboro and back keeps every flat total with the AIRPORT_FARES fare and a 12% service fee, the same at the New Jersey airports as at JFK, in every class, and the owner's Executive Sedan $170 and First Class $310 at JFK keep the JFK tolls line with the fare and fee of the higher total", async () => {
+await test("service fee: Manhattan to JFK, LaGuardia, Newark and Teterboro and back keeps every flat total with the AIRPORT_FARES fare and a 12% service fee, the same at the New Jersey airports as at JFK, in every class, and the owner's Executive Sedan $170 and First Class $310 at JFK and Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 at Newark keep the airport's tolls line with the fare and fee of the owner's total", async () => {
   for (const cls of Object.keys(CLASSES)) {
     for (const airport of ["jfk", "lga", "ewr", "teb"]) {
       for (const fields of [{ ...BASE, class: cls, to_text: localById(airport).label, to_id: airport }, { ...BASE, class: cls, from_text: localById(airport).label, from_id: airport, to_text: MANHATTAN, to_id: "" }]) {
@@ -2879,14 +2886,14 @@ await test("service fee: Manhattan to JFK, LaGuardia, Newark and Teterboro and b
     else assert.deepEqual([teb.fare, teb.fee, teb.tolls, ewr.total - jfk.total], [jfk.fare, jfk.fee, jfk.tolls, 0], `${cls}: Teterboro and Newark cost the same as JFK`);
   }
   const suv = await priced({ ...BASE, ...EWR_ROW });
-  assert.deepEqual(pairs(suv.lines), [["Fare", 15402], [FEE_LINE, 1848], ["Tolls and airport fees", 2250]]);
-  assert.deepEqual(pairs(shownLines(suv.lines)), [["Fare", 15402], [FEE_LINE, 1848], ["Tolls", 2250]]);
-  assert.equal(suv.total, 19500);
+  assert.deepEqual(pairs(suv.lines), [["Fare", 14955], [FEE_LINE, 1795], ["Tolls and airport fees", 2250]]);
+  assert.deepEqual(pairs(shownLines(suv.lines)), [["Fare", 14955], [FEE_LINE, 1795], ["Tolls", 2250]]);
+  assert.equal(suv.total, 19000);
   const back = await priced({ ...BASE, ...EWR_ROW, ...ROUND_TRIP });
-  assert.deepEqual([back.fare, back.fee, back.tolls, back.total, back.legs.map((leg) => leg.fee)], [2 * 15402, 2 * 1848, 2 * 2250, 39000, [1848, 1848]]);
+  assert.deepEqual([back.fare, back.fee, back.tolls, back.total, back.legs.map((leg) => leg.fee)], [2 * 14955, 2 * 1795, 2 * 2250, 38000, [1795, 1795]]);
   const newark = await priced({ ...BASE, from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: MANHATTAN, to_id: "", meet: "1" });
-  assert.deepEqual(pairs(newark.lines), [["Fare", 15402], [FEE_LINE, 1848], ["Tolls and airport fees", 2250], ["Meet and greet", 2500]]);
-  assert.deepEqual([newark.total, newark.notes], [22000, [NOTES.included, POLICY.later.airport]]);
+  assert.deepEqual(pairs(newark.lines), [["Fare", 14955], [FEE_LINE, 1795], ["Tolls and airport fees", 2250], ["Meet and greet", 2500]]);
+  assert.deepEqual([newark.total, newark.notes], [21500, [NOTES.included, POLICY.later.airport]]);
   assert.ok(!/tax/i.test(NOTES.included), "the included note makes no claim about taxes");
   assert.equal(NOTES.included, "Tolls, airport fees and the service fee are included.");
   const { trip } = await run({ ...BASE, ...EWR_ROW, ...ROUND_TRIP });

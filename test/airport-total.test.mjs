@@ -27,7 +27,7 @@ const SPRINTERS = {
   "sprinter-limo": { jfk: [61361, 7363, 1276, 70000], lga: [59129, 7095, 1276, 67500], ewr: [63616, 7634, 2250, 73500], teb: [63593, 7631, 1276, 72500] },
   "sprinter-white-limo": { jfk: [65825, 7899, 1276, 75000], lga: [61998, 7440, 1276, 70714], ewr: [68080, 8170, 2250, 78500], teb: [68057, 8167, 1276, 77500] },
 };
-const OWNER = { first: { jfk: [26539, 3185, 1276, 31000] }, sedan: { jfk: [14039, 1685, 1276, 17000] } };
+const OWNER = { suv: { ewr: [14955, 1795, 2250, 19000] }, premium: { ewr: [18081, 2170, 2249, 22500] }, first: { jfk: [26539, 3185, 1276, 31000] }, sedan: { jfk: [14039, 1685, 1276, 17000], ewr: [13617, 1634, 2249, 17500] } };
 const figures = (cls, zone, table = TABLE) => (table[cls] && table[cls][zone]) || TABLE[cls][zone];
 const legOf = (cls, zone, table) => {
   const [fare, fee, tolls] = figures(cls, zone, table);
@@ -115,15 +115,20 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
   assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 });
 });
 
-await test("Newark to New York City in a Business SUV is $195.00 fixed: Fare $154.02, Service fee $18.48 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions", async () => {
+await test("Newark to Manhattan in a Business SUV is the owner's $190.00 fixed: Fare $149.55, Service fee $17.95 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions, while the rest of the city with no route keeps the $195.00 table total", async () => {
   assert.deepEqual(priceLeg("suv", "ewr"), { fare: 15402, fee: 1848, tolls: 2250, total: 19500 });
-  assert.equal(percentCents(15402, FEE_PERCENT), 1848);
+  assert.deepEqual(priceLeg("suv", "ewr", false, 19000), { fare: 14955, fee: 1795, tolls: 2250, total: 19000 });
+  assert.equal(percentCents(14955, FEE_PERCENT), 1795);
   assert.equal(1679 + 571, 2250);
   assert.equal(EWR_TOLLS, 2250);
   for (const fields of [toAirport("ewr"), fromAirport("ewr")]) {
     const { price } = await priced(fields);
+    assert.deepEqual(pairs(price.lines), [["Fare", 14955], ["Service fee", 1795], ["Tolls and airport fees", 2250]]);
+    assert.equal(price.total, 19000);
+  }
+  for (const fields of [{ ...toAirport("ewr"), from_text: BROOKLYN }, { ...fromAirport("ewr"), to_text: BROOKLYN }]) {
+    const { price } = await priced(fields);
     assert.deepEqual(pairs(price.lines), [["Fare", 15402], ["Service fee", 1848], ["Tolls and airport fees", 2250]]);
-    assert.equal(price.total, 19500);
   }
 });
 
@@ -183,15 +188,23 @@ for (const cls of Object.keys(CLASSES)) {
   }
 }
 
-await test("the owner's Executive Sedan $170 and First Class $310 hold only between Manhattan and JFK: from 277 Bedford Ave in Williamsburg with no route both keep True North's JFK to Williamsburg price minus $10, and the other airports keep their totals from Manhattan", async () => {
+await test("the owner's Executive Sedan $170 and First Class $310 hold only between Manhattan and JFK: from 277 Bedford Ave in Williamsburg with no route both keep True North's JFK to Williamsburg price minus $10, and the other airports keep their totals from Manhattan but the owner's Executive Sedan $175 at Newark", async () => {
   for (const [cls, total] of [["sedan", 16000], ["first", 28700]]) {
     for (const fields of [{ ...toAirport("jfk"), from_text: BROOKLYN, class: cls }, { ...fromAirport("jfk"), to_text: BROOKLYN, class: cls }]) {
       const { price } = await priced(fields);
       assert.deepEqual([price.total, sum(price.lines)], [total, total], cls);
     }
-    for (const zone of ["lga", "ewr", "teb"]) assert.equal((await priced(toAirport(zone, { class: cls }))).price.total, TABLE[cls][zone][3], `${cls} ${zone}`);
+    for (const zone of ["lga", "ewr", "teb"]) assert.equal((await priced(toAirport(zone, { class: cls }))).price.total, { sedan: { lga: 14300, ewr: 17500, teb: 17200 }, first: { lga: 25700, ewr: 31100, teb: 29300 } }[cls][zone], `${cls} ${zone}`);
     assert.equal((await priced(toAirport("jfk", { class: cls }))).price.total, { sedan: 17000, first: 31000 }[cls]);
   }
+});
+
+await test("the owner's Newark Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 hold only between Manhattan and Newark: from 277 Bedford Ave in Williamsburg with no route they keep the table totals $195, $243 and $182 both ways, and First Class keeps $311 from Manhattan", async () => {
+  for (const [cls, own, table] of [["suv", 19000, 19500], ["premium", 22500, 24300], ["sedan", 17500, 18200]]) {
+    for (const fields of [{ ...toAirport("ewr"), from_text: BROOKLYN, class: cls }, { ...fromAirport("ewr"), to_text: BROOKLYN, class: cls }]) assert.equal((await priced(fields)).price.total, table, cls);
+    for (const fields of [toAirport("ewr", { class: cls }), fromAirport("ewr", { class: cls })]) assert.equal((await priced(fields)).price.total, own, cls);
+  }
+  assert.equal((await priced(toAirport("ewr", { class: "first" }))).price.total, 31100);
 });
 
 await test("a Brooklyn address prices the same as Manhattan", async () => {
@@ -293,10 +306,10 @@ await test("meet and greet adds 2500 only on priced airport pickups", async () =
   for (const zone of AIRPORT_PLACES) {
     const pickup = await priced(fromAirport(zone, { meet: "1" }));
     assert.equal(pickup.price.meet, 2500, zone);
-    assert.equal(pickup.price.total, totalOf("suv", zone) + 2500, zone);
+    assert.equal(pickup.price.total, totalOf("suv", zone, OWNER) + 2500, zone);
     const dropoff = await priced(toAirport(zone, { meet: "1" }));
     assert.equal(dropoff.price.meet, 0, zone);
-    assert.equal(dropoff.price.total, totalOf("suv", zone), zone);
+    assert.equal(dropoff.price.total, totalOf("suv", zone, OWNER), zone);
   }
 });
 

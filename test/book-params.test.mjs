@@ -711,9 +711,9 @@ await test("builder: the same 12% service fee wherever the trip starts and ends,
   const BACK = { return: "1", return_date: "2026-10-18", return_time: "18:00" };
   const CASES = [
     ["Manhattan to JFK", DROPOFF, 1845, 18500],
-    ["Manhattan to Newark", { ...DROPOFF, ...EWR }, 1848, 19500],
-    ["Manhattan to Newark and back", { ...DROPOFF, ...EWR, ...BACK }, 3696, 39000],
-    ["Newark to Manhattan", { ...DROPOFF, from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: MANHATTAN, to_id: "", meet: "1", tip: "20" }, 1848, 19500 + 2500 + 3080],
+    ["Manhattan to Newark", { ...DROPOFF, ...EWR }, 1795, 19000],
+    ["Manhattan to Newark and back", { ...DROPOFF, ...EWR, ...BACK }, 3590, 38000],
+    ["Newark to Manhattan", { ...DROPOFF, from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: MANHATTAN, to_id: "", meet: "1", tip: "20" }, 1795, 19000 + 2500 + 2991],
     ["Nassau to JFK", { ...DROPOFF, from_text: "1 Old Country Rd, Mineola, NY 11501" }, 2029, 18940],
     ["Westchester to JFK", { ...DROPOFF, from_text: "2 Popham Rd, Scarsdale, NY 10583" }, 2029, 18940],
     ["Yonkers to JFK", { ...DROPOFF, from_text: "40 Warburton Ave, Yonkers, NY 10705" }, 2029, 18940],
@@ -1524,7 +1524,7 @@ await test("handler: a typed street address that names a town outside the city w
     const manhattan = await totals(MANHATTAN);
     const brooklyn = await totals("100 Van Brunt St, Brooklyn, NY 11231");
     assert.ok(manhattan.some(Number.isInteger) && brooklyn.some(Number.isInteger));
-    const capped = (cap) => Object.keys(CLASSES).map((key, i) => (Object.hasOwn(TRUE_NORTH_CAPS[cap].totals, key) ? Math.max(Object.hasOwn(OWNER_FLATS, key) ? OWNER_FLATS[key].jfk : 0, Math.min(manhattan[i], TRUE_NORTH_CAPS[cap].totals[key] - TRUE_NORTH_LESS_CENTS + raiseAt())) : manhattan[i]));
+    const capped = (cap) => Object.keys(CLASSES).map((key, i) => (Object.hasOwn(TRUE_NORTH_CAPS[cap].totals, key) ? Math.max(Object.hasOwn(OWNER_FLATS, key) && Object.hasOwn(OWNER_FLATS[key], "jfk") ? OWNER_FLATS[key].jfk : 0, Math.min(manhattan[i], TRUE_NORTH_CAPS[cap].totals[key] - TRUE_NORTH_LESS_CENTS + raiseAt())) : manhattan[i]));
     for (const from_text of city) {
       assert.deepEqual(await totals(from_text), from_text.includes("Brooklyn") ? brooklyn : from_text.includes("10036") ? capped("jfk-manhattan-10036") : manhattan, from_text);
       assertRedirect(await formPost({ ...STRIPE_JFK, from_text, action: "pay" }), CHECKOUT_URL);

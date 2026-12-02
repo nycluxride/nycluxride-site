@@ -108,7 +108,10 @@ const book = async (from, to, date, rides, extra = {}) => {
   return { ...trip, legs: trip.legs.map((item, i) => ({ ...item, ride: rides[i] })) };
 };
 const ride = (tenths, extra = 0) => ({ tenths: tenths + extra, minutes: Math.round(tenths / 8), free: tenths, tolls: 0 });
-const ownFlat = (trip, cls) => (trip.trip_type === "one" && trip.legs.length === 1 && [trip.legs[0].from, trip.legs[0].to].sort().join("-") === "jfk-manhattan" && Object.hasOwn(RATES.OWNER_FLATS, cls) ? RATES.OWNER_FLATS[cls].jfk : 0);
+const ownFlat = (trip, cls) => {
+  const [airport, other] = trip.trip_type === "one" && trip.legs.length === 1 ? [trip.legs[0].from, trip.legs[0].to].sort() : [];
+  return other === "manhattan" && Object.hasOwn(RATES.OWNER_FLATS, cls) && Object.hasOwn(RATES.OWNER_FLATS[cls], airport) ? RATES.OWNER_FLATS[cls][airport] : 0;
+};
 
 process.env.GOOGLE_MOCK = "true";
 
@@ -239,7 +242,7 @@ await test("an airport in a capped city keeps its own price unless True North pr
   }
 });
 
-await test("every printed short True North route, 74 routes and 296 prices, booked through the real code at True North's own miles on December 9 and December 10 costs no more than the printed price minus the discount in force, outside the Hamptons and the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK: each is True North's terms minus the discount or less, and a Hamptons row is exactly the owner's Hamptons factor on that, with no cap", async () => {
+await test("every printed short True North route, 74 routes and 296 prices, booked through the real code at True North's own miles on December 9 and December 10 costs no more than the printed price minus the discount in force, outside the Hamptons, the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK and his Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Manhattan and Newark: each is True North's terms minus the discount or less, and a Hamptons row is exactly the owner's Hamptons factor on that, with no cap", async () => {
   assert.equal(SHORT.rows.length, 74);
   let exact = 0;
   let lower = 0;
@@ -272,8 +275,8 @@ await test("every printed short True North route, 74 routes and 296 prices, book
     }
   }
   assert.equal(hamptonsRows, 18, "9 Hamptons routes on 2 dates");
-  assert.equal(owners, 16, "4 printed JFK and Manhattan routes, 2 dates, the Executive Sedan and First Class");
-  assert.deepEqual([exact, lower], [175, 329], "at True North's terms and lower");
+  assert.equal(owners, 58, "4 printed JFK and Manhattan routes, 2 dates, the Executive Sedan and First Class, and 7 printed Newark and Manhattan routes, 2 dates, the Business SUV, Business Premium SUV and Executive Sedan");
+  assert.deepEqual([exact, lower], [166, 296], "at True North's terms and lower");
 });
 
 await test("the booking path from a route token: Times Square to Boston on December 10 at 215 traffic-free miles shows $998.00 in the Executive Sedan through resolveTrip and the signed route", async () => {
@@ -302,8 +305,8 @@ const ownerOf = (trip, cap, cls, tenths, states, date) => {
   if (cap.endsWith("-hudson") && tenths <= OWNER_HUDSON.miles * 10) return peak ? route : Math.min(route, OWNER_HUDSON.totals[cls]);
   if (cap === "lga-westfield" && tenths <= OWNER_WESTFIELD.miles * 10) return peak ? route : Math.min(route, OWNER_WESTFIELD.totals[cls]);
   const airport = /^(jfk|ewr)-manhattan-/.exec(cap);
-  if (cls === "suv" && airport) return peak ? Math.max(RATES.AIRPORT_TOTALS.suv[airport[1]], route) : RATES.AIRPORT_TOTALS.suv[airport[1]];
   if (ownFlat(trip, cls)) return peak ? Math.max(ownFlat(trip, cls), route) : ownFlat(trip, cls);
+  if (cls === "suv" && airport) return peak ? Math.max(RATES.AIRPORT_TOTALS.suv[airport[1]], route) : RATES.AIRPORT_TOTALS.suv[airport[1]];
   return route;
 };
 const both = async (row, date) => [await book(row.from, row.to, date, [ride(row.base)]), await book(row.to, row.from, date, [ride(row.base)])];
@@ -361,7 +364,7 @@ await test("each printed trip and each address in a capped area that True North 
   assert.equal(checked, 4 * (148 + 16));
 });
 
-await test("every printed short True North trip and every capped area, both ways, at True North's miles, 5 miles fewer and up to 15 miles more, on December 9 and December 10, in the four all-in classes, costs no more than the printed price minus the discount in force and its cap minus the discount, and is the lower of that cap and the price it had before: True North's terms on its own miles minus the discount, the owner's Hamptons factor, the Newark and JFK pair, the Jersey City and Hoboken cap and the Business SUV airport flat as before, while the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK are never lowered by a cap and rise from December 10 only to the capped price where that is higher", async () => {
+await test("every printed short True North trip and every capped area, both ways, at True North's miles, 5 miles fewer and up to 15 miles more, on December 9 and December 10, in the four all-in classes, costs no more than the printed price minus the discount in force and its cap minus the discount, and is the lower of that cap and the price it had before: True North's terms on its own miles minus the discount, the owner's Hamptons factor, the Newark and JFK pair, the Jersey City and Hoboken cap and the Business SUV airport flat as before, while the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK and his Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Manhattan and Newark are never lowered by a cap and rise from December 10 only to the capped price where that is higher", async () => {
   let capped = 0;
   let prices = 0;
   let owners = 0;
@@ -390,7 +393,7 @@ await test("every printed short True North trip and every capped area, both ways
   }
   assert.equal(prices, 164 * 2 * 2 * 7 * 4);
   assert.ok(capped >= 3000, `${capped} of ${prices} prices held at the cap`);
-  assert.ok(owners >= 500, `${owners} owner prices between Manhattan and JFK`);
+  assert.ok(owners >= 500, `${owners} owner prices between Manhattan and JFK or Newark`);
 });
 
 await test("the trips the Google check found: Newark Terminal C and JFK Terminal 4 at 35.9 traffic-free miles are $218.54, $250.00, $290.00 and $377.36 before December 10 and $223.54, $258.25, $295.60 and $382.36 from December 10 in either direction, and JFK Terminal 4 to 500 Communipaw Ave, Jersey City at 37.7 miles is the owner's $194.28 to $354.29 before December 10 and $226.00, $260.00, $298.00 and $386.00 from it", async () => {
@@ -408,15 +411,15 @@ await test("the trips the Google check found: Newark Terminal C and JFK Terminal
   }
 });
 
-await test("the owner's numbers stay where they are under the cap: before December 10 the Newark and JFK Business SUV $250 and Business Premium SUV $290, the Jersey City and Hoboken caps from JFK, Queens and Brooklyn and the Business SUV's $185 and $195 Manhattan airport flats; LaGuardia to Hoboken, where True North prints less, is held at True North's Exchange Place price minus $10", async () => {
+await test("the owner's numbers stay where they are under the cap: before December 10 the Newark and JFK Business SUV $250 and Business Premium SUV $290, the Jersey City and Hoboken caps from JFK, Queens and Brooklyn, the Business SUV's $185 and $190 Manhattan airport flats and the owner's $225 and $175 from Newark; LaGuardia to Hoboken, where True North prints less, is held at True North's Exchange Place price minus $10", async () => {
   const pair = await book({ id: "ewr" }, { id: "jfk" }, BEFORE, [ride(359)]);
   assert.deepEqual(["suv", "premium", "electric", ...SPRINTERS].map((cls) => priceTrip({ ...pair, class: SPRINTERS.includes(cls) ? "sprinter" : cls, vehicle: SPRINTERS.includes(cls) ? cls : "" }, ON).total), ["suv", "premium", "electric", ...SPRINTERS].map((key) => OWNER_PAIR[key]));
   assert.deepEqual(["sedan", "first"].map((cls) => priceTrip({ ...pair, class: cls }, ON).total), [21854, 37736], "the sedan and First Class at True North's lower Newark and JFK price minus $10");
   const queens = await book("89-00 Sutphin Blvd, Jamaica, NY 11435", "500 Communipaw Ave, Jersey City, NJ 07304", BEFORE, [ride(300)]);
   assert.deepEqual(ALL_IN.map((cls) => priceTrip({ ...queens, class: cls }, ON).total), ALL_IN.map((cls) => OWNER_HUDSON.totals[cls]));
-  for (const [airport, address] of [["jfk", "1535 Broadway, New York, NY 10036"], ["ewr", "285 Fulton St, New York, NY 10007"]]) {
+  for (const [airport, address, totals] of [["jfk", "1535 Broadway, New York, NY 10036", [["suv", 18500]]], ["ewr", "285 Fulton St, New York, NY 10007", [["suv", 19000], ["premium", 22500], ["sedan", 17500]]]]) {
     const flat = await book({ id: airport }, address, BEFORE, [ride(300)]);
-    assert.equal(priceTrip({ ...flat, class: "suv" }, ON).total, RATES.AIRPORT_TOTALS.suv[airport], airport);
+    assert.deepEqual(totals.map(([cls]) => priceTrip({ ...flat, class: cls }, ON).total), totals.map(([, total]) => total), airport);
   }
   const hoboken = await book({ id: "lga-tb" }, "300 Garden St, Hoboken, NJ 07030", BEFORE, [ride(200)]);
   assert.deepEqual(ALL_IN.map((cls) => priceTrip({ ...hoboken, class: cls }, ON).total), [18000, 20700, 24100, 30800]);
@@ -450,8 +453,8 @@ await test("a round trip between Newark and JFK out on December 9 and back on De
   assert.equal(northCap(stopped, stopped.legs[0], "suv"), null);
 });
 
-await test("Stripe gets line items that add up to the capped total, Newark to JFK in First Class $377.36 and $382.36, JFK to 500 Communipaw Ave in the Business SUV the owner's $211.43 and $260.00, Times Square to Newark in the Executive Sedan $178.07 and $183.07 and LaGuardia to Newark in the Business Premium SUV $292.00 and $297.00 before and from December 10, metadata[total_cents] equal to it, and the receipt rebuilt from the metadata adds up to the same, with a 20% gratuity on the capped fare, on both dates", async () => {
-  for (const [from, to, tenths, cls, totals] of [[{ id: "ewr-tc" }, { id: "jfk-t4" }, 359, "first", [37736, 38236]], [{ id: "jfk-t4" }, "500 Communipaw Ave, Jersey City, NJ 07304", 377, "suv", [21143, 26000]], ["1535 Broadway, New York, NY 10036", { id: "ewr-tb" }, 162, "sedan", [17807, 18307]], [{ id: "lga-tb" }, { id: "ewr-ta" }, 330, "premium", [29200, 29700]]]) {
+await test("Stripe gets line items that add up to the capped total, Newark to JFK in First Class $377.36 and $382.36, JFK to 500 Communipaw Ave in the Business SUV the owner's $211.43 and $260.00, Times Square to Newark in the Executive Sedan the owner's $175.00 and $183.07 and LaGuardia to Newark in the Business Premium SUV $292.00 and $297.00 before and from December 10, metadata[total_cents] equal to it, and the receipt rebuilt from the metadata adds up to the same, with a 20% gratuity on the capped fare, on both dates", async () => {
+  for (const [from, to, tenths, cls, totals] of [[{ id: "ewr-tc" }, { id: "jfk-t4" }, 359, "first", [37736, 38236]], [{ id: "jfk-t4" }, "500 Communipaw Ave, Jersey City, NJ 07304", 377, "suv", [21143, 26000]], ["1535 Broadway, New York, NY 10036", { id: "ewr-tb" }, 162, "sedan", [17500, 18307]], [{ id: "lga-tb" }, { id: "ewr-ta" }, 330, "premium", [29200, 29700]]]) {
     for (const [d, date] of [BEFORE, AFTER].entries()) {
       const trip = { ...(await book(from, to, date, [ride(tenths, 60)], { tip: "20", name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100" })), class: cls };
       const price = priceTrip(trip, ON);

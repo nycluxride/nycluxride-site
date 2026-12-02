@@ -89,7 +89,7 @@ const fitsTolls = (key, airport) => {
 };
 const airportTotal = AIRPORT_TOTALS.suv.jfk;
 const ownerAt = (cls, airport) => (Object.hasOwn(OWNER_FLATS, cls) && Object.hasOwn(OWNER_FLATS[cls], airport) ? OWNER_FLATS[cls][airport] : 0);
-const shownAt = (cls, airport) => (cls in ALL_IN_RATES ? Math.max(ownerAt(cls, airport), Math.min(AIRPORT_TOTALS[cls][airport], TRUE_NORTH_CAPS[`${airport}-manhattan-10036`].totals[cls] - TRUE_NORTH_LESS_CENTS)) : AIRPORT_TOTALS[cls][airport]);
+const shownAt = (cls, airport) => (cls in ALL_IN_RATES ? ownerAt(cls, airport) || (Math.min(AIRPORT_TOTALS[cls][airport], TRUE_NORTH_CAPS[`${airport}-manhattan-10036`].totals[cls] - TRUE_NORTH_LESS_CENTS)) : AIRPORT_TOTALS[cls][airport]);
 const pairShown = (key) => (key in ALL_IN_RATES ? Math.min(AIRPORT_PAIRS["ewr-jfk"][key], TRUE_NORTH_CAPS["ewr-jfk"].totals[key] - TRUE_NORTH_LESS_CENTS) : AIRPORT_PAIRS["ewr-jfk"][key]);
 const FAR = ["jfk", "teb"];
 const allInKey = (key) => key in ALL_IN_RATES;
@@ -99,7 +99,7 @@ const hourTotal = (vehicle, hours) => (allInKey(rateKey(VEHICLES[vehicle].cls)) 
 const hourFare = (vehicle, hours) => trip.hourlyLines(vehicle, hours).lines[0].cents;
 const example = { hours: HOURS.min, fare: VEHICLES.sedan.hourly * HOURS.min, fee: feeOf(VEHICLES.sedan.hourly * HOURS.min), total: hourTotal("sedan", HOURS.min) };
 
-test("AIRPORT_FARES and AIRPORT_TOTALS cover every car class at every priced airport: the Business SUV keeps the owner's $185 at JFK and $195 at Newark, the other totals of the four True North classes are True North's printed Times Square price minus $10, the Electric Class is $250 at JFK, Newark and Teterboro, LaGuardia costs least, and each Sprinter has its own totals at all four airports, $10 more at Newark than at Teterboro and more than at JFK", () => {
+test("AIRPORT_FARES and AIRPORT_TOTALS cover every car class at every priced airport: the Business SUV keeps $185 at JFK and $195 at Newark, the owner's own Manhattan prices being in OWNER_FLATS, the other totals of the four True North classes are True North's printed Times Square price minus $10, the Electric Class is $250 at JFK, Newark and Teterboro, LaGuardia costs least, and each Sprinter has its own totals at all four airports, $10 more at Newark than at Teterboro and more than at JFK", () => {
   assert.deepEqual(Object.keys(AIRPORT_FARES), [...CAR_KEYS, ...SPRINTER_KEYS]);
   assert.deepEqual(Object.keys(AIRPORT_TOTALS), [...CAR_KEYS, ...SPRINTER_KEYS]);
   assert.deepEqual(CAR_KEYS, ["suv", "premium", "first", "sedan", "electric"]);
@@ -176,7 +176,7 @@ test("the airport columns are JFK, Newark, Teterboro and LaGuardia, and the #jfk
 test("the airport table caption says by vehicle class and the footer names both directions and what is included", () => {
   const table = row("airport-rates");
   assert.equal(squash(table.querySelector("caption")), "One way airport transfers to or from Times Square for rides before December 10, by vehicle class.");
-  assert.deepEqual([...table.querySelectorAll("tfoot td")].map(squash), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV between Manhattan and JFK or Newark and the Executive Sedan and First Class between Manhattan and JFK have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
+  assert.deepEqual([...table.querySelectorAll("tfoot td")].map(squash), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. Before December 10, the Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
   assert.equal(table.querySelector("tfoot td").getAttribute("colspan"), "5");
 });
 
@@ -229,10 +229,10 @@ for (const [id, cls, vehicle] of hourlyRows) {
   });
 }
 
-test("the rates page lists the Executive Sedan and then the Electric Class in every table: $170, $178.07, $172 and $143, $85 an hour and $255 for three hours, and $250, $250, $250 and $215, $125 an hour and $375 for three hours, each row booking its own class", () => {
+test("the rates page lists the Executive Sedan and then the Electric Class in every table: $170, $175, $172 and $143, $85 an hour and $255 for three hours, and $250, $250, $250 and $215, $125 an hour and $375 for three hours, each row booking its own class", () => {
   assert.deepEqual([squash(row("airport-sedan").querySelector("th small")), squash(row("airport-electric").querySelector("th small"))], ["Mercedes-Benz E-Class or similar", "Cadillac Lyriq or similar"]);
-  assert.deepEqual([...row("airport-sedan").querySelectorAll("td")].map((td) => cents(squash(td))), [[17000], [17807], [17200], [14300]]);
-  assert.deepEqual(AIRPORT_PLACES.map((airport) => shownAt("sedan", airport)), [17000, 14300, 17807, 17200], "the owner's $170 to JFK, and True North's Times Square hotel to Newark Terminal C price minus $10 under the Newark total");
+  assert.deepEqual([...row("airport-sedan").querySelectorAll("td")].map((td) => cents(squash(td))), [[17000], [17500], [17200], [14300]]);
+  assert.deepEqual(AIRPORT_PLACES.map((airport) => shownAt("sedan", airport)), [17000, 14300, 17500, 17200], "the owner's $170 to JFK and $175 to Newark");
   assert.deepEqual([...row("airport-electric").querySelectorAll("td")].map((td) => cents(squash(td))), [[25000], [25000], [25000], [21500]]);
   assert.deepEqual([...row("executive-sedan").querySelectorAll("td")].map(squash).map((t, i) => (i ? cents(t) : t)), ["3", [8500], [25500]]);
   assert.equal(row("airport-sedan").nextElementSibling, row("airport-electric"));
@@ -361,9 +361,9 @@ test("the three hour minimum equals HOURS.min", () => {
   assert.equal({ ...WORDS, 3: 3 }[m[1]], HOURS.min);
 });
 
-test("the flat airport fares are for New York City, the five boroughs that ADDRESS_PLACES lists with Outside New York City, and for Manhattan in the Business SUV at JFK and Newark and in the Executive Sedan and First Class at JFK, as FLAT_KEEP and OWNER_FLATS say", () => {
-  assert.deepEqual(OWNER_FLATS, { sedan: { jfk: 17000 }, first: { jfk: 31000 } });
-  assert.ok(squash(page.body).includes("Before December 10, the Business SUV between Manhattan and JFK or Newark and the Executive Sedan and First Class between Manhattan and JFK have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."));
+test("the flat airport fares are for New York City, the five boroughs that ADDRESS_PLACES lists with Outside New York City, and for Manhattan in the Business SUV and Executive Sedan at JFK and Newark, in First Class at JFK and in the Business Premium SUV at Newark, as FLAT_KEEP and OWNER_FLATS say", () => {
+  assert.deepEqual(OWNER_FLATS, { suv: { ewr: 19000 }, premium: { ewr: 22500 }, sedan: { jfk: 17000, ewr: 17500 }, first: { jfk: 31000 } });
+  assert.ok(squash(page.body).includes("Before December 10, the Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."));
   assert.deepEqual(ADDRESS_PLACES.filter((p) => p !== "outside").length, 5);
   assert.ok(ADDRESS_PLACES.includes("outside"));
 });
