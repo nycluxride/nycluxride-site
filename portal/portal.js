@@ -61,6 +61,15 @@ const ERRORS = {
   origin: "This page was opened from another site. Open the portal again.",
   "locked-out": "Too many wrong passwords for this email. Wait 15 minutes and try again.",
   "access-off": "Your access is turned off. Ask the owner.",
+  "password-short": "Use at least 12 characters.",
+  "password-long": "Use at most 72 characters.",
+  "wrong-password": "That is not your current password.",
+  "same-password": "Pick a new password, not the one you have now.",
+  "weak-password": "That password is too easy to guess. Pick another one.",
+  mismatch: "The two new passwords do not match.",
+  "need-current": "Enter your current password.",
+  "email-taken": "That email already has a login.",
+  "own-password": "Use Change password in your menu for your own password.",
 };
 
 const formats = {
@@ -177,6 +186,7 @@ async function api(op, data = {}) {
   } catch {}
   if (res.ok && body && body.kind === "ok") return body.data;
   if (res.status === 401 && body && ["signed-out", "access-off"].includes(body.code)) throw Object.assign(new SignedOut(body.code), { code: body.code });
+  if (res.status === 403 && body && body.code === "set-password") throw Object.assign(new SignedOut(body.code), { code: body.code });
   const code = (body && body.code) || "error";
   throw Object.assign(new Error(code), { code, status: res.status, body });
 }
@@ -501,9 +511,151 @@ function signinView({ note = "", error = "" } = {}) {
 }
 
 function expired(err) {
+  if (err && err.code === "set-password" && session.me) {
+    session.me = { ...session.me, set_password: true };
+    return passwordGate();
+  }
   session.me = null;
   cache.drivers = null;
   signinView(err && err.code === "access-off" ? { error: errorText(err) } : { note: "expired" });
+}
+
+const byteLength = (value) => new TextEncoder().encode(value).length;
+
+function passwordForm({ withCurrent, label, onDone }) {
+  const problem = h("p", { class: "notice notice--error", role: "alert", hidden: true }, icon("alert"), h("span", {}));
+  const say = (message) => {
+    problem.lastChild.textContent = message;
+    problem.hidden = !message;
+  };
+  const input = (id, autocomplete) => h("input", { class: "input", id, type: "password", autocomplete, autocapitalize: "none", spellcheck: "false", maxlength: "200", required: true });
+  const current = withCurrent ? input("pw-current", "current-password") : null;
+  const next = input("pw-new", "new-password");
+  const again = input("pw-again", "new-password");
+  const fields = [current, next, again].filter(Boolean);
+  fields[0].setAttribute("data-autofocus", "");
+  next.setAttribute("aria-describedby", "pw-new-hint");
+  const show = h("input", { type: "checkbox" });
+  show.addEventListener("change", () => {
+    for (const el of fields) el.type = show.checked ? "text" : "password";
+  });
+  const button = h("button", { class: "btn btn--block", type: "submit" }, label);
+  const busy = (on) => {
+    button.disabled = on;
+    button.classList.toggle("is-busy", on);
+  };
+  const field = (text, el, hint) => h("div", { class: "field" }, h("label", { class: "field__label", for: el.id }, text), el, hint ? h("span", { class: "field__hint", id: `${el.id}-hint` }, hint) : null);
+  const mark = (el, code) => {
+    if (el) el.setAttribute("aria-invalid", "true");
+    say(ERRORS[code] || errorText({ code }));
+    (el || button).focus();
+  };
+  const form = h("form", {
+    class: "pw-form", novalidate: true,
+    onsubmit: async (event) => {
+      event.preventDefault();
+      say("");
+      for (const el of fields) el.removeAttribute("aria-invalid");
+      if (current && !current.value) return mark(current, "need-current");
+      if (next.value.length < 12) return mark(next, "password-short");
+      if (byteLength(next.value) > 72) return mark(next, "password-long");
+      if (again.value !== next.value) return mark(again, "mismatch");
+      if (current && current.value === next.value) return mark(next, "same-password");
+      busy(true);
+      try {
+        const me = await api("password", current ? { current: current.value, password: next.value } : { password: next.value });
+        for (const el of fields) el.value = "";
+        onDone(me);
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        busy(false);
+        const target = err.code === "wrong-password" ? current : ["password-short", "password-long", "weak-password", "same-password"].includes(err.code) ? next : null;
+        mark(target, err.code);
+      }
+    },
+  },
+  current ? field("Current password", current) : null,
+  field("New password", next, "At least 12 characters."),
+  field("New password again", again),
+  h("label", { class: "check" }, show, "Show passwords"),
+  problem, button);
+  return { form, first: fields[0] };
+}
+
+function passwordGate() {
+  stopPolling();
+  closeSheets();
+  document.title = "Set your password | NYC LUX RIDE Dispatch";
+  const { form, first } = passwordForm({
+    withCurrent: false, label: "Save password",
+    onDone: (me) => {
+      session.me = { ...session.me, ...me, set_password: false };
+      toast("Password saved");
+      start({ focus: true });
+    },
+  });
+  const out = h("button", { class: "link small", type: "button", onclick: signOut }, "Sign out");
+  fill(app, h("main", { class: "gate", id: "main", tabindex: "-1" },
+    h("div", { class: "gate__card" }, brand("Dispatch"),
+      h("h1", {}, "Set your password"),
+      h("p", { class: "muted" }, "You signed in with a temporary password. Choose your own to start using the portal."),
+      form,
+      h("p", { class: "gate__foot" }, icon("lock"), h("span", { class: "gate__who" }, session.me.email || session.me.name), out))));
+  first.focus();
+}
+
+function changePasswordSheet(returnTo) {
+  const { form } = passwordForm({
+    withCurrent: true, label: "Change password",
+    onDone: (me) => {
+      s.close();
+      session.me = { ...session.me, ...me, set_password: false };
+      toast("Password changed. Other devices are signed out.");
+    },
+  });
+  const s = sheet("Change password", [h("p", { class: "muted" }, "You stay signed in here. Every other device is signed out."), form], { returnTo });
+}
+
+function accountMenu(me) {
+  const item = h("button", { class: "menu__item", type: "button", role: "menuitem", tabindex: "-1" }, icon("lock"), "Change password");
+  const menu = h("div", { class: "menu", id: "account-menu", role: "menu", "aria-label": "Account", hidden: true }, item);
+  const trigger = h("button", { class: "who__btn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": "account-menu", "aria-label": `Account menu for ${me.name || me.email}` },
+    h("span", { class: "who__name" }, h("b", {}, me.name || me.email), h("span", {}, me.role)),
+    h("span", { class: "avatar", title: me.name || me.email, "aria-hidden": "true" }, initials(me.name || me.email)));
+  const outside = (event) => {
+    if (!menu.contains(event.target) && !trigger.contains(event.target)) close(false);
+  };
+  function close(focus) {
+    document.removeEventListener("click", outside, true);
+    if (menu.hidden) return;
+    menu.hidden = true;
+    trigger.setAttribute("aria-expanded", "false");
+    if (focus) trigger.focus();
+  }
+  const open = () => {
+    menu.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    item.focus();
+    document.addEventListener("click", outside, true);
+  };
+  trigger.addEventListener("click", () => (menu.hidden ? open() : close(true)));
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" && menu.hidden) {
+      event.preventDefault();
+      open();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "Tab") close(false);
+  });
+  item.addEventListener("click", () => {
+    close(true);
+    changePasswordSheet(() => document.querySelector(".who__btn"));
+  });
+  return h("span", { class: "who__menu" }, trigger, menu);
 }
 
 function tabs() {
@@ -529,9 +681,7 @@ function shell(active) {
     h("header", { class: "topbar" }, h("div", { class: "topbar__in" },
       h("a", { href: "#/", class: "brand-link", "aria-label": "Dispatch home" }, brand("Dispatch")),
       h("nav", { class: "nav", "aria-label": "Portal" }, tabs().map((t) => link(t, false))),
-      h("div", { class: "who" },
-        h("span", { class: "who__name" }, h("b", {}, me.name || me.email), h("span", {}, me.role)),
-        h("span", { class: "avatar", title: me.name || me.email, "aria-hidden": "true" }, initials(me.name || me.email)), out))),
+      h("div", { class: "who" }, accountMenu(me), out))),
     main,
     h("nav", { class: "tabbar", "aria-label": "Portal" }, tabs().map((t) => link(t, true))));
   return main;
@@ -906,8 +1056,9 @@ function confirmSheet(title, text, action, label, danger, returnTo) {
     yes.disabled = true;
     yes.classList.add("is-busy");
     try {
-      await action();
+      const after = await action();
       s.close();
+      if (typeof after === "function") after();
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       error.textContent = errorText(err);
@@ -1457,6 +1608,74 @@ async function driverForm(main, id) {
   name.focus();
 }
 
+function tempPasswordSheet(result, returnTo) {
+  const done = h("button", { class: "btn btn--quiet", type: "button" }, "Done");
+  const s = sheet(`Temporary password for ${firstName(result.name) || result.email}`, [
+    h("div", { class: "linkbox" },
+      h("span", { class: "eyebrow" }, "Temporary password"),
+      h("code", { class: "url temp-pass", "aria-label": `Temporary password ${result.password.split("").join(" ")}` }, result.password),
+      h("span", { class: "small muted" }, `Sign in email: ${result.email}`)),
+    h("p", {}, "Send this to them privately. They choose their own password when they first sign in."),
+    h("div", { class: "btn-row" }, copyButton("Copy password", result.password, "Password copied", { cls: "btn" }), done),
+    h("p", { class: "small muted" }, "This password is shown once. If it gets lost, reset it from the Team page."),
+  ], { returnTo });
+  done.addEventListener("click", () => s.close());
+}
+
+function addStaffSheet(main) {
+  const returnTo = () => main.querySelector('[data-focus="staff-add"]');
+  const name = h("input", { class: "input", id: "s-name", required: true, autocomplete: "off", autocapitalize: "words", maxlength: "80", "data-autofocus": true });
+  const email = h("input", { class: "input", id: "s-email", type: "email", required: true, autocomplete: "off", inputmode: "email", autocapitalize: "none", spellcheck: "false", maxlength: "254" });
+  const roles = [["dispatcher", "Dispatcher", "Sees bookings and drivers, never prices or payments."], ["owner", "Owner", "Sees everything, including prices, payments and this Team page."]];
+  const choices = roles.map(([value, label, note], i) => {
+    const radio = h("input", { type: "radio", name: "s-role", value, checked: i === 0 });
+    return { radio, el: h("label", { class: "choice" }, radio, h("span", {}, h("b", {}, label), h("span", { class: "small muted" }, note))) };
+  });
+  const error = h("p", { class: "error-text", id: "s-error", role: "alert" });
+  const save = h("button", { class: "btn", type: "submit" }, "Add staff");
+  const flag = (el, text) => {
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", error.id);
+    error.textContent = text;
+    el.focus();
+  };
+  const form = h("form", {
+    class: "form-grid form-grid--one", novalidate: true,
+    onsubmit: async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      for (const el of [name, email]) {
+        el.removeAttribute("aria-invalid");
+        el.removeAttribute("aria-describedby");
+      }
+      if (name.value.trim().length < 2) return flag(name, "Fill in their full name.");
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) return flag(email, "Enter the email they will sign in with.");
+      save.disabled = true;
+      save.classList.add("is-busy");
+      try {
+        const role = choices.find((c) => c.radio.checked).radio.value;
+        const result = await api("staff-add", { name: name.value.trim(), email: email.value.trim(), role });
+        s.close();
+        tempPasswordSheet(result, returnTo);
+        teamView(main).catch(() => {});
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        save.disabled = false;
+        save.classList.remove("is-busy");
+        if (err.code === "email-taken") return flag(email, errorText(err));
+        if (err.code === "invalid") return flag(email, "Check the name and the email.");
+        error.textContent = errorText(err);
+      }
+    },
+  },
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "s-name" }, "Full name"), name),
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "s-email" }, "Email"), email),
+  h("fieldset", { class: "field choices" }, h("legend", { class: "field__label" }, "Role"), choices.map((c) => c.el)),
+  error,
+  h("div", { class: "btn-row" }, save, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
+  const s = sheet("Add staff", [h("p", { class: "muted" }, "They get a temporary password to sign in with. You send it to them yourself."), form], { returnTo });
+}
+
 async function teamView(main) {
   loading(main, { rides: 2 });
   const mine = renderToken;
@@ -1464,6 +1683,15 @@ async function teamView(main) {
   if (mine !== renderToken) return;
   const rows = staff.map((p) => {
     const action = p.self ? h("span", { class: "small muted" }, "You") : h("button", { class: p.active ? "btn btn--quiet btn--sm" : "btn btn--ghost btn--sm", type: "button", "data-focus": `staff-${p.id}` }, p.active ? "Turn off access" : "Turn on access");
+    const reset = p.self ? null : h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `reset-${p.id}` }, "Reset password");
+    if (reset) reset.addEventListener("click", () => {
+      const returnTo = () => main.querySelector(`[data-focus="reset-${p.id}"]`);
+      confirmSheet(`Reset the password for ${firstName(p.name) || p.email}?`, "Their password stops working and they are signed out everywhere. You get a temporary password to send them.", async () => {
+        const result = await api("staff-reset", { id: p.id });
+        await teamView(main).catch(() => {});
+        return () => tempPasswordSheet(result, returnTo);
+      }, "Reset password", true, returnTo);
+    });
     if (!p.self) action.addEventListener("click", () => {
       const flip = async () => {
         await api("staff-active", { id: p.id, active: !p.active });
@@ -1483,16 +1711,18 @@ async function teamView(main) {
     });
     return h("tr", {},
       h("td", {}, h("div", { class: "person" }, h("span", { class: `avatar${p.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(p.name || p.email)), h("div", {}, h("b", {}, p.name || p.email), h("span", {}, p.email)))),
-      h("td", {}, h("div", { class: "chips" }, h("span", { class: `chip${p.role === "owner" ? " chip--assigned" : ""}` }, p.role === "owner" ? "Owner" : "Dispatcher"), p.active ? null : h("span", { class: "chip chip--inactive" }, "Off"))),
-      h("td", {}, action));
+      h("td", {}, h("div", { class: "chips" }, h("span", { class: `chip${p.role === "owner" ? " chip--assigned" : ""}` }, p.role === "owner" ? "Owner" : "Dispatcher"), p.active ? null : h("span", { class: "chip chip--inactive" }, "Off"), p.set_password ? h("span", { class: "chip chip--open" }, "Password not set") : null)),
+      h("td", {}, h("div", { class: "row-actions" }, reset, action)));
   });
+  const add = h("button", { class: "btn", type: "button", "data-focus": "staff-add" }, icon("plus"), "Add staff");
+  add.addEventListener("click", () => addStaffSheet(main));
   done(main);
   fill(main,
-    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, "Team"), h("p", { class: "muted" }, "Dispatchers see bookings and drivers. They never see prices or payments."))),
+    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, "Team"), h("p", { class: "muted" }, "Dispatchers see bookings and drivers. They never see prices or payments.")), add),
     h("section", { class: "card card--scroll" }, h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Name"), h("th", { scope: "col" }, "Role"), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Access")))),
       h("tbody", {}, rows))),
-    h("p", { class: "small muted section" }, "New logins are added by Ali during setup."));
+    h("p", { class: "small muted section" }, "New staff get a temporary password and choose their own when they first sign in."));
 }
 
 const TITLES = { today: "Today", bookings: "Bookings", drivers: "Drivers", team: "Team" };
@@ -1502,6 +1732,7 @@ async function render({ focus = false } = {}) {
   stopPolling();
   closeSheets();
   if (!session.me) return signinView();
+  if (session.me.set_password) return passwordGate();
   const { parts, query } = route();
   const [top, id, extra] = parts;
   const active = top === "bookings" || top === "booking" ? "bookings" : top === "drivers" || top === "driver" ? "drivers" : top === "team" ? "team" : "today";
