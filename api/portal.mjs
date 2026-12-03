@@ -6,6 +6,10 @@ import {
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
+const PASSWORDS_PER_MINUTE = 10;
+const PASSWORD_MIN = 12;
+const PASSWORD_MAX_BYTES = 72;
+const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
 const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded"];
@@ -57,7 +61,7 @@ export function phoneE164(value) {
 }
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"] };
-const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self"];
+const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -67,6 +71,7 @@ async function data(settings, fn, args, token) {
   const body = result.body || {};
   if (result.status === 401) throw new Refusal(401, "signed-out");
   if (ended(body)) throw new Refusal(401, ended(body));
+  if (body.code === "42501" && body.message === "set-password") throw new Refusal(403, "set-password");
   if (body.code === "22023" && KNOWN.includes(body.message)) throw new Refusal(409, body.message);
   const mapped = DB_CODES[body.code];
   if (mapped) throw new Refusal(mapped[0], mapped[1]);
@@ -130,6 +135,93 @@ async function issueLink(ctx, input) {
   };
 }
 
+function tempPassword() {
+  const groups = [];
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(40));
+    const picked = [...bytes].filter((b) => b < 224).slice(0, 20).map((b) => TEMP_LETTERS[b % TEMP_LETTERS.length]).join("");
+    if (picked.length === 20 && /[A-Z]/.test(picked) && /[a-z]/.test(picked) && /\d/.test(picked)) {
+      for (let i = 0; i < 20; i += 5) groups.push(picked.slice(i, i + 5));
+      return groups.join("-");
+    }
+  }
+}
+
+const CHECKS = { "locked-out": [429, "locked-out"], "wrong-password": [400, "wrong-password"], "same-password": [400, "same-password"] };
+
+function newPassword(value) {
+  const password = typeof value === "string" ? value : "";
+  if (password.length < PASSWORD_MIN) throw new Refusal(400, "password-short");
+  if (Buffer.byteLength(password, "utf8") > PASSWORD_MAX_BYTES) throw new Refusal(400, "password-long");
+  return password;
+}
+
+async function setPassword(ctx, id, password) {
+  const result = await adminCall(ctx.settings, "PUT", `users/${id}`, { password });
+  if (result.ok) return;
+  const code = result.body && typeof result.body.error_code === "string" ? result.body.error_code : "";
+  if (result.status === 422 && code === "weak_password") throw new Refusal(400, "weak-password");
+  if (result.status === 422 && code === "same_password") throw new Refusal(400, "same-password");
+  console.error("portal-password", result.status);
+  throw new Refusal(502, "auth");
+}
+
+async function addStaff(ctx, d) {
+  const input = { p_email: str(d.email, 254).toLowerCase(), p_name: str(d.name, 80), p_role: str(d.role, 20) };
+  await user(ctx, "check_new_staff", input);
+  const password = tempPassword();
+  const made = await adminCall(ctx.settings, "POST", "users", { email: input.p_email, password, email_confirm: true, app_metadata: { portal_role: input.p_role } });
+  if (!made.ok || !made.body || !isUuid(made.body.id)) {
+    if (made.status === 422 && made.body && made.body.error_code === "email_exists") throw new Refusal(409, "email-taken");
+    console.error("portal-staff-create", made.status);
+    throw new Refusal(502, "auth");
+  }
+  try {
+    return { ...(await user(ctx, "add_staff", { p_id: made.body.id, ...input })), password };
+  } catch (error) {
+    const gone = await adminCall(ctx.settings, "DELETE", `users/${made.body.id}`);
+    if (!gone.ok) console.error("portal-staff-undo", gone.status);
+    throw error;
+  }
+}
+
+async function resetStaff(ctx, d) {
+  const id = needId(d.id);
+  const target = (await user(ctx, "list_staff")).find((p) => p.id === id);
+  if (!target) throw new Refusal(404, "not-found");
+  if (target.self) throw new Refusal(409, "own-password");
+  const password = tempPassword();
+  await setPassword(ctx, id, password);
+  return { ...(await user(ctx, "reset_staff", { p_id: id })), password };
+}
+
+async function changePassword(ctx, d) {
+  if (!clientBudget(ctx.request, "portal-password", PASSWORDS_PER_MINUTE)) throw new Refusal(429, "slow-down");
+  const password = newPassword(d.password);
+  const current = typeof d.current === "string" ? d.current.slice(0, 200) : "";
+  if (current && current === password) throw new Refusal(400, "same-password");
+  const check = await user(ctx, "password_check", { p_current: current, p_new: password });
+  if (!check || check.ok !== true) throw new Refusal(...CHECKS[check && Object.hasOwn(CHECKS, check.reason) ? check.reason : "wrong-password"]);
+  await setPassword(ctx, ctx.claims.sub, password);
+  try {
+    await service(ctx, "password_saved", { p_user: ctx.claims.sub, p_password: password });
+  } catch (error) {
+    if (error instanceof Refusal && error.status === 401) throw error;
+    throw new Refusal(401, "password-saved");
+  }
+  const back = typeof ctx.claims.email === "string" ? await authCall(ctx.settings, "token?grant_type=password", { email: ctx.claims.email, password }) : null;
+  const session = back && back.ok ? sessionShape(back.body) : null;
+  const claims = session ? await verifyAccess(session.access_token, ctx.settings) : null;
+  const me = claims && claims.sub === ctx.claims.sub && STAFF.includes(roleOf(claims)) ? await rpc(ctx.settings, "me", {}, session.access_token) : null;
+  if (!me || !me.ok || !me.body || me.body.id !== ctx.claims.sub || !STAFF.includes(me.body.role) || me.body.set_password !== false) {
+    if (session) await signOut(ctx.settings, session.access_token);
+    else console.error("portal-password-signin", back ? back.status : 0);
+    throw new Refusal(401, me && me.ok ? "signed-out" : (me && ended(me.body)) || "password-saved");
+  }
+  ctx.cookies = sessionCookies(session, STAFF_DAYS * 86400);
+  return { ...me.body, wave: ctx.wave };
+}
+
 const OPS = {
   me: { roles: ALL, run: async (ctx) => ({ ...(await user(ctx, "me")), wave: ctx.wave }) },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
@@ -177,6 +269,9 @@ const OPS = {
       return result;
     },
   },
+  "staff-add": { roles: ["owner"], run: (ctx, d) => addStaff(ctx, d) },
+  "staff-reset": { roles: ["owner"], run: (ctx, d) => resetStaff(ctx, d) },
+  password: { roles: STAFF, run: (ctx, d) => changePassword(ctx, d) },
   ride: {
     roles: ["driver"],
     run: (ctx, d) => {
