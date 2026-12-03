@@ -10,11 +10,11 @@ const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const ACTIONS = [
   { status: "on_the_way", label: "On the Way", hint: "Leaving for the pickup now" },
-  { status: "arrived", label: "Arrived", hint: "Waiting at the pickup spot" },
+  { status: "arrived", label: "On location", hint: "Waiting at the pickup spot" },
   { status: "onboard", label: "Passenger Onboard", hint: "Rider is in the car" },
   { status: "completed", label: "Ride Completed", hint: "Rider is out, closes this link" },
 ];
-const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "Arrived", onboard: "Passenger onboard", completed: "Ride completed" };
+const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Passenger onboard", completed: "Ride completed" };
 const REFRESH_MS = 60000;
 const TICK_MS = 30000;
 const TIMEOUT_MS = 15000;
@@ -103,6 +103,72 @@ function icon(name, extra = "") {
   return svg;
 }
 
+const RUNTIME = ["is-pressed", "is-paused"];
+
+function morph(from, to) {
+  if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) {
+    from.replaceWith(to);
+    return to;
+  }
+  if (from.nodeType !== 1) {
+    if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+    return from;
+  }
+  const kept = RUNTIME.filter((name) => from.classList.contains(name));
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name)) from.removeAttribute(name);
+  for (const { name, value } of [...to.attributes]) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  if (kept.length) from.classList.add(...kept);
+  const was = [...from.childNodes];
+  const next = [...to.childNodes];
+  next.forEach((node, i) => {
+    if (was[i]) morph(was[i], node);
+    else from.append(node);
+  });
+  for (const node of was.slice(next.length)) node.remove();
+  return from;
+}
+
+function leave(el, name, out, gone = () => el.remove()) {
+  if (!el.classList.contains(name)) return;
+  el.classList.replace(name, out);
+  el.addEventListener("animationend", (event) => {
+    if (event.target === el) gone();
+  });
+  setTimeout(gone, 300);
+}
+
+const PRESS = ".rd-btn,.rd-go__btn,.rd-bar__call,.rd-link";
+let touched = -Infinity;
+function press(event, ends) {
+  const el = event.target.closest && event.target.closest(PRESS);
+  if (!el || el.disabled || el.getAttribute("aria-busy") === "true") return;
+  el.classList.add("is-pressed");
+  const off = () => {
+    el.classList.remove("is-pressed");
+    for (const type of ends) el.removeEventListener(type, off);
+  };
+  for (const type of ends) el.addEventListener(type, off, { passive: true });
+}
+document.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "touch") touched = event.timeStamp;
+  press(event, ["pointerup", "pointercancel", "pointerleave"]);
+}, { passive: true });
+document.addEventListener("mousedown", (event) => {
+  if (event.timeStamp - touched > 1000) press(event, ["mouseup", "mouseleave"]);
+}, { passive: true });
+
+const liveWatch = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+  for (const entry of entries) entry.target.classList.toggle("is-paused", !entry.isIntersecting);
+}) : null;
+let watched = null;
+function watchLive() {
+  const chip = document.querySelector(".rd-chip--live");
+  if (!liveWatch || chip === watched) return;
+  if (watched) liveWatch.unobserve(watched);
+  watched = chip;
+  if (chip) liveWatch.observe(chip);
+}
+
 function brand() {
   return h("span", { class: "rd-brand" },
     h("img", { class: "rd-brand__mark", src: "/fleet/logo-96.webp", width: "40", height: "40", alt: "" }),
@@ -179,9 +245,10 @@ function show(view, node) {
   document.querySelector(".rd-bar")?.remove();
   if (view !== "ride") {
     clearTimeout(state.toastTimer);
-    document.querySelector(".rd-toast")?.remove();
+    dropToasts();
   }
   app.replaceChildren(node);
+  watchLive();
 }
 
 function dispatchLine() {
@@ -319,12 +386,16 @@ function announce(text) {
   }, 30);
 }
 
+const dropToasts = () => {
+  for (const el of document.querySelectorAll(".rd-toast")) leave(el, "rd-toast", "rd-toast-out");
+};
+
 function toast(text, tone = "") {
-  document.querySelector(".rd-toast")?.remove();
+  dropToasts();
   const el = h("div", { class: `rd-toast ${tone}`.trim(), role: "status" }, icon(tone ? "clock" : "check"), h("span", {}, text));
   document.body.append(el);
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(() => el.remove(), 3200);
+  state.toastTimer = setTimeout(() => leave(el, "rd-toast", "rd-toast-out"), 3200);
 }
 
 let sheetClose = null;
@@ -335,7 +406,7 @@ function closeSheet() {
 function sheet({ title, label, body, actions, className = "" }) {
   closeSheet();
   clearTimeout(state.toastTimer);
-  document.querySelector(".rd-toast")?.remove();
+  dropToasts();
   const previous = document.activeElement;
   const main = app.firstElementChild;
   const bar = document.querySelector(".rd-bar");
@@ -363,7 +434,15 @@ function sheet({ title, label, body, actions, className = "" }) {
   function close() {
     if (sheetClose !== close) return;
     sheetClose = null;
-    wrap.remove();
+    panel.removeAttribute("role");
+    panel.removeAttribute("aria-modal");
+    wrap.setAttribute("aria-hidden", "true");
+    wrap.classList.add("is-closing");
+    const gone = () => wrap.remove();
+    wrap.addEventListener("animationend", (event) => {
+      if (event.target === wrap) gone();
+    });
+    setTimeout(gone, 300);
     document.removeEventListener("keydown", onKey);
     if (main) main.inert = false;
     if (bar) bar.inert = false;
@@ -539,7 +618,7 @@ function riderCard(ride) {
     booker ? h("p", { class: "rd-small rd-muted" }, `Booked by ${booker}`, bookerPhone ? [", ", h("a", { class: "rd-link", href: `tel:${bookerPhone}` }, phoneText(bookerPhone))] : null) : null,
     sign ? h("div", { class: "rd-greet" },
       h("div", {}, h("small", {}, "Meet and greet sign"), h("b", {}, sign)),
-      h("button", { class: "rd-btn rd-btn--sm", type: "button", onclick: () => showSign(sign) }, icon("sign"), "Show sign")) : null);
+      h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-sign": sign }, icon("sign"), "Show sign")) : null);
 }
 
 function detailsCard(ride) {
@@ -572,12 +651,10 @@ function goButtons(ride) {
       const at = done ? statusTime(action.status) : "";
       const note = done ? (at ? `Done at ${at}` : "Done") : later ? `After ${ACTIONS[i - 1].label}` : action.hint;
       const cls = ["rd-go__btn", done ? "is-done" : "", next ? "is-next" : "", later ? "is-later" : "", action.status === "completed" ? "is-final" : ""].filter(Boolean).join(" ");
-      const button = h("button", { class: cls, type: "button", disabled: done || later, "data-status": action.status, "aria-current": next ? "step" : null },
+      return h("button", { class: cls, type: "button", disabled: done || later, "data-status": action.status, "aria-current": next ? "step" : null },
         h("span", { class: "rd-go__n", "aria-hidden": "true" }, done ? icon("check") : String(index)),
         h("span", { class: "rd-go__text" }, h("span", { class: "rd-go__label" }, action.label), h("small", {}, note)),
         next ? h("span", { class: "rd-go__tag", "aria-hidden": "true" }, "Next") : null);
-      button.addEventListener("click", () => mark(action, button));
-      return button;
     })));
 }
 
@@ -587,7 +664,6 @@ function nextBar(ride) {
   if (!action) return null;
   const phone = ride.passenger_phone || ride.rider_phone;
   const button = h("button", { class: `rd-btn rd-btn--tall rd-bar__go${action.status === "completed" ? " rd-btn--dark" : ""}`, type: "button", "data-status": action.status }, action.label);
-  button.addEventListener("click", () => mark(action, button));
   return h("div", { class: "rd-bar", role: "region", "aria-label": "Next step" },
     h("div", { class: "rd-bar__inner" },
       phone ? h("a", { class: "rd-bar__call", href: `tel:${phone}`, "aria-label": "Call the rider" }, icon("phone")) : null,
@@ -600,7 +676,7 @@ function draw() {
   const scroll = window.scrollY;
   const focusStatus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.status : "";
   const bar = nextBar(ride);
-  show("ride", h("main", { class: `rd-ride${bar ? " rd-ride--bar" : ""}` },
+  const page = h("main", { class: `rd-ride${bar ? " rd-ride--bar" : ""}` },
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${ride.ref}`)),
     hero(ride),
     routeCard(ride),
@@ -609,8 +685,19 @@ function draw() {
     goButtons(ride),
     h("footer", { class: "rd-foot" },
       h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.`)),
-      h("p", {}, icon("phone"), h("span", {}, "Dispatch ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT))))));
-  if (bar) document.body.append(bar);
+      h("p", {}, icon("phone"), h("span", {}, "Dispatch ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT)))));
+  const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
+  const old = document.querySelector(".rd-bar");
+  if (shown) {
+    morph(shown, page);
+    if (old && bar) morph(old, bar);
+    else if (old) old.remove();
+    else if (bar) document.body.append(bar);
+    watchLive();
+  } else {
+    show("ride", page);
+    if (bar) document.body.append(bar);
+  }
   window.scrollTo(0, scroll);
   const wait = state.hold - Date.now();
   const held = wait > 0 ? [...document.querySelectorAll(".rd-bar__go, .rd-go .is-next")] : [];
@@ -685,6 +772,14 @@ async function start() {
     failed(err);
   }
 }
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest ? event.target.closest("[data-status], [data-sign]") : null;
+  if (!target || target.disabled || state.view !== "ride") return;
+  if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign);
+  const action = ACTIONS.find((item) => item.status === target.dataset.status);
+  if (action) mark(action, target);
+});
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") refresh();

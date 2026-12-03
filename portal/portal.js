@@ -9,12 +9,12 @@ const LIVE = ["on_the_way", "arrived", "onboard"];
 const STATUS = {
   assigned: "Assigned",
   on_the_way: "On the way",
-  arrived: "Arrived",
+  arrived: "On location",
   onboard: "Passenger onboard",
   completed: "Ride completed",
   cancelled: "Reassigned",
 };
-const STEP_LABEL = { assigned: "Assigned", on_the_way: "On the way", arrived: "Arrived", onboard: "Onboard", completed: "Completed" };
+const STEP_LABEL = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Onboard", completed: "Completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
 const CONTACT = { whatsapp: "WhatsApp", text: "Text", call: "Call", email: "Email" };
@@ -148,9 +148,340 @@ function icon(name, extra = "") {
   return svg;
 }
 
+const rootStyle = getComputedStyle(document.documentElement);
+const ms = (name) => parseFloat(rootStyle.getPropertyValue(name)) || 0;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const canMove = () => Boolean(document.startViewTransition) && !calm.matches && !document.hidden;
+let moving = null;
+
+function swap(update, types = []) {
+  const run = () => {
+    try {
+      update();
+    } catch (err) {
+      setTimeout(() => {
+        throw err;
+      });
+    }
+  };
+  if (!canMove()) {
+    run();
+    return null;
+  }
+  if (moving) moving.skipTransition();
+  let vt;
+  try {
+    vt = document.startViewTransition({ update: run, types });
+  } catch {
+    vt = document.startViewTransition(run);
+  }
+  moving = vt;
+  vt.ready.catch(() => {});
+  vt.finished.catch(() => {}).then(() => {
+    if (moving === vt) moving = null;
+  });
+  return vt;
+}
+
+let held = null;
+for (const type of ["pointerdown", "mousedown"]) {
+  document.addEventListener(type, (event) => {
+    if (type === "mousedown" && held && event.timeStamp - held.t < 800) return;
+    const root = event.target === document.documentElement;
+    held = { x: event.clientX, y: event.clientY, down: root ? null : event.target, t: event.timeStamp };
+    if (moving && root) moving.skipTransition();
+  }, { capture: true, passive: true });
+}
+document.addEventListener("click", (event) => {
+  const press = held;
+  held = null;
+  if (!press || event.target !== document.documentElement) return;
+  const el = (press.down && press.down.isConnected ? press.down : null) || document.elementFromPoint(press.x, press.y);
+  const target = el && el.closest("a[href],button,input,select,label,[role=switch]");
+  if (target) target.click();
+}, true);
+
+const inView = (el) => {
+  const box = el.getBoundingClientRect();
+  return box.width > 0 && box.bottom > -120 && box.top < window.innerHeight + 120;
+};
+
+function flip(nodes, mutate) {
+  if (calm.matches) return mutate();
+  const list = [...nodes].filter((el) => el.isConnected && inView(el)).slice(0, 40);
+  const before = new Map(list.map((el) => [el, el.getBoundingClientRect().top]));
+  mutate();
+  for (const [el, top] of before) {
+    if (!el.isConnected) continue;
+    const dy = top - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 1) continue;
+    el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: ms("--t-move"), easing: "cubic-bezier(.16,1,.3,1)" });
+  }
+}
+
+function pending(show) {
+  let shownAt = 0;
+  const timer = setTimeout(() => {
+    shownAt = performance.now();
+    show();
+  }, ms("--wait-busy"));
+  return () => new Promise((resolve) => {
+    clearTimeout(timer);
+    if (!shownAt) return resolve(false);
+    setTimeout(() => resolve(true), Math.max(0, ms("--hold-busy") - (performance.now() - shownAt)));
+  });
+}
+
+function busy(button) {
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  const stop = pending(() => button.classList.add("is-busy"));
+  return async ({ reset = true } = {}) => {
+    await stop();
+    if (!reset) return;
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.classList.remove("is-busy");
+  };
+}
+
+function reveal(box, open, done) {
+  const run = (shows.get(box) || 0) + 1;
+  shows.set(box, run);
+  const finish = () => {
+    if (shows.get(box) !== run) return;
+    box.classList.remove("is-moving");
+    if (!open) box.hidden = true;
+    if (done) done();
+  };
+  if (open) {
+    box.hidden = false;
+    void box.offsetWidth;
+  }
+  if (calm.matches) {
+    box.classList.toggle("is-open", open);
+    return finish();
+  }
+  box.classList.add("is-moving");
+  box.classList.toggle("is-open", open);
+  const end = (event) => {
+    if (event.target !== box) return;
+    box.removeEventListener("transitionend", end);
+    finish();
+  };
+  box.addEventListener("transitionend", end);
+  setTimeout(finish, 250);
+}
+const shows = new WeakMap();
+
+function revealBox(...kids) {
+  return h("div", { class: "reveal", hidden: true }, h("div", { class: "reveal__in" }, kids));
+}
+
+const PRESS = ".btn,.icon-btn,.nav a,.tabbar a,.seg button,.pills button,.ride,a.stat,a.persona,.link,.back,.check,.pass__toggle,.who__btn,.menu__item,.tile,.mday,.dock__btn,.slot,.needs__row,.slot__driver,.slot__call,.tag,.chip[type],.fold,.mgrid__step";
+const CARD = ".ride,a.stat,a.persona";
+let touched = -Infinity;
+function press(event, ends) {
+  const el = event.target.closest && event.target.closest(PRESS);
+  if (!el || el.disabled || el.getAttribute("aria-disabled") === "true" || el.getAttribute("aria-busy") === "true") return;
+  el.classList.add("is-pressed");
+  const off = () => {
+    if (!el.classList.contains("is-held")) el.classList.remove("is-pressed");
+    for (const type of ends) el.removeEventListener(type, off);
+  };
+  for (const type of ends) el.addEventListener(type, off, { passive: true });
+}
+document.addEventListener("pointerdown", (event) => {
+  for (const el of document.querySelectorAll(".is-held")) el.classList.remove("is-pressed", "is-held");
+  if (event.pointerType === "touch") touched = event.timeStamp;
+  press(event, ["pointerup", "pointercancel", "pointerleave"]);
+}, { passive: true });
+document.addEventListener("mousedown", (event) => {
+  if (event.timeStamp - touched > 1000) press(event, ["mouseup", "mouseleave"]);
+}, { passive: true });
+document.addEventListener("click", (event) => {
+  const card = event.target.closest && event.target.closest(CARD);
+  if (!card || !card.matches("a[href^='#/']") || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  card.classList.add("is-pressed", "is-held");
+});
+
+const RUNTIME = ["is-pressed", "is-held", "is-paused", "is-new", "row-in", "row-fade", "chip-in", "mark-in", "is-entering", "is-stale", "is-live"];
+function bare(el) {
+  const copy = el.cloneNode(true);
+  for (const node of [copy, ...copy.querySelectorAll("*")]) {
+    node.removeAttribute("style");
+    if (node.classList.length) node.classList.remove(...RUNTIME);
+    if (node.getAttribute("class") === "") node.removeAttribute("class");
+  }
+  return copy;
+}
+const same = (a, b) => bare(a).isEqualNode(bare(b));
+
+function syncAttrs(from, to) {
+  const kept = RUNTIME.filter((name) => from.classList.contains(name));
+  for (const { name } of [...from.attributes]) if (name !== "style" && !to.hasAttribute(name)) from.removeAttribute(name);
+  for (const { name, value } of [...to.attributes]) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  if (kept.length) from.classList.add(...kept);
+}
+
+function morph(from, to, added) {
+  if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName) {
+    from.replaceWith(to);
+    if (to.nodeType === 1) added.push(to);
+    return to;
+  }
+  if (from.nodeType !== 1) {
+    if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+    return from;
+  }
+  const before = from.getAttribute("class") || "";
+  syncAttrs(from, to);
+  if (before !== (from.getAttribute("class") || "")) added.changed.push([from, before]);
+  const was = [...from.childNodes];
+  const next = [...to.childNodes];
+  next.forEach((node, i) => {
+    if (was[i]) morph(was[i], node, added);
+    else {
+      from.append(node);
+      if (node.nodeType === 1) added.push(node);
+    }
+  });
+  for (const node of was.slice(next.length)) node.remove();
+  return from;
+}
+
+const keyOf = (el) => (el.dataset && el.dataset.key ? `#${el.dataset.key}` : `${el.tagName}.${el.classList[0] || ""}#${el.id || el.getAttribute("aria-labelledby") || ""}`);
+
+function reconcile(parent, kids, out) {
+  const old = [...parent.children];
+  const used = new Set();
+  const placed = kids.filter(Boolean).map((next) => {
+    const key = keyOf(next);
+    const prev = old.find((el) => !used.has(el) && keyOf(el) === key);
+    if (!prev) {
+      out.added.push(next);
+      return next;
+    }
+    used.add(prev);
+    if (same(prev, next)) return prev;
+    if (next.querySelector("[data-key]")) {
+      syncAttrs(prev, next);
+      reconcile(prev, [...next.children], out);
+      return prev;
+    }
+    for (const part of next.querySelectorAll("[data-keep]")) {
+      const twin = prev.querySelector(`[data-keep="${part.dataset.keep}"]`);
+      if (!twin) continue;
+      const added = Object.assign([], { changed: [] });
+      morph(twin, part, added);
+      part.replaceWith(twin);
+      out.kept.push([twin, added]);
+    }
+    prev.replaceWith(next);
+    out.replaced.push([prev, next]);
+    return next;
+  });
+  for (const el of old) {
+    if (used.has(el)) continue;
+    el.remove();
+    out.removed.push(el);
+  }
+  placed.forEach((el, i) => {
+    if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null);
+  });
+}
+
+const leafRows = (root) => [...root.querySelectorAll("[data-key]")].filter((el) => !el.querySelector("[data-key]"));
+const rowName = (el) => `row-${el.dataset.key.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+
+function nameRows(root, tagged) {
+  let count = 0;
+  for (const el of leafRows(root)) {
+    if (count >= 12) break;
+    if (!inView(el)) continue;
+    count += 1;
+    el.style.setProperty("view-transition-name", rowName(el));
+    tagged.push(el);
+  }
+}
+
+function unname(tagged) {
+  for (const el of tagged) {
+    el.style.removeProperty("view-transition-name");
+    if (el.getAttribute("style") === "") el.removeAttribute("style");
+  }
+}
+
+function freshRow(row, known) {
+  if (!known) return false;
+  const link = row.matches("a[href^='#/booking/']") ? row : row.matches(".agenda__row") ? row.querySelector("a[href^='#/booking/']") : null;
+  return Boolean(link) && !known.has(link.getAttribute("href"));
+}
+
+function enterRows(nodes, { known = null } = {}) {
+  let n = 0;
+  for (const node of nodes) {
+    const rows = node.matches("[data-key]") && !node.querySelector("[data-key]") ? [node] : leafRows(node);
+    for (const row of rows) {
+      if (freshRow(row, known)) row.classList.add("is-new");
+      else row.classList.add("row-in");
+      if (n < 6) row.style.setProperty("animation-delay", `${n * ms("--stagger")}ms`);
+      n += 1;
+    }
+  }
+}
+
+function patch(root, kids, { known = null, after = null, move = true, vt = true } = {}) {
+  const key = focusKey();
+  const animated = move && vt && canMove() && root.isConnected;
+  const tagged = [];
+  if (animated) nameRows(root, tagged);
+  const rows = !animated && move && root.isConnected ? leafRows(root) : null;
+  const run = () => {
+    const out = { added: [], removed: [], replaced: [], kept: [] };
+    const mutate = () => reconcile(root, kids, out);
+    if (rows) flip(rows, mutate);
+    else mutate();
+    if (animated) {
+      for (const el of leafRows(root)) {
+        if (tagged.length >= 24) break;
+        if (!el.style.getPropertyValue("view-transition-name") && inView(el)) {
+          el.style.setProperty("view-transition-name", rowName(el));
+          tagged.push(el);
+        }
+      }
+      if (known) for (const node of out.added) for (const row of [node, ...leafRows(node)]) if (freshRow(row, known)) row.classList.add("is-new");
+    } else if (move) enterRows(out.added, { known });
+    if (key && !root.contains(document.activeElement)) refocus(root, key);
+    if (after) after(out);
+  };
+  if (!animated) return run();
+  const moved = swap(run, ["list"]);
+  if (moved) moved.finished.catch(() => {}).then(() => unname(tagged));
+  else unname(tagged);
+}
+
+const liveChips = new Set();
+const liveWatch = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+  for (const entry of entries) entry.target.classList.toggle("is-paused", !entry.isIntersecting);
+}) : null;
+function watchLive(root) {
+  if (!liveWatch) return;
+  for (const chip of liveChips) {
+    if (chip.isConnected) continue;
+    liveWatch.unobserve(chip);
+    liveChips.delete(chip);
+  }
+  for (const chip of root.querySelectorAll(".chip--live")) {
+    if (liveChips.has(chip)) continue;
+    liveChips.add(chip);
+    liveWatch.observe(chip);
+  }
+}
+
 const app = document.getElementById("app");
 const live = document.getElementById("live");
-const session = { me: null, open: null, refresh: null, list: "#/bookings" };
+const session = { me: null, open: null, refresh: null, teardown: null, list: "#/bookings" };
 const driverLinks = () => Boolean(session.me && session.me.wave === 2);
 const cache = { drivers: null };
 let renderToken = 0;
@@ -238,7 +569,7 @@ function alertFor(leg) {
   const state = legState(leg);
   const now = Date.now();
   if (state === "unclosed") return "Not marked completed";
-  if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `Arrived ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
+  if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
   if (state !== "assigned") return "";
   const left = Date.parse(leg.starts_at) - now;
   if (left > 30 * 60000) return "";
@@ -262,9 +593,9 @@ function statusChip(leg) {
   return h("span", { class: `chip chip--${state}${LIVE.includes(state) ? " chip--live" : ""}` }, STATUS[state] || state);
 }
 
-function stepper(status, times = {}) {
+function stepper(status, times = {}, keep = "") {
   const now = STEPS.indexOf(status);
-  return h("ol", { class: "stepper", "aria-label": `Ride status, ${STATUS[status] || status}` },
+  return h("ol", { class: "stepper", "aria-label": `Ride status, ${STATUS[status] || status}`, "data-keep": keep || null },
     STEPS.map((step, i) => {
       const done = i < now || (i === now && step === "completed");
       const cls = done ? "step step--done" : i === now ? "step step--now" : "step";
@@ -276,27 +607,52 @@ function stepper(status, times = {}) {
 }
 
 let toastTimer = 0;
+function leave(el, name, out) {
+  el.classList.replace(name, out);
+  const gone = () => el.remove();
+  el.addEventListener("animationend", (event) => {
+    if (event.target === el || event.target.parentElement === el) gone();
+  });
+  setTimeout(gone, 300);
+}
+
+const dropToasts = () => {
+  for (const el of document.querySelectorAll(".toast")) leave(el, "toast", "toast-out");
+};
+
 function toast(message, { warn = false } = {}) {
-  document.querySelector(".toast")?.remove();
-  const el = h("div", { class: `toast${warn ? " toast--warn" : ""}`, "aria-hidden": "true" }, h("p", {}, icon(warn ? "alert" : "check"), message));
+  dropToasts();
+  const el = h("div", { class: `toast${warn ? " toast--warn" : ""}${openSheet() ? " toast--top" : ""}`, "aria-hidden": "true" }, h("p", {}, icon(warn ? "alert" : "check"), message));
   announce(message);
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), 2800);
+  toastTimer = setTimeout(() => {
+    if (el.isConnected && el.classList.contains("toast")) leave(el, "toast", "toast-out");
+  }, 2800);
 }
 
 const page = () => [document.getElementById("app"), document.querySelector(".skip")].filter(Boolean);
+const openSheet = () => [...document.querySelectorAll(".sheet-wrap:not(.is-closing)")].at(-1) || null;
+const sheets = new Set();
+let sheetSerial = 0;
 
-function sheet(title, body, { onClose, returnTo } = {}) {
+function sheet(title, body, { onClose, returnTo, once = false } = {}) {
   const previous = document.activeElement;
-  const heading = h("h2", { id: "sheet-title" }, title);
-  const panel = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "sheet-title" },
+  sheetSerial += 1;
+  const titleId = `sheet-title-${sheetSerial}`;
+  const heading = h("h2", { id: titleId }, title);
+  const panel = h("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": titleId },
     h("span", { class: "sheet__grip", "aria-hidden": "true" }),
     h("div", { class: "sheet__head" }, heading, h("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: () => close() }, icon("close"))),
     h("div", { class: "sheet__body" }, body));
   const wrap = h("div", { class: "sheet-wrap", onclick: (event) => event.target === wrap && close() }, panel);
   const onKey = (event) => {
-    if (event.key === "Escape") close();
+    if (event.defaultPrevented || openSheet() !== wrap) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+      return;
+    }
     if (event.key !== "Tab") return;
     const items = [...panel.querySelectorAll("a[href],button:not([disabled]),input,select,textarea")];
     if (!items.length) return;
@@ -310,29 +666,45 @@ function sheet(title, body, { onClose, returnTo } = {}) {
       first.focus();
     }
   };
-  function close() {
+  function close({ silent = false } = {}) {
     document.removeEventListener("keydown", onKey);
-    if (!wrap.isConnected) return;
-    wrap.remove();
-    document.body.classList.remove("has-sheet");
-    for (const el of page()) el.inert = false;
+    sheets.delete(close);
+    if (!wrap.isConnected || wrap.classList.contains("is-closing")) return;
+    wrap.classList.add("is-closing");
+    wrap.setAttribute("aria-hidden", "true");
+    panel.removeAttribute("role");
+    panel.removeAttribute("aria-modal");
+    const gone = () => wrap.remove();
+    if (once) gone();
+    wrap.addEventListener("animationend", (event) => {
+      if (event.target === wrap) gone();
+    });
+    setTimeout(gone, 300);
+    const below = openSheet();
+    if (below) below.inert = false;
+    else {
+      document.body.classList.remove("has-sheet");
+      for (const el of page()) el.inert = false;
+    }
+    if (silent) return;
     const main = document.getElementById("main");
     const back = previous && previous.isConnected && previous !== document.body && previous !== main ? previous : (returnTo && returnTo()) || main;
-    if (back) back.focus();
+    if (back) back.focus({ preventScroll: true });
     if (onClose) onClose();
   }
+  dropToasts();
+  for (const other of document.querySelectorAll(".sheet-wrap:not(.is-closing)")) other.inert = true;
   document.body.append(wrap);
   document.body.classList.add("has-sheet");
   for (const el of page()) el.inert = true;
   document.addEventListener("keydown", onKey);
+  sheets.add(close);
   (panel.querySelector("[data-autofocus]") || panel.querySelector(".sheet__body button, .sheet__body a") || panel.querySelector("button")).focus();
   return { close, panel };
 }
 
 const closeSheets = () => {
-  for (const wrap of document.querySelectorAll(".sheet-wrap")) wrap.remove();
-  document.body.classList.remove("has-sheet");
-  for (const el of page()) el.inert = false;
+  for (const close of [...sheets]) close({ silent: true });
 };
 
 async function writeClipboard(value) {
@@ -401,16 +773,18 @@ function rideBones(n = 4) {
     h("span", { class: "bone bone--chip" }))));
 }
 
-function loading(main, { stats = 0, rides = 4, head = true } = {}) {
+function loading(main, { stats = 0, rides = 4, head = true, strip = false } = {}) {
   main.setAttribute("aria-busy", "true");
   fill(main,
-    head ? h("div", { class: "page-head", "aria-hidden": "true" }, h("div", { class: "stack stack--tight" }, h("span", { class: "bone bone--eyebrow" }), h("span", { class: "bone bone--heading" }))) : null,
-    stats ? h("div", { class: "stats stats--bones", "aria-hidden": "true" }, Array.from({ length: stats }, () => h("div", { class: "stat" }, h("span", { class: "bone" }), h("span", { class: "bone" })))) : null,
-    h("div", { class: stats ? "section" : "" }, rideBones(rides)),
+    h("div", { class: "view view--bones", "aria-hidden": "true" },
+      head ? h("div", { class: "page-head" }, h("div", { class: "stack stack--tight" }, h("span", { class: "bone bone--eyebrow" }), h("span", { class: "bone bone--heading" }))) : null,
+      strip ? h("div", { class: "cal__strip" }, h("div", { class: "strip strip--bones" }, Array.from({ length: 7 }, () => h("span", { class: "tile tile--bone" }, h("span", { class: "bone" }), h("span", { class: "bone bone--num" }))))) : null,
+      stats ? h("div", { class: "stats stats--bones" }, Array.from({ length: stats }, () => h("div", { class: "stat" }, h("span", { class: "bone" }), h("span", { class: "bone" })))) : null,
+      h("div", { class: stats ? "section" : "" }, rideBones(rides))),
     h("p", { class: "sr-only" }, "Loading"));
 }
 
-const done = (main) => main.removeAttribute("aria-busy");
+const SHAPES = { "": { stats: 4, rides: 3 }, booking: { rides: 2 }, driver: { stats: 3, rides: 3 }, drivers: { rides: 3 }, bookings: { rides: 3 }, team: { rides: 2 }, form: { rides: 1 } };
 
 const isOwner = () => Boolean(session.me && session.me.role === "owner");
 
@@ -434,6 +808,9 @@ function stopPolling() {
   clearInterval(poll);
   poll = 0;
   session.refresh = null;
+  const teardown = session.teardown;
+  session.teardown = null;
+  if (teardown) teardown();
 }
 
 function signinView({ note = "", error = "" } = {}) {
@@ -446,19 +823,44 @@ function signinView({ note = "", error = "" } = {}) {
     "password-saved": ["notice notice--ok", "check", "Password saved. Sign in with your new password."],
   };
   const shown = notes[note];
-  const problem = h("p", { class: "notice notice--error", role: "alert", hidden: !error }, icon("alert"), h("span", {}, error));
+  const problem = h("p", { class: "notice notice--error", role: "alert" }, icon("alert"), h("span", {}, error));
+  const box = revealBox(problem);
+  if (error) {
+    box.hidden = false;
+    box.classList.add("is-open");
+  }
   const say = (message) => {
-    problem.lastChild.textContent = message;
-    problem.hidden = !message;
+    if (message) {
+      problem.lastChild.textContent = message;
+      reveal(box, true);
+    } else if (!box.hidden) reveal(box, false, () => {
+      problem.lastChild.textContent = "";
+    });
   };
   const email = h("input", { class: "input", id: "email", type: "email", name: "email", autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false", required: true });
   const password = h("input", { class: "input", id: "password", type: "password", name: "password", autocomplete: "current-password", required: true });
-  const reveal = h("button", { class: "pass__toggle", type: "button", "aria-controls": "password", "aria-pressed": "false" }, "Show");
-  reveal.addEventListener("click", () => {
+  const line = (id) => h("p", { class: "field__error", id, role: "alert" });
+  const emailLine = line("email-error");
+  const passLine = line("password-error");
+  const mark = (input, where, message) => {
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", where.id);
+    where.textContent = message;
+  };
+  const clear = () => {
+    say("");
+    for (const [input, where] of [[email, emailLine], [password, passLine]]) {
+      input.removeAttribute("aria-invalid");
+      input.removeAttribute("aria-describedby");
+      where.textContent = "";
+    }
+  };
+  const toggle = h("button", { class: "pass__toggle", type: "button", "aria-controls": "password", "aria-pressed": "false" }, "Show");
+  toggle.addEventListener("click", () => {
     const showing = password.type === "text";
     password.type = showing ? "password" : "text";
-    reveal.textContent = showing ? "Show" : "Hide";
-    reveal.setAttribute("aria-pressed", String(!showing));
+    toggle.textContent = showing ? "Show" : "Hide";
+    toggle.setAttribute("aria-pressed", String(!showing));
     password.focus();
   });
   const button = h("button", { class: "btn btn--block", type: "submit" }, "Sign in");
@@ -466,49 +868,63 @@ function signinView({ note = "", error = "" } = {}) {
     novalidate: true,
     onsubmit: async (event) => {
       event.preventDefault();
-      say("");
-      email.removeAttribute("aria-invalid");
-      password.removeAttribute("aria-invalid");
+      clear();
       if (!email.value.includes("@")) {
-        email.setAttribute("aria-invalid", "true");
-        say("Enter the email you use for the portal.");
+        mark(email, emailLine, "Enter the email you use for the portal.");
         email.focus();
         return;
       }
       if (!password.value) {
-        password.setAttribute("aria-invalid", "true");
-        say("Enter your password.");
+        mark(password, passLine, "Enter your password.");
         password.focus();
         return;
       }
-      button.disabled = true;
-      button.classList.add("is-busy");
+      const release = busy(button);
       button.setAttribute("aria-label", "Signing in");
       try {
         session.me = await api("signin", { email: email.value.trim(), password: password.value });
         password.value = "";
         start({ focus: true });
       } catch (err) {
-        say(errorText(err));
-        button.disabled = false;
-        button.classList.remove("is-busy");
+        await release();
         button.removeAttribute("aria-label");
-        if (err.code === "wrong-login") password.setAttribute("aria-invalid", "true");
+        if (err.code === "wrong-login") mark(password, passLine, errorText(err));
+        else say(errorText(err));
         password.select();
       }
     },
   },
-  h("div", { class: "field" }, h("label", { class: "field__label", for: "email" }, "Email"), email),
-  h("div", { class: "field" }, h("label", { class: "field__label", for: "password" }, "Password"), h("div", { class: "pass" }, password, reveal)),
-  problem, button);
-  fill(app, h("main", { class: "gate", id: "main", tabindex: "-1" },
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "email" }, "Email"), email, emailLine),
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "password" }, "Password"), h("div", { class: "pass" }, password, toggle), passLine),
+  button, box);
+  gate(h("main", { class: "gate", id: "main", tabindex: "-1" },
     h("div", { class: "gate__card" }, brand("Dispatch"),
       h("h1", {}, "Sign in"),
       h("p", { class: "muted" }, "Bookings, drivers and rides in one place."),
       shown ? h("p", { class: shown[0], role: "status" }, icon(shown[1]), h("span", {}, shown[2])) : null,
       form,
-      h("p", { class: "gate__foot" }, icon("lock"), "Private portal for NYC LUX RIDE staff."))));
-  email.focus();
+      h("p", { class: "gate__foot" }, icon("lock"), "Private portal for NYC LUX RIDE staff."))), email);
+}
+
+function forget() {
+  cache.drivers = null;
+  shown = null;
+  scrolls.clear();
+  shellOf = "";
+}
+
+function gate(main, first) {
+  const fromShell = Boolean(document.querySelector("#app > .topbar"));
+  renderToken += 1;
+  if (routeWait) routeWait();
+  routeWait = null;
+  forget();
+  const card = main.querySelector(".gate__card");
+  if (fromShell && !canMove()) card.classList.add("gate__card--rise");
+  swap(() => {
+    fill(app, main);
+    first.focus();
+  }, fromShell ? ["leave"] : []);
 }
 
 function expired(err) {
@@ -517,17 +933,21 @@ function expired(err) {
     return passwordGate();
   }
   session.me = null;
-  cache.drivers = null;
   signinView(err && err.code === "access-off" ? { error: errorText(err) } : { note: err && err.code === "password-saved" ? "password-saved" : "expired" });
 }
 
 const byteLength = (value) => new TextEncoder().encode(value).length;
 
 function passwordForm({ withCurrent, label, onDone }) {
-  const problem = h("p", { class: "notice notice--error", role: "alert", hidden: true }, icon("alert"), h("span", {}));
+  const problem = h("p", { class: "notice notice--error", role: "alert" }, icon("alert"), h("span", {}));
+  const box = revealBox(problem);
   const say = (message) => {
-    problem.lastChild.textContent = message;
-    problem.hidden = !message;
+    if (message) {
+      problem.lastChild.textContent = message;
+      reveal(box, true);
+    } else if (!box.hidden) reveal(box, false, () => {
+      problem.lastChild.textContent = "";
+    });
   };
   const input = (id, autocomplete) => h("input", { class: "input", id, type: "password", autocomplete, autocapitalize: "none", spellcheck: "false", maxlength: "200", required: true });
   const current = withCurrent ? input("pw-current", "current-password") : null;
@@ -541,10 +961,6 @@ function passwordForm({ withCurrent, label, onDone }) {
     for (const el of fields) el.type = show.checked ? "text" : "password";
   });
   const button = h("button", { class: "btn btn--block", type: "submit" }, label);
-  const busy = (on) => {
-    button.disabled = on;
-    button.classList.toggle("is-busy", on);
-  };
   const field = (text, el, hint) => h("div", { class: "field" }, h("label", { class: "field__label", for: el.id }, text), el, hint ? h("span", { class: "field__hint", id: `${el.id}-hint` }, hint) : null);
   const mark = (el, code) => {
     if (el) el.setAttribute("aria-invalid", "true");
@@ -562,14 +978,15 @@ function passwordForm({ withCurrent, label, onDone }) {
       if (byteLength(next.value) > 72) return mark(next, "password-long");
       if (again.value !== next.value) return mark(again, "mismatch");
       if (current && current.value === next.value) return mark(next, "same-password");
-      busy(true);
+      const release = busy(button);
       try {
         const me = await api("password", current ? { current: current.value, password: next.value } : { password: next.value });
+        await release({ reset: false });
         for (const el of fields) el.value = "";
         onDone(me);
       } catch (err) {
         if (err instanceof SignedOut) return expired(err);
-        busy(false);
+        await release();
         const target = err.code === "wrong-password" ? current : ["password-short", "password-long", "weak-password", "same-password"].includes(err.code) ? next : null;
         mark(target, err.code);
       }
@@ -579,7 +996,7 @@ function passwordForm({ withCurrent, label, onDone }) {
   field("New password", next, "At least 12 characters."),
   field("New password again", again),
   h("label", { class: "check" }, show, "Show passwords"),
-  problem, button);
+  button, box);
   return { form, first: fields[0] };
 }
 
@@ -595,14 +1012,13 @@ function passwordGate() {
       start({ focus: true });
     },
   });
-  const out = h("button", { class: "link small", type: "button", onclick: signOut }, "Sign out");
-  fill(app, h("main", { class: "gate", id: "main", tabindex: "-1" },
+  const out = h("button", { class: "link small", type: "button", onclick: () => signOut() }, "Sign out");
+  gate(h("main", { class: "gate", id: "main", tabindex: "-1" },
     h("div", { class: "gate__card" }, brand("Dispatch"),
       h("h1", {}, "Set your password"),
       h("p", { class: "muted" }, "You signed in with a temporary password. Choose your own to start using the portal."),
       form,
-      h("p", { class: "gate__foot" }, icon("lock"), h("span", { class: "gate__who" }, session.me.email || session.me.name), out))));
-  first.focus();
+      h("p", { class: "gate__foot" }, icon("lock"), h("span", { class: "gate__who" }, session.me.email || session.me.name), out))), first);
 }
 
 function changePasswordSheet(returnTo) {
@@ -672,20 +1088,62 @@ function badge() {
   return session.open ? h("span", { class: "badge", "aria-label": `${session.open} need a driver` }, session.open) : null;
 }
 
-function shell(active) {
+const who = (me) => [me.email, me.name, me.role].join(":");
+let shellOf = "";
+const shellReady = () => Boolean(session.me && document.querySelector("#app > .topbar")) && shellOf === who(session.me);
+
+function shell() {
   const me = session.me;
-  const main = h("main", { class: "page view", id: "main", tabindex: "-1" });
-  const out = h("button", { class: "icon-btn", type: "button", "aria-label": "Sign out", title: "Sign out", onclick: signOut }, icon("out"));
+  const main = h("main", { class: "page", id: "main", tabindex: "-1" });
+  const out = h("button", { class: "icon-btn", type: "button", "aria-label": "Sign out", title: "Sign out", onclick: (event) => signOut(event.currentTarget) }, icon("out"));
   const link = ([key, href, label, glyph], withIcon) =>
-    h("a", { href, "aria-current": key === active ? "page" : null, "data-tab": key }, withIcon ? icon(glyph) : null, label, key === "today" ? badge() : null);
+    h("a", { href, "data-tab": key }, withIcon ? icon(glyph) : null, label, key === "today" ? badge() : null);
+  const nav = h("nav", { class: "nav", "aria-label": "Portal" }, tabs().map((t) => link(t, false)), h("span", { class: "nav__ink", "aria-hidden": "true" }));
+  const bar = h("nav", { class: "tabbar", "aria-label": "Portal" }, tabs().map((t) => link(t, true)), h("span", { class: "tabbar__ink", "aria-hidden": "true" }));
+  bar.style.setProperty("--n", String(tabs().length));
   fill(app,
     h("header", { class: "topbar" }, h("div", { class: "topbar__in" },
       h("a", { href: "#/", class: "brand-link", "aria-label": "Dispatch home" }, brand("Dispatch")),
-      h("nav", { class: "nav", "aria-label": "Portal" }, tabs().map((t) => link(t, false))),
-      h("div", { class: "who" }, accountMenu(me), out))),
+      nav,
+      h("div", { class: "who" }, accountMenu(me), out)),
+    h("span", { class: "busy-bar", "aria-hidden": "true" })),
     main,
-    h("nav", { class: "tabbar", "aria-label": "Portal" }, tabs().map((t) => link(t, true))));
+    bar);
+  shellOf = who(me);
+  inks.observe(nav);
   return main;
+}
+
+const inks = new ResizeObserver(() => placeInk());
+function placeInk() {
+  for (const group of document.querySelectorAll("#app .nav, #app .tabbar")) {
+    const links = [...group.querySelectorAll("[data-tab]")];
+    const on = links.find((a) => a.getAttribute("aria-current") === "page");
+    const ink = group.querySelector(".nav__ink, .tabbar__ink");
+    if (!on || !ink) {
+      group.classList.remove("has-ink");
+      continue;
+    }
+    if (group.matches(".nav")) {
+      if (!on.offsetWidth) continue;
+      ink.style.setProperty("--x", `${on.offsetLeft}px`);
+      ink.style.setProperty("--w", `${on.offsetWidth}px`);
+    } else ink.style.setProperty("--i", String(links.indexOf(on)));
+    group.classList.add("has-ink");
+    if (!group.classList.contains("is-ready")) requestAnimationFrame(() => requestAnimationFrame(() => group.classList.add("is-ready")));
+  }
+}
+
+function setActive(active) {
+  for (const a of document.querySelectorAll("#app [data-tab]")) {
+    if (a.dataset.tab === active) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  placeInk();
+}
+
+function busyBar(on) {
+  document.querySelector("#app > .topbar .busy-bar")?.classList.toggle("is-on", on);
 }
 
 function paintBadge() {
@@ -704,14 +1162,15 @@ async function refreshBadge() {
   } catch {}
 }
 
-async function signOut() {
+async function signOut(button) {
   stopPolling();
+  const release = button ? busy(button) : null;
   try {
     await api("signout");
   } catch {}
+  if (release) await release({ reset: false });
   session.me = null;
   session.open = null;
-  cache.drivers = null;
   history.replaceState(null, "", location.pathname);
   signinView({ note: "signed-out" });
 }
@@ -740,14 +1199,13 @@ function refocus(root, ...keys) {
 }
 
 function failure(main, error, retry) {
-  done(main);
   fill(main, empty("Could not load this page", errorText(error), {
     glyph: "alert", error: true,
     action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: retry }, "Try again"),
   }));
 }
 
-function rideCard(leg, { showDay = false, alert = true } = {}) {
+function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
   const state = legState(leg);
   const warning = alert ? alertFor(leg) : "";
   const linked = linkText(leg);
@@ -767,7 +1225,7 @@ function rideCard(leg, { showDay = false, alert = true } = {}) {
   const status = { open: "needs a driver", refunded: "refunded", "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
   const from = place(leg.from).split(",")[0].trim();
   const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linked.toLowerCase(), warning.toLowerCase()].filter(Boolean).join(", ");
-  return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label },
+  return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-key": key ? `${key}-${leg.booking_id}-${leg.leg}` : null },
     h("span", { class: "ride__time" }, h("b", {}, clock(leg.starts_at)), h("span", {}, showDay ? shortWhen(leg.starts_at) : leg.leg === 2 ? "Return" : leg.service === "hourly" ? "Start" : "Pickup")),
     h("span", { class: "ride__route" },
       h("span", { class: "ride__line" }, h("i", { class: "dot", "aria-hidden": "true" }), h("span", {}, place(leg.from) || "Pickup to be confirmed")),
@@ -789,9 +1247,10 @@ function groupByDay(legs) {
 }
 
 function dayGroups(legs, options) {
+  const key = options.key;
   return groupByDay(legs).flatMap((group) => [
-    h("p", { class: "day-label" }, group.label, h("small", {}, plural(group.legs.length, "ride"))),
-    h("div", { class: "rides" }, group.legs.map((leg) => rideCard(leg, options))),
+    h("p", { class: "day-label", "data-key": `${key}-day-${group.key}` }, group.label, h("small", {}, plural(group.legs.length, "ride"))),
+    h("div", { class: "rides", "data-key": `${key}-group-${group.key}` }, group.legs.map((leg) => rideCard(leg, options))),
   ]);
 }
 
@@ -807,7 +1266,7 @@ function stat(label, value, { href, tone, note } = {}) {
 
 function attentionRow(leg) {
   const call = leg.driver_phone ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${leg.driver_phone}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null;
-  return h("div", { class: "attn" }, rideCard(leg, { showDay: true, alert: false }),
+  return h("div", { class: "attn", "data-key": `a-${leg.booking_id}-${leg.leg}` }, rideCard(leg, { showDay: true, alert: false }),
     h("div", { class: "attn__bar" }, h("p", {}, icon("alert"), h("span", {}, alertFor(leg))), call));
 }
 
@@ -819,59 +1278,67 @@ function dashboardBody(board) {
     stat("On the road", c.live, { href: "#/bookings?status=live" }),
     stat("Next 7 days", c.week, { href: "#/bookings?when=week" }),
   ];
-  const earnings = board.money ? h("div", { class: "stats stats--money", "aria-label": "Payments, owner only", role: "group" },
+  const earnings = board.money ? h("div", { class: "stats stats--money", "aria-label": "Payments, owner only", role: "group", "data-key": "money" },
     stat("Paid today", money(board.money.today_cents), { tone: "gold", note: "After refunds" }),
     stat("This month", money(board.money.month_cents), { tone: "gold", note: board.money.tips_month_cents ? `${money(board.money.tips_month_cents)} in gratuity` : formats.month.format(new Date()) })) : null;
   const today = board.today.length
-    ? h("div", { class: "rides" }, board.today.map((leg) => rideCard(leg)))
+    ? h("div", { class: "rides", "data-key": "t-list" }, board.today.map((leg) => rideCard(leg, { key: "t" })))
     : empty("No rides today", "New website bookings show up here on their own.", { quiet: true });
   const upcoming = board.upcoming.length
-    ? dayGroups(board.upcoming)
+    ? dayGroups(board.upcoming, { key: "n" })
     : empty("Nothing booked for the next 7 days", "Paid bookings from the website appear here as soon as they come in.", { quiet: true });
   const attention = (board.attention || []).filter((leg) => alertFor(leg));
   return [
     h("div", { class: "page-head" },
       h("div", {}, h("span", { class: "eyebrow" }, formats.longDay.format(new Date())), h("h1", { class: "title", tabindex: "-1" }, `${greeting()}, ${firstName(board.name)}`)),
       h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking")),
-    h("div", { class: "stats" }, tiles),
+    h("div", { class: "stats", "data-key": "stats" }, tiles),
     earnings,
-    attention.length ? h("section", { class: "section", "aria-labelledby": "h-attention" },
+    attention.length ? h("section", { class: "section", "aria-labelledby": "h-attention", "data-key": "sec-attention" },
       h("div", { class: "section__head" }, h("h2", { id: "h-attention" }, "Needs attention"), h("span", { class: "count" }, plural(attention.length, "ride"))),
-      h("div", { class: "rides" }, attention.map(attentionRow))) : null,
-    board.live.length ? h("section", { class: "section", "aria-labelledby": "h-live" },
+      h("div", { class: "rides", "data-key": "a-list" }, attention.map(attentionRow))) : null,
+    board.live.length ? h("section", { class: "section", "aria-labelledby": "h-live", "data-key": "sec-live" },
       h("div", { class: "section__head" }, h("h2", { id: "h-live" }, "On the road now"), h("span", { class: "count" }, plural(board.live.length, "ride"))),
-      h("div", { class: "rides" }, board.live.map((leg) => rideCard(leg, { showDay: true })))) : null,
-    h("section", { class: "section", "aria-labelledby": "h-today" },
+      h("div", { class: "rides", "data-key": "l-list" }, board.live.map((leg) => rideCard(leg, { showDay: true, key: "l" })))) : null,
+    h("section", { class: "section", "aria-labelledby": "h-today", "data-key": "sec-today" },
       h("div", { class: "section__head" }, h("h2", { id: "h-today" }, "Today"), h("span", { class: "count" }, plural(board.today.length, "ride"))), today),
-    h("section", { class: "section", "aria-labelledby": "h-next" },
+    h("section", { class: "section", "aria-labelledby": "h-next", "data-key": "sec-next" },
       h("div", { class: "section__head" }, h("h2", { id: "h-next" }, "Coming up"), board.upcoming.length ? h("span", { class: "count" }, plural(board.upcoming_total || board.upcoming.length, "ride")) : null), upcoming,
       board.upcoming_total > board.upcoming.length ? h("div", { class: "more" }, h("a", { class: "btn btn--ghost", href: "#/bookings" }, `See all ${board.upcoming_total} rides`)) : null),
   ];
 }
 
-async function dashboardView(main) {
-  loading(main, { stats: 4, rides: 3 });
-  const mine = renderToken;
+const hrefs = (root) => new Set([...root.querySelectorAll("a[href^='#/booking/']")].map((a) => a.getAttribute("href")));
+
+async function dashboardView(ctx) {
+  const main = ctx.view;
   const board = await api("dashboard");
-  if (mine !== renderToken) return;
+  if (ctx.mine !== renderToken) return;
   session.open = board.counts.unassigned;
-  done(main);
   fill(main, ...dashboardBody(board));
-  paintBadge();
+  await commit(ctx, () => {
+    paintBadge();
+    watchLive(main);
+  });
+  let busyNow = false;
   const quiet = async () => {
-    if (document.hidden || document.querySelector(".sheet-wrap") || mine !== renderToken) return;
+    if (busyNow || document.hidden || openSheet() || ctx.mine !== renderToken) return;
+    busyNow = true;
     try {
       const fresh = await api("dashboard");
-      if (mine !== renderToken) return;
+      if (ctx.mine !== renderToken) return;
       session.open = fresh.counts.unassigned;
-      const y = window.scrollY;
-      const key = focusKey();
-      fill(main, ...dashboardBody(fresh));
-      window.scrollTo(0, y);
-      refocus(main, key);
-      paintBadge();
+      patch(main, dashboardBody(fresh), {
+        known: hrefs(main),
+        after: () => {
+          paintBadge();
+          watchLive(main);
+        },
+      });
     } catch (err) {
       if (err instanceof SignedOut) expired(err);
+    } finally {
+      busyNow = false;
     }
   };
   session.refresh = quiet;
@@ -882,71 +1349,1444 @@ const WHEN = [["upcoming", "Upcoming"], ["today", "Today"], ["past", "Past"], ["
 const WINDOWS = [...WHEN, ["soon", "Next 48 hours"], ["week", "Next 7 days"]];
 const FILTERS = [["any", "Any status"], ["unassigned", "Needs a driver"], ["assigned", "Assigned"], ["live", "On the road"], ["completed", "Completed"], ["refunded", "Refunded"]];
 
-async function bookingsView(main, query) {
+const thumbs = new ResizeObserver((entries) => {
+  for (const entry of entries) placeThumb(entry.target);
+});
+
+function placeThumb(group) {
+  if (!group.isConnected) return thumbs.unobserve(group);
+  const on = group.querySelector('button[aria-pressed="true"]');
+  const thumb = group.querySelector(".seg__thumb");
+  if (!thumb) return;
+  if (!on || !on.offsetWidth) {
+    group.classList.remove("has-thumb");
+    return;
+  }
+  thumb.style.setProperty("--x", `${on.offsetLeft}px`);
+  thumb.style.setProperty("--y", `${on.offsetTop}px`);
+  thumb.style.setProperty("--w", `${on.offsetWidth}px`);
+  thumb.style.setProperty("--h", `${on.offsetHeight}px`);
+  group.classList.add("has-thumb");
+  if (!group.classList.contains("is-ready")) requestAnimationFrame(() => requestAnimationFrame(() => group.classList.add("is-ready")));
+}
+
+const VIEW_KEY = "nlr-bookings-view";
+const RANGE_KEY = "nlr-bookings-range";
+const wide = matchMedia("(min-width: 1024px)");
+const keyDate = (key) => new Date(`${key}T12:00:00Z`);
+const isKey = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(keyDate(value).getTime()) && keyDate(value).toISOString().slice(0, 10) === value;
+const keyFormat = (options) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...options });
+const keyFormats = {
+  long: keyFormat({ weekday: "long", month: "long", day: "numeric" }),
+  monthDay: keyFormat({ month: "long", day: "numeric" }),
+  weekday: keyFormat({ weekday: "long" }),
+  dow: keyFormat({ weekday: "short" }),
+  month: keyFormat({ month: "long", year: "numeric" }),
+  monthName: keyFormat({ month: "long" }),
+  monthShort: keyFormat({ month: "short" }),
+};
+const fmt = (format, key) => format.format(keyDate(key));
+const weekOf = (key) => shiftDay(key, -keyDate(key).getUTCDay());
+const monthOf = (key) => `${key.slice(0, 7)}-01`;
+const addMonths = (key, n) => {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 10);
+};
+const sameDayIn = (key, n) => {
+  const last = shiftDay(addMonths(key, n + 1), -1);
+  const want = `${addMonths(key, n).slice(0, 8)}${key.slice(8)}`;
+  return isKey(want) && want <= last ? want : last;
+};
+const keyRelative = (key) => (key === todayKey() ? "Today" : key === tomorrowKey() ? "Tomorrow" : key === yesterdayKey() ? "Yesterday" : "");
+const shortPlace = (value) => place(value).split(",")[0].trim();
+const legKey = (leg) => `${leg.booking_id}-${leg.leg}`;
+const cls = (...names) => names.filter(Boolean).join(" ");
+const needText = (n) => `${n} ${n === 1 ? "needs" : "need"} a driver`;
+const typing = (el) => Boolean(el && (el.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)));
+const WEEKDAYS = [["Sun", "Sunday"], ["Mon", "Monday"], ["Tue", "Tuesday"], ["Wed", "Wednesday"], ["Thu", "Thursday"], ["Fri", "Friday"], ["Sat", "Saturday"]];
+const BARS = [["open", "Needs a driver"], ["assigned", "Assigned"], ["live", "On the road"], ["completed", "Completed"], ["refunded", "Refunded"]];
+const ZERO = { rides: 0, needs_driver: 0, open: 0, assigned: 0, live: 0, completed: 0, refunded: 0, not_closed: 0 };
+
+function storeGet(name) {
+  try {
+    return localStorage.getItem(name) || "";
+  } catch {
+    return "";
+  }
+}
+
+function storeSet(name, value) {
+  try {
+    localStorage.setItem(name, value);
+  } catch {}
+}
+
+function restart(el, name) {
+  const family = name.includes("--") ? name.slice(0, name.lastIndexOf("--") + 2) : `${name}--`;
+  el.classList.remove(name, ...[...el.classList].filter((c) => c.startsWith(family)));
+  void el.offsetWidth;
+  el.classList.add(name);
+}
+
+function put(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function attr(el, name, value) {
+  if (value === null) {
+    if (el.hasAttribute(name)) el.removeAttribute(name);
+  } else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
+function slideIn(el, dir) {
+  if (!el.isConnected || !el.animate) return;
+  const frames = calm.matches || !dir
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [{ opacity: 0, transform: `translateX(${dir * ms("--shift")}px)` }, { opacity: 1, transform: "none" }];
+  el.animate(frames, { duration: calm.matches ? 120 : ms("--t-page"), easing: "cubic-bezier(.16,1,.3,1)" });
+}
+
+function weekName(start) {
+  const end = shiftDay(start, 6);
+  return `${fmt(keyFormats.monthDay, start)} to ${start.slice(0, 7) === end.slice(0, 7) ? Number(end.slice(8)) : fmt(keyFormats.monthDay, end)}`;
+}
+
+function setBadge(el, text) {
+  if (!text) {
+    el.classList.remove("is-on");
+    return;
+  }
+  const changed = el.classList.contains("is-on") && el.textContent !== text;
+  el.textContent = text;
+  el.classList.add("is-on");
+  if (changed) restart(el, "is-changed");
+}
+
+function later(work) {
+  requestAnimationFrame(() => setTimeout(work, 0));
+}
+
+function idle(work) {
+  if ("requestIdleCallback" in window) requestIdleCallback(work, { timeout: 1200 });
+  else setTimeout(work, 250);
+}
+
+function swipeable(el, { onSwipe, follow = el }) {
+  let start = null;
+  let dragging = false;
+  let swallow = 0;
+  const reset = (animate) => {
+    const current = follow.style.getPropertyValue("transform");
+    follow.style.removeProperty("transform");
+    if (!follow.getAttribute("style")) follow.removeAttribute("style");
+    if (animate && current && !calm.matches) follow.animate([{ transform: current }, { transform: "none" }], { duration: ms("--t-move"), easing: "cubic-bezier(.16,1,.3,1)" });
+  };
+  el.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "touch") return;
+    const edge = event.clientX <= 24 || event.clientX >= window.innerWidth - 24;
+    start = { x: event.clientX, y: event.clientY, edge };
+    dragging = false;
+  }, { passive: true });
+  el.addEventListener("pointermove", (event) => {
+    if (!start || event.pointerType !== "touch") return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (!dragging && Math.abs(dx) > 10 && Math.abs(dx) > 2 * Math.abs(dy) && !start.edge) dragging = true;
+    if (dragging && !calm.matches) follow.style.setProperty("transform", `translateX(${Math.sign(dx) * Math.min(32, Math.abs(dx) * 0.3)}px)`);
+  }, { passive: true });
+  const end = (event, cancelled) => {
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    const counts = !cancelled && !start.edge && Math.abs(dx) >= 64 && Math.abs(dx) > 2 * Math.abs(dy);
+    if (dragging || counts) swallow = event.timeStamp;
+    start = null;
+    dragging = false;
+    if (!counts) return reset(true);
+    const offset = parseFloat(follow.style.getPropertyValue("transform").replace(/^translateX\(/, "")) || 0;
+    let held = true;
+    const release = (animate = false) => {
+      if (!held) return;
+      held = false;
+      reset(animate);
+    };
+    const settle = () => (moving ? moving.updateCallbackDone.catch(() => {}) : Promise.resolve()).then(() => release(true));
+    Promise.resolve(onSwipe(dx < 0 ? 1 : -1, { offset, release })).then(settle, settle);
+  };
+  el.addEventListener("pointerup", (event) => end(event, false), { passive: true });
+  el.addEventListener("pointercancel", (event) => end(event, true), { passive: true });
+  el.addEventListener("click", (event) => {
+    if (swallow && event.timeStamp - swallow < 600) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    swallow = 0;
+  }, true);
+}
+
+let gridSerial = 0;
+
+function monthGrid({ variant, onPick, onMonth, counts, shown: shownOf, needs }) {
+  const id = `mgrid-${(gridSerial += 1)}`;
+  const title = h("p", { class: "mgrid__title", id });
+  const step = (n) => h("button", { class: `mgrid__step mgrid__step--${n < 0 ? "prev" : "next"}`, type: "button", onclick: () => onMonth(n) });
+  const prev = step(-1);
+  const next = step(1);
+  const body = h("div", { class: "mgrid__body", role: "rowgroup" });
+  const cells = [];
+  for (let r = 0; r < 6; r += 1) {
+    const row = h("div", { class: "mgrid__row", role: "row" });
+    for (let c = 0; c < 7; c += 1) {
+      const button = h("button", { class: "mday", type: "button", role: "gridcell", onclick: () => onPick(button.dataset.day) },
+        h("span", { class: "mday__n", "aria-hidden": "true" }),
+        variant === "mini" ? null : h("span", { class: "mday__count", "aria-hidden": "true" }),
+        h("span", { class: "mday__badge", "aria-hidden": "true" }),
+        variant === "mini" ? null : h("span", { class: "mday__bar", "aria-hidden": "true" }));
+      cells.push(button);
+      row.append(button);
+    }
+    body.append(row);
+  }
+  const grid = h("div", { class: `mgrid mgrid--${variant}`, role: "grid", "aria-labelledby": id },
+    h("div", { class: "mgrid__row mgrid__dows", role: "row" }, WEEKDAYS.map(([short, long]) => h("span", { class: "mgrid__dow", role: "columnheader", "aria-label": long }, variant === "big" ? short : short.slice(0, 1)))),
+    body);
+  const root = h("div", { class: `mgrid-wrap mgrid-wrap--${variant}` }, h("div", { class: "mgrid__head" }, prev, title, next), grid);
+  let month = "";
+  let selected = "";
+  function label(key, c) {
+    const n = shownOf(c);
+    const need = needs(key, c);
+    const mix = BARS.filter(([b]) => b !== "open" && c[b]).map(([b, name]) => `${c[b]} ${name.toLowerCase()}`);
+    return [fmt(keyFormats.long, key), keyRelative(key).toLowerCase(), n ? plural(n, "ride") : "no rides", need ? needText(need) : "", ...mix].filter(Boolean).join(", ");
+  }
+  function paint({ month: m, selected: s, dir = 0 }) {
+    month = m;
+    selected = s;
+    const today = todayKey();
+    title.textContent = fmt(keyFormats.month, month);
+    for (const [button, n] of [[prev, -1], [next, 1]]) {
+      const other = addMonths(month, n);
+      button.setAttribute("aria-label", `${n < 0 ? "Previous" : "Next"} month, ${fmt(keyFormats.monthName, other)}`);
+      fill(button, n < 0 ? icon("chevron", "icon--left") : null, h("span", {}, fmt(keyFormats.monthShort, other)), n > 0 ? icon("chevron", "icon--right") : null);
+    }
+    const start = weekOf(month);
+    const inside = s.slice(0, 7) === month.slice(0, 7);
+    cells.forEach((button, i) => {
+      const key = shiftDay(start, i);
+      const c = counts(key);
+      const n = shownOf(c);
+      const need = needs(key, c);
+      button.dataset.day = key;
+      button.className = cls("mday", key.slice(0, 7) !== month.slice(0, 7) && "is-out", key === today && "is-today", key < today && "is-past", !n && "is-empty");
+      button.setAttribute("aria-selected", String(key === s));
+      button.tabIndex = (inside ? key === s : key === month) ? 0 : -1;
+      if (key === today) button.setAttribute("aria-current", "date");
+      else button.removeAttribute("aria-current");
+      const text = label(key, c);
+      button.setAttribute("aria-label", text);
+      if (variant === "mini") button.title = text;
+      button.querySelector(".mday__n").textContent = String(Number(key.slice(8)));
+      const count = button.querySelector(".mday__count");
+      if (count) fill(count, n ? [String(n), variant === "big" ? h("small", {}, n === 1 ? " ride" : " rides") : null] : variant === "big" && key.slice(0, 7) === month.slice(0, 7) ? h("small", {}, "No rides") : null);
+      setBadge(button.querySelector(".mday__badge"), variant === "mini" ? (need ? "1" : "") : need > 9 ? "9+" : need ? String(need) : "");
+      const bar = button.querySelector(".mday__bar");
+      if (bar) {
+        fill(bar, BARS.filter(([b]) => c[b]).map(([b]) => {
+          const seg = h("i", { class: `mday__seg mday__seg--${b}` });
+          seg.style.setProperty("flex-grow", String(c[b]));
+          return seg;
+        }));
+      }
+    });
+    if (dir) slideIn(body, dir);
+  }
+  body.addEventListener("keydown", (event) => {
+    const button = event.target.closest(".mday");
+    if (!button || event.altKey || event.metaKey || event.ctrlKey) return;
+    const key = button.dataset.day;
+    const dow = keyDate(key).getUTCDay();
+    const moves = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -dow, End: 6 - dow };
+    let to = "";
+    if (event.key in moves) to = shiftDay(key, moves[event.key]);
+    else if (event.key === "PageUp" || event.key === "PageDown") to = sameDayIn(key, event.key === "PageUp" ? -1 : 1);
+    else if (event.key === "t" || event.key === "T") to = todayKey();
+    if (!to) return;
+    event.preventDefault();
+    const show = () => {
+      const target = cells.find((b) => b.dataset.day === to && !b.classList.contains("is-out")) || cells.find((b) => b.dataset.day === to);
+      if (!target) return;
+      for (const b of cells) b.tabIndex = b === target ? 0 : -1;
+      target.focus();
+    };
+    if (to.slice(0, 7) !== month.slice(0, 7)) onMonth(to < month ? -1 : 1, { to, then: show });
+    else show();
+  });
+  if (variant !== "mini") swipeable(body, { onSwipe: (n) => onMonth(n) });
+  return {
+    root, paint,
+    get month() {
+      return month;
+    },
+    focus: () => (cells.find((b) => b.tabIndex === 0) || cells[0]).focus(),
+    selected: () => selected,
+  };
+}
+
+function calChip(leg) {
+  const state = legState(leg);
+  if (state === "open" && !leg.needs_driver) return h("span", { class: "chip chip--none" }, "No driver");
+  if (state === "onboard") return h("span", { class: "chip chip--onboard chip--live" }, STEP_LABEL.onboard);
+  if (state === "completed") return h("span", { class: "chip chip--completed" }, STEP_LABEL.completed);
+  return statusChip(leg);
+}
+
+function slot(leg) {
+  const state = legState(leg);
+  const key = legKey(leg);
+  const who = leg.passenger && leg.rider && leg.passenger !== leg.rider ? `${leg.passenger} for ${leg.rider}` : leg.passenger || leg.rider || "Rider";
+  const name = leg.passenger || leg.rider || "Rider";
+  const from = shortPlace(leg.from) || "Pickup to be confirmed";
+  const to = leg.service === "hourly" && !leg.to ? "By the hour" : shortPlace(leg.to) || "As directed";
+  const kind = leg.leg === 2 ? "Return" : leg.service === "hourly" ? "Start" : "Pickup";
+  const needs = Boolean(leg.needs_driver);
+  const isLive = LIVE.includes(state);
+  const past = !isLive && Date.parse(leg.starts_at) < Date.now() - 30 * 60000;
+  const status = needs && state === "open" ? "needs a driver" : { open: "no driver", refunded: "refunded", "driver-off": "driver turned off", unclosed: "not completed", onboard: "onboard", completed: "completed" }[state] || (STATUS[state] || "").toLowerCase();
+  const label = [`${time(leg.starts_at)} ${kind.toLowerCase()}`, who, `${from} to ${to}`, leg.driver && state !== "refunded" ? `driver ${leg.driver}` : "", status].filter(Boolean).join(", ");
+  const meta = [
+    leg.vehicle ? h("span", {}, icon("chauffeur"), leg.vehicle) : null,
+    leg.passengers ? h("span", {}, icon("seat"), leg.passengers) : null,
+    leg.flight ? h("span", {}, icon(leg.direction === "to-airport" && leg.leg === 1 ? "plane-depart" : "plane-arrive"), leg.flight) : null,
+    leg.service === "hourly" && leg.hours ? h("span", {}, icon("clock"), plural(leg.hours, "hour")) : null,
+    h("span", { class: "num" }, `#${leg.ref}`),
+  ];
+  let act = null;
+  if (state === "refunded") act = null;
+  else if (needs || state === "driver-off") {
+    act = h("button", { class: "btn btn--sm slot__assign", type: "button", "data-focus": `assign-${key}`, "data-quick": key, "aria-label": `${state === "driver-off" ? "Change the driver on" : "Assign a driver to"} ${name}'s ${time(leg.starts_at)} ride` },
+      icon(state === "driver-off" ? "swap" : "plus"), state === "driver-off" ? "Change" : "Assign");
+  } else if (leg.driver) {
+    const first = firstName(leg.driver);
+    act = [
+      h("button", { class: "slot__driver", type: "button", "data-focus": `driver-${key}`, "data-quick": key, "aria-label": `${leg.driver}, ride details for ${name}'s ${time(leg.starts_at)} ride` },
+        h("span", { class: "avatar", "aria-hidden": "true" }, initials(leg.driver)), h("span", { class: "slot__dname" }, first, h("span", { class: "slot__last" }, leg.driver.slice(first.length)))),
+      leg.driver_phone && state !== "completed" ? h("a", { class: "slot__call", href: `tel:${leg.driver_phone}`, "data-focus": `call-${key}`, "aria-label": `Call ${leg.driver}`, title: phoneText(leg.driver_phone) }, icon("phone")) : null,
+    ];
+  }
+  return h("li", { class: "agenda__row", "data-key": `c-${key}` },
+    h("article", { class: cls("slot", needs && "slot--open", isLive && "slot--live", state === "refunded" && "slot--refunded", state === "completed" && "slot--done", past && "slot--past") },
+      h("span", { class: "slot__time", "aria-hidden": "true" }, h("b", {}, clock(leg.starts_at)), h("span", {}, kind)),
+      h("div", { class: "slot__body" },
+        h("h3", { class: "slot__who" }, h("a", { class: "slot__link", href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-focus": `slot-${key}` }, who)),
+        h("p", { class: "slot__route", "aria-hidden": "true" }, h("span", {}, from), icon("arrow"), h("span", {}, to)),
+        h("p", { class: "slot__meta", "aria-hidden": "true" }, meta)),
+      h("div", { class: "slot__foot" }, h("span", { class: "slot__state" }, calChip(leg)), act ? h("span", { class: "slot__act" }, act) : null)));
+}
+
+function calendar(filters, hooks) {
+  if (!isKey(filters.day)) filters.day = todayKey();
+  const state = { day: filters.day, range: filters.range === "month" ? "month" : "week", today: todayKey(), week: null, month: null, error: null, failedAt: null, loadedAt: null, earlier: false };
+  let alive = true;
+  let refreshing = false;
+  let quick = null;
+  let mini = monthOf(state.day);
+  const store = new Map();
+  const tickets = { week: 0, month: 0, mini: 0 };
+  const cleanups = [];
+  const isAlive = () => alive && hooks.alive();
+
+  const slotOf = (op, start, days, status) => `${filters.q}|${status}|${op}|${start}|${days}`;
+  function fetchRange(op, start, days, { fresh = false, status = filters.status } = {}) {
+    const k = slotOf(op, start, days, status);
+    const hit = store.get(k);
+    if (hit && !fresh && performance.now() - hit.at < 60000) return hit.promise;
+    const entry = { at: performance.now(), value: null };
+    entry.promise = api(op, { start, days, q: filters.q, status }).then((value) => {
+      entry.value = value;
+      return value;
+    });
+    entry.promise.catch(() => {
+      if (store.get(k) === entry) store.delete(k);
+    });
+    store.set(k, entry);
+    return entry.promise;
+  }
+  const cached = (op, start, days) => {
+    const hit = store.get(slotOf(op, start, days, filters.status));
+    return hit && hit.value && performance.now() - hit.at < 60000 ? hit.value : null;
+  };
+
+  const shownOf = (c) => (filters.status === "refunded" ? c.refunded : c.rides);
+  const needsOf = (key, c) => (key >= todayKey() ? c.needs_driver : 0);
+  function countsFor(key) {
+    const w = state.week;
+    if (w && key >= w.start && key <= shiftDay(w.start, 6)) return w.counts[key] || ZERO;
+    const m = state.month;
+    if (m && key >= m.start && key <= shiftDay(m.start, 41)) return m.counts[key] || ZERO;
+    return ZERO;
+  }
+  function busiest() {
+    let max = 0;
+    for (const source of [state.week, state.month]) if (source) for (const c of Object.values(source.counts)) max = Math.max(max, shownOf(c));
+    return max || 1;
+  }
+  const filtered = () => Boolean(filters.q || filters.status !== "any");
+  const rowsOf = (key) => (state.week && key >= state.week.start && key <= shiftDay(state.week.start, 6) ? state.week.rows.filter((r) => dayKey(r.starts_at) === key) : []);
+
+  const liveText = h("p", { class: "sr-only", "data-cal-live": "", role: "status", "aria-live": "polite" });
+  let sayTimer = 0;
+  const say = (text) => {
+    clearTimeout(sayTimer);
+    liveText.textContent = "";
+    sayTimer = setTimeout(() => {
+      liveText.textContent = text;
+    }, 40);
+  };
+  const dayLine = (key) => {
+    const c = countsFor(key);
+    const n = shownOf(c);
+    const need = needsOf(key, c);
+    return `${fmt(keyFormats.long, key)}. ${n ? plural(n, "ride") : "No rides"}${need ? `, ${needText(need)}` : ""}.`;
+  };
+
+  const monthLabel = h("span", {});
+  const monthName = h("span", {});
+  const monthYear = h("span", { class: "cal__year" });
+  monthLabel.append(monthName, monthYear);
+  const monthButton = h("button", { class: "cal__month", type: "button", "aria-haspopup": "dialog", onclick: () => openPicker() }, monthLabel, icon("chevron"));
+  const monthTitle = h("p", { class: "cal__month cal__month--title" });
+  const sum = h("p", { class: "cal__sum" });
+  const pill = h("button", { class: "tag cal__pill", type: "button", onclick: () => pillTap() });
+  const rangeSeg = h("div", { class: "seg seg--range", role: "group", "aria-label": "Range" },
+    [["week", "Week"], ["month", "Month"]].map(([value, text]) => h("button", { type: "button", "aria-pressed": String(state.range === value), "data-value": value, onclick: () => setRange(value) }, text)),
+    h("span", { class: "seg__thumb", "aria-hidden": "true" }));
+  const prevBtn = h("button", { class: "icon-btn", type: "button", onclick: () => stepRange(-1) }, icon("chevron", "icon--left"));
+  const todayBtn = h("button", { class: "btn btn--quiet btn--sm", type: "button", onclick: () => select(todayKey(), { from: "today" }) }, "Today");
+  const nextBtn = h("button", { class: "icon-btn", type: "button", onclick: () => stepRange(1) }, icon("chevron", "icon--right"));
+  const nav = h("div", { class: "cal__nav", role: "group", "aria-label": "Change dates" }, prevBtn, todayBtn, nextBtn);
+  const bar = h("div", { class: "cal__bar" }, monthButton, monthTitle, h("div", { class: "cal__tools" }, sum, pill, rangeSeg, nav));
+
+  const thumb = h("span", { class: "strip__thumb", "aria-hidden": "true" });
+  const tiles = Array.from({ length: 7 }, () => {
+    const button = h("button", { class: "tile", type: "button", onclick: () => select(button.dataset.day) },
+      h("span", { class: "tile__in", "aria-hidden": "true" },
+        h("span", { class: "tile__dow" }), h("span", { class: "tile__num" }), h("span", { class: "tile__load" }, h("i", {})),
+        h("span", { class: "tile__rides" }), h("span", { class: "tile__need" })),
+      h("span", { class: "tile__badge", "aria-hidden": "true" }));
+    button.addEventListener("keydown", stripKey);
+    return button;
+  });
+  const strip = h("div", { class: "strip", role: "group" }, thumb, tiles);
+  const sentinel = h("span", { class: "cal__sentinel", "aria-hidden": "true" });
+  const stripWrap = h("div", { class: "cal__strip" }, strip);
+
+  const notice = (tone, ...kids) => revealBox(h("p", { class: `notice notice--${tone} cal__note` }, icon("alert"), ...kids));
+  const failText = h("span", {});
+  const failBox = notice("warn", failText, h("button", { class: "link small", type: "button", onclick: () => quiet({ retry: true }) }, "Try again"));
+  const offBox = notice("info", h("span", {}, "You are offline. Showing what was loaded."));
+  const cutBox = notice("info", h("span", {}, "Showing the first 500 rides. Search to narrow it."));
+  const notes = h("div", { class: "cal__notes" }, failBox, offBox, cutBox);
+
+  const eyebrow = h("span", { class: "eyebrow dayhead__eyebrow" });
+  const title = h("h2", { class: "dayhead__title", tabindex: "-1" });
+  const chips = h("div", { class: "chips dayhead__chips" });
+  const agenda = h("ol", { class: "agenda" });
+  const dayBox = h("div", { class: "cal__day" }, h("div", { class: "dayhead" }, h("div", { class: "dayhead__text" }, eyebrow, title), chips), agenda);
+  const main = h("div", { class: "cal__main" }, notes, dayBox);
+
+  let bigGrid = null;
+  let miniGrid = null;
+  const makeBig = () => monthGrid({
+    variant: "big", counts: (key) => countsFor(key), shown: shownOf, needs: needsOf,
+    onPick: (key) => select(key),
+    onMonth: (n, after) => {
+      select(after ? after.to : sameDayIn(state.day, n), { focusCell: Boolean(after) }).then(() => after && after.then());
+    },
+  });
+  const miniCounts = new Map();
+  const makeMini = () => monthGrid({
+    variant: "mini", counts: (key) => miniCounts.get(key) || countsFor(key), shown: shownOf, needs: needsOf,
+    onPick: (key) => select(key),
+    onMonth: (n, after) => {
+      mini = addMonths(mini, n);
+      paintMini(n).then(() => after && after.then());
+    },
+  });
+  const needsCard = h("section", { class: "card needs-card", "aria-labelledby": "h-needs" });
+  const miniCard = h("section", { class: "card mini-card", "aria-label": "Pick a day" });
+  const aside = h("aside", { class: "cal__aside", "aria-label": "Month and rides that need a driver" }, miniCard, needsCard);
+  const gridBox = h("div", { class: "cal__grid card" });
+  const wideParts = () => {
+    if (!bigGrid) {
+      bigGrid = makeBig();
+      miniGrid = makeMini();
+      gridBox.append(bigGrid.root);
+      miniCard.append(miniGrid.root);
+    }
+  };
+  const calBody = h("div", { class: "cal__body" }, gridBox, main, aside);
+  const root = h("div", { class: "cal" }, bar, sentinel, stripWrap, calBody, liveText);
+
+  const dock = h("div", { class: "dock", role: "group", "aria-label": "Change day" },
+    h("button", { class: "dock__btn", type: "button", "aria-label": "Previous day", onclick: () => select(shiftDay(state.day, -1)) }, icon("chevron", "icon--left")),
+    h("button", { class: "dock__btn dock__today", type: "button", onclick: () => select(todayKey(), { from: "today" }) }, "Today"),
+    h("button", { class: "dock__btn", type: "button", "aria-label": "Pick a day", "aria-haspopup": "dialog", onclick: () => openPicker() }, icon("calendar")),
+    h("button", { class: "dock__btn", type: "button", "aria-label": "Next day", onclick: () => select(shiftDay(state.day, 1)) }, icon("chevron", "icon--right")));
+
+  let stuck = !("IntersectionObserver" in window);
+  let dayMoves = 0;
+  let keyboard = false;
+  const placeDock = () => dock.classList.toggle("is-away", keyboard || !stuck);
+  function lift(on) {
+    for (const [el, name] of [[stripWrap, "cal-strip"], [dock, "cal-dock"]]) {
+      if (on) el.style.setProperty("view-transition-name", name);
+      else {
+        el.style.removeProperty("view-transition-name");
+        if (!el.getAttribute("style")) el.removeAttribute("style");
+      }
+    }
+  }
+
+  root.addEventListener("click", (event) => {
+    const opener = event.target.closest("[data-quick]");
+    if (!opener || !root.contains(opener)) return;
+    const leg = state.week && state.week.rows.find((r) => legKey(r) === opener.dataset.quick);
+    if (leg) openQuick(leg);
+  });
+
+  const monthMode = () => wide.matches && state.range === "month";
+
+  function paintBar() {
+    const label = fmt(keyFormats.month, monthMode() ? monthOf(state.day) : shiftDay(weekOf(state.day), 3));
+    put(monthName, label.replace(/ \d{4}$/, ""));
+    put(monthYear, label.slice(label.replace(/ \d{4}$/, "").length));
+    attr(monthButton, "aria-label", `${label}, pick a day`);
+    put(monthTitle, label);
+    const days = monthMode() ? Array.from({ length: 42 }, (_, i) => shiftDay(weekOf(monthOf(state.day)), i)).filter((k) => k.slice(0, 7) === state.day.slice(0, 7)) : Array.from({ length: 7 }, (_, i) => shiftDay(weekOf(state.day), i));
+    const total = days.reduce((n, k) => n + shownOf(countsFor(k)), 0);
+    const need = days.reduce((n, k) => n + needsOf(k, countsFor(k)), 0);
+    const sumText = `${plural(total, "ride")}${monthMode() ? " this month" : " this week"}`;
+    if (sum.textContent !== sumText) fill(sum, h("b", {}, plural(total, "ride")), monthMode() ? " this month" : " this week");
+    const pillText = filtered() ? "Show all rides" : need ? `${needText(need)}, show only these` : "";
+    if (pill.textContent !== pillText) {
+      if (filtered()) fill(pill, icon("close"), h("span", { class: "tag__text" }, "Show all rides"));
+      else if (need) fill(pill, icon("alert"), h("span", { class: "tag__text" }, needText(need)), h("span", { class: "sr-only" }, ", show only these"));
+    }
+    pill.classList.toggle("tag--open", !filtered());
+    pill.classList.toggle("is-on", Boolean(pillText));
+    pill.hidden = !pillText;
+    attr(prevBtn, "aria-label", monthMode() ? "Previous month" : "Previous week");
+    attr(nextBtn, "aria-label", monthMode() ? "Next month" : "Next week");
+    root.classList.toggle("cal--month", state.range === "month");
+  }
+
+  function tileLabel(key, c) {
+    const n = shownOf(c);
+    const need = needsOf(key, c);
+    return [fmt(keyFormats.long, key), keyRelative(key).toLowerCase(), n ? plural(n, "ride") : "no rides", need ? needText(need) : "", c.live ? `${c.live} on the road` : "", c.refunded && filters.status === "any" ? `${c.refunded} refunded` : ""].filter(Boolean).join(", ");
+  }
+
+  function paintStrip({ dir = 0 } = {}) {
+    const start = weekOf(state.day);
+    const today = todayKey();
+    const moved = strip.dataset.week && strip.dataset.week !== start;
+    if (strip.dataset.week !== start) strip.dataset.week = start;
+    attr(strip, "aria-label", `Week of ${weekName(start)}`);
+    const max = busiest();
+    tiles.forEach((button, i) => {
+      const key = shiftDay(start, i);
+      const c = countsFor(key);
+      const n = shownOf(c);
+      const need = needsOf(key, c);
+      if (button.dataset.day !== key) button.dataset.day = key;
+      button.classList.toggle("tile--today", key === today);
+      button.classList.toggle("tile--past", key < today);
+      button.classList.toggle("tile--empty", !n);
+      button.classList.toggle("tile--miss", filtered() && !n);
+      attr(button, "aria-pressed", String(key === state.day));
+      if (button.tabIndex !== (key === state.day ? 0 : -1)) button.tabIndex = key === state.day ? 0 : -1;
+      attr(button, "aria-current", key === today ? "date" : null);
+      attr(button, "aria-label", tileLabel(key, c));
+      const inner = button.querySelector(".tile__in");
+      put(inner.querySelector(".tile__dow"), fmt(keyFormats.dow, key));
+      put(inner.querySelector(".tile__num"), String(Number(key.slice(8))));
+      const bar = inner.querySelector(".tile__load i");
+      const load = String(n ? Math.max(0.12, n / max) : 0);
+      if (bar.style.getPropertyValue("--load") !== load) bar.style.setProperty("--load", load);
+      put(inner.querySelector(".tile__rides"), n ? plural(n, "ride") : "No rides");
+      const chip = inner.querySelector(".tile__need");
+      if (need) put(chip, needText(need));
+      chip.classList.toggle("is-on", Boolean(need));
+      setBadge(button.querySelector(".tile__badge"), need > 9 ? "9+" : need ? String(need) : "");
+      if (moved && dir) slideIn(inner, dir);
+    });
+    placeStripThumb();
+  }
+
+  function placeStripThumb() {
+    const at = tiles.findIndex((b) => b.getAttribute("aria-pressed") === "true");
+    if (at < 0) {
+      strip.classList.remove("has-thumb");
+      return;
+    }
+    thumb.style.setProperty("--i", String(at));
+    strip.classList.add("has-thumb");
+    if (!strip.classList.contains("is-ready") && root.isConnected) requestAnimationFrame(() => requestAnimationFrame(() => strip.classList.add("is-ready")));
+  }
+
+  function paintHead() {
+    const key = state.day;
+    const c = countsFor(key);
+    const need = needsOf(key, c);
+    const rows = rowsOf(key);
+    eyebrow.textContent = keyRelative(key) || fmt(keyFormats.weekday, key);
+    title.textContent = fmt(keyFormats.monthDay, key);
+    const want = [
+      filters.q ? ["match", plural(rows.length, "match", "matches"), "chip"] : c.rides ? ["rides", plural(c.rides, "ride"), "chip"] : null,
+      need ? ["need", needText(need), "chip chip--open dayhead__need"] : null,
+      c.live ? ["live", `${c.live} on the road`, "chip chip--on_the_way"] : null,
+      c.refunded ? ["refunded", `${c.refunded} refunded`, "chip chip--muted"] : null,
+    ].filter(Boolean);
+    const old = new Map([...chips.children].map((el) => [el.dataset.chip, el]));
+    fill(chips, want.map(([kind, text, className]) => {
+      const was = old.get(kind);
+      const el = kind === "need"
+        ? h("button", { class: className, type: "button", "data-chip": kind, onclick: () => toFirstNeed() }, text)
+        : h("span", { class: className, "data-chip": kind }, text);
+      if (!was || was.textContent !== text) el.classList.add(was ? "chip-swap" : "chip-in");
+      return el;
+    }));
+  }
+
+  function toFirstNeed() {
+    const first = agenda.querySelector(".slot--open .slot__assign");
+    if (!first) return;
+    first.closest(".agenda__row").scrollIntoView({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
+    first.focus({ preventScroll: true });
+  }
+
+  function nowItem() {
+    return h("li", { class: "agenda__now", "data-key": "now", "aria-hidden": "true" }, h("span", {}, `Now ${time(new Date())}`));
+  }
+
+  function earlierItem(list) {
+    const box = h("div", { class: cls("reveal", state.earlier && "is-open"), hidden: !state.earlier }, h("div", { class: "reveal__in" }, h("ol", { class: "agenda agenda--earlier", "data-key": "earlier-list" }, list.map((leg) => slot(leg)))));
+    const button = h("button", { class: "fold", type: "button", "aria-expanded": String(state.earlier), "data-focus": "earlier" },
+      h("span", {}, state.earlier ? "Hide earlier rides" : plural(list.length, "earlier ride")), icon("chevron", state.earlier ? "icon--up" : ""));
+    button.addEventListener("click", (event) => {
+      const at = event.currentTarget;
+      const target = at.parentElement.querySelector(".reveal");
+      state.earlier = !state.earlier;
+      at.setAttribute("aria-expanded", String(state.earlier));
+      fill(at, h("span", {}, state.earlier ? "Hide earlier rides" : plural(list.length, "earlier ride")), icon("chevron", state.earlier ? "icon--up" : ""));
+      flip([...agenda.children].filter((el) => !el.contains(at)), () => reveal(target, state.earlier));
+    });
+    return h("li", { class: "agenda__fold", "data-key": "earlier" }, button, box);
+  }
+
+  function nextDayFrom(key) {
+    const known = [];
+    for (const source of [state.week, state.month]) if (source) for (const [day, c] of Object.entries(source.counts)) if (day > key && shownOf(c) > 0) known.push(day);
+    return known.sort()[0] || "";
+  }
+
+  async function jumpAhead(button) {
+    const found = nextDayFrom(state.day);
+    if (found) return select(found, { focusTile: false });
+    const release = busy(button);
+    try {
+      const got = await fetchRange("calendar", shiftDay(state.day, 1), 42);
+      const day = Object.keys(got.counts).filter((k) => shownOf(got.counts[k]) > 0).sort()[0];
+      await release();
+      if (day) return select(day);
+      toast(filtered() ? "No more matches in the next 6 weeks" : "Nothing booked in the next 6 weeks");
+    } catch (err) {
+      await release();
+      if (err instanceof SignedOut) return expired(err);
+      toast(errorText(err), { warn: true });
+    }
+  }
+
+  function emptyItem(key) {
+    if (state.error && !state.week) {
+      return h("li", { class: "agenda__empty", "data-key": "error" }, empty("Could not load the calendar", errorText(state.error), {
+        glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => retry() }, "Try again"),
+      }));
+    }
+    const past = key < todayKey();
+    const next = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": "next-day", onclick: (event) => jumpAhead(event.currentTarget) }, filtered() ? "Next match" : "Next day with rides", icon("arrow"));
+    const clear = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": "show-all", onclick: () => hooks.clearAll() }, "Show all rides");
+    const card = filtered()
+      ? empty("No matching rides this day", "", { quiet: true, action: h("div", { class: "btn-row" }, next, clear) })
+      : past ? empty("No rides that day", "", { quiet: true }) : empty("No rides this day", "Nothing is booked yet.", { quiet: true, action: next });
+    return h("li", { class: "agenda__empty", "data-key": `empty-${filtered() ? "f" : past ? "p" : "n"}` }, card);
+  }
+
+  function agendaItems(key) {
+    agenda.setAttribute("aria-label", `Rides on ${fmt(keyFormats.long, key)}`);
+    const rows = rowsOf(key);
+    if (!rows.length) return [emptyItem(key)];
+    const today = key === todayKey();
+    const now = Date.now();
+    const earlier = today ? rows.filter((r) => ["completed", "refunded"].includes(r.bucket) && Date.parse(r.starts_at) < now) : [];
+    const folded = earlier.length >= 2;
+    const items = [];
+    if (folded) items.push(earlierItem(earlier));
+    let placed = !today;
+    for (const leg of folded ? rows.filter((r) => !earlier.includes(r)) : rows) {
+      if (!placed && Date.parse(leg.starts_at) > now) {
+        items.push(nowItem());
+        placed = true;
+      }
+      items.push(slot(leg));
+    }
+    if (!placed) items.push(nowItem());
+    return items;
+  }
+
+  function stagger() {
+    [...agenda.children].slice(0, 6).forEach((el, i) => {
+      el.classList.add("row-fade");
+      el.style.setProperty("animation-delay", `${i * ms("--stagger")}ms`);
+    });
+  }
+
+  function fitHead({ keep = false } = {}) {
+    const cut = chips.scrollWidth > chips.clientWidth + 1;
+    const top = dayBox.firstElementChild.getBoundingClientRect().top;
+    const strip = stripWrap.getBoundingClientRect();
+    chips.classList.toggle("is-cut", cut);
+    if (keep && !monthMode() && top < strip.bottom) window.scrollTo(0, top + window.scrollY - (ms("--bar") + strip.height + 8));
+  }
+
+  function dayChange(dir, run, drag = 0) {
+    if (!canMove() || !dayBox.isConnected) {
+      run();
+      slideIn(dayBox, dir);
+      return;
+    }
+    const mine = (dayMoves += 1);
+    dayBox.style.setProperty("view-transition-name", "cal-day");
+    eyebrow.style.setProperty("view-transition-name", "cal-eyebrow");
+    if (stuck) lift(true);
+    const vt = swap(run, [dir > 0 ? "day-next" : dir < 0 ? "day-prev" : "day-same"]);
+    if (vt && drag && "pseudoElement" in KeyframeEffect.prototype) {
+      vt.ready.then(() => document.documentElement.animate(
+        [{ transform: `translateX(${drag}px)` }, { opacity: 0, transform: `translateX(${drag - Math.sign(dir || 1) * ms("--shift")}px)` }],
+        { duration: ms("--t-exit"), easing: "cubic-bezier(.4,0,1,1)", fill: "both", pseudoElement: "::view-transition-old(cal-day)" },
+      )).catch(() => {});
+    }
+    const clean = () => {
+      if (mine !== dayMoves) return;
+      lift(false);
+      for (const el of [dayBox, eyebrow]) {
+        el.style.removeProperty("view-transition-name");
+        if (!el.getAttribute("style")) el.removeAttribute("style");
+      }
+    };
+    if (vt) vt.finished.catch(() => {}).then(clean);
+    else clean();
+  }
+
+  function paintNotes() {
+    const showFail = Boolean(state.failedAt && state.week);
+    if (showFail) failText.textContent = `Could not refresh. Showing rides as of ${time(state.loadedAt || new Date())}.`;
+    for (const [box, on] of [[failBox, showFail], [offBox, navigator.onLine === false], [cutBox, Boolean(state.week && state.week.truncated)]]) {
+      const open = !box.hidden && box.classList.contains("is-open");
+      if (open !== on) reveal(box, on);
+    }
+  }
+
+  function paintNeeds() {
+    const open = state.week ? state.week.rows.filter((r) => r.needs_driver) : [];
+    const rowFor = (leg) => h("li", {}, h("button", { class: "needs__row", type: "button", "data-focus": `need-${legKey(leg)}`, onclick: async () => {
+      await select(dayKey(leg.starts_at), { instant: true });
+      openQuick(leg);
+    } },
+      h("b", {}, `${keyRelative(dayKey(leg.starts_at)) || day(leg.starts_at)}, ${time(leg.starts_at)}`),
+      h("span", {}, `${leg.passenger || leg.rider || "Rider"}, from ${shortPlace(leg.from) || "pickup"}`), icon("arrow")));
+    fill(needsCard,
+      h("div", { class: "card__head" }, h("h2", { id: "h-needs" }, "Needs a driver"), h("span", { class: "count" }, "this week")),
+      open.length
+        ? h("ul", { class: "needs" }, open.slice(0, 8).map(rowFor))
+        : h("p", { class: "card__pad small muted" }, filtered() ? "None with these filters." : "Every ride this week has a driver."),
+      open.length ? h("div", { class: "needs__foot" }, h("button", { class: "link small", type: "button", onclick: () => hooks.setStatus("unassigned") }, open.length > 8 ? `Show all ${open.length}` : "Show all")) : null);
+  }
+
+  async function paintMini(dir = 0) {
+    miniGrid.paint({ month: mini, selected: state.day, dir });
+    const start = weekOf(mini);
+    if (state.month && state.month.start === start) return;
+    const mine = (tickets.mini += 1);
+    try {
+      const got = await fetchRange("calendar", start, 42);
+      if (mine !== tickets.mini || !isAlive()) return;
+      for (const [k, c] of Object.entries(got.counts)) miniCounts.set(k, c);
+      for (let i = 0; i < 42; i += 1) if (!got.counts[shiftDay(start, i)]) miniCounts.set(shiftDay(start, i), ZERO);
+      miniGrid.paint({ month: mini, selected: state.day });
+    } catch (err) {
+      if (err instanceof SignedOut) expired(err);
+    }
+  }
+
+  function paintSide() {
+    if (!wide.matches) return;
+    wideParts();
+    if (monthMode()) bigGrid.paint({ month: monthOf(state.day), selected: state.day });
+    else {
+      miniCounts.clear();
+      paintMini();
+      paintNeeds();
+    }
+  }
+
+  function paintAll({ dir = 0, weekDir = 0, how = "swap", drag = 0, onSwap = null } = {}) {
+    paintBar();
+    paintStrip({ dir: weekDir });
+    if (how === "swap") {
+      dayChange(dir, () => {
+        if (onSwap) onSwap(false);
+        paintHead();
+        fill(agenda, agendaItems(state.day));
+        stagger();
+        watchLive(agenda);
+        fitHead({ keep: true });
+      }, drag);
+    } else if (how === "patch") {
+      patch(agenda, agendaItems(state.day), {
+        known: hrefs(agenda), vt: !openSheet() && agenda.isConnected,
+        after: () => {
+          paintHead();
+          watchLive(agenda);
+          fitHead();
+        },
+      });
+    } else {
+      paintHead();
+      fill(agenda, agendaItems(state.day));
+      watchLive(agenda);
+      fitHead();
+    }
+    paintNotes();
+    paintSide();
+  }
+
+  async function loadMonth({ fresh = false } = {}) {
+    const start = weekOf(monthOf(state.day));
+    const mine = (tickets.month += 1);
+    const got = await fetchRange("calendar", start, 42, { fresh });
+    if (mine !== tickets.month || !isAlive()) return false;
+    state.month = { start, counts: got.counts };
+    return true;
+  }
+
+  function prefetch() {
+    const start = weekOf(state.day);
+    idle(() => {
+      if (!isAlive()) return;
+      for (const n of [7, -7]) fetchRange("calendar-rides", shiftDay(start, n), 7).catch(() => {});
+    });
+  }
+
+  async function weekFor(key, { fresh = false } = {}) {
+    const start = weekOf(key);
+    const ready = !fresh && cached("calendar-rides", start, 7);
+    if (ready) return { start, ...ready };
+    const got = await fetchRange("calendar-rides", start, 7, { fresh });
+    return { start, ...got };
+  }
+
+  async function select(key, { from = "", focusTile = false, focusCell = false, instant = false, announceWeek = false, drag = 0, onSwap = null } = {}) {
+    if (!isKey(key) || !isAlive()) return;
+    const was = state.day;
+    if (key === was) {
+      if (from === "today") scrollToNow();
+      if (focusTile) tiles.find((b) => b.dataset.day === key)?.focus();
+      return;
+    }
+    const dir = key > was ? 1 : -1;
+    const weekMoved = weekOf(key) !== weekOf(was);
+    const monthMoved = monthOf(key) !== monthOf(was);
+    state.day = key;
+    filters.day = key;
+    later(() => state.day === key && hooks.keep());
+    if (weekMoved && !cached("calendar-rides", weekOf(key), 7)) {
+      const mine = (tickets.week += 1);
+      if (onSwap) onSwap(true);
+      const stop = pending(() => {
+        main.classList.add("is-stale");
+        main.setAttribute("aria-busy", "true");
+        hooks.busy(true);
+      });
+      let got = null;
+      try {
+        got = await weekFor(key);
+      } catch (err) {
+        await stop();
+        main.classList.remove("is-stale");
+        main.removeAttribute("aria-busy");
+        hooks.busy(false);
+        if (err instanceof SignedOut) return expired(err);
+        if (mine !== tickets.week || !isAlive()) return;
+        state.day = was;
+        filters.day = was;
+        hooks.keep();
+        toast(errorText(err), { warn: true });
+        return;
+      }
+      await stop();
+      main.classList.remove("is-stale");
+      main.removeAttribute("aria-busy");
+      hooks.busy(false);
+      if (mine !== tickets.week || !isAlive() || state.day !== key) return;
+      state.week = got;
+    } else if (weekMoved) state.week = await weekFor(key);
+    if (!isAlive() || state.day !== key) return;
+    state.loadedAt = state.loadedAt || new Date();
+    if (monthMoved) mini = monthOf(key);
+    paintAll({ dir, weekDir: weekMoved ? dir : 0, how: instant ? "fill" : "swap", drag, onSwap });
+    if (focusTile) tiles.find((b) => b.dataset.day === key)?.focus();
+    if (focusCell && bigGrid) bigGrid.focus();
+    later(() => say(announceWeek ? `Week of ${weekName(weekOf(key))}.` : dayLine(key)));
+    if (weekMoved) prefetch();
+    if (monthMoved) {
+      try {
+        if (await loadMonth()) {
+          paintBar();
+          paintStrip();
+          paintSide();
+        }
+      } catch (err) {
+        if (err instanceof SignedOut) expired(err);
+      }
+    }
+  }
+
+  function stepRange(n) {
+    if (monthMode()) return select(sameDayIn(state.day, n));
+    return select(shiftDay(state.day, n * 7), { announceWeek: true });
+  }
+
+  function setRange(value) {
+    if (value === state.range) return;
+    state.range = value;
+    filters.range = value;
+    storeSet(RANGE_KEY, value);
+    hooks.keep();
+    for (const button of rangeSeg.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.value === value));
+    placeThumb(rangeSeg);
+    const run = () => {
+      paintAll({ how: "fill" });
+      placeStripThumb();
+    };
+    if (!canMove()) return run();
+    calBody.style.setProperty("view-transition-name", "swap-area");
+    const vt = swap(run, ["view"]);
+    const clean = () => {
+      calBody.style.removeProperty("view-transition-name");
+      if (!calBody.getAttribute("style")) calBody.removeAttribute("style");
+    };
+    if (vt) vt.finished.catch(() => {}).then(clean);
+    else clean();
+  }
+
+  function pillTap() {
+    if (filtered()) hooks.clearAll();
+    else hooks.setStatus("unassigned");
+  }
+
+  function scrollToNow() {
+    const line = agenda.querySelector(".agenda__now");
+    if (line) line.scrollIntoView({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
+  }
+
+  function stripKey(event) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const key = state.day;
+    const dow = keyDate(key).getUTCDay();
+    let to = "";
+    let week = false;
+    if (event.key === "ArrowLeft") to = shiftDay(key, -1);
+    else if (event.key === "ArrowRight") to = shiftDay(key, 1);
+    else if (event.key === "Home") to = shiftDay(key, -dow);
+    else if (event.key === "End") to = shiftDay(key, 6 - dow);
+    else if (event.key === "PageUp" || event.key === "PageDown") {
+      const n = event.key === "PageUp" ? -1 : 1;
+      to = event.shiftKey ? sameDayIn(key, n) : shiftDay(key, 7 * n);
+      week = !event.shiftKey;
+    }
+    if (!to) return;
+    event.preventDefault();
+    select(to, { focusTile: true, announceWeek: week });
+  }
+
+  function openPicker() {
+    let shown = monthOf(state.day);
+    const counts = new Map();
+    const lookup = (key) => counts.get(key) || countsFor(key);
+    let mine = 0;
+    const grid = monthGrid({
+      variant: "picker", counts: lookup, shown: shownOf, needs: needsOf,
+      onPick: (key) => {
+        s.close();
+        select(key);
+      },
+      onMonth: (n, after) => {
+        shown = addMonths(shown, n);
+        paint(n).then(() => after && after.then());
+      },
+    });
+    const legend = h("ul", { class: "mgrid__legend" }, BARS.map(([b, name]) => h("li", {}, h("i", { class: `mday__seg mday__seg--${b}`, "aria-hidden": "true" }), name)));
+    const goToday = h("button", { class: "btn btn--ghost btn--block", type: "button", onclick: () => {
+      s.close();
+      select(todayKey(), { from: "today" });
+    } }, "Go to today");
+    async function paint(dir = 0) {
+      grid.paint({ month: shown, selected: state.day, dir });
+      const start = weekOf(shown);
+      const ticket = (mine += 1);
+      try {
+        const got = await fetchRange("calendar", start, 42);
+        if (ticket !== mine || !s.panel.isConnected) return;
+        for (let i = 0; i < 42; i += 1) counts.set(shiftDay(start, i), got.counts[shiftDay(start, i)] || ZERO);
+        const focused = s.panel.contains(document.activeElement) ? document.activeElement.dataset.day : "";
+        grid.paint({ month: shown, selected: state.day });
+        if (focused) s.panel.querySelector(`.mday[data-day="${focused}"]`)?.focus();
+      } catch (err) {
+        if (err instanceof SignedOut) expired(err);
+      }
+    }
+    const s = sheet("Pick a day", h("div", { class: "picker" }, grid.root, legend, goToday));
+    paint();
+    grid.focus();
+  }
+
+  async function nextNeeding(after) {
+    let start = weekOf(dayKey(after.starts_at));
+    for (let i = 0; i < 6; i += 1) {
+      const got = await fetchRange("calendar-rides", start, 7, { status: "unassigned" });
+      const hit = got.rows.find((r) => r.needs_driver && legKey(r) !== legKey(after) && (!quick || !quick.done.has(legKey(r)))
+        && (r.starts_at > after.starts_at || (r.starts_at === after.starts_at && legKey(r) > legKey(after))));
+      if (hit) return hit;
+      start = shiftDay(start, 7);
+    }
+    return null;
+  }
+
+  function quickHint(panel, b, leg, drivers) {
+    const pickerEl = panel.querySelector(".assign");
+    const chooser = pickerEl && pickerEl.querySelector("select");
+    if (!chooser || panel.querySelector(".quick__hint")) return;
+    const hint = h("p", { class: "quick__hint", "aria-live": "polite" });
+    pickerEl.after(hint);
+    const show = () => {
+      const d = drivers.find((x) => x.id === chooser.value);
+      if (!d) {
+        hint.textContent = "";
+        return;
+      }
+      const clash = busyWith(d, b, leg);
+      hint.textContent = [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at))].filter(Boolean).join(". ");
+    };
+    chooser.addEventListener("change", show);
+  }
+
+  function quickRide(theLeg, needs) {
+    return h("div", { class: "quick__ride", "data-key": "q-ride" },
+      h("span", { class: "quick__time" }, h("b", {}, clock(theLeg.starts_at)), h("span", {}, keyRelative(dayKey(theLeg.starts_at)) || day(theLeg.starts_at))),
+      h("div", { class: "quick__what" },
+        h("span", { class: "quick__chip" }, calChip({ ...theLeg, needs_driver: needs })),
+        h("b", {}, theLeg.passenger || theLeg.rider || "Rider"),
+        h("span", {}, theLeg.service === "hourly" && !theLeg.to ? `${shortPlace(theLeg.from) || "Pickup"}, by the hour` : `${shortPlace(theLeg.from) || "Pickup"} to ${shortPlace(theLeg.to) || "as directed"}`),
+        h("span", { class: "muted" }, [theLeg.vehicle, theLeg.passengers ? plural(theLeg.passengers, "passenger") : "", theLeg.flight, theLeg.leg === 2 ? "Return ride" : "", `#${theLeg.ref}`].filter(Boolean).join(", "))));
+  }
+
+  async function openQuick(leg) {
+    if (quick) return;
+    const waitBar = h("span", { class: "busy-bar", "aria-hidden": "true" });
+    const holder = h("div", { class: "quick is-loading", "aria-busy": "true" }, quickRide(leg, leg.needs_driver), h("div", { class: "quick__wait", "data-key": "q-wait" }, waitBar));
+    const slow = pending(() => waitBar.classList.add("is-on"));
+    const me = { leg, shown: leg, done: new Set(), note: false, ticket: 0, painted: false };
+    quick = me;
+    const s = sheet(leg.needs_driver ? "Assign a driver" : "Ride", holder, {
+      returnTo: () => ["driver", "assign", "slot"].map((kind) => root.querySelector(`[data-focus="${kind}-${legKey(me.leg)}"]`)).find(Boolean),
+      onClose: () => {
+        if (quick === me) quick = null;
+      },
+    });
+    const heading = s.panel.querySelector(".sheet__head h2");
+    me.close = s.close;
+    me.panel = s.panel;
+    async function paint({ focus = "", swapIn = false } = {}) {
+      const ticket = (me.ticket += 1);
+      const [b, drivers, next] = await Promise.all([
+        api("booking", { id: me.leg.booking_id }),
+        driverOptions().catch((err) => {
+          if (err instanceof SignedOut) throw err;
+          return [];
+        }),
+        nextNeeding(me.leg).catch(() => null),
+      ]);
+      if (ticket !== me.ticket || !s.panel.isConnected) return;
+      if (holder.classList.contains("is-loading")) {
+        await slow();
+        holder.classList.remove("is-loading");
+        holder.removeAttribute("aria-busy");
+        if (!s.panel.isConnected) return;
+      }
+      const theLeg = b.legs.find((l) => l.leg === me.leg.leg) || b.legs[0];
+      me.shown = theLeg;
+      if (theLeg.assignment_id) me.done.add(legKey(me.leg));
+      heading.textContent = theLeg.assignment_id || b.state !== "confirmed" ? "Ride" : "Assign a driver";
+      const kids = [
+        quickRide(theLeg, !theLeg.assignment_id && Date.parse(theLeg.starts_at) >= Date.now() - 2 * 3600000),
+        me.note ? h("p", { class: "notice notice--info quick__note", "data-key": "q-note", role: "status" }, icon("alert"), h("span", {}, "Assigned by someone else just now.")) : null,
+        legPanel(b, theLeg, drivers, refresh),
+        h("div", { class: "quick__foot", "data-key": "q-foot" },
+          h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}` }, "Open booking", icon("arrow")),
+          next
+            ? h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": "quick-next", onclick: () => goNext(next) }, `Next without a driver, ${keyRelative(dayKey(next.starts_at)) || day(next.starts_at)} ${time(next.starts_at)}`)
+            : h("button", { class: "btn btn--quiet btn--sm", type: "button", disabled: true, "data-focus": "quick-next" }, "No more rides need a driver")),
+      ].filter(Boolean);
+      const first = !me.painted;
+      me.painted = true;
+      if (swapIn) {
+        fill(holder, kids);
+        if (swapIn) restart(holder, "quick--swap");
+      } else {
+        const out = { added: [], removed: [], replaced: [], kept: [] };
+        flip(holder.querySelectorAll(".quick__foot, .quick__note"), () => reconcile(holder, kids, out));
+        for (const [prev, nextEl] of out.replaced) {
+          if (!nextEl.matches(".leg")) continue;
+          if (!prev.querySelector(".person")) for (const el of nextEl.querySelectorAll(":scope > .person, :scope > .stepper, :scope > .leg__actions")) el.classList.add("row-in");
+          const was = prev.querySelector(".leg__head .chip");
+          const now = nextEl.querySelector(".leg__head .chip");
+          if (was && now && was.textContent !== now.textContent) now.classList.add("chip-in");
+        }
+        for (const node of out.added) node.classList.add("row-in");
+      }
+      quickHint(holder, b, theLeg, drivers);
+      const target = (focus && holder.querySelector(focus)) || null;
+      if (target) target.focus();
+      else if (first || swapIn) (holder.querySelector(".assign select") || holder.querySelector(".leg [data-focus]") || holder.querySelector(".quick__foot a"))?.focus();
+    }
+    async function refresh({ focus = "" } = {}) {
+      try {
+        await paint({ focus });
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        toast(errorText(err), { warn: true });
+      }
+      quiet();
+    }
+    async function goNext(next) {
+      me.leg = next;
+      me.note = false;
+      await select(dayKey(next.starts_at), { instant: true });
+      try {
+        await paint({ swapIn: true });
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        toast(errorText(err), { warn: true });
+      }
+    }
+    me.sync = async (fresh) => {
+      if (!fresh || !s.panel.isConnected || s.panel.querySelector('[aria-busy="true"]')) return;
+      const shown = me.shown;
+      if (!shown || (fresh.assignment_id === shown.assignment_id && fresh.status === shown.status && fresh.state === shown.state)) return;
+      if (!shown.assignment_id && fresh.assignment_id) me.note = true;
+      try {
+        await paint();
+      } catch (err) {
+        if (err instanceof SignedOut) expired(err);
+      }
+    };
+    try {
+      await paint();
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      s.close({ silent: true });
+      if (quick === me) quick = null;
+      toast(errorText(err), { warn: true });
+    }
+  }
+
+  async function quiet({ retry = false } = {}) {
+    if (!isAlive() || refreshing || (document.hidden && !retry)) return;
+    refreshing = true;
+    const key = state.day;
+    const before = needsOf(key, countsFor(key));
+    try {
+      if (state.today !== todayKey()) state.today = todayKey();
+      const [week] = await Promise.all([weekFor(key, { fresh: true }), loadMonth({ fresh: true }).catch((err) => {
+        if (err instanceof SignedOut) throw err;
+        return false;
+      })]);
+      if (!isAlive() || weekOf(state.day) !== week.start) return;
+      state.week = week;
+      state.error = null;
+      state.failedAt = null;
+      state.loadedAt = new Date();
+      paintAll({ how: "patch" });
+      if (quick && quick.sync) quick.sync(week.rows.find((r) => legKey(r) === legKey(quick.leg)));
+      const after = needsOf(state.day, countsFor(state.day));
+      if (after !== before && state.day === key) say(after ? `${needText(after)} on ${fmt(keyFormats.long, key)}.` : `Every ride on ${fmt(keyFormats.long, key)} has a driver.`);
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      if (!isAlive()) return;
+      state.failedAt = new Date();
+      if (!state.week) state.error = err;
+      paintNotes();
+      if (!state.week) paintAll({ how: "fill" });
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  async function retry() {
+    state.error = null;
+    try {
+      const week = await weekFor(state.day, { fresh: true });
+      if (!isAlive()) return;
+      state.week = week;
+      state.loadedAt = new Date();
+      await loadMonth().catch(() => false);
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      state.error = err;
+    }
+    if (isAlive()) paintAll({ how: "fill" });
+  }
+
+  async function ready() {
+    const start = weekOf(state.day);
+    const [week, month] = await Promise.allSettled([fetchRange("calendar-rides", start, 7), fetchRange("calendar", weekOf(monthOf(state.day)), 42)]);
+    if (week.status === "rejected" && week.reason instanceof SignedOut) throw week.reason;
+    if (month.status === "rejected" && month.reason instanceof SignedOut) throw month.reason;
+    if (week.status === "fulfilled") {
+      state.week = { start, ...week.value };
+      state.loadedAt = new Date();
+    } else state.error = week.reason;
+    if (month.status === "fulfilled") state.month = { start: weekOf(monthOf(state.day)), counts: month.value.counts };
+    paintAll({ how: "fill" });
+  }
+
+  async function reload() {
+    store.clear();
+    miniCounts.clear();
+    const stop = pending(() => {
+      main.classList.add("is-stale");
+      main.setAttribute("aria-busy", "true");
+      hooks.busy(true);
+    });
+    const mine = (tickets.week += 1);
+    try {
+      const [week] = await Promise.all([weekFor(state.day), loadMonth().catch((err) => {
+        if (err instanceof SignedOut) throw err;
+        return false;
+      })]);
+      await stop();
+      if (mine !== tickets.week || !isAlive()) return;
+      state.week = week;
+      state.error = null;
+      state.failedAt = null;
+      state.loadedAt = new Date();
+      paintAll({ how: "patch" });
+      prefetch();
+    } catch (err) {
+      await stop();
+      if (err instanceof SignedOut) return expired(err);
+      if (mine !== tickets.week || !isAlive()) return;
+      toast(errorText(err), { warn: true });
+    } finally {
+      if (mine === tickets.week) {
+        main.classList.remove("is-stale");
+        main.removeAttribute("aria-busy");
+        hooks.busy(false);
+      }
+    }
+  }
+
+  function mounted() {
+    if (!isAlive()) return;
+    placeDock();
+    app.append(dock);
+    thumbs.observe(rangeSeg);
+    if ("IntersectionObserver" in window) {
+      const watch = new IntersectionObserver(([entry]) => {
+        stuck = !entry.isIntersecting && entry.boundingClientRect.top < 200;
+        stripWrap.classList.toggle("is-stuck", stuck);
+        placeDock();
+      }, { rootMargin: `-${Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 56) + 1}px 0px 0px 0px` });
+      watch.observe(sentinel);
+      cleanups.push(() => watch.disconnect());
+    }
+    swipeable(strip, { onSwipe: (n, { release }) => select(shiftDay(state.day, n * 7), { announceWeek: true, onSwap: () => release(true) }) });
+    swipeable(main, { onSwipe: (n, { offset, release }) => select(shiftDay(state.day, n), { drag: offset, onSwap: release }), follow: dayBox });
+    const onKey = (event) => {
+      if (!isAlive() || !root.isConnected || event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey || typing(event.target) || openSheet()) return;
+      if (event.key !== "t" && event.key !== "T") return;
+      event.preventDefault();
+      select(todayKey(), { from: "today", focusTile: strip.contains(document.activeElement) });
+    };
+    const onWide = () => {
+      if (!isAlive()) return;
+      paintAll({ how: "fill" });
+      hooks.keep();
+    };
+    const onNet = () => isAlive() && paintNotes();
+    const vv = window.visualViewport;
+    const onViewport = () => {
+      keyboard = Boolean(vv) && vv.height < window.innerHeight * 0.75;
+      placeDock();
+    };
+    document.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    window.addEventListener("online", onNet);
+    window.addEventListener("offline", onNet);
+    if (vv) vv.addEventListener("resize", onViewport);
+    cleanups.push(() => {
+      document.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+      window.removeEventListener("online", onNet);
+      window.removeEventListener("offline", onNet);
+      if (vv) vv.removeEventListener("resize", onViewport);
+    });
+    placeStripThumb();
+    placeThumb(rangeSeg);
+    paintNotes();
+    prefetch();
+    session.refresh = () => quiet();
+    clearInterval(poll);
+    poll = setInterval(() => quiet(), 60000);
+  }
+
+  function destroy() {
+    alive = false;
+    clearTimeout(sayTimer);
+    for (const undo of cleanups.splice(0)) undo();
+    dock.remove();
+    if (quick && quick.close) quick.close({ silent: true });
+    quick = null;
+  }
+
+  return { root, ready, mounted, reload, destroy, quiet };
+}
+
+function viewSwitch(active, onPick) {
+  const group = h("div", { class: "seg seg--view", role: "group", "aria-label": "View" },
+    [["list", "List", "list"], ["calendar", "Calendar", "calendar"]].map(([value, text, glyph]) => h("button", {
+      type: "button", "aria-pressed": String(active === value), "data-value": value, "data-focus": `view-${value}`,
+      onclick: onPick ? (event) => onPick(value, event.currentTarget) : null,
+    }, icon(glyph), h("span", { class: "seg__text" }, text))),
+    h("span", { class: "seg__thumb", "aria-hidden": "true" }));
+  return group;
+}
+
+const storedView = () => (storeGet(VIEW_KEY) === "calendar" ? "calendar" : "list");
+
+async function bookingsView(ctx, { query }) {
+  const main = ctx.view;
   const pick = (value, list, fallback) => (list.some(([key]) => key === value) ? value : fallback);
-  const filters = { q: (query.get("q") || "").slice(0, 80), when: pick(query.get("when"), WINDOWS, "upcoming"), status: pick(query.get("status"), FILTERS, "any") };
+  const asked = query.get("view");
+  const filters = {
+    q: (query.get("q") || "").slice(0, 80), when: pick(query.get("when"), WINDOWS, "upcoming"), status: pick(query.get("status"), FILTERS, "any"),
+    view: query.has("when") ? "list" : asked === "calendar" || asked === "list" ? asked : storedView(),
+    day: isKey(query.get("day")) ? query.get("day") : "",
+    range: ["week", "month"].includes(query.get("range")) ? query.get("range") : storeGet(RANGE_KEY) === "month" ? "month" : "week",
+  };
   const list = h("div", { class: "results" });
   const count = h("span", { class: "count", role: "status" });
+  let head = null;
   const more = h("div", { class: "more" });
-  const view = renderToken;
+  const bar = h("span", { class: "busy-bar", "aria-hidden": "true" });
+  const body = h("div", { class: "bk-body" });
+  let cal = null;
   let rows = [];
   let total = 0;
   let ticket = 0;
-  const draw = () => {
-    count.textContent = plural(total, "ride");
+  const alive = () => ctx.mine === renderToken;
+  const nodes = () => {
     if (!rows.length) {
       const filtered = filters.q || filters.status !== "any" || filters.when !== "upcoming";
-      fill(list, filters.q
+      return [filters.q
         ? empty("No match", `Nothing found for "${filters.q}". Try a name, phone, reference, address, flight or driver.`, { glyph: "search" })
         : empty(filtered ? "No rides here" : "No upcoming rides", filtered ? "Try another filter." : "Paid bookings from the website show up here on their own.", {
           action: filtered ? h("a", { class: "btn btn--ghost btn--sm", href: "#/bookings?when=all" }, "Show all bookings") : null,
-        }));
-    } else if (!["past", "all"].includes(filters.when)) {
-      fill(list, ...dayGroups(rows));
-    } else {
-      fill(list, h("div", { class: "rides" }, rows.map((leg) => rideCard(leg, { showDay: true }))));
+        })];
     }
-    fill(more, rows.length < total
-      ? h("button", { class: "btn btn--ghost", type: "button", onclick: (event) => load(true, event.currentTarget) }, `Show more, ${total - rows.length} left`)
-      : "");
+    if (!["past", "all"].includes(filters.when)) return dayGroups(rows, { key: "b" });
+    return [h("div", { class: "rides", "data-key": "b-all" }, rows.map((leg) => rideCard(leg, { showDay: true, key: "b" })))];
   };
-  const load = async (append, button) => {
+  const moreButton = () => (rows.length < total
+    ? h("button", { class: "btn btn--ghost", type: "button", onclick: (event) => load({ append: true, button: event.currentTarget }) }, `Show more, ${total - rows.length} left`)
+    : null);
+  const idle = () => {
+    list.classList.remove("is-stale");
+    list.removeAttribute("aria-busy");
+    bar.classList.remove("is-on");
+  };
+  const settle = () => {
+    count.textContent = plural(total, "ride");
+    fill(more, moreButton());
+    idle();
+    watchLive(list);
+  };
+  const failed = (err) => [empty("Could not load bookings", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") })];
+  const ask = (offset) => api("bookings", { q: filters.q, when: filters.when, status: filters.status, offset });
+  const load = async ({ append = false, button = null, quiet = false } = {}) => {
     const mine = ++ticket;
-    if (button) {
-      button.disabled = true;
-      button.classList.add("is-busy");
-    }
-    if (!append) {
-      list.setAttribute("aria-busy", "true");
-      fill(list, rideBones(3));
-    }
+    const release = button ? busy(button) : null;
+    if (!append) list.setAttribute("aria-busy", "true");
+    const dim = append || quiet ? null : pending(() => {
+      list.classList.add("is-stale");
+      bar.classList.add("is-on");
+    });
     try {
       const shown = rows.length;
-      const page = await api("bookings", { ...filters, offset: append ? rows.length : 0 });
-      if (mine !== ticket) return;
+      const page = await ask(append ? rows.length : 0);
+      if (dim) await dim();
+      if (release) await release({ reset: false });
+      if (mine !== ticket || !alive() || filters.view !== "list") return;
+      const known = quiet ? hrefs(list) : null;
       rows = append ? rows.concat(page.rows) : page.rows;
       total = page.total;
-      list.removeAttribute("aria-busy");
-      draw();
-      if (append) list.querySelectorAll(".ride")[shown]?.focus();
+      if (append) {
+        patch(list, nodes(), {
+          vt: false,
+          after: () => {
+            settle();
+            list.querySelectorAll(".ride")[shown]?.focus();
+          },
+        });
+      } else patch(list, nodes(), { known, after: settle });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
-      if (mine !== ticket) return;
-      list.removeAttribute("aria-busy");
+      if (dim) await dim();
+      if (release) await release();
+      if (mine !== ticket || !alive()) return;
       if (append) {
         toast(errorText(err), { warn: true });
-        draw();
-      } else {
-        fill(list, empty("Could not load bookings", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load(false) }, "Try again") }));
-      }
+        idle();
+      } else patch(list, failed(err), { after: idle });
     }
   };
   const keep = () => {
-    const params = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value && !(key === "when" && value === "upcoming") && !(key === "status" && value === "any")));
+    if (route().parts.join("/") !== "bookings") return;
+    const entries = [];
+    const calendarView = filters.view === "calendar";
+    if (calendarView) entries.push(["view", "calendar"]);
+    else if (storedView() === "calendar") entries.push(["view", "list"]);
+    if (filters.q) entries.push(["q", filters.q]);
+    if (!calendarView && filters.when !== "upcoming") entries.push(["when", filters.when]);
+    if (filters.status !== "any") entries.push(["status", filters.status]);
+    if (calendarView && filters.day && filters.day !== todayKey()) entries.push(["day", filters.day]);
+    if (calendarView && filters.range === "month" && wide.matches) entries.push(["range", "month"]);
+    const params = new URLSearchParams(entries);
     session.list = `#/bookings${params.size ? `?${params}` : ""}`;
     history.replaceState(null, "", session.list);
   };
-  keep();
+  const reload = () => (filters.view === "calendar" && cal ? cal.reload() : load());
   let timer = 0;
   const clear = h("button", { class: "icon-btn search__clear", type: "button", "aria-label": "Clear search", hidden: !filters.q }, icon("close"));
   const search = h("input", {
@@ -956,10 +2796,10 @@ async function bookingsView(main, query) {
       clear.hidden = !event.target.value;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (view !== renderToken) return;
+        if (!alive() || route().parts.join("/") !== "bookings") return;
         filters.q = event.target.value.trim().slice(0, 80);
         keep();
-        load(false);
+        reload();
       }, 250);
     },
     onkeydown: (event) => {
@@ -975,29 +2815,182 @@ async function bookingsView(main, query) {
     clearTimeout(timer);
     filters.q = "";
     keep();
-    load(false);
+    reload();
     search.focus();
   });
-  const segment = (key, options, cls, label) => h("div", { class: cls, role: "group", "aria-label": label },
-    options.map(([value, text]) => h("button", {
-      type: "button", "aria-pressed": String(filters[key] === value),
-      onclick: (event) => {
-        if (filters[key] === value) return;
-        filters[key] = value;
-        for (const sibling of event.currentTarget.parentElement.children) sibling.setAttribute("aria-pressed", String(sibling === event.currentTarget));
-        keep();
-        load(false);
-      },
-    }, key === "status" && value !== "any" ? h("i", { class: `swatch swatch--${value}`, "aria-hidden": "true" }) : null, text)));
-  fill(main,
-    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Website bookings"), h("h1", { class: "title", tabindex: "-1" }, "Bookings")), count),
-    h("div", { class: "toolbar" },
-      h("form", { class: "search", role: "search", onsubmit: (event) => event.preventDefault() }, icon("search"), search, clear),
-      h("div", { class: "filters" },
-        segment("when", WHEN.some(([key]) => key === filters.when) ? WHEN : [...WHEN, WINDOWS.find(([key]) => key === filters.when)], "seg", "When"),
-        segment("status", FILTERS, "pills", "Status"))),
-    list, more);
-  await load(false);
+  const groups = {};
+  const choose = (key, value) => {
+    if (filters[key] === value) return false;
+    filters[key] = value;
+    const group = groups[key];
+    for (const sibling of group.querySelectorAll("button")) sibling.setAttribute("aria-pressed", String(sibling.dataset.value === value));
+    placeThumb(group);
+    return true;
+  };
+  const segment = (key, options, className, label) => {
+    const group = h("div", { class: className, role: "group", "aria-label": label },
+      options.map(([value, text]) => h("button", {
+        type: "button", "aria-pressed": String(filters[key] === value), "data-value": value,
+        onclick: () => {
+          if (!choose(key, value)) return;
+          keep();
+          if (key === "when") load();
+          else reload();
+        },
+      }, key === "status" && value !== "any" ? h("i", { class: `swatch swatch--${value}`, "aria-hidden": "true" }) : null, text)),
+      className === "seg" ? h("span", { class: "seg__thumb", "aria-hidden": "true" }) : null);
+    groups[key] = group;
+    return group;
+  };
+  const whenSeg = segment("when", WHEN.some(([key]) => key === filters.when) ? WHEN : [...WHEN, WINDOWS.find(([key]) => key === filters.when)], "seg", "When");
+  const pills = segment("status", FILTERS, "pills", "Status");
+  const toolbar = h("div", { class: "toolbar" },
+    h("form", { class: "search", role: "search", onsubmit: (event) => event.preventDefault() }, icon("search"), search, clear),
+    h("div", { class: "filters" }, whenSeg, pills),
+    bar);
+  const hooks = {
+    alive,
+    keep,
+    busy: (on) => bar.classList.toggle("is-on", on),
+    setStatus: (value) => {
+      if (!choose("status", value)) return;
+      keep();
+      reload();
+    },
+    clearAll: () => {
+      const searched = Boolean(filters.q);
+      choose("status", "any");
+      search.value = "";
+      clear.hidden = true;
+      clearTimeout(timer);
+      filters.q = "";
+      keep();
+      reload();
+      if (searched) search.blur();
+    },
+  };
+  const switcher = viewSwitch(filters.view, (value) => {
+    if (filters.view === value) return;
+    filters.view = value;
+    storeSet(VIEW_KEY, value);
+    for (const button of switcher.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.value === value));
+    placeThumb(switcher);
+    keep();
+    show({ animate: true });
+  });
+  const swapBody = (update) => {
+    if (!canMove() || !body.isConnected) {
+      update();
+      if (body.isConnected) restart(body, "bk-body--in");
+      return;
+    }
+    body.style.setProperty("view-transition-name", "swap-area");
+    const vt = swap(update, ["view"]);
+    const clean = () => {
+      body.style.removeProperty("view-transition-name");
+      if (!body.getAttribute("style")) body.removeAttribute("style");
+    };
+    if (vt) vt.finished.catch(() => {}).then(clean);
+    else clean();
+  };
+  const scrollToDay = (key) => {
+    const target = [...list.querySelectorAll(".ride")].find((a) => {
+      const id = a.getAttribute("href").split("/").pop();
+      const leg = rows.find((r) => r.booking_id === id);
+      return leg && dayKey(leg.starts_at) >= key;
+    });
+    if (target) target.scrollIntoView({ block: "start" });
+  };
+  async function show({ animate = false } = {}) {
+    const calendarView = filters.view === "calendar";
+    whenSeg.hidden = calendarView;
+    count.hidden = calendarView;
+    if (head) head.classList.toggle("page-head--cal", calendarView);
+    toolbar.classList.toggle("toolbar--cal", calendarView);
+    clearInterval(poll);
+    poll = 0;
+    if (calendarView) {
+      const next = calendar(filters, hooks);
+      const stop = animate ? pending(() => {
+        body.classList.add("is-stale");
+        bar.classList.add("is-on");
+      }) : null;
+      const unstale = () => {
+        body.classList.remove("is-stale");
+        bar.classList.remove("is-on");
+      };
+      try {
+        await next.ready();
+      } catch (err) {
+        if (stop) await stop();
+        unstale();
+        next.destroy();
+        if (err instanceof SignedOut) return expired(err);
+        throw err;
+      }
+      if (stop) await stop();
+      unstale();
+      if (!alive() || filters.view !== "calendar") return next.destroy();
+      if (cal) cal.destroy();
+      cal = next;
+      session.teardown = () => next.destroy();
+      if (!animate) return fill(body, next.root);
+      swapBody(() => {
+        fill(body, next.root);
+        next.mounted();
+      });
+      return;
+    }
+    if (cal) {
+      cal.destroy();
+      cal = null;
+      session.teardown = null;
+    }
+    session.refresh = () => load({ quiet: true });
+    const day = filters.day;
+    const dim = animate ? pending(() => {
+      body.classList.add("is-stale");
+      bar.classList.add("is-on");
+    }) : null;
+    try {
+      const page = await ask(0);
+      if (dim) await dim();
+      if (!alive() || filters.view !== "list") return;
+      rows = page.rows;
+      total = page.total;
+      fill(list, nodes());
+      count.textContent = plural(total, "ride");
+      fill(more, moreButton());
+    } catch (err) {
+      if (dim) await dim();
+      if (err instanceof SignedOut) return expired(err);
+      if (!alive()) return;
+      fill(list, failed(err));
+    }
+    body.classList.remove("is-stale");
+    bar.classList.remove("is-on");
+    const put = () => {
+      fill(body, list, more);
+      watchLive(list);
+      if (animate && filters.when === "all" && day) scrollToDay(day);
+    };
+    if (animate) swapBody(put);
+    else put();
+  }
+  keep();
+  await show();
+  if (!alive()) return;
+  head = h("div", { class: cls("page-head", filters.view === "calendar" && "page-head--cal") }, h("div", {}, h("span", { class: "eyebrow" }, h("span", { class: "eyebrow__label" }, "Website bookings"), count), h("h1", { class: "title", tabindex: "-1" }, "Bookings")), h("div", { class: "page-head__side" }, switcher));
+  fill(main, head, toolbar, body);
+  await commit(ctx, () => {
+    watchLive(main);
+    for (const group of [switcher, whenSeg]) {
+      thumbs.observe(group);
+      placeThumb(group);
+    }
+    if (cal) cal.mounted();
+  });
+  if (filters.view === "list") session.refresh = () => load({ quiet: true });
 }
 
 function facts(entries) {
@@ -1052,19 +3045,19 @@ function linkSheet(result, { returnTo } = {}) {
 function confirmSheet(title, text, action, label, danger, returnTo) {
   const yes = h("button", { class: danger ? "btn btn--danger" : "btn", type: "button", "data-autofocus": true }, label);
   const error = h("p", { class: "error-text", role: "alert" });
-  const s = sheet(title, [h("p", {}, text), error, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now"))], { returnTo });
+  const s = sheet(title, [h("p", {}, text), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")), error], { returnTo });
   yes.addEventListener("click", async () => {
-    yes.disabled = true;
-    yes.classList.add("is-busy");
+    error.textContent = "";
+    const release = busy(yes);
     try {
       const after = await action();
+      await release({ reset: false });
       s.close();
       if (typeof after === "function") after();
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
+      await release();
       error.textContent = errorText(err);
-      yes.disabled = false;
-      yes.classList.remove("is-busy");
     }
   });
 }
@@ -1128,7 +3121,7 @@ function askSheet(title, text, label, onYes) {
 function legPanel(b, leg, drivers, refresh) {
   const label = leg.leg === 2 ? "Return" : b.service === "hourly" ? "Start" : "Pickup";
   const head = h("div", { class: "leg__head" }, h("div", {}, h("span", { class: "eyebrow" }, label), h("b", {}, when(leg.starts_at))), statusChip(leg));
-  const box = h("div", { class: "leg", "data-leg": leg.leg }, head);
+  const box = h("div", { class: "leg", "data-leg": leg.leg, "data-key": `leg-${leg.leg}` }, head);
   if (b.state !== "confirmed") {
     box.append(h("p", { class: "small muted" }, "This booking was refunded. No driver is needed."));
     return box;
@@ -1137,11 +3130,11 @@ function legPanel(b, leg, drivers, refresh) {
   const error = h("p", { class: "error-text", role: "alert" });
   const run = async (button, work) => {
     error.textContent = "";
-    button.disabled = true;
-    button.classList.add("is-busy");
+    const release = busy(button);
     try {
-      await work();
+      await work(() => release({ reset: false }));
     } catch (err) {
+      await release({ reset: false });
       if (err instanceof SignedOut) return expired(err);
       if (err.code === "driver-unavailable") {
         cache.drivers = null;
@@ -1150,8 +3143,7 @@ function legPanel(b, leg, drivers, refresh) {
       }
       error.textContent = errorText(err);
     }
-    button.disabled = false;
-    button.classList.remove("is-busy");
+    await release();
   };
   const linkTarget = () => document.querySelector(`.leg[data-leg="${leg.leg}"] [data-link]`);
   const checked = (go) => (select, button) => {
@@ -1167,14 +3159,15 @@ function legPanel(b, leg, drivers, refresh) {
     }
     go(select, button);
   };
-  const assign = checked((select, button) => run(button, async () => {
+  const assign = checked((select, button) => run(button, async (settle) => {
     const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value });
+    await settle();
     cache.drivers = null;
     toast(result.unchanged ? "Same driver kept" : leg.assignment_id ? "Driver changed" : "Driver assigned");
     refreshBadge();
     await refresh({ focus: `[data-focus="leg${leg.leg}-${links ? "link" : "next"}"]` });
   }));
-  const assignLink = checked((select, button) => run(button, async () => {
+  const assignLink = checked((select, button) => run(button, async (settle) => {
     const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value });
     cache.drivers = null;
     refreshBadge();
@@ -1186,6 +3179,7 @@ function legPanel(b, leg, drivers, refresh) {
       if (err instanceof SignedOut) throw err;
       failed = err;
     }
+    await settle();
     await refresh({ focus: `[data-focus="leg${leg.leg}-link"]` });
     if (made) linkSheet(made, { returnTo: linkTarget });
     else toast(`Driver assigned. ${errorText(failed)}`, { warn: true });
@@ -1200,7 +3194,7 @@ function legPanel(b, leg, drivers, refresh) {
   box.append(
     h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(leg.driver)),
       h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"))),
-    stepper(leg.status, stepTimes(b.events, leg.assignment_id)));
+    stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`));
   if (leg.status === "completed") {
     box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link is closed and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")));
     return box;
@@ -1208,21 +3202,25 @@ function legPanel(b, leg, drivers, refresh) {
   const blocked = state === "driver-off" || state === "unclosed";
   const next = STEPS[STEPS.indexOf(leg.status) + 1];
   const linkButton = links && !blocked && h("button", { class: leg.link_issued_at ? "btn btn--ghost" : "btn", type: "button", "data-link": "", "data-focus": `leg${leg.leg}-link` }, icon("link"), leg.link_issued_at ? "New driver link" : "Make driver link");
-  if (linkButton) linkButton.addEventListener("click", () => run(linkButton, async () => {
+  if (linkButton) linkButton.addEventListener("click", () => run(linkButton, async (settle) => {
     const result = await api("link", { assignment: leg.assignment_id });
+    await settle();
     linkSheet(result, { returnTo: linkTarget });
     refresh({ quiet: true });
   }));
   const nextButton = !blocked && next && next !== "completed" ? h("button", { class: leg.link_issued_at || !links ? "btn" : "btn btn--ghost", type: "button", "data-focus": `leg${leg.leg}-next` }, `Mark ${STATUS[next].toLowerCase()}`) : null;
-  if (nextButton) nextButton.addEventListener("click", () => run(nextButton, async () => {
+  if (nextButton) nextButton.addEventListener("click", () => run(nextButton, async (settle) => {
     const result = await api("status", { assignment: leg.assignment_id, status: next });
+    await settle();
     toast(result.unchanged ? `Already ${(STATUS[result.status] || "").toLowerCase()}` : `Marked ${STATUS[next].toLowerCase()}`);
     await refresh({ focus: `[data-focus="leg${leg.leg}-next"]` });
   }));
   const finish = state === "driver-off" ? null : h("button", { class: next === "completed" || state === "unclosed" ? "btn" : "btn btn--quiet", type: "button", "data-focus": `leg${leg.leg}-finish`, onclick: () => confirmSheet("Complete this ride?", links && state !== "unclosed" ? "The driver link stops working right away. The trip stays in the history." : "The trip stays in the history.", async () => {
     await api("status", { assignment: leg.assignment_id, status: "completed" });
-    toast("Ride completed");
-    await refresh();
+    return () => {
+      toast("Ride completed");
+      refresh();
+    };
   }, "Ride completed", false, legFocus(leg.leg)) }, "Complete ride");
   const stateNote = {
     "driver-off": links ? "This driver is turned off and cannot open a link. Change the driver." : "This driver is turned off. Change the driver.",
@@ -1232,20 +3230,22 @@ function legPanel(b, leg, drivers, refresh) {
     ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It stops at Ride Completed, or ${when(leg.access_ends_at)} at the latest. A new link stops the old one.`
     : "Make a link, then send it to the driver on WhatsApp. It works for this ride only.";
   const warning = blocked ? "" : alertFor(leg);
-  const changeBox = h("div", { class: "change", hidden: true }, picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink));
+  const changeBox = revealBox(h("div", { class: "change" }, picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink)));
   const changeToggle = h("button", { class: "link small", type: "button", "aria-expanded": "false" }, "Change driver");
   changeToggle.addEventListener("click", () => {
-    const opening = changeBox.hidden;
-    changeBox.hidden = !opening;
+    const opening = changeBox.hidden || !changeBox.classList.contains("is-open");
+    reveal(changeBox, opening);
     changeToggle.setAttribute("aria-expanded", String(opening));
-    if (opening) changeBox.querySelector("select, a")?.focus();
+    if (opening) changeBox.querySelector("select, a")?.focus({ preventScroll: true });
   });
   const takeOff = h("button", { class: "link link--quiet small", type: "button", onclick: () => confirmSheet("Take this driver off?", links ? "Their link stops working. You can assign someone else after." : "You can assign someone else after.", async () => {
     await api("unassign", { assignment: leg.assignment_id });
     cache.drivers = null;
-    toast("Driver taken off");
-    refreshBadge();
-    await refresh();
+    return () => {
+      toast("Driver taken off");
+      refreshBadge();
+      refresh();
+    };
   }, "Take off", true, legFocus(leg.leg)) }, "Take driver off");
   box.append(...[
     warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
@@ -1283,37 +3283,63 @@ function paymentCard(m) {
       m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null));
 }
 
-async function bookingView(main, id, { quiet = false } = {}) {
-  if (!quiet) {
-    loading(main, { rides: 2 });
-    cache.drivers = null;
+function patchDetail(root, kids, { focus = "", key = "" } = {}) {
+  const out = { added: [], removed: [], replaced: [], kept: [] };
+  flip(root.querySelectorAll(".card, .hero"), () => reconcile(root, kids, out));
+  for (const [prev, next] of out.replaced) {
+    if (!next.matches(".leg")) continue;
+    const was = prev.querySelector(".leg__head .chip");
+    const now = next.querySelector(".leg__head .chip");
+    if (was && now && was.textContent !== now.textContent) now.classList.add("chip-in");
+    if (!prev.querySelector(".person")) for (const el of next.querySelectorAll(":scope > .person, :scope > .stepper, :scope > .leg__actions")) el.classList.add("row-in");
   }
-  const mine = renderToken;
-  const [b, drivers] = await Promise.all([api("booking", { id }), driverOptions().catch((err) => {
+  for (const [, added] of out.kept) {
+    for (const node of added) {
+      if (node.matches("svg.icon")) node.classList.add("mark-in");
+      else if (node.matches("time")) node.classList.add("chip-in");
+    }
+    for (const [el, before] of added.changed) if (el.matches(".step--now") && !/\bstep--now\b/.test(before)) el.classList.add("is-entering");
+  }
+  if (key || focus) refocus(root, key, focus, ".leg [data-focus]", ".leg a");
+  watchLive(root);
+}
+
+async function bookingView(ctx, { id }) {
+  const main = ctx.view;
+  cache.drivers = null;
+  const load = () => Promise.all([api("booking", { id }), driverOptions().catch((err) => {
     if (err instanceof SignedOut) throw err;
     return [];
   })]);
-  if (mine !== renderToken) return;
-  const refresh = async ({ quiet: soft = true, focus = "", silent = false } = {}) => {
+  const [b, drivers] = await load();
+  if (ctx.mine !== renderToken) return;
+  let ticket = 0;
+  const refresh = async ({ focus = "", silent = false } = {}) => {
+    const mine = ++ticket;
+    const key = focusKey();
     try {
-      const y = window.scrollY;
-      const key = focusKey();
-      await bookingView(main, id, { quiet: soft });
-      window.scrollTo(0, y);
-      if (key || focus) refocus(main, key, focus, ".leg [data-focus]", ".leg a");
+      const [fresh, people] = await load();
+      if (mine !== ticket || ctx.mine !== renderToken) return;
+      patchDetail(main, detailBody(fresh, people, refresh), { focus, key });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       if (!silent) toast(errorText(err), { warn: true });
     }
   };
-  if (!quiet) {
-    const tick = () => {
-      if (document.hidden || document.querySelector(".sheet-wrap") || main.querySelector(".change:not([hidden])") || [...main.querySelectorAll(".assign select")].some((el) => el.value) || mine !== renderToken) return;
-      refresh({ silent: true });
-    };
-    session.refresh = tick;
-    poll = setInterval(tick, 30000);
-  }
+  const tick = () => {
+    if (document.hidden || openSheet() || main.querySelector(".leg > .reveal:not([hidden])") || [...main.querySelectorAll(".assign select")].some((el) => el.value) || ctx.mine !== renderToken) return;
+    refresh({ silent: true });
+  };
+  fill(main, ...detailBody(b, drivers, refresh));
+  await commit(ctx, () => {
+    document.title = `Trip ${b.ref} | NYC LUX RIDE Dispatch`;
+    watchLive(main);
+  });
+  session.refresh = tick;
+  poll = setInterval(tick, 30000);
+}
+
+function detailBody(b, drivers, refresh) {
   const roundTrip = b.legs.length > 1;
   const legOf = Object.fromEntries(b.events.filter((e) => e.kind === "assigned" && e.detail).map((e) => [e.assignment_id, e.detail.leg]));
   const rider = b.passenger_name && b.passenger_name !== b.rider_name ? b.passenger_name : b.rider_name;
@@ -1324,25 +3350,24 @@ async function bookingView(main, id, { quiet = false } = {}) {
     stops.map((stop, i) => h("li", { class: "route__stop" }, h("small", {}, `Stop ${i + 1}`), place(stop))),
     b.service === "hourly" && !b.to_text ? null : h("li", {}, h("small", {}, "Drop-off"), place(b.to_text) || "As directed"));
   const contactBy = CONTACT[b.contact_by] || b.contact_by;
-  done(main);
-  fill(main,
+  return [
     h("a", { class: "back", href: session.list }, icon("chevron"), "Bookings"),
     h("div", { class: "detail" },
       h("div", { class: "stack" },
-        h("section", { class: "hero" },
+        h("section", { class: "hero", "data-key": "hero" },
           h("div", {}, h("span", { class: "eyebrow" }, `Trip ${b.ref}`), h("h1", { class: "hero__when", tabindex: "-1" }, when(b.pickup_at)), h("p", { class: "hero__sub" }, [serviceText(b), b.vehicle_name].filter(Boolean).join(", "))),
           h("div", { class: "chips" },
             b.state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded") : h("span", { class: "chip" }, icon("check"), "Paid"),
             roundTrip ? h("span", { class: "chip" }, "Round trip") : null,
             b.short_notice ? h("span", { class: "chip" }, icon("clock"), "Short notice") : null,
             b.livemode ? null : h("span", { class: "chip" }, "Test booking"))),
-        h("section", { class: "card", "aria-labelledby": "h-driver" },
+        h("section", { class: "card", "aria-labelledby": "h-driver", "data-key": "driver" },
           h("div", { class: "card__head" }, h("h2", { id: "h-driver" }, roundTrip ? "Drivers" : "Driver")),
           h("div", { class: "card__pad" }, b.legs.map((leg) => legPanel(b, leg, drivers, refresh)))),
-        h("section", { class: "card", "aria-labelledby": "h-route" },
+        h("section", { class: "card", "aria-labelledby": "h-route", "data-key": "route" },
           h("div", { class: "card__head" }, h("h2", { id: "h-route" }, "Route"), h("a", { class: "btn btn--quiet btn--sm", href: mapsUrl(b.from_text, b.to_text || b.from_text, stops), target: "_blank", rel: "noopener noreferrer" }, icon("pin"), "Map")),
           h("div", { class: "card__pad" }, routeList)),
-        h("section", { class: "card", "aria-labelledby": "h-rider" },
+        h("section", { class: "card", "aria-labelledby": "h-rider", "data-key": "rider" },
           h("div", { class: "card__head" }, h("h2", { id: "h-rider" }, "Rider"), contactBy ? h("span", { class: "small muted" }, `Prefers ${contactBy}`) : null),
           h("div", { class: "card__pad stack stack--tight" },
             h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(rider)),
@@ -1350,7 +3375,7 @@ async function bookingView(main, id, { quiet = false } = {}) {
                 b.passenger_name && b.passenger_name !== b.rider_name ? h("span", {}, `Booked by ${b.rider_name}`) : null)),
             h("div", { class: "contact" }, contactButtons(riderPhone, riderPhone),
               b.rider_email ? h("a", { class: "btn btn--ghost btn--sm", href: `mailto:${b.rider_email}` }, icon("mail"), "Email") : null))),
-        h("section", { class: "card", "aria-labelledby": "h-trip" },
+        h("section", { class: "card", "aria-labelledby": "h-trip", "data-key": "trip" },
           h("div", { class: "card__head" }, h("h2", { id: "h-trip" }, "Trip details")),
           h("div", { class: "card__pad stack stack--tight" },
             facts([
@@ -1361,10 +3386,10 @@ async function bookingView(main, id, { quiet = false } = {}) {
             b.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, b.notes)) : null))),
       h("div", { class: "detail__side" },
         paymentCard(b.money),
-        h("section", { class: "card", "aria-labelledby": "h-activity" },
+        h("section", { class: "card", "aria-labelledby": "h-activity", "data-key": "activity" },
           h("div", { class: "card__head" }, h("h2", { id: "h-activity" }, "Activity"), h("span", { class: "count" }, plural(b.events.length, "entry", "entries"))),
-          h("div", { class: "card__pad" }, h("ol", { class: "timeline" }, [...b.events].reverse().map((e) => eventRow(e, roundTrip, legOf))))))));
-  document.title = `Trip ${b.ref} | NYC LUX RIDE Dispatch`;
+          h("div", { class: "card__pad" }, h("ol", { class: "timeline" }, [...b.events].reverse().map((e) => eventRow(e, roundTrip, legOf))))))),
+  ];
 }
 
 function tlcChip(d) {
@@ -1376,7 +3401,7 @@ function tlcChip(d) {
 }
 
 function driverCard(d) {
-  return h("a", { class: `persona${d.active ? "" : " persona--off"}`, href: `#/driver/${d.id}` },
+  return h("a", { class: `persona${d.active ? "" : " persona--off"}`, href: `#/driver/${d.id}`, "data-key": `driver-${d.id}` },
     h("div", { class: "person" }, h("span", { class: `avatar avatar--lg${d.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(d.name)),
       h("div", {}, h("b", {}, d.name), h("span", { class: "num" }, phoneText(d.phone)), h("span", { class: "num" }, `TLC ${d.tlc_license}`))),
     h("div", { class: "chips" },
@@ -1389,23 +3414,26 @@ function driverCard(d) {
       d.next ? h("span", {}, "Next ", h("b", {}, `${shortWhen(d.next.starts_at)} ${time(d.next.starts_at)}`)) : h("span", {}, "No rides booked")));
 }
 
-async function driversView(main, query) {
-  const showAll = query.get("all") === "1";
+async function driversView(ctx, { query }) {
+  const main = ctx.view;
+  let showAll = query.get("all") === "1";
   const filters = { q: (query.get("q") || "").slice(0, 80) };
-  loading(main, { rides: 3 });
-  const mine = renderToken;
   const grid = h("div", { class: "people" });
   const count = h("span", { class: "count", role: "status" });
-  const draw = (list) => {
-    count.textContent = plural(list.length, "driver");
-    fill(grid, ...(list.length
-      ? list.map(driverCard)
-      : [empty(filters.q ? "No driver found" : showAll ? "No drivers yet" : "No active drivers", filters.q ? `Nothing found for "${filters.q}". Try a name, phone or TLC number.` : "Add a driver once. Their profile stays for every booking.", {
-        glyph: "chauffeur",
-        action: filters.q ? null : h("a", { class: "btn", href: "#/drivers/new" }, icon("plus"), "Add driver"),
-      })]));
+  const bar = h("span", { class: "busy-bar", "aria-hidden": "true" });
+  const cards = (list) => (list.length
+    ? list.map(driverCard)
+    : [empty(filters.q ? "No driver found" : showAll ? "No drivers yet" : "No active drivers", filters.q ? `Nothing found for "${filters.q}". Try a name, phone or TLC number.` : "Add a driver once. Their profile stays for every booking.", {
+      glyph: "chauffeur",
+      action: filters.q ? null : h("a", { class: "btn", href: "#/drivers/new" }, icon("plus"), "Add driver"),
+    })]);
+  const idle = () => {
+    grid.classList.remove("is-stale");
+    grid.removeAttribute("aria-busy");
+    bar.classList.remove("is-on");
   };
   const keep = () => {
+    if (route().parts.join("/") !== "drivers") return;
     const params = new URLSearchParams();
     if (filters.q) params.set("q", filters.q);
     if (showAll) params.set("all", "1");
@@ -1414,12 +3442,27 @@ async function driversView(main, query) {
   let ticket = 0;
   const load = async () => {
     const mineSearch = ++ticket;
+    grid.setAttribute("aria-busy", "true");
+    const dim = pending(() => {
+      grid.classList.add("is-stale");
+      bar.classList.add("is-on");
+    });
     try {
       const list = await api("drivers", { q: filters.q, all: showAll });
-      if (mineSearch === ticket) draw(list);
+      await dim();
+      if (mineSearch !== ticket || ctx.mine !== renderToken) return;
+      patch(grid, cards(list), {
+        after: () => {
+          count.textContent = plural(list.length, "driver");
+          idle();
+          watchLive(grid);
+        },
+      });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
-      if (mineSearch === ticket) fill(grid, empty("Could not load drivers", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") }));
+      await dim();
+      if (mineSearch !== ticket || ctx.mine !== renderToken) return;
+      patch(grid, [empty("Could not load drivers", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") })], { after: idle });
     }
   };
   let timer = 0;
@@ -1428,16 +3471,24 @@ async function driversView(main, query) {
     oninput: (event) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (mine !== renderToken) return;
+        if (ctx.mine !== renderToken || route().parts.join("/") !== "drivers") return;
         filters.q = event.target.value.trim().slice(0, 80);
         keep();
         load();
       }, 250);
     },
   });
+  const toggle = h("input", { type: "checkbox", class: "switch", role: "switch", checked: showAll, onchange: (event) => {
+    clearTimeout(timer);
+    filters.q = search.value.trim().slice(0, 80);
+    showAll = event.target.checked;
+    keep();
+    load();
+  } });
   const list = await api("drivers", { q: filters.q, all: showAll });
-  if (mine !== renderToken) return;
-  done(main);
+  if (ctx.mine !== renderToken) return;
+  count.textContent = plural(list.length, "driver");
+  fill(grid, cards(list));
   fill(main,
     h("div", { class: "page-head" },
       h("div", {}, h("span", { class: "eyebrow" }, "Saved profiles"), h("h1", { class: "title", tabindex: "-1" }, "Drivers")),
@@ -1445,15 +3496,11 @@ async function driversView(main, query) {
     h("div", { class: "toolbar" },
       h("form", { class: "search", role: "search", onsubmit: (event) => event.preventDefault() }, icon("search"), search),
       h("div", { class: "filters" },
-        h("label", { class: "check" }, h("input", { type: "checkbox", checked: showAll, onchange: (event) => {
-          const q = search.value.trim().slice(0, 80);
-          const params = new URLSearchParams(q ? { q } : {});
-          if (event.target.checked) params.set("all", "1");
-          go(`#/drivers${params.size ? `?${params}` : ""}`);
-        } }), "Show turned off drivers"),
-        count)),
+        h("label", { class: "check" }, toggle, "Show turned off drivers"),
+        count),
+      bar),
     grid);
-  draw(list);
+  await commit(ctx, () => watchLive(main));
 }
 
 function tripRow(t) {
@@ -1470,11 +3517,10 @@ function tripRow(t) {
           : h("span", { class: `chip chip--${state}${LIVE.includes(state) ? " chip--live" : ""}` }, STATUS[state] || state)));
 }
 
-async function driverView(main, id) {
-  loading(main, { stats: 3, rides: 3 });
-  const mine = renderToken;
+async function driverView(ctx, { id }) {
+  const main = ctx.view;
   const d = await api("driver", { id });
-  if (mine !== renderToken) return;
+  if (ctx.mine !== renderToken) return;
   const upcoming = d.trips.filter((t) => !["completed", "cancelled"].includes(t.status) && t.state !== "refunded" && new Date(t.ends_at) > Date.now()).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const past = d.trips.filter((t) => !upcoming.includes(t));
   const trips = d.trips.length
@@ -1489,7 +3535,6 @@ async function driverView(main, id) {
       h("h2", { id: "h-reassign" }, `${firstName(d.name)} has ${plural(upcoming.length, "upcoming ride")}`),
       h("p", {}, "A turned off driver cannot drive them. Give each ride a new driver."),
       h("ul", {}, upcoming.map((t) => h("li", {}, h("a", { class: "link", href: `#/booking/${t.booking_id}` }, `${shortWhen(t.starts_at)} ${time(t.starts_at)}, ${t.rider || "Rider"}${t.leg === 2 ? ", return" : ""}`)))))) : null;
-  done(main);
   fill(main,
     h("a", { class: "back", href: "#/drivers" }, icon("chevron"), "Drivers"),
     h("div", { class: "page-head" },
@@ -1507,14 +3552,16 @@ async function driverView(main, id) {
           ["Mobile", phoneText(d.phone)], ["WhatsApp", !d.whatsapp ? "Not saved" : d.whatsapp !== d.phone ? phoneText(d.whatsapp) : "Same as mobile"], ["TLC license", d.tlc_license],
           ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Added", day(d.created_at)],
         ]), d.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, d.notes)) : null)))));
-  document.title = `${d.name} | NYC LUX RIDE Dispatch`;
+  await commit(ctx, () => {
+    document.title = `${d.name} | NYC LUX RIDE Dispatch`;
+    watchLive(main);
+  });
 }
 
-async function driverForm(main, id) {
-  if (id) loading(main, { rides: 1 });
-  const mine = renderToken;
+async function driverForm(ctx, { id }) {
+  const main = ctx.view;
   const d = id ? await api("driver", { id }) : { name: "", phone: "", whatsapp: "", tlc_license: "", tlc_expires: "", notes: "", active: true };
-  if (mine !== renderToken) return;
+  if (ctx.mine !== renderToken) return;
   const field = (label, input, hint, wide) => {
     const hintEl = hint ? h("span", { class: "field__hint", id: `${input.id}-hint` }, hint) : null;
     if (hintEl) input.setAttribute("aria-describedby", hintEl.id);
@@ -1525,17 +3572,21 @@ async function driverForm(main, id) {
   const phone = h("input", { class: "input num", id: "d-phone", type: "tel", required: true, autocomplete: "off", value: d.phone ? phoneText(d.phone) : "", inputmode: "tel", placeholder: "(347) 555-0101" });
   const same = h("input", { type: "checkbox", checked: id ? Boolean(d.whatsapp) && d.whatsapp === d.phone : true });
   const wa = h("input", { class: "input num", id: "d-wa", type: "tel", autocomplete: "off", value: d.whatsapp && d.whatsapp !== d.phone ? phoneText(d.whatsapp) : "", inputmode: "tel", placeholder: "+44 7700 900123" });
-  const waField = field("WhatsApp number", wa, "Add the country code if it is not a US number.", true);
-  waField.hidden = same.checked;
+  const waField = revealBox(field("WhatsApp number", wa, "Add the country code if it is not a US number."));
+  waField.classList.add("wide");
+  if (!same.checked) {
+    waField.hidden = false;
+    waField.classList.add("is-open");
+  }
   same.addEventListener("change", () => {
-    waField.hidden = same.checked;
-    if (!same.checked) wa.focus();
+    reveal(waField, !same.checked);
+    if (!same.checked) wa.focus({ preventScroll: true });
   });
   const tlc = h("input", { class: "input num", id: "d-tlc", required: true, value: d.tlc_license, autocomplete: "off", autocapitalize: "characters", maxlength: "20", placeholder: "5512345" });
   const expires = h("input", { class: "input", id: "d-exp", type: "date", value: d.tlc_expires || "" });
   const notes = h("textarea", { class: "textarea", id: "d-notes", maxlength: "500", placeholder: "Languages, car, anything dispatch should know" });
   notes.value = d.notes || "";
-  const active = h("input", { type: "checkbox", checked: d.active });
+  const active = h("input", { type: "checkbox", class: "switch", role: "switch", checked: d.active });
   const error = h("p", { class: "error-text wide", id: "d-error", role: "alert" });
   const save = h("button", { class: "btn", type: "submit" }, id ? "Save changes" : "Save driver");
   const describe = (input, invalid) => {
@@ -1568,26 +3619,25 @@ async function driverForm(main, id) {
         missing[0][0].focus();
         return;
       }
-      save.disabled = true;
-      save.classList.add("is-busy");
+      const release = busy(save);
       try {
         const saved = await api("driver-save", {
           id: id || null, name: name.value, phone: phone.value, whatsapp: same.checked ? phone.value : wa.value.trim(),
           tlc_license: tlc.value, tlc_expires: expires.value, notes: notes.value, active: active.checked,
         });
+        await release({ reset: false });
         cache.drivers = null;
         const open = Array.isArray(saved.open) ? saved.open.length : 0;
         toast(open ? `Driver turned off. ${plural(open, "ride")} ${open === 1 ? "needs" : "need"} a new driver.` : id ? "Driver saved" : "Driver added", { warn: open > 0 });
         go(`#/driver/${saved.id}`);
       } catch (err) {
         if (err instanceof SignedOut) return expired(err);
+        await release();
         error.textContent = errorText(err);
         if (err.code === "tlc-taken") {
           describe(tlc, true);
           tlc.focus();
         }
-        save.disabled = false;
-        save.classList.remove("is-busy");
       }
     },
   },
@@ -1599,14 +3649,13 @@ async function driverForm(main, id) {
   field("TLC license expires", expires, "Optional. A note shows 30 days before."),
   field("Notes for dispatch", notes, "", true),
   id ? h("label", { class: "check wide" }, active, "Active, can be assigned to rides") : null,
-  error,
-  h("div", { class: "form-foot wide" }, save, h("a", { class: "btn btn--quiet", href: id ? `#/driver/${id}` : "#/drivers" }, "Cancel")));
-  done(main);
+  h("div", { class: "form-foot wide" }, save, h("a", { class: "btn btn--quiet", href: id ? `#/driver/${id}` : "#/drivers" }, "Cancel")),
+  error);
   fill(main,
     h("a", { class: "back", href: id ? `#/driver/${id}` : "#/drivers" }, icon("chevron"), id ? d.name : "Drivers"),
     h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, id ? "Edit profile" : "New profile"), h("h1", { class: "title", tabindex: "-1" }, id ? d.name : "Add a driver"), h("p", { class: "muted" }, "Saved once, used for every booking."))),
     form);
-  name.focus();
+  await commit(ctx, () => name.focus({ preventScroll: true }));
 }
 
 function tempPasswordSheet(result, returnTo) {
@@ -1619,11 +3668,11 @@ function tempPasswordSheet(result, returnTo) {
     h("p", {}, "Send this to them privately. They choose their own password when they first sign in."),
     h("div", { class: "btn-row" }, copyButton("Copy password", result.password, "Password copied", { cls: "btn" }), done),
     h("p", { class: "small muted" }, "This password is shown once. If it gets lost, reset it from the Team page."),
-  ], { returnTo });
+  ], { returnTo, once: true });
   done.addEventListener("click", () => s.close());
 }
 
-function addStaffSheet(main) {
+function addStaffSheet(main, reload) {
   const returnTo = () => main.querySelector('[data-focus="staff-add"]');
   const name = h("input", { class: "input", id: "s-name", required: true, autocomplete: "off", autocapitalize: "words", maxlength: "80", "data-autofocus": true });
   const email = h("input", { class: "input", id: "s-email", type: "email", required: true, autocomplete: "off", inputmode: "email", autocapitalize: "none", spellcheck: "false", maxlength: "254" });
@@ -1651,18 +3700,17 @@ function addStaffSheet(main) {
       }
       if (name.value.trim().length < 2) return flag(name, "Fill in their full name.");
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) return flag(email, "Enter the email they will sign in with.");
-      save.disabled = true;
-      save.classList.add("is-busy");
+      const release = busy(save);
       try {
         const role = choices.find((c) => c.radio.checked).radio.value;
         const result = await api("staff-add", { name: name.value.trim(), email: email.value.trim(), role });
+        await release({ reset: false });
         s.close();
         tempPasswordSheet(result, returnTo);
-        teamView(main).catch(() => {});
+        reload().catch(() => {});
       } catch (err) {
         if (err instanceof SignedOut) return expired(err);
-        save.disabled = false;
-        save.classList.remove("is-busy");
+        await release();
         if (err.code === "email-taken") return flag(email, errorText(err));
         if (err.code === "invalid") return flag(email, "Check the name and the email.");
         error.textContent = errorText(err);
@@ -1672,100 +3720,235 @@ function addStaffSheet(main) {
   h("div", { class: "field" }, h("label", { class: "field__label", for: "s-name" }, "Full name"), name),
   h("div", { class: "field" }, h("label", { class: "field__label", for: "s-email" }, "Email"), email),
   h("fieldset", { class: "field choices" }, h("legend", { class: "field__label" }, "Role"), choices.map((c) => c.el)),
-  error,
-  h("div", { class: "btn-row" }, save, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
+  h("div", { class: "btn-row" }, save, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")),
+  error);
   const s = sheet("Add staff", [h("p", { class: "muted" }, "They get a temporary password to sign in with. You send it to them yourself."), form], { returnTo });
 }
 
-async function teamView(main) {
-  loading(main, { rides: 2 });
-  const mine = renderToken;
+async function teamView(ctx) {
+  const main = ctx.view;
   const staff = await api("staff");
-  if (mine !== renderToken) return;
-  const rows = staff.map((p) => {
+  if (ctx.mine !== renderToken) return;
+  const reload = async () => {
+    const fresh = await api("staff");
+    if (ctx.mine !== renderToken) return;
+    await new Promise((resolve) => patch(main, body(fresh), { after: resolve }));
+  };
+  const row = (p) => {
     const action = p.self ? h("span", { class: "small muted" }, "You") : h("button", { class: p.active ? "btn btn--quiet btn--sm" : "btn btn--ghost btn--sm", type: "button", "data-focus": `staff-${p.id}` }, p.active ? "Turn off access" : "Turn on access");
     const reset = p.self ? null : h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `reset-${p.id}` }, "Reset password");
+    const back = (name) => () => main.querySelector(`[data-focus="${name}-${p.id}"]`);
     if (reset) reset.addEventListener("click", () => {
-      const returnTo = () => main.querySelector(`[data-focus="reset-${p.id}"]`);
       confirmSheet(`Reset the password for ${firstName(p.name) || p.email}?`, "Their password stops working and they are signed out everywhere. You get a temporary password to send them.", async () => {
         const result = await api("staff-reset", { id: p.id });
-        await teamView(main).catch(() => {});
-        return () => tempPasswordSheet(result, returnTo);
-      }, "Reset password", true, returnTo);
+        await reload().catch(() => {});
+        return () => tempPasswordSheet(result, back("reset"));
+      }, "Reset password", true, back("reset"));
     });
-    if (!p.self) action.addEventListener("click", () => {
-      const flip = async () => {
-        await api("staff-active", { id: p.id, active: !p.active });
-        toast(p.active ? "Access turned off" : "Access turned on");
-        await teamView(main);
-        refocus(main, `[data-focus="staff-${p.id}"]`);
-      };
-      if (p.active) confirmSheet(`Turn off access for ${firstName(p.name) || p.email}?`, "They are signed out on their next click and cannot sign in until you turn access back on.", flip, "Turn off access", true, () => main.querySelector(`[data-focus="staff-${p.id}"]`));
-      else {
-        action.disabled = true;
-        flip().catch((err) => {
-          if (err instanceof SignedOut) return expired(err);
-          toast(errorText(err), { warn: true });
-          action.disabled = false;
-        });
+    const settle = () => {
+      toast(p.active ? "Access turned off" : "Access turned on");
+      return reload().then(() => refocus(main, `[data-focus="staff-${p.id}"]`)).catch(() => {});
+    };
+    if (!p.self) action.addEventListener("click", async () => {
+      if (p.active) {
+        confirmSheet(`Turn off access for ${firstName(p.name) || p.email}?`, "They are signed out on their next click and cannot sign in until you turn access back on.", async () => {
+          await api("staff-active", { id: p.id, active: false });
+          return settle;
+        }, "Turn off access", true, back("staff"));
+        return;
+      }
+      const release = busy(action);
+      try {
+        await api("staff-active", { id: p.id, active: true });
+        await release({ reset: false });
+        await settle();
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        await release();
+        toast(errorText(err), { warn: true });
       }
     });
-    return h("tr", {},
+    return h("tr", { "data-key": `staff-${p.id}` },
       h("td", {}, h("div", { class: "person" }, h("span", { class: `avatar${p.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(p.name || p.email)), h("div", {}, h("b", {}, p.name || p.email), h("span", {}, p.email)))),
       h("td", {}, h("div", { class: "chips" }, h("span", { class: `chip${p.role === "owner" ? " chip--assigned" : ""}` }, p.role === "owner" ? "Owner" : "Dispatcher"), p.active ? null : h("span", { class: "chip chip--inactive" }, "Off"), p.set_password ? h("span", { class: "chip chip--open" }, "Password not set") : null)),
       h("td", {}, h("div", { class: "row-actions" }, reset, action)));
-  });
-  const add = h("button", { class: "btn", type: "button", "data-focus": "staff-add" }, icon("plus"), "Add staff");
-  add.addEventListener("click", () => addStaffSheet(main));
-  done(main);
-  fill(main,
-    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, "Team"), h("p", { class: "muted" }, "Dispatchers see bookings and drivers. They never see prices or payments.")), add),
+  };
+  const addButton = () => h("button", { class: "btn", type: "button", "data-focus": "staff-add", onclick: () => addStaffSheet(main, reload) }, icon("plus"), "Add staff");
+  const body = (list) => [
+    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, "Team"), h("p", { class: "muted" }, "Dispatchers see bookings and drivers. They never see prices or payments.")), addButton()),
     h("section", { class: "card card--scroll" }, h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Name"), h("th", { scope: "col" }, "Role"), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Access")))),
-      h("tbody", {}, rows))),
-    h("p", { class: "small muted section" }, "New staff get a temporary password and choose their own when they first sign in."));
+      h("tbody", {}, list.map(row)))),
+    h("p", { class: "small muted section" }, "New staff get a temporary password and choose their own when they first sign in."),
+  ];
+  fill(main, ...body(staff));
+  await commit(ctx);
 }
 
 const TITLES = { today: "Today", bookings: "Bookings", drivers: "Drivers", team: "Team" };
+
+const ORDER = ["today", "bookings", "drivers", "team"];
+let shown = null;
+let routeWait = null;
+const scrolls = new Map();
+
+function typesFor(from, to) {
+  if (!from) return ["tab"];
+  if (to.depth !== from.depth) return to.depth > from.depth ? ["tab", "forward"] : ["tab", "back"];
+  return ORDER.indexOf(to.tab) < ORDER.indexOf(from.tab) ? ["tab", "back"] : ["tab"];
+}
+
+function pageFor(top, id, extra) {
+  if (!top) return dashboardView;
+  if (top === "bookings") return bookingsView;
+  if (top === "booking" && id) return bookingView;
+  if (top === "drivers" && id === "new") return driverForm;
+  if (top === "drivers" && !id) return driversView;
+  if (top === "driver" && id && extra === "edit") return driverForm;
+  if (top === "driver" && id && !extra) return driverView;
+  if (top === "team" && isOwner()) return teamView;
+  return null;
+}
+
+function frameFor(top, id, extra) {
+  const head = (eyebrow, title, note, ...rest) => h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, eyebrow), h("h1", { class: "title", tabindex: "-1" }, title), note ? h("p", { class: "muted" }, note) : null), ...rest);
+  const back = (href, label) => h("a", { class: "back", href }, icon("chevron"), label);
+  if (!top) return [head(formats.longDay.format(new Date()), `${greeting()}, ${firstName(session.me.name)}`, "", h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking"))];
+  if (top === "bookings") {
+    const query = route().query;
+    const view = query.has("when") ? "list" : ["list", "calendar"].includes(query.get("view")) ? query.get("view") : storedView();
+    const frame = head([h("span", { class: "eyebrow__label" }, "Website bookings"), h("span", { class: "count", role: "status", hidden: view === "calendar" })], "Bookings", "", h("div", { class: "page-head__side" }, viewSwitch(view)));
+    if (view === "calendar") frame.classList.add("page-head--cal");
+    return [frame];
+  }
+  if (top === "drivers" && !id) return [head("Saved profiles", "Drivers", "", h("a", { class: "btn", href: "#/drivers/new" }, icon("plus"), "Add driver"))];
+  if (top === "drivers") return [back("#/drivers", "Drivers"), head("New profile", "Add a driver", "Saved once, used for every booking.")];
+  if (top === "team") return [head("Owner only", "Team", "Dispatchers see bookings and drivers. They never see prices or payments.")];
+  if (top === "booking") return [back(session.list, "Bookings")];
+  if (top === "driver" && !extra) return [back("#/drivers", "Drivers")];
+  return [];
+}
+
+function fillIn(before, view) {
+  const was = [...before.children];
+  [...view.children].forEach((el, i) => {
+    if (!was[i] || !same(was[i], el)) el.classList.add("row-in");
+  });
+}
+
+function install(ctx, view, after) {
+  if (ctx.mine !== renderToken) return;
+  if (!shellReady()) shell();
+  setActive(ctx.to.tab);
+  const main = document.getElementById("main");
+  const framing = view === ctx.frame;
+  const before = main.querySelector(":scope > .view:not(.view--bones)");
+  const carry = framing ? 0 : ctx.carry;
+  if (!framing && ctx.framed && carry === undefined && !moving && before) fillIn(before, view);
+  if (framing || carry !== undefined || (!ctx.moved && !ctx.enter && !ctx.framed)) {
+    view.classList.add("view-in", ...(ctx.types.includes("back") ? ["view-in--back"] : []));
+    if (carry) view.style.setProperty("animation-delay", `${-Math.round(carry)}ms`);
+  }
+  main.replaceChildren(view);
+  ctx.framed = true;
+  if (framing) {
+    ctx.framedAt = performance.now();
+    main.setAttribute("aria-busy", "true");
+    window.scrollTo(0, 0);
+    return;
+  }
+  main.removeAttribute("aria-busy");
+  busyBar(false);
+  shown = { ...ctx.to };
+  window.scrollTo(0, ctx.to.depth ? 0 : scrolls.get(location.hash) || 0);
+  if (after) after();
+  if (ctx.focus) (view.querySelector("h1[tabindex]") || main).focus({ preventScroll: true });
+}
+
+async function commit(ctx, after) {
+  if (ctx.boot) await ctx.wait();
+  else ctx.wait();
+  clearTimeout(ctx.late);
+  if (ctx.mine !== renderToken) return false;
+  if (routeWait === ctx.wait) routeWait = null;
+  const run = () => install(ctx, ctx.view, after);
+  if (!ctx.framed) {
+    ctx.moved = canMove();
+    swap(run, ctx.types);
+    return true;
+  }
+  const age = performance.now() - ctx.framedAt;
+  if (age < ms("--t-page")) {
+    ctx.carry = age;
+    run();
+  } else swap(run, ["fill"]);
+  return true;
+}
 
 async function render({ focus = false } = {}) {
   const mine = ++renderToken;
   stopPolling();
   closeSheets();
+  if (routeWait) routeWait();
+  routeWait = null;
   if (!session.me) return signinView();
   if (session.me.set_password) return passwordGate();
   const { parts, query } = route();
   const [top, id, extra] = parts;
+  const view = pageFor(top, id, extra);
+  if (!view) return go("#/");
   const active = top === "bookings" || top === "booking" ? "bookings" : top === "drivers" || top === "driver" ? "drivers" : top === "team" ? "team" : "today";
   document.title = `${TITLES[active]} | NYC LUX RIDE Dispatch`;
-  const main = shell(active);
-  window.scrollTo(0, 0);
+  const enter = !shellReady();
+  const boot = enter && Boolean(document.querySelector(".gate__card--loading"));
+  const to = { tab: active, depth: top === "driver" && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) ? 1 : 0 };
+  const ctx = { mine, view: h("div", { class: "view" }), to, focus, enter, boot, types: boot ? [] : enter ? ["enter"] : typesFor(shown, to) };
+  const old = enter ? null : document.querySelector("#main > .view");
+  ctx.wait = routeWait = pending(() => {
+    if (ctx.mine !== renderToken) return;
+    if (!boot) {
+      if (old && old.isConnected) old.classList.add("is-stale");
+      return;
+    }
+    shell();
+    setActive(active);
+    const calendarFirst = top === "bookings" && !query.has("when") && (query.get("view") || storedView()) === "calendar";
+    loading(document.getElementById("main"), calendarFirst ? { rides: 3, strip: true } : SHAPES[extra || (top === "drivers" && id) ? "form" : top || ""] || { rides: 3 });
+  });
+  if (!enter) {
+    setActive(active);
+    ctx.frame = h("div", { class: "view" }, frameFor(top, id, extra));
+    if (old) {
+      old.inert = true;
+      old.classList.remove("view-in", "view-in--back");
+      document.getElementById("main").setAttribute("aria-busy", "true");
+      ctx.late = setTimeout(() => {
+        if (ctx.mine !== renderToken) return;
+        install(ctx, ctx.frame);
+        busyBar(true);
+      }, ms("--wait-page"));
+    } else install(ctx, ctx.frame);
+  }
   try {
-    if (!top) await dashboardView(main);
-    else if (top === "bookings") await bookingsView(main, query);
-    else if (top === "booking" && id) await bookingView(main, id);
-    else if (top === "drivers" && id === "new") await driverForm(main, null);
-    else if (top === "drivers" && !id) await driversView(main, query);
-    else if (top === "driver" && id && extra === "edit") await driverForm(main, id);
-    else if (top === "driver" && id && !extra) await driverView(main, id);
-    else if (top === "team" && isOwner()) await teamView(main);
-    else return go("#/");
+    await view(ctx, { query, id: top === "drivers" ? null : id });
   } catch (err) {
     if (err instanceof SignedOut) return expired(err);
-    if (mine === renderToken) failure(main, err, () => render());
+    if (mine !== renderToken) return;
+    failure(ctx.view, err, () => render());
+    await commit(ctx);
     return;
   }
   if (mine !== renderToken) return;
-  if (focus) {
-    const target = main.querySelector("h1[tabindex]") || main;
-    target.focus({ preventScroll: true });
-  }
   if (session.open === null) refreshBadge();
 }
 
 function start(options = {}) {
   if (!start.bound) {
-    window.addEventListener("hashchange", () => render({ focus: true }));
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    window.addEventListener("hashchange", (event) => {
+      scrolls.set(new URL(event.oldURL).hash, window.scrollY);
+      render({ focus: true });
+    });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && session.refresh) session.refresh();
     });
