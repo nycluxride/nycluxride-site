@@ -44,6 +44,13 @@ const str = (value, max) => (typeof value === "string" ? value.trim().slice(0, m
 const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
 const whole = (value, low, high, fallback) => (Number.isInteger(value) && value >= low && value <= high ? value : fallback);
 
+function isoDay(value) {
+  const text = typeof value === "string" ? value : "";
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  if (Number.isNaN(ms) || new Date(ms).toISOString().slice(0, 10) !== text) throw new Refusal(400, "bad-date");
+  return text;
+}
+
 function needId(value) {
   if (!isUuid(value)) throw new Refusal(400, "bad-id");
   return value;
@@ -228,6 +235,14 @@ const OPS = {
   bookings: {
     roles: STAFF,
     run: (ctx, d) => user(ctx, "list_bookings", { p_q: str(d.q, 80), p_when: oneOf(d.when, WHEN, "upcoming"), p_status: oneOf(d.status, FILTERS, "any"), p_limit: 50, p_offset: whole(d.offset, 0, 100000, 0) }),
+  },
+  calendar: {
+    roles: STAFF,
+    run: (ctx, d) => user(ctx, "calendar_counts", { p_start: isoDay(d.start), p_days: whole(d.days, 1, 42, 42), p_q: str(d.q, 80), p_status: oneOf(d.status, FILTERS, "any") }),
+  },
+  "calendar-rides": {
+    roles: STAFF,
+    run: (ctx, d) => user(ctx, "calendar_rides", { p_start: isoDay(d.start), p_days: whole(d.days, 1, 7, 7), p_q: str(d.q, 80), p_status: oneOf(d.status, FILTERS, "any") }),
   },
   booking: { roles: STAFF, run: (ctx, d) => user(ctx, "get_booking", { p_id: needId(d.id) }) },
   drivers: { roles: STAFF, run: (ctx, d) => user(ctx, "list_drivers", { p_q: str(d.q, 80), p_all: d.all === true }) },
