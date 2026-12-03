@@ -1491,8 +1491,7 @@ async function teamView(main) {
     h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, "Team"), h("p", { class: "muted" }, "Dispatchers see bookings and drivers. They never see prices or payments."))),
     h("section", { class: "card card--scroll" }, h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Name"), h("th", { scope: "col" }, "Role"), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Access")))),
-      h("tbody", {}, rows))),
-    h("p", { class: "small muted section" }, "New logins are added by Ali during setup."));
+      h("tbody", {}, rows))));
 }
 
 const TITLES = { today: "Today", bookings: "Bookings", drivers: "Drivers", team: "Team" };
