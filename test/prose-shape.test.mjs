@@ -210,7 +210,7 @@ const CONTRAST = /\b(rather than|instead)\b/gi;
 function htmlFiles(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
-    if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "cdn-cgi", "api"].includes(name)) continue;
+    if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "portal", "cdn-cgi", "api"].includes(name)) continue;
     const full = join(dir, name);
     if (statSync(full).isDirectory()) out.push(...htmlFiles(full));
     else if (name.endsWith(".html")) out.push(relative(ROOT, full));

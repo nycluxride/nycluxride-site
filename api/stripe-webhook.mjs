@@ -2,6 +2,8 @@ import { json, readBytes, instanceBudget } from "./_http.mjs";
 import { retrieveSession, sessionsForIntent, stripeKey, signatureOk } from "./_stripe.mjs";
 import { mailBooking, refundBooking } from "./_mail.mjs";
 import { calendarSettings } from "./_calendar.mjs";
+import { recordBooking } from "./_portal-ingest.mjs";
+import { portalSettings } from "./_portal.mjs";
 
 const MAX_BODY = 262144;
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
@@ -18,7 +20,7 @@ const GAVE_UP = [400, 404];
 const cents = (value, most) => Number.isInteger(value) && value > 0 && value <= most;
 
 async function refund(event, request) {
-  if (calendarSettings().off) return reply(200);
+  if (calendarSettings().off && portalSettings().off) return reply(200);
   const charge = event.data && event.data.object;
   const created = event.created;
   if (!charge) {
@@ -39,7 +41,8 @@ async function refund(event, request) {
   const session = list.find((item) => item && typeof item.id === "string" && SESSION_ID.test(item.id) && item.payment_intent === charge.payment_intent);
   if (!session) return reply(200);
   const status = await refundBooking(session, charge, created, request.headers.get("x-vercel-oidc-token") || "");
-  return reply(status === "failed" ? 503 : 200);
+  const saved = await recordBooking(session, { refundedCents: charge.amount_refunded });
+  return reply(status === "failed" || saved === "failed" ? 503 : 200);
 }
 
 async function handle(request) {
@@ -76,7 +79,10 @@ async function handle(request) {
     }
     if (result.body.payment_status !== "paid") return reply(200);
     const status = await mailBooking(result.body, key, { unmarked: true, oidc: request.headers.get("x-vercel-oidc-token") || "" });
-    if (status !== "busy" || round === ROUNDS) return reply(RETRY.includes(status) ? 503 : 200);
+    if (status !== "busy" || round === ROUNDS) {
+      const saved = await recordBooking(result.body);
+      return reply(RETRY.includes(status) || saved === "failed" ? 503 : 200);
+    }
     await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
   }
 }

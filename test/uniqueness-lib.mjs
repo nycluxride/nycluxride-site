@@ -26,7 +26,7 @@ export function familyOf(file) {
 export function htmlFiles(root, dir = root) {
   const out = [];
   for (const name of readdirSync(dir)) {
-    if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "api", "cdn-cgi"].includes(name) || name.startsWith(".")) continue;
+    if (["node_modules", ".git", "scripts", "test", "assets", "fleet", "portal", "api", "cdn-cgi"].includes(name) || name.startsWith(".")) continue;
     const full = join(dir, name);
     if (statSync(full).isDirectory()) out.push(...htmlFiles(root, full));
     else if (name.endsWith(".html")) out.push(relative(root, full));
