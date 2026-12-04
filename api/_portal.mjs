@@ -49,9 +49,9 @@ function parse(textBody) {
   }
 }
 
-async function send(url, init) {
+async function send(url, init, ms = CALL_MS) {
   try {
-    const res = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(CALL_MS) });
+    const res = await fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(ms) });
     const raw = await res.text();
     return { ok: res.ok, status: res.status, body: raw ? parse(raw) : null };
   } catch {
@@ -76,9 +76,9 @@ export function adminCall(settings, method, path, body) {
   return send(`${settings.url}/auth/v1/admin/${path}`, jsonInit(method, { apikey: settings.secret }, body));
 }
 
-export function rpc(settings, fn, args, bearer) {
+export function rpc(settings, fn, args, bearer, ms) {
   const headers = bearer ? { apikey: settings.publishable, Authorization: `Bearer ${bearer}` } : { apikey: settings.secret };
-  return send(`${settings.url}/rest/v1/rpc/${fn}`, jsonInit("POST", { ...headers, "Content-Profile": "portal", "Accept-Profile": "portal" }, args || {}));
+  return send(`${settings.url}/rest/v1/rpc/${fn}`, jsonInit("POST", { ...headers, "Content-Profile": "portal", "Accept-Profile": "portal" }, args || {}), ms);
 }
 
 const keyCache = new Map();

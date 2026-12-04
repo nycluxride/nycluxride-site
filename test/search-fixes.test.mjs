@@ -135,19 +135,19 @@ check("car-service-with-car-seat-nyc.html: Car seats in taxis and car services f
   assert.deepEqual(ld.map(([q]) => q), visible.map(([, q]) => q));
 });
 
-check("blog/car-seats-nyc-car-service-parents-november-19.html: Car seats and New York law is the second body section, in both In this guide lists, and dateModified is 2026-12-04, when its tip sentence changed, in the post, blog.html and the date line", () => {
+check("blog/car-seats-nyc-car-service-parents-november-19.html: Car seats and New York law is the second body section, in both In this guide lists, and dateModified is 2026-12-03, when its tip sentence changed, in the post, blog.html and the date line", () => {
   const doc = load("blog/car-seats-nyc-car-service-parents-november-19.html");
   const heads = [...doc.querySelectorAll("main .prose > h2[id]")].map((h) => h.id);
   assert.equal(heads[1], "car-seats-and-new-york-law");
   assert.equal(norm(doc.getElementById("car-seats-and-new-york-law").textContent), "Car seats and New York law");
   assert.equal(doc.querySelectorAll('nav.toc-post a[href="#car-seats-and-new-york-law"]').length, 2);
-  assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").dateModified, "2026-12-04T12:00:00.000Z");
+  assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").dateModified, "2026-12-03T12:00:00.000Z");
   assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").description, content(doc, 'meta[name="description"]'));
   const nodes = [];
   const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { nodes.push(v); Object.values(v).forEach(walk); } };
   walk(graph(load("blog.html")));
   const listed = nodes.find((x) => x.url === `${ORIGIN}/blog/car-seats-nyc-car-service-parents-november-19` && x.dateModified);
-  assert.deepEqual([listed?.dateModified, listed?.description], ["2026-12-04T12:00:00.000Z", content(doc, 'meta[name="description"]')]);
+  assert.deepEqual([listed?.dateModified, listed?.description], ["2026-12-03T12:00:00.000Z", content(doc, 'meta[name="description"]')]);
 });
 
 const RATES_FAQ_ORDER = ["How much does a car service to the airport cost?", "How much is a car from Manhattan to JFK?", "How much is a car to LaGuardia?", "How much is a car service by the hour in NYC?", "What is the shortest hourly booking?", "When is my fare confirmed?"];
@@ -158,12 +158,12 @@ check("rates.html: the two cost questions in searchers' words come first and fou
 });
 
 const COUNTIES = ["atlantic", "bergen", "burlington", "camden", "cape-may", "cumberland", "essex", "gloucester", "hudson", "hunterdon", "mercer", "middlesex", "monmouth", "morris", "ocean", "passaic", "salem", "somerset", "sussex", "union", "warren"];
-check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-04 when their tip copy changed", () => {
+check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-03 when their tip copy changed", () => {
   const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
   const mods = Object.fromEntries([...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
   const want = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "rates", "chauffeur-service-nyc", "limousine-service-nyc", "locations/soho", "blog/car-seats-nyc-car-service-parents-november-19"];
   const december = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "chauffeur-service-nyc", "limousine-service-nyc", "locations/soho"];
-  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== (december.includes(p) ? "2026-12-01" : "2026-12-04")), [], "the pages whose booking box, share image or links changed on December 1 carry that date");
+  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== (december.includes(p) ? "2026-12-01" : "2026-12-03")), [], "the pages whose booking box, share image or links changed on December 1 carry that date");
   assert.equal(Object.keys(mods).filter((u) => /-county-nj$/.test(u)).length, 21);
 });
 

@@ -10,6 +10,7 @@ const API_BODY_LIMIT = 65536
 const CONFIG = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'))
 const PAGE_HEADERS = CONFIG.headers.filter((rule) => /^\/[a-z0-9/-]*$/.test(rule.source))
 const REDIRECTS = new Map((CONFIG.redirects || []).filter((rule) => /^\/[a-z0-9/-]*$/.test(rule.source)).map((rule) => [rule.source, rule]))
+const REWRITES = new Map((CONFIG.rewrites || []).map((rule) => [rule.source, rule.destination]))
 const SPECULATION = { 'Speculation-Rules': '"/assets/speculation.json"' }
 const MAP_MOCK = ['true', 'auth', 'load'].includes(process.env.MAP_MOCK)
 
@@ -43,7 +44,7 @@ function resolve(urlPath) {
   return null
 }
 
-async function api(req, res) {
+async function api(req, res, extra = {}) {
   const match = API_NAME.exec(req.url.split('?')[0])
   const file = match && join(ROOT, 'api', `${match[1]}.mjs`)
   if (!file || !existsSync(file)) {
@@ -74,7 +75,7 @@ async function api(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || `127.0.0.1:${PORT}`}`)
   const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks)
   const response = await handler(new Request(url, { method: req.method, headers, body }))
-  res.writeHead(response.status, Object.fromEntries(response.headers))
+  res.writeHead(response.status, { ...Object.fromEntries(response.headers), ...extra })
   res.end(Buffer.from(await response.arrayBuffer()))
 }
 
@@ -85,8 +86,10 @@ createServer((req, res) => {
     return
   }
   const path = req.url.split('?')[0]
-  if (path === '/api' || path.startsWith('/api/')) {
-    api(req, res).catch((err) => {
+  const rewrite = REWRITES.get(path)
+  if (rewrite) req.url = rewrite + req.url.slice(path.length)
+  if (path === '/api' || path.startsWith('/api/') || rewrite) {
+    api(req, res, rewrite ? SPECULATION : {}).catch((err) => {
       console.error(err)
       if (!res.headersSent) res.writeHead(500)
       res.end()
@@ -96,6 +99,11 @@ createServer((req, res) => {
   if (MAP_MOCK && path === '/__maps-mock.js') {
     res.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-store' })
     res.end(readFileSync(join(ROOT, 'test', 'fixtures', 'gmaps-mock.js')))
+    return
+  }
+  if (path.endsWith('.html') && REWRITES.has(path.slice(0, -5))) {
+    res.writeHead(308, { location: path.slice(0, -5) })
+    res.end()
     return
   }
   const redirect = REDIRECTS.get(path)

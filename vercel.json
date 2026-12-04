@@ -138,6 +138,12 @@
       "statusCode": 301
     }
   ],
+  "rewrites": [
+    {
+      "source": "/rates",
+      "destination": "/api/rates-page"
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.+\\.[A-Za-z0-9]{8}\\.(?:js|css|webp|webmanifest))",

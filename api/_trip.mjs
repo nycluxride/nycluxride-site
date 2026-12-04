@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { tables } from "./_book.mjs";
 import {
   CLASSES,
   VEHICLES,
@@ -67,8 +68,9 @@ import {
   AUTO_LEAD_MINUTES,
   MAX_ADVANCE_DAYS,
   CONTACT,
+  CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
-import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP } from "./_copy.mjs";
+import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY } from "./_copy.mjs";
 import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
@@ -92,6 +94,8 @@ const MILES = /^\d+\.\d$/;
 const LOCAL_ID = /^[a-z0-9-]{2,24}$/;
 const MAX_TEXT = 200;
 const MAX_TICKET = 559;
+const MAX_CODE = 32;
+export const DISCOUNT = /^([A-Z0-9]{3,20}) ([1-9][0-9]{0,6})$/;
 const DOG_CENTS = { small: SMALL_DOG_CENTS, large: LARGE_DOG_CENTS };
 const DOG_PART = /^([1-9]\d*) (small|large) (\d+)$/;
 const BAG_PART = new RegExp(`^([1-9]\\d*) (${BAG_SIZES.join("|")}) bags?$`);
@@ -191,6 +195,7 @@ export function readInput(fields) {
   }
   const back = one && raw.return === "1";
   const route = value("route", MAX_TICKET + 1);
+  const code = value("code", MAX_CODE).toUpperCase().replace(/[\s-]+/g, "");
   let cls = has(CLASSES, raw.class) ? raw.class : "";
   if (!cls && action === "options") cls = "suv";
   const pick = (key, kind) => (has(VEHICLES, key) && VEHICLES[key].cls === kind ? key : "");
@@ -239,6 +244,7 @@ export function readInput(fields) {
     nonce: NONCE.test(raw.nonce) ? raw.nonce : "",
     nlr_hp: raw.nlr_hp,
     route: route.length <= MAX_TICKET && ROUTE.test(route) ? route : "",
+    ...(code && { code }),
     from: "",
     to: "",
     ends: null,
@@ -395,6 +401,11 @@ export async function resolveEnd(end, trip, context = {}) {
 }
 
 export async function resolveTrip(trip, context = {}) {
+  const resolved = await placeTrip(trip, context);
+  return resolved.busy ? resolved : driveTrip(resolved, trip.route, context);
+}
+
+export async function placeTrip(trip, context = {}) {
   const names = trip.trip_type === "one" ? ENDS : ["from"];
   const found = await Promise.all(names.map((name) => resolveEnd(name, trip, context)));
   const ends = { from: null, stop1: null, stop2: null, to: null };
@@ -417,7 +428,7 @@ export async function resolveTrip(trip, context = {}) {
     route: "",
   };
   resolved.legs = legsOf(resolved);
-  return driveTrip(resolved, trip.route, context);
+  return resolved;
 }
 
 function waypointOf(end) {
@@ -702,11 +713,12 @@ export function checkDetails(trip, required) {
 
 export const feeOf = (fare) => percentCents(fare, FEE_PERCENT);
 
-export function priceLeg(key, airport, peak = false, own = AIRPORT_TOTALS[key][airport]) {
-  const fare = AIRPORT_FARES[key][airport];
-  const total = AIRPORT_TOTALS[key][airport];
-  const fee = feeOf(fare);
-  const flat = { fare, fee, tolls: total - fare - fee, total };
+export function priceLeg(key, airport, peak = false, own = tables().AIRPORT_TOTALS[key][airport]) {
+  const book = tables();
+  const fare = book.AIRPORT_FARES[key][airport];
+  const total = book.AIRPORT_TOTALS[key][airport];
+  const tolls = AIRPORT_TOTALS[key][airport] - AIRPORT_FARES[key][airport] - feeOf(AIRPORT_FARES[key][airport]);
+  const flat = { fare, fee: total - fare - tolls, tolls, total };
   const raised = peak && allIn(key) ? Math.max(own, TRUE_NORTH_AIRPORTS[key][airport] - PEAK_LESS_CENTS) : own;
   return raised === total ? flat : fixPrice(flat, raised);
 }
@@ -720,10 +732,11 @@ export function legLines(key, airport) {
 }
 
 export function hourlyPrice(vehicle, hours, peak = false) {
-  const rate = VEHICLES[vehicle].hourly;
+  const book = tables();
+  const rate = book.VEHICLES[vehicle].hourly;
   const own = { fare: rate * Number(hours), fee: feeOf(rate * Number(hours)) };
-  if (has(TRUE_NORTH_HOURLY, vehicle)) {
-    const north = (TRUE_NORTH_HOURLY[vehicle] + feeOf(TRUE_NORTH_HOURLY[vehicle])) * Number(hours) - PEAK_LESS_CENTS;
+  if (has(book.TRUE_NORTH_HOURLY, vehicle)) {
+    const north = (book.TRUE_NORTH_HOURLY[vehicle] + feeOf(book.TRUE_NORTH_HOURLY[vehicle])) * Number(hours) - PEAK_LESS_CENTS;
     if (!peak || north <= own.fare + own.fee) return own;
     const { fare, fee } = fixPrice({ tolls: 0 }, north);
     return { fare, fee };
@@ -769,7 +782,8 @@ export function priceDistance(key, ride, ...airports) {
 
 export function priceRide(key, ride, airports = [], factor = 1) {
   const { tenths, minutes } = ride;
-  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(AIRPORT_FARES[key], airport)).map((airport) => AIRPORT_FARES[key][airport]));
+  const fares = tables().AIRPORT_FARES[key];
+  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(fares, airport)).map((airport) => fares[airport]));
   const fee = feeOf(fare);
   const tolls = Number.isInteger(ride.tolls) ? ride.tolls : 0;
   return { fare, fee, tolls, total: fare + fee + tolls };
@@ -865,7 +879,7 @@ export function floorPrice(price, floor) {
   return { fare, fee, tolls: price.tolls, total: fare + fee + price.tolls };
 }
 
-const flatFloor = (key, item) => ([item.from, item.to].every((zone) => AIRPORT_ZONES.includes(zone)) ? Math.max(0, ...[item.from, item.to].filter((zone) => has(AIRPORT_TOTALS[key] || {}, zone)).map((zone) => AIRPORT_TOTALS[key][zone])) : null);
+const flatFloor = (key, item, totals = tables().AIRPORT_TOTALS) => ([item.from, item.to].every((zone) => AIRPORT_ZONES.includes(zone)) ? Math.max(0, ...[item.from, item.to].filter((zone) => has(totals[key] || {}, zone)).map((zone) => totals[key][zone])) : null);
 const hamptonsEnd = (end) => Boolean(end) && ["outside", "airport-other"].includes(end.zone) && (has(HAMPTONS_ZIPS, typedZip(end.text)) || Object.values(HAMPTONS_ZIPS).some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(NY|New York)\\b`, "i").test(end.text)));
 const cityEnd = (end) => Boolean(end) && zoneRegion(end.zone) === NYC_TAX_AREA;
 export const hamptonsTrip = (trip) => {
@@ -888,9 +902,9 @@ export function fixPrice(price, total) {
   return { fare, fee: total - price.tolls - fare, tolls: price.tolls, total };
 }
 const flatLeg = (item) => !item.stops && !item.feeStops && !(item.via || []).length && flatPair(item.from, item.to);
-export const keepFlat = (key, item) => flatLeg(item) && (!allIn(key) || (has(FLAT_KEEP, key) && has(FLAT_KEEP[key], item.airport) && FLAT_KEEP[key][item.airport].includes(item.from === item.airport ? item.to : item.from)));
-const ownFlat = (key, item) => (has(OWNER_FLATS, key) && has(OWNER_FLATS[key], item.airport) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? OWNER_FLATS[key][item.airport] : null);
-const flatTotal = (key, item) => (ownFlat(key, item) === null ? AIRPORT_TOTALS[key][item.airport] : ownFlat(key, item));
+export const keepFlat = (key, item, keep = tables().FLAT_KEEP) => flatLeg(item) && (!allIn(key) || (has(keep, key) && has(keep[key], item.airport) && keep[key][item.airport].includes(item.from === item.airport ? item.to : item.from)));
+const ownFlat = (key, item, owned = tables().OWNER_FLATS) => (has(owned, key) && has(owned[key], item.airport) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? owned[key][item.airport] : null);
+const flatTotal = (key, item) => (ownFlat(key, item) === null ? tables().AIRPORT_TOTALS[key][item.airport] : ownFlat(key, item));
 const ZIP_STATES = [[/^0[78]/, "NJ"], [/^06/, "CT"], [/^(?:1[0-4]|005)/, "NY"]];
 
 export function endState(end) {
@@ -1022,6 +1036,42 @@ export function priceTrip(input, settings) {
     lines,
     notes: laterNotes(service, flatPart(trip), airportDistance(trip), estimate !== null, fixedTrip(trip)),
     service,
+  };
+}
+
+export const CODE_CLASSES = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
+export const codeTrip = (trip) => (trip.trip_type === "hour" ? "hourly" : (trip.legs || []).some((item) => [item.from, item.to, item.airport].some((zone) => AIRPORT_PLACES.includes(zone))) ? "airport" : "city");
+
+export function applyCode(price, trip, rule) {
+  if (!rule.classes.includes(trip.class)) return { reason: "car" };
+  if (!rule.trips.includes(codeTrip(trip))) return { reason: "trip" };
+  if (Number.isInteger(rule.min_cents) && price.total - price.tip < rule.min_cents) return { reason: "minimum" };
+  const ride = price.fare + price.fee + price.tolls;
+  const cents = Math.min(rule.kind === "percent" ? percentCents(ride, String(rule.percent)) : rule.amount_cents, Math.floor(ride / 2), price.fare + price.fee - CODE_FLOOR_CENTS);
+  if (!(cents > 0)) return { reason: "minimum" };
+  const parts = price.legs.length ? price.legs : [{ fare: price.fare, fee: price.fee, tolls: price.tolls }];
+  const base = parts.reduce((sum, item) => sum + item.fare + item.fee, 0);
+  let left = cents;
+  const legs = parts.map((item, i) => {
+    const take = i === parts.length - 1 ? left : Math.floor((cents * (item.fare + item.fee)) / base);
+    left -= take;
+    return fixPrice({ tolls: item.tolls }, item.fare + item.fee + item.tolls - take);
+  });
+  const fare = legs.reduce((sum, item) => sum + item.fare, 0);
+  const fee = legs.reduce((sum, item) => sum + item.fee, 0);
+  const lines = price.lines.map((item, i) => (i === 0 ? line(item.label, fare) : i === 1 ? line(item.label, fee) : item));
+  return {
+    cents,
+    price: {
+      ...price,
+      legs: price.legs.length ? legs : [],
+      fare,
+      fee,
+      total: lines.reduce((sum, item) => sum + item.cents, 0),
+      value: price.value - price.fare + fare,
+      lines,
+      discount: { code: rule.code, cents, regular: price.total, version: rule.version },
+    },
   };
 }
 
@@ -1186,6 +1236,7 @@ export function composeMessage(trip, ref, totalCents) {
   if (trip.tip === "custom" && Number(trip.tip_amount) > 0) lines.push(`Gratuity: ${money(Number(trip.tip_amount) * 100)}`);
   if (Number(trip.tip) > 0) lines.push(`Gratuity: ${trip.tip}%`);
   if (Number.isInteger(totalCents)) lines.push(`Total shown: ${money(totalCents)}`);
+  if (trip.codeShown) lines.push(`Code: ${trip.codeShown}`);
   return lines.join("\n");
 }
 
@@ -1241,10 +1292,12 @@ export function receipt(metadata, settings, taxCents) {
     for (const part of dogs) lines.push(line(dogLabel(part.size, part.count, part.cents), part.cents));
     if (cents("tip_cents")) lines.push(line(cents("tip_percent") > 0 ? tipLabel(cents("tip_percent")) : LABELS.gratuityAmount, cents("tip_cents")));
   }
+  const coded = DISCOUNT.exec(typeof metadata.discount === "string" ? metadata.discount : "");
   return {
     summary: !known ? "" : validDate(data.return_date || "") && TIME.test(data.return_time || "") ? fill(LABELS.summaryReturn, { date: formatDate(data.date), time: formatTime(data.time), rdate: formatDate(data.return_date), rtime: formatTime(data.return_time), service }) : fill(LABELS.summary, { date: formatDate(data.date), time: formatTime(data.time), service }),
     lines,
     value: cents("fare_cents") + cents("stops_cents") + cents("meet_cents") + cents("seats_cents") + dogCents,
-    notes: laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, tolled && allIn(data.class)),
+    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, tolled && allIn(data.class))],
+    ...(coded && known && { discount: { code: coded[1], cents: Number(coded[2]) } }),
   };
 }

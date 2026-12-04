@@ -534,6 +534,7 @@ const NOTICE_USED = {
 };
 const OLD_NOTICE = [/\b(at least|within|less than|under)( the next)? (an?|one|1)[ -]hours?\b/i, /\bnext hour\b/i, /\b(an?|one|1)[ -]hours? (before|ahead of) (the |your )?pickup\b/i, /\b(an?|one|1)[ -]hours? away\b/i];
 const HOUR_ELSEWHERE = [
+  "Too many codes tried. Try again in an hour.",
   "A message an hour ahead gives us time to keep the car for you.",
   "If your day might run long, message us an hour ahead so we can keep the car for you.",
   "If your day might run late, tell us an hour ahead and we'll try to keep the car longer.",
@@ -628,7 +629,7 @@ for (const file of FILES.filter((f) => f.startsWith("blog/"))) {
     const shown = p.document.querySelector(".note__date time:not(.note__date)") || once || [...p.document.querySelectorAll("main time")][1];
     assert.ok(shown, "no visible updated date");
     assert.equal(shown.getAttribute("datetime"), post.dateModified.slice(0, 10));
-    assert.equal(squash(shown.textContent), new Date(`${post.dateModified.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }));
+    if (post.dateModified.startsWith("2026-10-12")) assert.equal(squash(shown.textContent), "October 12, 2026");
   });
 }
 

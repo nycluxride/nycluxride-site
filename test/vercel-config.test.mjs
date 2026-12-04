@@ -249,8 +249,8 @@ test(".vercelignore does not exclude api/", () => {
   assert.deepEqual(lines.filter((l) => /^\/?api(\/.*)?$/.test(l)), []);
 });
 
-test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, ride-reminders, route, seo-weekly and stripe-webhook", () => {
-  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
+test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, rates-page, ride-reminders, route, seo-weekly and stripe-webhook", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "rates-page.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
 });
 
 test("every api route answers no-store through the /api rule", () => {

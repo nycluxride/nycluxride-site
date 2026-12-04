@@ -57,8 +57,15 @@ const STATIC = [
   "true-north-caps",
   "compat",
   "owner-points",
+  "prices-book",
+  "prices-cache",
+  "prices-rules",
+  "prices-stripe",
+  "rates-page",
+  "codes-price",
+  "codes-handler",
 ];
-const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser", "owner-points-browser"];
+const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser", "owner-points-browser", "codes-browser"];
 
 const files = process.argv.includes("--static") ? STATIC : [...STATIC, ...BROWSER];
 const failed = [];
@@ -68,7 +75,7 @@ for (const f of files) {
     console.log(`  ..   load ${loadavg()[0].toFixed(0)} on ${cpus().length} cores, waiting up to 4 minutes for it to drop before the browser checks`);
     for (const end = Date.now() + 240000; loadavg()[0] >= cpus().length && Date.now() < end; ) await new Promise((r) => setTimeout(r, 5000));
   }
-  const { status } = spawnSync(process.execPath, [`${f}.test.mjs`], { cwd: dirname(fileURLToPath(import.meta.url)), stdio: "inherit" });
+  const { status } = spawnSync(process.execPath, [`${f}.test.mjs`], { cwd: dirname(fileURLToPath(import.meta.url)), stdio: "inherit", env: { ...process.env, PRICES_STRICT: "1" } });
   if (status !== 0) failed.push(f);
 }
 

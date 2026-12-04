@@ -1,0 +1,244 @@
+import { CLASSES, VEHICLES } from "./_rates.mjs";
+import { TIP_SHARE } from "./_copy.mjs";
+import { timesSquare, CARS, SPRINTERS, AIRPORTS, pricingDay } from "./_prices.mjs";
+
+const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" };
+const AIRPORT_JSON = {
+  jfk: { "@type": "Airport", name: "John F. Kennedy International Airport", iataCode: "JFK" },
+  lga: { "@type": "Airport", name: "LaGuardia Airport", iataCode: "LGA" },
+  ewr: { "@type": "Airport", name: "Newark Liberty International Airport", iataCode: "EWR" },
+  teb: { "@type": "Airport", name: "Teterboro Airport", iataCode: "TEB" },
+};
+const COLUMNS = ["jfk", "ewr", "teb", "lga"];
+const SUVS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "suv");
+const HOURLY_ROWS = ["suv", "premium", "first", "sedan", "electric"];
+const FAQ_ORDER = ["suv", "sedan", "first", "premium"];
+const ARTICLE = { suv: "a ", premium: "a ", first: "", sedan: "an " };
+
+const dollars = (cents, decimals) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: decimals ? 2 : cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const money = (cents) => dollars(cents, false);
+export const money2 = (cents) => dollars(cents, true);
+const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
+const nowrap = (text) => `<span class="nowrap">${text}</span>`;
+const list = (items, word = "and") => (items.length > 1 ? `${items.slice(0, -1).join(", ")} ${word} ${items.at(-1)}` : items.join(""));
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const both = (parts) => ({ html: parts.map((part) => (typeof part === "string" ? part : nowrap(part.name))).join(""), text: parts.map((part) => (typeof part === "string" ? part : part.name)).join("") });
+const named = (name) => ({ name });
+const order = (rows) => rows.map((row, i) => [row, i]).sort((a, b) => a[0].cents - b[0].cents || a[1] - b[1]).map(([row]) => row);
+
+export async function rateModel(table, date = pricingDay()) {
+  const figures = await timesSquare(table, date);
+  const flat = (cls, airport) => ((table.FLAT_KEEP[cls] || {})[airport] || []).includes("manhattan");
+  const lowest = (airport) => Math.min(...SPRINTERS.map((key) => figures.nyc[key][airport]));
+  return { ...figures, flat, lowest };
+}
+
+const TIP_TAIL = ` A tip is optional and ${TIP_SHARE.field}.`;
+
+function airportAnswer(model, airport, tail) {
+  const lead = "It's ";
+  const flats = FAQ_ORDER.filter((cls) => model.flat(cls, airport));
+  const others = FAQ_ORDER.filter((cls) => !model.flat(cls, airport));
+  const rest = (rows) => order(rows).flatMap((row, i, all) => [i === 0 ? "" : i === all.length - 1 ? " and " : ", ", named(row.name), i === 0 ? ` is ${row.money}` : ` ${row.money}`]);
+  const row = (cls) => ({ name: CLASSES[cls].name, cents: model.air[cls][airport], money: money(model.air[cls][airport]) });
+  const city = [{ name: CLASSES.electric.name, cents: model.nyc.electric[airport], money: money(model.nyc.electric[airport]) }, { name: CLASSES.sprinter.name, cents: model.lowest(airport), money: `from ${money(model.lowest(airport))}` }];
+  const included = ", with tolls, airport fees and the service fee included.";
+  const parts = flats.length
+    ? [lead, ...flats.flatMap((cls, i) => [i === 0 ? "" : i === flats.length - 1 ? " and " : ", ", `${money(model.air[cls][airport])} in ${ARTICLE[cls]}`, named(CLASSES[cls].name)]), ` from anywhere in Manhattan${included} From Times Square, `, ...rest([...others.map(row), ...city]), "."]
+    : [lead, `${money(model.air[others[0]][airport])} in ${ARTICLE[others[0]]}`, named(CLASSES[others[0]].name), ` from Times Square${included} `, ...rest([...others.slice(1).map(row), ...city]), "."];
+  return both([...parts, tail]);
+}
+
+function costAnswer(model) {
+  const rows = order(COLUMNS.map((airport) => ({ airport, cents: model.air.sedan[airport] })));
+  const prices = list(rows.map((row, i) => `${money(model.air.sedan[row.airport])} ${i === 0 ? "from Times Square " : ""}to ${AIRPORT_NAMES[row.airport]}`));
+  return both(["It's ", `${prices} in an `, named(CLASSES.sedan.name), ". Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."]);
+}
+
+function hourlyAnswer(model) {
+  const suv = SUVS.map((key) => model.hour[key].rate);
+  const from = Math.min(...suv) === Math.max(...suv) ? "" : "from ";
+  return both(["It's ", `${money(model.hour.sedan.rate)} per hour in an `, named(CLASSES.sedan.name), ` and ${from}${money(Math.min(...suv))} in a `, named(CLASSES.suv.name), ", with a ", named("3-hour"), " minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."]);
+}
+
+const minimumAnswer = (model) => both(["Three hours, or four in a Sprinter. For an ", named(CLASSES.sedan.name), ` that's ${money(model.hour.sedan.fare)} plus the service fee, with tolls and parking after the ride.`]);
+
+function groupsOf(model, pick) {
+  const byClass = CARS.map((cls) => [cls, COLUMNS.filter((airport) => pick(cls, airport))]).filter(([, airports]) => airports.length);
+  const groups = [];
+  for (const [cls, airports] of byClass) {
+    const found = groups.find((group) => group.airports.join() === airports.join());
+    if (found) found.classes.push(cls);
+    else groups.push({ airports, classes: [cls] });
+  }
+  groups.sort((a, b) => b.airports.length - a.airports.length || COLUMNS.indexOf(a.airports[0]) - COLUMNS.indexOf(b.airports[0]));
+  return { one: byClass.length === 1, groups };
+}
+
+const namesOf = (group) => `${group.classes[0] === "first" ? "" : "the "}${list(group.classes.map((cls) => CLASSES[cls].name))}`;
+
+function flatFoot(model) {
+  const { one, groups } = groupsOf(model, model.flat);
+  if (!groups.length) return "";
+  const phrases = groups.map((group) => `${namesOf(group)} between Manhattan and ${list(group.airports.map((airport) => AIRPORT_NAMES[airport]), "or")}`);
+  return capital(`${list(phrases)} ${one ? "has" : "have"} one flat price for every address. `);
+}
+
+const range = (values, unit = "") => (Math.min(...values) === Math.max(...values) ? money(values[0]) : `${money(Math.min(...values))} <small class="unit">to</small> ${money(Math.max(...values))}${unit}`);
+
+export function rateSlots(model) {
+  const slots = {
+    "flat-foot": flatFoot(model),
+    "range.suv": range(SUVS.map((key) => model.hour[key].rate), ' <small class="unit">by vehicle</small>'),
+    "three.suv": range(SUVS.map((key) => model.hour[key].fare)),
+    "hourly-foot": `For example, three hours of Executive Sedan is ${money(model.hour.sedan.fare)}, or ${money(model.hour.sedan.total)} with the service fee.`,
+    "faq.q-airport-cost": costAnswer(model).html,
+    "faq.q-jfk": airportAnswer(model, "jfk", TIP_TAIL).html,
+    "faq.q-laguardia": airportAnswer(model, "lga", "").html,
+    "faq.q-hourly-cost": hourlyAnswer(model).html,
+    "faq.q-minimum": minimumAnswer(model).html,
+  };
+  for (const airport of COLUMNS) {
+    for (const cls of CARS) slots[`cell.${cls}.${airport}`] = money2(model.air[cls][airport]);
+    slots[`cell.electric.${airport}`] = money2(model.nyc.electric[airport]);
+    slots[`cell.sprinter.${airport}`] = money2(model.lowest(airport));
+    for (const key of SPRINTERS) slots[`van.${key}.${airport}`] = money(model.nyc[key][airport]);
+  }
+  for (const key of Object.keys(VEHICLES)) {
+    slots[`rate.${key}`] = money(model.hour[key].rate);
+    if (!SUVS.includes(key)) slots[`three.${key}`] = money(model.hour[key].fare);
+  }
+  return slots;
+}
+
+function headText(model) {
+  const low = Math.min(...COLUMNS.flatMap((airport) => [...CARS.map((cls) => model.air[cls][airport]), model.nyc.electric[airport], model.lowest(airport)]));
+  const rows = order(COLUMNS.map((airport) => ({ airport, cents: Math.min(...CARS.map((cls) => model.air[cls][airport]), model.nyc.electric[airport], model.lowest(airport)) })));
+  return {
+    title: `Car Service Rates and Airport Cost from ${money(low)} | NYC LUX RIDE`,
+    description: `Airport car service to or from Times Square ${list(rows.map((row, i) => `${i === 0 ? "from " : ""}${money(row.cents)} for ${AIRPORT_NAMES[row.airport]}`))}, tolls and fees included.`,
+  };
+}
+
+const escapeAttr = (text) => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+function catalog(graph, model, head) {
+  const page = graph.find((node) => node["@type"] === "WebPage");
+  page.description = head.description;
+  const offers = graph.find((node) => node["@type"] === "OfferCatalog");
+  const answers = { "How much does a car service to the airport cost?": costAnswer(model), "How much is a car from Manhattan to JFK?": airportAnswer(model, "jfk", TIP_TAIL), "How much is a car to LaGuardia?": airportAnswer(model, "lga", ""), "How much is a car service by the hour in NYC?": hourlyAnswer(model), "What is the shortest hourly booking?": minimumAnswer(model) };
+  const byName = new Map(offers.itemListElement.map((offer) => [offer.name, offer]));
+  const set = (name, fn) => {
+    if (!byName.has(name)) throw new Error(`rates-offer ${name}`);
+    fn(byName.get(name));
+  };
+  const price = (offer, cents) => {
+    offer.price = plain(cents);
+    offer.priceSpecification.price = plain(cents);
+  };
+  const spread = (offer, values) => {
+    offer.priceSpecification.minPrice = plain(Math.min(...values));
+    offer.priceSpecification.maxPrice = plain(Math.max(...values));
+  };
+  for (const airport of COLUMNS) {
+    for (const cls of CARS) set(`Airport transfer, ${AIRPORT_NAMES[airport]}, ${CLASSES[cls].name}`, (offer) => {
+      price(offer, model.air[cls][airport]);
+      offer.description = `One way to or from ${model.flat(cls, airport) ? "any Manhattan address" : "Times Square"}, with tolls, airport fees and the service fee included.`;
+    });
+    set(`Airport transfer, ${AIRPORT_NAMES[airport]}, ${CLASSES.electric.name}`, (offer) => price(offer, model.nyc.electric[airport]));
+  }
+  for (const key of SPRINTERS) set(`Airport transfer, ${VEHICLES[key].name}`, (offer) => spread(offer, COLUMNS.map((airport) => model.nyc[key][airport])));
+  for (const cls of HOURLY_ROWS) set(`Hourly and as directed, ${CLASSES[cls].name}`, (offer) => {
+    if (cls === "suv") spread(offer, SUVS.map((key) => model.hour[key].rate));
+    else price(offer, model.hour[cls].rate);
+  });
+  set(`Hourly and as directed, ${CLASSES.sprinter.name}`, (offer) => spread(offer, SPRINTERS.map((key) => model.hour[key].rate)));
+  const faq = graph.find((node) => node["@type"] === "FAQPage");
+  for (const question of faq.mainEntity) if (Object.hasOwn(answers, question.name)) question.acceptedAnswer.text = answers[question.name].text;
+}
+
+function once(source, from, to) {
+  const count = typeof from === "string" ? source.split(from).length - 1 : (source.match(new RegExp(from.source, `${from.flags.replace("g", "")}g`)) || []).length;
+  if (count !== 1) throw new Error(`rates-template ${from}`);
+  return typeof from === "string" ? source.replace(from, () => (typeof to === "function" ? to() : to)) : source.replace(from, to);
+}
+
+const inRow = (source, id, edit) => once(source, new RegExp(`(<tr id="${id}"[^>]*>\\n)([\\s\\S]*?)(\\n</tr>)`), (_, a, body, b) => `${a}${edit(body)}${b}`);
+const SPRINTER_ROWS = { executive: "sprinter-executive", "luxury-jet": "sprinter-luxury-jet", presidential: "sprinter-presidential", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
+const HOURLY_IDS = { "business-premium-suv": "premium", "first-class": "first", "executive-sedan": "sedan", "electric-class": "electric", ...Object.fromEntries(Object.entries(SPRINTER_ROWS).map(([id, key]) => [`hourly-${id}`, key])) };
+const COLUMN_OF = { JFK: "jfk", Newark: "ewr", Teterboro: "teb", LaGuardia: "lga" };
+
+export function fillSlots(source, put) {
+  let out = source;
+  for (const cls of ["suv", "premium", "first", "sedan", "electric", "sprinter"]) {
+    out = inRow(out, `airport-${cls}`, (body) => {
+      let at = 0;
+      const next = body.replace(/(<td class="num">)(\$[\d,]+\.\d\d)/g, (_, a, price) => `${a}${put(`cell.${cls}.${COLUMNS[at++]}`, price)}`);
+      if (at !== 4) throw new Error(`rates-template airport-${cls}`);
+      return next;
+    });
+  }
+  out = once(out, /(Other addresses show their total before you pay\. )(The [^<]*? have one flat price for every address\. )(Electric Class and Luxury Sprinter have one flat price)/, (_, a, sentence, b) => `${a}${put("flat-foot", sentence)}${b}`);
+  for (const [id, key] of Object.entries(SPRINTER_ROWS)) {
+    out = inRow(out, `sprinter-airport-${id}`, (body) => {
+      let at = 0;
+      const next = body.replace(/(<span class="nowrap">(JFK|Newark|Teterboro|LaGuardia) )(\$[\d,.]+)(<\/span>)/g, (_, a, name, price, b) => {
+        at += 1;
+        return `${a}${put(`van.${key}.${COLUMN_OF[name]}`, price)}${b}`;
+      });
+      if (at !== 4) throw new Error(`rates-template sprinter-airport-${id}`);
+      return next;
+    });
+  }
+  out = inRow(out, "business-suv", (body) => {
+    let next = once(body, /<small>Chevrolet Suburban or similar (\$\d+), GMC Denali (\$\d+), Lincoln Navigator (\$\d+)<\/small>/, (_, a, b, c) => `<small>Chevrolet Suburban or similar ${put("rate.suv-suburban", a)}, GMC Denali ${put("rate.suv-denali", b)}, Lincoln Navigator ${put("rate.suv-navigator", c)}</small>`);
+    next = once(next, /(<td class="num" role="cell">)(\$\d+ <small class="unit">to<\/small> \$\d+ <small class="unit">by vehicle<\/small>)(<\/td>)/, (_, a, text, b) => `${a}${put("range.suv", text)}${b}`);
+    return once(next, /(<td class="num" role="cell">)(\$\d+ <small class="unit">to<\/small> \$\d+)(<a )/, (_, a, text, b) => `${a}${put("three.suv", text)}${b}`);
+  });
+  for (const [id, key] of Object.entries(HOURLY_IDS)) {
+    out = inRow(out, id, (body) => {
+      const next = once(body, /(<td class="num" role="cell">)(\$[\d,.]+)(<\/td>)/, (_, a, price, b) => `${a}${put(`rate.${key}`, price)}${b}`);
+      return once(next, /(<td class="num" role="cell">)(\$[\d,.]+)(<a )/, (_, a, price, b) => `${a}${put(`three.${key}`, price)}${b}`);
+    });
+  }
+  out = once(out, /(<td colspan="4" role="cell">)(For example, three hours of Executive Sedan is \$[\d.]+, or \$[\d.]+ with the service fee\.)(<\/td>)/, (_, a, text, b) => `${a}${put("hourly-foot", text)}${b}`);
+  for (const id of ["q-airport-cost", "q-jfk", "q-laguardia", "q-hourly-cost", "q-minimum"]) {
+    out = once(out, new RegExp(`(<details class="acc" id="${id}">\\n<summary>[^\\n]*\\n<div class="acc__body">\\n<p>)([^\\n]*)(</p>\\n</div>)`), (_, a, text, b) => `${a}${put(`faq.${id}`, text)}${b}`);
+  }
+  return out;
+}
+
+export function renderPage(template, model) {
+  const slots = rateSlots(model);
+  const used = new Set();
+  let html = fillSlots(template, (name) => {
+    if (!Object.hasOwn(slots, name) || used.has(name)) throw new Error(`rates-slot ${name}`);
+    used.add(name);
+    return slots[name];
+  });
+  const missing = Object.keys(slots).filter((name) => !used.has(name));
+  if (missing.length) throw new Error(`rates-template ${missing.join(" ")}`);
+  const head = headText(model);
+  const swap = (pattern, value) => {
+    if ((html.match(pattern) || []).length !== 1) throw new Error(`rates-head ${pattern}`);
+    html = html.replace(pattern, (whole, a, b) => `${a}${value}${b}`);
+  };
+  swap(/(<title>)[^<]*(<\/title>)/g, head.title);
+  swap(/(<meta name="description" content=")[^"]*(">)/g, escapeAttr(head.description));
+  swap(/(<meta property="og:title" content=")[^"]*(">)/g, escapeAttr(head.title));
+  swap(/(<meta property="og:description" content=")[^"]*(">)/g, escapeAttr(head.description));
+  let found = 0;
+  html = html.replace(/(<script type="application\/ld\+json">\n)([^\n]*)(\n<\/script>)/g, (whole, a, body, b) => {
+    const data = JSON.parse(body);
+    if (!data["@graph"].some((node) => node["@type"] === "OfferCatalog")) return whole;
+    found += 1;
+    catalog(data["@graph"], model, head);
+    return `${a}${JSON.stringify(data)}${b}`;
+  });
+  if (found !== 1) throw new Error("rates-catalog");
+  return html;
+}
+
+export async function renderRates(template, table, date = pricingDay()) {
+  return renderPage(template, await rateModel(table, date));
+}

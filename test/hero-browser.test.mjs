@@ -596,7 +596,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   await browser.close();
 }
 
-const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx210/site");
+const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx205/site");
 if (!existsSync(join(REF, "index.html"))) console.log(`  ..   no reference build at ${REF}, set HERO_REF_SITE to compare the unchanged sizes pixel for pixel`);
 else {
   const ref = createServer((req, res) => {

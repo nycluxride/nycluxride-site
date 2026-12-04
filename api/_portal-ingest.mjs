@@ -1,4 +1,5 @@
-import { bookingData, dogParts, vehicleName, nycToUtc, validDate, REF } from "./_trip.mjs";
+import { bookingData, dogParts, vehicleName, nycToUtc, validDate, REF, DISCOUNT } from "./_trip.mjs";
+import { emailHash, phoneHash } from "./_codes.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
@@ -105,6 +106,11 @@ export function bookingRecord(session, refundedCents = 0) {
   money.dogs_cents = dogs.length ? dogs.reduce((sum, dog) => sum + dog.cents, 0) : null;
   money.total_cents = cents(session.amount_total) ?? cents(data.total_cents) ?? 0;
   money.refunded_cents = Math.max(cents(refundedCents) || 0, refundedOf(session));
+  if (raw.discount !== undefined) {
+    const coded = DISCOUNT.exec(typeof raw.discount === "string" ? raw.discount : "");
+    if (!coded) console.error("discount-bad", ref);
+    else Object.assign(money, { discount_code: coded[1], discount_cents: Number(coded[2]), discount_email_hash: emailHash(raw.email), discount_phone_hash: phoneHash(raw.phone) });
+  }
   return { booking, money };
 }
 
@@ -125,6 +131,7 @@ export async function recordBooking(session, { source = "webhook", refundedCents
       console.error("portal-ingest", result.status, (result.body && result.body.code) || "");
       return result.status >= 400 && result.status < 500 && ![401, 403, 408, 429].includes(result.status) ? "rejected" : "failed";
     }
+    if (result.body && ["missing", "other"].includes(result.body.code)) console.error("discount-use", result.body.code, record.booking.ref);
     const revoke = result.body && Array.isArray(result.body.revoke) ? result.body.revoke : [];
     if (revoke.length) await endGuests(settings, revoke, "refunded");
     return result.body && result.body.created ? "created" : "saved";
@@ -132,4 +139,15 @@ export async function recordBooking(session, { source = "webhook", refundedCents
     console.error("portal-ingest", "handler");
     return "failed";
   }
+}
+
+export async function releaseExpired(event, settings = portalSettings()) {
+  const session = event && event.data && event.data.object;
+  const metadata = session && session.metadata && typeof session.metadata === "object" ? session.metadata : {};
+  if (!session || !SESSION_ID.test(String(session.id || "")) || typeof metadata.discount !== "string" || !REF.test(String(metadata.ref || ""))) return 200;
+  if (settings.off || settings.bad) return 200;
+  const result = await rpc(settings, "code_release", { p_ref: metadata.ref, p_session: session.id, p_why: "expired" });
+  if (result.ok) return 200;
+  console.error("code-release", result.status, "expired");
+  return result.status >= 400 && result.status < 500 && ![401, 403, 408, 429].includes(result.status) ? 200 : 503;
 }

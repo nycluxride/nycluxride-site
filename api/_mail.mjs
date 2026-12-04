@@ -735,3 +735,23 @@ export function mailSoon(promise, ms) {
   });
   return Promise.race([safe, pause]).finally(() => clearTimeout(timer));
 }
+
+const CHANGED_AT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+
+export async function mailOwners({ kind, subject, who, at, lines, ref }) {
+  const settings = mailSettings();
+  if (settings.off || settings.bad || !settings.owners.length) {
+    console.error("mail-owners", kind, settings.off ? "off" : "config");
+    return "off";
+  }
+  const blocks = [{ h1: subject }, { rows: [["Who", who], ["When", CHANGED_AT.format(new Date(at))]] }, ...lines.map((line) => ({ p: line })), { footer: true }];
+  const id = `${kind}.${createHash("sha256").update(`${kind} ${ref}`).digest("hex").slice(0, 32)}`;
+  const letter = { kind, to: settings.owners.map((address) => ({ name: "", address })), replyTo: null, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id };
+  try {
+    const { sent } = await deliver(settings, [letter], ref);
+    return sent.length ? "sent" : "failed";
+  } catch {
+    console.error("mail-fail", ref, kind);
+    return "failed";
+  }
+}

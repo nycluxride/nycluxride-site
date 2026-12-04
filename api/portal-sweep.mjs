@@ -3,12 +3,15 @@ import { cronAllowed } from "./_seo.mjs";
 import { keyProblem, secretKey, listSessions } from "./_stripe.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 import { recordBooking } from "./_portal-ingest.mjs";
+import { snapshotVersion, pricesLive } from "./_prices.mjs";
+import { SNAPSHOT } from "./_prices-snapshot.mjs";
 
 const MIN_SECRET = 32;
 const LOOKBACK_S = 3 * 86400;
 const PAGE = 100;
 const MAX_PAGES = 10;
 const STRIPE_MS = 8000;
+const HOLD_GRACE_MS = 3600000;
 
 export async function reconcile(settings, key, now = Date.now()) {
   const seconds = Math.floor(now / 1000);
@@ -28,6 +31,29 @@ export async function reconcile(settings, key, now = Date.now()) {
     if (result.body.has_more !== true || !after) break;
   }
   return counts;
+}
+
+export async function releaseHolds(settings, imported, now = Date.now()) {
+  if (!imported || imported.skipped || imported.list !== undefined || imported.failed) return "waiting";
+  const result = await rpc(settings, "code_sweep", { p_before: new Date(now - HOLD_GRACE_MS).toISOString() });
+  if (!result.ok || !result.body || !Number.isInteger(result.body.released)) {
+    console.error("code-sweep", result.status);
+    return "failed";
+  }
+  return result.body.released;
+}
+
+export async function snapshotCheck(settings, snapshot = SNAPSHOT) {
+  if (!pricesLive()) return null;
+  const result = await rpc(settings, "price_book", {});
+  const version = result.ok && result.body && Number.isInteger(result.body.version) ? result.body.version : null;
+  if (version === null) {
+    console.error("prices-snapshot-check", result.status);
+    return null;
+  }
+  const kept = snapshotVersion(snapshot);
+  if (version > kept) console.error("prices-snapshot-old", version, kept);
+  return { version, snapshot: kept };
 }
 
 export async function GET(request) {
@@ -51,7 +77,9 @@ export async function GET(request) {
     else console.error("portal-purge", purge.status);
     const problem = keyProblem();
     const imported = problem ? { skipped: problem } : await reconcile(settings, secretKey());
-    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported));
+    const holds = await releaseHolds(settings, imported);
+    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds);
+    await snapshotCheck(settings);
     if (!purged) return json(500, { kind: "error" });
     return json(200, { kind: "done", ended, purged: { bookings: purged.bookings, events: purged.events }, imported });
   } catch {
