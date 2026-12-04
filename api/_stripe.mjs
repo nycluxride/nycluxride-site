@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DESCRIPTOR_CODES, TLC_BASE_LICENSE, STRIPE_VERSION, PAID_NOTICE_MINUTES } from "./_rates.mjs";
-import { CHECKOUT, LABELS, POLICY } from "./_copy.mjs";
-import { fill, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote } from "./_trip.mjs";
+import { CHECKOUT, LABELS, POLICY, CODE_COPY } from "./_copy.mjs";
+import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote } from "./_trip.mjs";
 import { production, clean } from "./_http.mjs";
 
 const API = "https://api.stripe.com/v1";
@@ -11,8 +11,9 @@ const KEY_SHAPE = /^(rk|sk)_(live|test)_\S{10,}$/;
 const LIVE_KEY = /^(rk|sk)_live_/;
 const RESTRICTED_KEY = /^rk_/;
 const SIGNATURE_TOLERANCE_S = 300;
-const EXPIRES_AFTER_S = 1860;
+export const EXPIRES_AFTER_S = 1860;
 const MAX_DESCRIPTION = 1000;
+export const MAX_LINE_DESCRIPTION = 40000;
 const MAX_VALUE = 500;
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const PLACE_LABELS = [["from", "Pickup"], ["stop1", "Stop 1"], ["stop2", "Stop 2"], ["to", "Drop-off"]];
@@ -160,6 +161,7 @@ export function metadataFor(input, price, ref) {
     passenger_phone: other ? d.pphone : "",
     sign_name: price.meet ? d.sign || (other && d.pname) || d.name : "",
     notes: d.notes,
+    discount: price.discount ? `${price.discount.code} ${price.discount.cents}` : "",
   };
   const metadata = {};
   for (const [key, value] of Object.entries(values)) {
@@ -169,11 +171,14 @@ export function metadataFor(input, price, ref) {
   return metadata;
 }
 
+export const withCodeNote = (text, note) => `${cut(text, MAX_LINE_DESCRIPTION - note.length - 1)} ${note}`;
+
 function lineDescription(entry, i, trip, price, ref) {
-  if (i === 0) return fareDescription(trip, ref);
+  if (i === 0) return price.discount ? withCodeNote(fareDescription(trip, ref), fill(CODE_COPY.fare, { code: price.discount.code, saving: money(price.discount.cents) })) : fareDescription(trip, ref);
   if (entry.label === LABELS.meet) return trip.ends && trip.ends.from && trip.ends.from.zone === "teb" ? LABELS.meetFbo : LABELS.meetDescription;
   if (price.seats && entry.label === price.seatLabel) return `${seatText(trip)}.`;
   if (price.dogs && price.dogLabels.includes(entry.label)) return LABELS.dogDescription;
+  if (price.tip && price.discount && entry.label === fill(LABELS.gratuity, { rate: price.tipPercent })) return withCodeNote(LABELS.gratuityDescription, fill(CODE_COPY.gratuity, { rate: price.tipPercent }));
   if (price.tip && (entry.label === LABELS.gratuityAmount || entry.label === fill(LABELS.gratuity, { rate: price.tipPercent }))) return LABELS.gratuityDescription;
   return undefined;
 }

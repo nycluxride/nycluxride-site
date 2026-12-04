@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { DISTANCE_RATES, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS, AIRPORT_TOTALS, CLASSES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, VEHICLES } from "../api/_rates.mjs";
 import { POLICY, TIP_SHARE } from "../api/_copy.mjs";
+import { renderRates } from "../api/_rates-page.mjs";
+import { FACTORY } from "../api/_book.mjs";
+import { pricingDay } from "../api/_prices.mjs";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const RATES = "rates.html";
@@ -65,8 +68,7 @@ function textOf(root) {
   return parts.join(" ").replace(/\s+/g, " ");
 }
 
-function read(file) {
-  const html = readFileSync(join(ROOT, file), "utf8");
+function read(file, html = readFileSync(join(ROOT, file), "utf8")) {
   const { document } = new JSDOM(html).window;
   const ld = [...document.querySelectorAll('script[type="application/ld+json"]')].map((n) => JSON.parse(n.textContent));
   const attrs = [...document.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => [a.name, a.value]));
@@ -149,7 +151,7 @@ for (const [file, p] of pages) {
   });
 }
 
-const rates = pages.get(RATES);
+const rates = read(RATES, await renderRates(readFileSync(join(ROOT, RATES), "utf8"), FACTORY, pricingDay()));
 if (rates) {
   check(`${RATES}: carries the published airport and hourly rates`, () => {
     for (const fig of ["$185", "$190", "$197", "$167", "$228", "$225", "$230", "$198", "$310", "$304.52", "$293", "$257", "$170", "$175", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$95", "$100", "$285", "$300", "$105", "$315", "$160.71", "$473.21", "$85", "$255", "$125", "$375", "$285.60", "$218.54", "$290", "$377.36", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);

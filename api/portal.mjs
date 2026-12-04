@@ -3,6 +3,12 @@ import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
   endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS,
 } from "./_portal.mjs";
+import { CLASSES, CODE_AMOUNT, CODE_MINIMUM } from "./_rates.mjs";
+import { FACTORY } from "./_book.mjs";
+import { KEYS, KEY_NAMES, FACTORY_BOOK, pricingDay, checkBook, diffBooks, tablesOf, timesSquare, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook } from "./_prices.mjs";
+import { mailOwners } from "./_mail.mjs";
+import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
+import { CODE_CLASSES } from "./_trip.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -68,7 +74,7 @@ export function phoneE164(value) {
 }
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"] };
-const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password"];
+const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -229,7 +235,224 @@ async function changePassword(ctx, d) {
   return { ...me.body, wave: ctx.wave };
 }
 
+const LADDER = ["sedan", "suv", "premium", "first"];
+const CLASS_NAMES = { sedan: "Executive Sedan", suv: "Business SUV", premium: "Business Premium SUV", first: "First Class" };
+const PRICE_KINDS = ["edit", "reset", "undo"];
+const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+
+const figuresOf = (book) => timesSquare(tablesOf(book), pricingDay());
+
+function figureOf(figures, spec) {
+  if (spec.group === "air") return figures.air[spec.cls][spec.airport];
+  if (spec.group === "nyc") return figures.nyc[spec.rate][spec.airport];
+  return figures.hour[spec.vehicle].total;
+}
+
+async function priceRows(book) {
+  const figures = await figuresOf(book);
+  return KEYS.map((spec) => {
+    const row = { key: spec.key, group: spec.group, label: keyLabel(spec.key), value: book[spec.key] };
+    const hours = spec.group === "hour" ? { hours: figures.hour[spec.vehicle].hours, rate: figures.hour[spec.vehicle].rate, fare: figures.hour[spec.vehicle].fare } : {};
+    return { ...row, min: spec.min, max: spec.max, nullable: spec.nullable, figure: figureOf(figures, spec), ...hours, ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport }), ...(spec.group === "hour" && { vehicle: spec.vehicle }) };
+  });
+}
+
+async function historyOf(list) {
+  const autos = await autoFigures();
+  return list.map((entry) => ({ ...entry, lines: entry.changes.map((change) => changeLine(change, autos)) }));
+}
+
+async function loadPrices(ctx) {
+  const live = pricesLive();
+  const data = live ? await user(ctx, "get_prices", { p_limit: 50 }) : { version: 0, book: FACTORY_BOOK, history: [] };
+  return { live, version: data.version, rows: await priceRows(data.book), history: await historyOf(data.history), factory: FACTORY_BOOK };
+}
+
+function bookFrom(value) {
+  const book = value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  const problems = checkBook(book);
+  if (problems.length) throw new Refusal(400, "prices-bad", { problems: problems.map((p) => ({ key: p.key, code: p.code, text: p.code === "bounds" ? boundsText(keySpec(p.key)) : "" })) });
+  return Object.fromEntries(KEY_NAMES.map((key) => [key, book[key]]));
+}
+
+async function staged(ctx, kind, d) {
+  if (!pricesLive()) throw new Refusal(409, "prices-off");
+  if (!PRICE_KINDS.includes(kind)) throw new Refusal(400, "prices-bad");
+  const typed = kind === "edit" ? bookFrom(d.book) : null;
+  const now = await user(ctx, "get_prices", { p_limit: kind === "undo" ? 100 : 1 });
+  if (kind === "edit") return { now, book: typed };
+  if (kind === "reset") return { now, book: { ...FACTORY_BOOK } };
+  const entry = now.history.find((item) => item.id === d.id);
+  if (!entry) throw new Refusal(404, "not-found");
+  const book = { ...now.book };
+  for (const change of entry.changes) book[change.key] = change.old;
+  return { now, book: bookFrom(book), entry };
+}
+
+function warningsOf(change, spec, was, will) {
+  if (change.new === null) return [];
+  const out = [];
+  const reference = change.old === null ? (spec.group === "hour" ? FACTORY.VEHICLES[spec.vehicle].hourly : figureOf(was, spec)) : change.old;
+  const moved = (change.new - reference) / reference;
+  if (Math.abs(moved) > 0.2) out.push(`This is ${Math.round(Math.abs(moved) * 100)}% ${moved < 0 ? "lower" : "higher"} than now.`);
+  if (spec.group === "air") {
+    const at = (cls) => will.air[cls][spec.airport];
+    for (let low = 0; low < LADDER.length; low++) {
+      for (let high = low + 1; high < LADDER.length; high++) {
+        if ([LADDER[low], LADDER[high]].includes(spec.cls) && at(LADDER[high]) < at(LADDER[low])) out.push(`${CLASS_NAMES[LADDER[high]]} costs less than ${CLASS_NAMES[LADDER[low]]} here.`);
+      }
+    }
+    const borough = FACTORY.AIRPORT_TOTALS[spec.cls][spec.airport];
+    if (change.new < borough) out.push(`Brooklyn and Queens would cost ${valueText(borough)}, more than Manhattan.`);
+  }
+  return out;
+}
+
+async function reviewOf({ now, book, entry }) {
+  const changes = diffBooks(now.book, book);
+  if (!changes.length) throw new Refusal(409, "no-change");
+  const [was, will] = await Promise.all([figuresOf(now.book), figuresOf(book)]);
+  const later = entry ? now.history.filter((item) => item.id > entry.id) : [];
+  const rows = changes.map((change) => {
+    const spec = keySpec(change.key);
+    const again = entry && entry.changes.some((c) => c.key === change.key && c.new !== now.book[change.key]) ? later.find((item) => item.changes.some((c) => c.key === change.key)) : null;
+    return {
+      key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: shownValue(change.key, change.old, was), new_text: shownValue(change.key, change.new, will),
+      figure: [figureOf(was, spec), figureOf(will, spec)],
+      ...(again && { again: `Changed again on ${DAY.format(new Date(again.at))}` }),
+      warnings: warningsOf(change, spec, was, will),
+    };
+  });
+  return { version: now.version, rows };
+}
+
+async function savePrices(ctx, d, kind) {
+  const base = whole(d.base, 0, Number.MAX_SAFE_INTEGER, -1);
+  if (base < 0) throw new Refusal(400, "prices-bad");
+  const plan = await staged(ctx, kind, d);
+  const saved = await user(ctx, "save_prices", { p_base: base, p_book: plan.book, p_kind: kind, p_undoes: plan.entry ? plan.entry.id : null });
+  dropBook();
+  const autos = await autoFigures();
+  const lines = saved.changes.map((change) => changeLine(change, autos));
+  const mailed = await mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines, ref: `prices-${saved.version}` });
+  return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
+}
+
+const CODE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+const TRIP_NAMES = { airport: "Airport rides", city: "City rides", hourly: "By the hour" };
+const CODE_FIELDS = ["code", "kind", "percent", "amount_cents", "ends_on", "max_uses", "max_per_customer", "classes", "trips", "min_cents", "note"];
+const CODE_VERBS = { created: "created", changed: "changed", paused: "paused", resumed: "turned on", deleted: "deleted" };
+const FIELD_NAMES = { code: "Code", discount: "Discount", ends_on: "Last day to book", max_uses: "Total uses", max_per_customer: "Uses per customer", classes: "Cars", trips: "Trips", min_cents: "Minimum price", note: "Note", paused: "Status" };
+const nyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+const dollars = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const offText = (c) => (c.kind === "percent" ? `${c.percent}% off` : `${dollars(c.amount_cents).replace(".00", "")} off`);
+const listOf = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+
+function fieldText(field, c) {
+  if (field === "discount") return offText(c);
+  if (field === "code") return c.code;
+  if (field === "ends_on") return c.ends_on ? CODE_DAY.format(new Date(`${c.ends_on}T12:00:00Z`)) : "None";
+  if (field === "max_uses" || field === "max_per_customer") return c[field] === null ? "No limit" : String(c[field]);
+  if (field === "classes") return c.classes.length === CODE_CLASSES.length ? "All cars" : listOf(c.classes.map((cls) => CLASSES[cls].name));
+  if (field === "trips") return c.trips.length === CODE_TRIPS.length ? "All trips" : listOf(c.trips.map((trip) => TRIP_NAMES[trip]));
+  if (field === "min_cents") return c.min_cents === null ? "None" : dollars(c.min_cents);
+  if (field === "note") return c.note || "None";
+  return c.paused ? "Paused" : "On";
+}
+
+const shownFields = (detail) => Object.keys(FIELD_NAMES).filter((field) => (field === "discount" ? ["kind", "percent", "amount_cents"].some((key) => Object.hasOwn(detail, key)) : Object.hasOwn(detail, field)));
+
+export function codeLines(kind, detail, now = {}) {
+  const was = { ...now, ...Object.fromEntries(Object.entries(detail).map(([key, pair]) => [key, pair[0]])) };
+  const will = { ...now, ...Object.fromEntries(Object.entries(detail).map(([key, pair]) => [key, pair[1]])) };
+  const fields = shownFields(detail);
+  if (kind === "created") return fields.filter((field) => field !== "code" && (field !== "note" || will.note)).map((field) => `${FIELD_NAMES[field]}, ${fieldText(field, will)}.`);
+  if (kind === "deleted") return fields.filter((field) => field !== "code").map((field) => `${FIELD_NAMES[field]} was ${fieldText(field, was)}.`);
+  return fields.map((field) => `${FIELD_NAMES[field]}, ${fieldText(field, was)} to ${fieldText(field, will)}.`);
+}
+
+function codeInput(d, id) {
+  const f = d.fields && typeof d.fields === "object" && !Array.isArray(d.fields) ? d.fields : {};
+  const int = (value, low, high) => (value === null || value === undefined || value === "" ? null : Number.isInteger(value) && value >= low && value <= high ? value : NaN);
+  const set = (value, all) => (Array.isArray(value) && value.length && new Set(value).size === value.length && value.every((item) => all.includes(item)) ? all.filter((item) => value.includes(item)) : null);
+  const day = (value) => {
+    try {
+      return isoDay(value);
+    } catch {
+      return "";
+    }
+  };
+  const fields = {
+    code: typeof f.code === "string" ? f.code.trim().toUpperCase() : "",
+    kind: ["percent", "amount"].includes(f.kind) ? f.kind : "",
+    percent: f.kind === "percent" ? int(f.percent, 1, 50) : null,
+    amount_cents: f.kind === "amount" ? int(f.amount_cents, CODE_AMOUNT.min, CODE_AMOUNT.max) : null,
+    ends_on: f.ends_on === null || f.ends_on === undefined || f.ends_on === "" ? null : day(f.ends_on),
+    max_uses: int(f.max_uses, 1, 10000),
+    max_per_customer: int(f.max_per_customer, 1, 100),
+    classes: set(f.classes, CODE_CLASSES),
+    trips: set(f.trips, CODE_TRIPS),
+    min_cents: int(f.min_cents, CODE_MINIMUM.min, CODE_MINIMUM.max),
+    note: typeof f.note === "string" ? f.note.trim() : "",
+  };
+  const problems = [];
+  if (!CODE_SHAPE.test(fields.code)) problems.push("code");
+  if (fields.kind === "percent" ? !Number.isInteger(fields.percent) : fields.kind === "amount" ? !Number.isInteger(fields.amount_cents) || fields.amount_cents % 100 !== 0 : true) problems.push("discount");
+  if (fields.ends_on === "" || (!id && fields.ends_on && fields.ends_on < nyToday())) problems.push("ends_on");
+  for (const name of ["max_uses", "max_per_customer", "min_cents"]) if (Number.isNaN(fields[name])) problems.push(name);
+  if (!fields.classes) problems.push("classes");
+  if (!fields.trips) problems.push("trips");
+  if (Array.from(fields.note).length > 200) problems.push("note");
+  if (problems.length) throw new Refusal(400, "code-bad", { problems });
+  return Object.fromEntries(CODE_FIELDS.map((name) => [name, fields[name]]));
+}
+
+function versionOf(d) {
+  const version = whole(d.version, 1, Number.MAX_SAFE_INTEGER, 0);
+  if (!version) throw new Refusal(400, "code-bad");
+  return version;
+}
+
+async function codeMail(saved) {
+  const change = saved.change;
+  const now = Object.fromEntries(CODE_FIELDS.filter((name) => saved[name] !== undefined).map((name) => [name, saved[name]]));
+  const lines = codeLines(change.kind, change.detail, now);
+  const mailed = await mailOwners({ kind: "codes", subject: `Discount code ${saved.code} ${CODE_VERBS[change.kind]}`, who: change.actor_name, at: change.at, lines, ref: `code-${saved.id}-${change.at}` });
+  return { ...saved, lines, mailed };
+}
+
+const logLines = (code) => (entry) => ({ ...entry, lines: codeLines(entry.kind, entry.detail, code) });
+
 const OPS = {
+  codes: { roles: ["owner"], run: async (ctx) => ({ live: codesOn(), ...(await user(ctx, "list_codes")) }) },
+  code: {
+    roles: ["owner"],
+    run: async (ctx, d) => {
+      const found = await user(ctx, "get_code", { p_id: needId(d.id) });
+      return { live: codesOn(), ...found, log: found.log.map(logLines(found.code)) };
+    },
+  },
+  "code-save": {
+    roles: ["owner"],
+    run: async (ctx, d) => {
+      const id = d.id === undefined || d.id === null ? null : needId(d.id);
+      const fields = codeInput(d, id);
+      return codeMail(await user(ctx, "save_code", { p_id: id, p_version: id ? versionOf(d) : null, p_fields: fields }));
+    },
+  },
+  "code-pause": { roles: ["owner"], run: async (ctx, d) => codeMail(await user(ctx, "set_code_paused", { p_id: needId(d.id), p_version: versionOf(d), p_paused: d.paused === true })) },
+  "code-delete": {
+    roles: ["owner"],
+    run: async (ctx, d) => {
+      const gone = await user(ctx, "delete_code", { p_id: needId(d.id), p_version: versionOf(d) });
+      const was = Object.fromEntries(Object.entries(gone.change.detail).map(([key, pair]) => [key, pair[0]]));
+      return { ...(await codeMail({ ...was, id: gone.id, code: gone.code, change: gone.change })), deleted: true };
+    },
+  },
+  prices: { roles: ["owner"], run: (ctx) => loadPrices(ctx) },
+  "prices-preview": { roles: ["owner"], run: async (ctx, d) => reviewOf(await staged(ctx, oneOf(d.kind, PRICE_KINDS, "edit"), d)) },
+  "prices-save": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, d.kind === "reset" ? "reset" : "edit") },
+  "prices-undo": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, "undo") },
   me: { roles: ALL, run: async (ctx) => ({ ...(await user(ctx, "me")), wave: ctx.wave }) },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
   bookings: {

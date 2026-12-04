@@ -88,6 +88,33 @@ export const ERRORS = {
   reach: { field: "reach", text: "Choose Phone or WhatsApp." },
   pname: { field: "pname", text: "Add the passenger's full name." },
   pphone: { field: "pphone", text: "Add the passenger's mobile number, and check its country code." },
+  code: { field: "code", text: "This code is not valid. Check the spelling." },
+};
+export const CODE_COPY = {
+  applied: "{code} applied. You save {saving}.",
+  saved: "You save {saving} with {code}. The regular total is {regular}.",
+  tag: "With {code}",
+  receipt: "Includes {saving} off with code {code}.",
+  fare: "Code {code} saved {saving} on this ride.",
+  gratuity: "{rate}% of the fare before the code.",
+  tipNote: "The {rate}% tip is on the fare before the code.",
+  reasons: {
+    invalid: "This code is not valid. Check the spelling.",
+    ended: "This code has ended.",
+    "used-up": "This code has been used up.",
+    held: "This code is in use right now. Try again in 30 minutes.",
+    customer: "You have already used this code.",
+    "customer-open": "You have a payment open with this code. Finish it or try again in 30 minutes.",
+    car: "This code is for {cars} only. Change the car to use it.",
+    trip: "This code is for {trips}.",
+    minimum: "This code is for bookings of {amount} or more before the tip.",
+    tries: "Too many codes tried. Try again in an hour.",
+    down: "Codes cannot be checked right now. Try again soon or book without the code.",
+    changed: "This code changed. Check your new price.",
+    details: "Add your email and mobile number to use this code.",
+  },
+  trips: { airport: "airport rides only", city: "city rides only", hourly: "rides by the hour only", "airport city": "airport and city rides", "airport hourly": "airport rides and rides by the hour", "city hourly": "city rides and rides by the hour" },
+  guard: { code: "This code changed. Check your new price.", price: "The price changed. Check the new total." },
 };
 const [FREE, LATE, LATER] = CANCEL_TIERS;
 const FREE_WAIT = `You get ${FREE_WAIT_MINUTES.domestic} minutes of free waiting after a domestic landing, ${FREE_WAIT_MINUTES.international} minutes after an international landing, and ${FREE_WAIT_MINUTES.local} minutes at any other pickup.`;

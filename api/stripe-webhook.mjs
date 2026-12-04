@@ -2,7 +2,7 @@ import { json, readBytes, instanceBudget } from "./_http.mjs";
 import { retrieveSession, sessionsForIntent, stripeKey, signatureOk } from "./_stripe.mjs";
 import { mailBooking, refundBooking } from "./_mail.mjs";
 import { calendarSettings } from "./_calendar.mjs";
-import { recordBooking } from "./_portal-ingest.mjs";
+import { recordBooking, releaseExpired } from "./_portal-ingest.mjs";
 import { portalSettings } from "./_portal.mjs";
 
 const MAX_BODY = 262144;
@@ -66,6 +66,7 @@ async function handle(request) {
   }
   const type = event && typeof event.type === "string" ? event.type.replace(/^v1\./, "") : "";
   if (type === REFUNDED) return refund(event, request);
+  if (type === "checkout.session.expired") return reply(await releaseExpired(event));
   const id = (event && event.data && event.data.object && event.data.object.id) || (event && event.related_object && event.related_object.id);
   if (!EVENTS.includes(type) || typeof id !== "string" || !SESSION_ID.test(id)) return reply(200);
   const key = stripeKey();

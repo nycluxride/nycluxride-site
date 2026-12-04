@@ -1,10 +1,13 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
-import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES } from "./_copy.mjs";
+import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName } from "./_trip.mjs";
-import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey } from "./_stripe.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money } from "./_trip.mjs";
+import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
+import { withTables } from "./_book.mjs";
+import { loadBook } from "./_prices.mjs";
+import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE } from "./_codes.mjs";
 
 const MAX_BODY = 12288;
 const MOCK_LIMIT = 100;
@@ -14,6 +17,7 @@ const UNKNOWN_LIMIT = 500;
 const CLIENT_CALLS_PER_WINDOW = 10;
 const MAIL_WAIT_MS = 1500;
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
+const CENTS = /^\d{1,9}$/;
 const MOCK_ID = /^cs_mock_[1-9]\d{7}$/;
 const TYPES = ["application/json", "application/x-www-form-urlencoded"];
 const TIP_RANGE = { min_cents: TIP_CUSTOM.min, max_cents: TIP_CUSTOM.max };
@@ -57,23 +61,30 @@ function rideBody(trip, size, draw) {
 
 const rideOnly = (trip) => ({ ...trip, tip: 0, tip_amount: "", meet: false });
 
-function classList(trip, tripReason, now) {
+const withCode = (price, trip, rule) => {
+  const done = price && rule ? applyCode(price, trip, rule) : null;
+  return done && done.price ? { total_cents: done.price.total, code: rule.code, regular_cents: price.total } : null;
+};
+
+function classList(trip, tripReason, now, rule = null) {
   const pickup = nycToUtc(trip.date, trip.time).getTime();
   return Object.keys(CLASSES).map((cls) => {
     const reason = tripReason || noticeReason(trip, cls, now) || classReason(trip, cls);
     const busy = reason ? "" : busyNote(cls, pickup, now) ? BUSY_NOTES[cls] : canadaNote(trip, cls);
-    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: !reason || reason === "first-notice" ? classTotal(rideOnly(trip), cls) : null, reason, ...(busy && { busy }) };
+    const coded = rule && (!reason || reason === "first-notice") ? withCode(classPrice(rideOnly(trip), cls), { ...trip, class: cls }, rule) : null;
+    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: !reason || reason === "first-notice" ? classTotal(rideOnly(trip), cls) : null, reason, ...(busy && { busy }), ...coded };
   });
 }
 
-function vehicleList(trip, now) {
+function vehicleList(trip, now, rule = null) {
   const hourly = trip.trip_type === "hour";
   return Object.keys(VEHICLES)
     .filter((key) => VEHICLES[key].cls === "sprinter" || (hourly && VEHICLES[key].cls === "suv"))
     .map((key) => {
       const priced = { ...trip, class: VEHICLES[key].cls, vehicle: key };
       const late = noticeReason(priced, priced.class, now);
-      return { vehicle: key, label: VEHICLES[key].name || VEHICLES[key].model, seats: VEHICLES[key].seats || CLASSES[VEHICLES[key].cls].seats, total_cents: classReason(priced, priced.class) ? null : priceTrip(rideOnly(priced)).total, ...(late && { reason: late }) };
+      const coded = rule && !classReason(priced, priced.class) ? withCode(priceTrip(rideOnly(priced)), priced, rule) : null;
+      return { vehicle: key, label: VEHICLES[key].name || VEHICLES[key].model, seats: VEHICLES[key].seats || CLASSES[VEHICLES[key].cls].seats, total_cents: classReason(priced, priced.class) ? null : priceTrip(rideOnly(priced)).total, ...(late && { reason: late }), ...coded };
     });
 }
 
@@ -104,16 +115,29 @@ function quoteBody(trip, ref, reason, now, { field = "", scope = "trip", total, 
   };
 }
 
-function optionsBody(trip, ref, check, now, size, draw) {
+function codeAnswer(coded, done) {
+  if (!coded) return {};
+  if (coded.down) return { code_error: { reason: "down", text: codeText("down") } };
+  const reason = coded.reason || (done && done.reason);
+  if (reason) return { code_error: { reason, text: codeText(reason, coded.rule) } };
+  if (!done) return {};
+  const values = { code: coded.code, saving: money(done.cents), regular: money(done.price.discount.regular) };
+  return { discount: { code: coded.code, cents: done.cents, version: coded.rule.version, regular_cents: done.price.discount.regular, text: done.price.tip && done.price.tipPercent ? `${fill(CODE_COPY.saved, values)} ${fill(CODE_COPY.tipNote, { rate: done.price.tipPercent })}` : fill(CODE_COPY.saved, values), message: fill(CODE_COPY.applied, values) } };
+}
+
+function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = false) {
   const hourly = trip.trip_type === "hour";
-  const price = check.reason ? null : priceTrip(trip);
+  const plain = check.reason ? null : priceTrip(trip);
+  const rule = coded && coded.rule ? coded.rule : null;
+  const done = plain && rule ? applyCode(plain, trip, rule) : null;
+  const price = done && done.price ? done.price : plain;
   return {
     kind: "options",
     ref,
     service: serviceOf(chargedTrip(trip)),
     legs: hourly ? 0 : trip.legs.length,
-    classes: classList(trip, "", now),
-    vehicles: vehicleList(trip, now),
+    classes: classList(trip, "", now, rule),
+    vehicles: vehicleList(trip, now, rule),
     tips: TIP_PERCENTS,
     tip_custom: TIP_RANGE,
     meet: trip.meetOffered,
@@ -131,8 +155,52 @@ function optionsBody(trip, ref, check, now, size, draw) {
     sprinter_from: sprinterFrom(now),
     ...(trip.route && { route: trip.route }),
     ...rideBody(trip, size, draw),
-    ...contactLinks(trip, ref, price ? price.total : undefined),
+    ...contactLinks(done && done.price ? { ...trip, codeShown: coded.code } : trip, ref, price ? price.total : undefined),
+    ...(codes && { codes: true }),
+    ...codeAnswer(coded, done),
   };
+}
+
+async function codeFor(trip, request, store) {
+  if (!store || !trip.code) return null;
+  if (!CODE_SHAPE.test(trip.code)) return { code: trip.code, reason: "invalid" };
+  if (!clientBudget(request, "code", CHECKS_PER_MINUTE)) return { code: trip.code, reason: "tries" };
+  const customer = customerOf(trip.details);
+  const client = clientHash(request);
+  return { code: trip.code, customer, client, ...(await store.check(trip.code, { client, live: liveKey(), ...customer })) };
+}
+
+async function closeSession(id, key) {
+  if (MOCK_ID.test(id)) return mockSessions.has(id) ? "complete" : "expired";
+  const ended = await expireSession(id, key);
+  if (ended.ok && ended.body && ended.body.status === "expired") return "expired";
+  const found = await retrieveSession(id, key);
+  return found.ok && found.body && ["expired", "complete"].includes(found.body.status) ? found.body.status : "open";
+}
+
+async function holdCode(store, coded, done, input, first, live, until, key) {
+  let ref = first;
+  let renamed = false;
+  let replaced = false;
+  for (;;) {
+    const held = await store.hold(coded.rule, { ref, cents: done.cents, email: coded.customer.email, phone: coded.customer.phone, client: coded.client, live, until });
+    if (held.ok || held.down) return held.ok ? { ref } : { down: true };
+    if (held.reason === "ref-taken" && !renamed) {
+      renamed = true;
+      ref = requestRef(input);
+      continue;
+    }
+    if (held.reason === "ref-taken") return { down: true };
+    if (held.reason !== "customer-open" || replaced || !held.open.length) return { reason: held.reason };
+    replaced = true;
+    for (const open of held.open) {
+      if (!open.session_id) return { reason: "customer-open" };
+      const state = await closeSession(open.session_id, key);
+      if (state === "complete") return { reason: "customer" };
+      if (state !== "expired") return { reason: "customer-open" };
+      await store.release(open.ref, open.session_id, "replaced");
+    }
+  }
 }
 
 function parseFields(type, text) {
@@ -256,37 +324,72 @@ async function handlePost(request, seen) {
   if (check.kind === "invalid") return invalid(check.code);
   const late = noticeReason(trip, trip.class, now);
   if (late && trip.action === "pay") return invalid(late);
-  if (check.kind === "quote") return reply(200, quoteBody(trip, ref, late || check.reason, now, { field: check.field, size, draw, cause: check.reason }), `/book#q-${check.reason}${REASONS[check.reason].short && !hourlyStart(trip) ? "-short" : ""}`);
-  if (trip.action !== "pay") return json(200, optionsBody(trip, ref, check, now, size, draw));
-  if (check.reason) return reply(200, quoteBody(trip, ref, check.reason, now, { scope: "class" }), `/book#q-${check.reason}`);
-  const price = priceTrip(trip, settings);
-  if (price.total > STRIPE_MAX_CENTS) return invalid("tip_amount");
-  if (check.hold) return reply(200, quoteBody(trip, ref, check.hold, now, { scope: "hold", total: price.total }), `/book#q-${check.hold}`);
+  const store = codeStore({ mock: mockMode() });
+  const typed = store && trip.code && CODE_SHAPE.test(trip.code) ? { ...trip, codeShown: trip.code } : trip;
+  if (check.kind === "quote") return reply(200, quoteBody(typed, ref, late || check.reason, now, { field: check.field, size, draw, cause: check.reason }), `/book#q-${check.reason}${REASONS[check.reason].short && !hourlyStart(trip) ? "-short" : ""}`);
+  if (trip.action !== "pay") return json(200, optionsBody(trip, ref, check, now, size, draw, check.reason ? null : await codeFor(trip, request, store), Boolean(store)));
+  if (check.reason) return reply(200, quoteBody(typed, ref, check.reason, now, { scope: "class" }), `/book#q-${check.reason}`);
+  const plain = priceTrip(trip, settings);
+  if (plain.total > STRIPE_MAX_CENTS) return invalid("tip_amount");
+  const coded = await codeFor(trip, request, store);
+  const done = coded && coded.rule ? applyCode(plain, trip, coded.rule) : null;
+  const price = done && done.price ? done.price : plain;
+  const shownTrip = done && done.price ? { ...trip, codeShown: coded.code } : coded && coded.down ? typed : trip;
+  if (check.hold) return reply(200, quoteBody(shownTrip, ref, check.hold, now, { scope: "hold", total: price.total }), `/book#q-${check.hold}`);
+  if (coded && coded.down) return reply(503, { ...errorBody("codes", contactLinks(typed, ref, plain.total), "pay"), text: CODE_COPY.reasons.down }, "/book#q-error");
+  const refused = coded && (coded.reason || (done && done.reason));
+  const codeInvalid = (reason) => reply(422, { kind: "invalid", code: "code", field: "code", reason, text: codeText(reason, coded.rule) }, "/book#e-code");
+  if (refused) return codeInvalid(refused);
   const detail = checkDetails(trip, asJson);
   if (detail) return invalid(detail.code);
+  if (done && coded.rule.per_customer && !(coded.customer.email && coded.customer.phone)) return codeInvalid("details");
   const origin = production() ? SITE_ORIGIN : new URL(request.url).origin;
-  const paid = requestRef(input);
+  let paid = requestRef(input);
   const ask = classReason(trip, trip.class);
-  if (ask) return reply(200, quoteBody(trip, ref, ask, now, { scope: "class" }), `/book#q-${ask}`);
-  const params = sessionParams(trip, price, paid, settings, now, origin);
+  if (ask) return reply(200, quoteBody(shownTrip, ref, ask, now, { scope: "class" }), `/book#q-${ask}`);
+  const shown = asJson && CENTS.test(fields.shown_cents || "") ? Number(fields.shown_cents) : null;
+  if (shown !== null && shown !== price.total) {
+    const saving = done && done.price ? done.cents : 0;
+    const showed = CENTS.test(fields.code_cents || "") ? Number(fields.code_cents) : 0;
+    const changed = trip.code && (saving !== showed || (done && done.price && String(coded.rule.version) !== String(fields.code_version || ""))) ? "code" : "price";
+    return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), changed, text: CODE_COPY.guard[changed] });
+  }
+  const until = new Date((Math.floor(Number(now) / 1000) + EXPIRES_AFTER_S) * 1000).toISOString();
+  const hold = async (key) => {
+    if (!done || !done.price) return { ref: paid };
+    const held = await holdCode(store, coded, done, input, paid, liveKey(), until, key);
+    if (held.ref) paid = held.ref;
+    return held;
+  };
+  const holdFailed = (held) => (held.down ? reply(503, { ...errorBody("codes", contactLinks(shownTrip, ref, price.total), "pay"), text: CODE_COPY.reasons.down }, "/book#q-error") : codeInvalid(held.reason));
   if (mockMode()) {
-    const url = `/booking-confirmed?session_id=${rememberMock(params)}`;
+    const held = await hold("");
+    if (!held.ref) return holdFailed(held);
+    const url = `/booking-confirmed?session_id=${rememberMock(sessionParams(trip, price, paid, settings, now, origin))}`;
+    if (done && done.price) store.paid(paid);
     return reply(200, { kind: "pay", ref: paid, url }, url);
   }
   const key = stripeKey();
   if (!key || !clientBudget(request, "create", CLIENT_CALLS_PER_WINDOW) || !stripeBudget("stripe-create", STRIPE_CALLS_PER_WINDOW)) {
-    return fail(503, "unavailable", contactLinks(trip, ref, price.total));
+    return fail(503, "unavailable", contactLinks(shownTrip, ref, price.total));
   }
+  const held = await hold(key);
+  if (!held.ref) return holdFailed(held);
+  const release = () => (done && done.price ? store.release(paid, null, "failed") : null);
+  const params = sessionParams(trip, price, paid, settings, now, origin);
   const result = await createSession(params, key);
   if (!result.ok || !result.body || !checkoutUrl(result.body.url)) {
     console.error("stripe", result.status, result.requestId, ref);
-    return fail(502, "stripe", contactLinks(trip, ref, price.total));
+    await release();
+    return fail(502, "stripe", contactLinks(shownTrip, ref, price.total));
   }
   if (result.body.amount_total !== price.total) {
     console.error("amount-mismatch", result.body.amount_total, price.total, paid);
     if (typeof result.body.id === "string") await expireSession(result.body.id, key);
-    return fail(502, "stripe", contactLinks(trip, ref, price.total));
+    await release();
+    return fail(502, "stripe", contactLinks(shownTrip, ref, price.total));
   }
+  if (done && done.price && typeof result.body.id === "string") await store.session(paid, result.body.id);
   return reply(200, { kind: "pay", ref: paid, url: result.body.url }, result.body.url);
 }
 
@@ -319,7 +422,8 @@ async function handleGet(request) {
 export async function POST(request) {
   const seen = {};
   try {
-    return await handlePost(request, seen);
+    const book = await loadBook();
+    return await withTables(book, () => handlePost(request, seen));
   } catch {
     console.error("handler");
     return wantsJson(request) ? json(503, errorBody("unavailable", contactLinks(), seen.action)) : redirect("/book#q-error");

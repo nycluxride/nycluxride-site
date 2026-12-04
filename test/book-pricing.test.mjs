@@ -3607,6 +3607,27 @@ await test("a trip to Canada is priced in every class but Electric Class, which 
   });
 });
 
+await test("the handler refuses a pay post whose discount code is not valid with the code field before Stripe, and ignores the code with DISCOUNT_CODES off", async () => {
+  const { POST } = await import("../api/book.mjs");
+  const keep = { DISCOUNT_CODES: process.env.DISCOUNT_CODES, BOOK_MOCK: process.env.BOOK_MOCK, PAYMENTS_ENABLED: process.env.PAYMENTS_ENABLED };
+  const at = new Date(realNow() + 5 * 86400000).toISOString().slice(0, 10);
+  const fields = { ...BASE, date: at, time: "12:00", name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100", code: "x-1" };
+  const post = () => POST(new Request("http://127.0.0.1/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "http://127.0.0.1" }, body: JSON.stringify(fields) }));
+  try {
+    Object.assign(process.env, { DISCOUNT_CODES: "on", BOOK_MOCK: "true", PAYMENTS_ENABLED: "true" });
+    const res = await post();
+    const body = await res.json();
+    assert.deepEqual([res.status, body], [422, { kind: "invalid", code: "code", field: "code", reason: "invalid", text: ERRORS.code.text }]);
+    seenErrors.add(body.code);
+    delete process.env.DISCOUNT_CODES;
+    const off = await post();
+    assert.equal((await off.json()).kind, "pay");
+  } finally {
+    for (const [name, value] of Object.entries(keep)) if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
+
 await test("every ERRORS code and every REASONS key has a case", () => {
   assert.deepEqual([...seenErrors].sort(), Object.keys(ERRORS).sort());
   assert.deepEqual([...seenReasons].sort(), Object.keys(REASONS).sort());

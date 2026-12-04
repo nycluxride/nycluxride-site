@@ -1,0 +1,374 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import { JSDOM } from "jsdom";
+import { getTransformedRoutes } from "@vercel/routing-utils";
+
+const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
+const BASE = "http://127.0.0.1:54397";
+const SUPABASE = { SUPABASE_URL: BASE, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_ratesRatesRatesRates01", SUPABASE_SECRET_KEY: "sb_secret_testratesRatesRatesRates01" };
+Object.assign(process.env, { GOOGLE_MAPS_SERVER_KEY: "maps-key-that-is-not-real", ...SUPABASE });
+delete process.env.GOOGLE_MOCK;
+delete process.env.PRICES_LIVE;
+
+const realNow = Date.now;
+let shift = 0;
+const RealDate = Date;
+globalThis.Date = class extends RealDate {
+  constructor(...args) {
+    if (args.length) super(...args);
+    else super(RealDate.now() + shift);
+  }
+  static now() {
+    return RealDate.now() + shift;
+  }
+};
+const db = { mode: "ok", version: 0, book: null, calls: 0 };
+const outside = [];
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (u === `${BASE}/rest/v1/rpc/price_book`) {
+    db.calls += 1;
+    if (db.mode === "down") return new Response('{"message":"down"}', { status: 503 });
+    return Response.json({ version: db.version, book: db.book });
+  }
+  outside.push(u);
+  throw new Error(`no network in this test: ${u}`);
+};
+
+const { TEMPLATE } = await import("../api/_rates-template.mjs");
+const { GET, HEAD } = await import("../api/rates-page.mjs");
+const { renderRates, rateModel, money, money2 } = await import("../api/_rates-page.mjs");
+const { FACTORY } = await import("../api/_book.mjs");
+const P = await import("../api/_prices.mjs");
+const R = await import("../api/_rates.mjs");
+const { templateModule } = await import("../scripts/rates-template.mjs");
+
+let failures = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failures++;
+    console.error(`  FAIL ${name}\n       ${String(err.message).split("\n").slice(0, 14).join("\n       ")}`);
+  }
+}
+
+const RATES_HTML = readFileSync(join(ROOT, "rates.html"), "utf8");
+const DATES = ["2026-12-09", "2026-12-10", "2026-12-23", "2026-12-31", "2027-06-01"];
+const DAY = 86400000;
+const nyDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const goTo = (date) => {
+  shift = 0;
+  shift = Date.parse(`${date}T17:00:00Z`) - RealDate.now();
+};
+const page = async (path = "/rates") => {
+  const res = await GET(new Request(`http://127.0.0.1:4173${path}`));
+  return { res, body: await res.text() };
+};
+const factory = () => P.factoryBook();
+
+function seeded(seed) {
+  let x = seed >>> 0;
+  return () => {
+    x = (x + 0x6d2b79f5) >>> 0;
+    let t = x;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function randomBook(seed) {
+  const rand = seeded(seed);
+  const book = {};
+  for (const spec of P.KEYS) {
+    if (spec.nullable && rand() < 0.35) book[spec.key] = null;
+    else book[spec.key] = spec.min + Math.floor(rand() * (spec.max - spec.min + 1));
+  }
+  return book;
+}
+
+const air = P.KEYS.filter((k) => k.group === "air");
+const EDGE = {
+  "every cell Automatic": { ...factory(), ...Object.fromEntries(air.map((k) => [k.key, null])), "hour.first": null },
+  "every cell a number": { ...factory(), ...Object.fromEntries(air.map((k) => [k.key, k.reference])), "hour.first": 16071 },
+  "every value at its lower bound": Object.fromEntries(P.KEYS.map((k) => [k.key, k.min])),
+  "every value at its upper bound": Object.fromEntries(P.KEYS.map((k) => [k.key, k.max])),
+  "every cell at its upper bound": { ...factory(), ...Object.fromEntries(air.map((k) => [k.key, k.max])) },
+  "every hourly rate at its lower bound": { ...factory(), ...Object.fromEntries(P.KEYS.filter((k) => k.group === "hour").map((k) => [k.key, k.min])) },
+};
+
+const CLASSES = ["suv", "premium", "first", "sedan"];
+const COLUMNS = ["jfk", "ewr", "teb", "lga"];
+const AIRPORT = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia" };
+const CLASS_NAMES = { suv: "Business SUV", premium: "Business Premium SUV", first: "First Class", sedan: "Executive Sedan" };
+const SPRINTERS = { executive: "sprinter-executive", "luxury-jet": "sprinter-luxury-jet", presidential: "sprinter-presidential", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
+const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
+const squash = (text) => text.replace(/\s+/g, " ").trim();
+
+function readPage(html) {
+  const { document } = new JSDOM(html).window;
+  const graph = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((n) => JSON.parse(n.textContent)["@graph"]);
+  const body = document.body.cloneNode(true);
+  for (const n of body.querySelectorAll("script, style")) n.remove();
+  return { document, graph, text: squash(body.textContent) };
+}
+
+async function checkPage(table, date, label) {
+  const model = await rateModel(table, date);
+  const html = await renderRates(TEMPLATE, table, date);
+  const { document, graph, text } = readPage(html);
+  const cells = (id) => [...document.querySelectorAll(`#${id} td.num`)].map((td) => td.firstChild.nodeValue);
+  for (const cls of CLASSES) assert.deepEqual(cells(`airport-${cls}`), COLUMNS.map((ap) => money2(model.air[cls][ap])), `${label} ${cls}`);
+  assert.deepEqual(cells("airport-electric"), COLUMNS.map((ap) => money2(model.nyc.electric[ap])), `${label} electric`);
+  assert.deepEqual(cells("airport-sprinter"), COLUMNS.map((ap) => money2(Math.min(...Object.values(SPRINTERS).map((key) => model.nyc[key][ap])))), `${label} sprinter row`);
+  const trips = Object.fromEntries(await Promise.all(COLUMNS.map(async (ap) => [ap, await P.timesSquare(table, date)])));
+  for (const cls of CLASSES) for (const ap of COLUMNS) assert.equal(model.air[cls][ap], trips[ap].air[cls][ap], `${label} ${cls} ${ap}`);
+  for (const [id, key] of Object.entries(SPRINTERS)) {
+    const shown = squash(document.querySelector(`#sprinter-airport-${id} td`).textContent).replace(/Book.*$/, "");
+    assert.equal(shown, COLUMNS.map((ap) => `${AIRPORT[ap]} ${money(model.nyc[key][ap])}`).join(", "), `${label} ${id}`);
+  }
+  for (const [id, key] of [["business-premium-suv", "premium"], ["first-class", "first"], ["executive-sedan", "sedan"], ["electric-class", "electric"], ...Object.entries(SPRINTERS).map(([id, key]) => [`hourly-${id}`, key])]) {
+    const tds = [...document.querySelectorAll(`#${id} td.num`)].map((td) => td.firstChild.nodeValue);
+    assert.deepEqual(tds, [money(model.hour[key].rate), money(model.hour[key].fare)], `${label} ${id}`);
+  }
+  const offers = graph.find((n) => n["@type"] === "OfferCatalog").itemListElement;
+  const offer = (name) => offers.find((o) => o.name === name);
+  for (const cls of CLASSES) for (const ap of COLUMNS) {
+    const o = offer(`Airport transfer, ${AIRPORT[ap]}, ${CLASS_NAMES[cls]}`);
+    assert.deepEqual([o.price, o.priceSpecification.price], [plain(model.air[cls][ap]), plain(model.air[cls][ap])], `${label} offer ${cls} ${ap}`);
+    assert.equal(o.description, `One way to or from ${model.flat(cls, ap) ? "any Manhattan address" : "Times Square"}, with tolls, airport fees and the service fee included.`, `${label} offer ${cls} ${ap}`);
+  }
+  const answer = (name) => graph.find((n) => n["@type"] === "FAQPage").mainEntity.find((q) => q.name === name).acceptedAnswer.text;
+  for (const name of ["How much does a car service to the airport cost?", "How much is a car from Manhattan to JFK?", "How much is a car to LaGuardia?", "How much is a car service by the hour in NYC?"]) assert.ok(answer(name).startsWith("It's $"), `${label} ${name}`);
+  assert.ok(answer("How much is a car from Manhattan to JFK?").endsWith(" A tip is optional and 100% goes to your chauffeur."), label);
+  for (const [name, ap] of [["How much is a car from Manhattan to JFK?", "jfk"], ["How much is a car to LaGuardia?", "lga"]]) for (const cls of CLASSES) assert.ok(answer(name).includes(money(model.air[cls][ap])), `${label} ${cls} ${ap} answer`);
+  for (const ap of COLUMNS) assert.equal(offer(`Airport transfer, ${AIRPORT[ap]}, Electric Class`).price, plain(model.nyc.electric[ap]));
+  for (const key of Object.values(SPRINTERS)) {
+    const spec = offer(`Airport transfer, ${R.VEHICLES[key].name}`).priceSpecification;
+    const values = COLUMNS.map((ap) => model.nyc[key][ap]);
+    assert.deepEqual([spec.minPrice, spec.maxPrice], [plain(Math.min(...values)), plain(Math.max(...values))]);
+  }
+  for (const [cls, key] of [["premium", "premium"], ["first", "first"], ["sedan", "sedan"], ["electric", "electric"]]) assert.equal(offer(`Hourly and as directed, ${R.CLASSES[cls].name}`).price, plain(model.hour[key].rate));
+  const faq = graph.find((n) => n["@type"] === "FAQPage");
+  for (const q of faq.mainEntity) {
+    const box = [...document.querySelectorAll("details.acc")].find((d) => squash(d.querySelector("summary").textContent) === q.name);
+    assert.equal(squash(box.querySelector(".acc__body").textContent), q.acceptedAnswer.text, `${label} ${q.name}`);
+    assert.ok(text.includes(q.acceptedAnswer.text), `${label} ${q.name} word for word`);
+  }
+  const lows = COLUMNS.map((ap) => [ap, Math.min(...CLASSES.map((cls) => model.air[cls][ap]), model.nyc.electric[ap], ...Object.values(SPRINTERS).map((key) => model.nyc[key][ap]))]);
+  const low = Math.min(...lows.map(([, c]) => c));
+  assert.equal(document.title, `Car Service Rates and Airport Cost from ${money(low)} | NYC LUX RIDE`);
+  const description = document.querySelector('meta[name="description"]').getAttribute("content");
+  for (const [ap, cents] of lows) assert.ok(description.includes(`${money(cents)} for ${AIRPORT[ap]}`), `${label} description ${ap}`);
+  assert.equal(document.querySelector('meta[property="og:description"]').getAttribute("content"), description);
+  assert.equal(document.querySelector('meta[property="og:title"]').getAttribute("content"), document.title);
+  assert.equal(graph.find((n) => n["@type"] === "WebPage").description, description);
+  const foot = squash(document.querySelector("#airport-rates tfoot td").textContent);
+  const pairs = new Set();
+  const CLS = "Business Premium SUV|Business SUV|First Class|Executive Sedan";
+  const APS = "JFK|Newark|Teterboro|LaGuardia";
+  for (const m of foot.matchAll(new RegExp(`((?:${CLS})(?:(?:, | and )(?:${CLS}))*) between Manhattan and ((?:${APS})(?:(?:, | or )(?:${APS}))*)`, "g"))) {
+    for (const c of m[1].split(/, | and /)) for (const a of m[2].split(/, | or /)) pairs.add(`${c} ${a}`);
+  }
+  const expected = new Set(CLASSES.flatMap((cls) => COLUMNS.filter((ap) => model.flat(cls, ap)).map((ap) => `${CLASS_NAMES[cls]} ${AIRPORT[ap]}`)));
+  assert.deepEqual([...pairs].sort(), [...expected].sort(), `${label} footer: ${foot}`);
+  for (const cls of CLASSES) for (const ap of COLUMNS) assert.equal(model.flat(cls, ap), table.OWNER_FLATS[cls] ? Object.hasOwn(table.OWNER_FLATS[cls], ap) || (FACTORY === table && cls === "suv" && ap === "jfk") : false, `${label} flat ${cls} ${ap}`);
+  const bad = /[—–;]/;
+  assert.equal(bad.test(text), false, `${label} dash or semicolon: ${(bad.exec(text) || {}).index}`);
+  assert.equal(bad.test(document.title + description), false);
+  for (const o of offers) assert.equal(bad.test(`${o.name} ${o.description || ""}`), false);
+  for (const q of faq.mainEntity) assert.equal(bad.test(q.acceptedAnswer.text), false);
+  assert.doesNotMatch(`${html} ${text}`, /December|Dec 10|12-10|up to \$|up to the price|up to this price/, label);
+  const first = await rateModel(table, DATES[0]);
+  assert.deepEqual([model.air, model.nyc, model.hour], [first.air, first.nyc, first.hour], `${label} same as on ${DATES[0]}`);
+  return { html, model, text, graph };
+}
+
+const prices = (text) => new Set([...text.matchAll(/\$\d{1,3}(?:,\d{3})*(?:\.\d\d)?(?!\d)/g)].map((m) => m[0].replace(/\.00$/, "")));
+
+await test("G5: with the factory book the renderer returns rates.html byte for byte on every New York date, Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 included, and the pricing day is the New York date", async () => {
+  for (const date of ["2026-11-30", "2026-12-03", ...DATES, "2026-12-24", "2027-03-01"]) {
+    assert.equal(await renderRates(TEMPLATE, FACTORY, date), RATES_HTML, date);
+    assert.equal(await renderRates(TEMPLATE, P.tablesOf(factory()), date), RATES_HTML, `saved ${date}`);
+  }
+  assert.equal(P.pricingDay(new RealDate("2026-12-10T04:59:00Z")), "2026-12-09");
+  assert.equal(P.pricingDay(new RealDate("2026-12-10T05:00:00Z")), "2026-12-10");
+  assert.equal(Object.hasOwn(P, "BEFORE_PEAK"), false);
+});
+
+await test("G5: GET /rates through the function equals rates.html in S1 to S5 on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, with no call outside the price book", async () => {
+  for (const date of DATES) {
+    goTo(date);
+    assert.equal(nyDay(), date);
+    delete process.env.PRICES_LIVE;
+    assert.equal((await page()).body, RATES_HTML, `S1 ${date}`);
+    process.env.PRICES_LIVE = "on";
+    Object.assign(db, { mode: "ok", version: 0, book: null });
+    shift += 31000;
+    assert.equal((await page()).body, RATES_HTML, `S2 ${date}`);
+    Object.assign(db, { version: 1, book: factory() });
+    shift += 31000;
+    assert.equal((await page()).body, RATES_HTML, `S3 ${date}`);
+    process.env.DISCOUNT_CODES = "on";
+    assert.equal((await page()).body, RATES_HTML, `S4 ${date}`);
+    delete process.env.DISCOUNT_CODES;
+    db.mode = "down";
+    shift += 31000;
+    const stale = await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"));
+    assert.equal((await stale.json()).source, "stale");
+    assert.equal((await page()).body, RATES_HTML, `S5 stale ${date}`);
+    shift += 120000;
+    assert.equal((await page()).body, RATES_HTML, `S5 stale later ${date}`);
+    db.mode = "ok";
+  }
+  delete process.env.PRICES_LIVE;
+  assert.deepEqual(outside, []);
+});
+
+await test("G5: a cold instance during an outage renders from the snapshot and then the defaults, and both equal rates.html", async () => {
+  db.mode = "down";
+  for (const [snapshot, source] of [[{ version: 4, book: factory() }, "snapshot"], [null, "defaults"]]) {
+    const loader = P.priceLoader({ env: () => ({ PRICES_LIVE: "on", ...SUPABASE }), snapshot });
+    const state = await loader.load();
+    assert.equal(state.source, source);
+    for (const date of DATES) assert.equal(await renderRates(TEMPLATE, state.tables, date), RATES_HTML, `${source} ${date}`);
+  }
+  db.mode = "ok";
+});
+
+await test("R1: for the edge books on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, every figure is the price from Times Square under that book and the same on every date, every offer equals its cell, every FAQ answer is on the page word for word, the head matches the tables, the footer names exactly the flat cells, nothing says December or up to, and the copy has no dash or semicolon", async () => {
+  for (const [label, book] of Object.entries(EDGE)) {
+    assert.deepEqual(P.checkBook(book), [], label);
+    for (const date of DATES) await checkPage(P.tablesOf(book), date, `${label} ${date}`);
+  }
+  for (const date of DATES) await checkPage(FACTORY, date, `factory ${date}`);
+});
+
+await test("R1: the same holds for 200 random valid books, 40 on each of the five dates, and the renderer makes no Google call", async () => {
+  for (let i = 0; i < 200; i++) {
+    const book = randomBook(1000 + i);
+    assert.deepEqual(P.checkBook(book), [], `book ${i}`);
+    await checkPage(P.tablesOf(book), DATES[i % DATES.length], `book ${i}`);
+  }
+  assert.deepEqual(outside, []);
+});
+
+await test("R1: a lowered Newark Executive Sedan shows in the table, the offer, both FAQ answers, the title and the descriptions, the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
+  const book = { ...factory(), "air.sedan.ewr": 13900 };
+  const first = await checkPage(P.tablesOf(book), DATES[0], "lowered");
+  for (const date of DATES) {
+    const { html, graph, text } = await checkPage(P.tablesOf(book), date, `lowered ${date}`);
+    assert.equal(html, first.html, date);
+    assert.match(html, /<title>Car Service Rates and Airport Cost from \$139 \| NYC LUX RIDE<\/title>/);
+    assert.ok(html.includes('content="Airport car service to or from Times Square from $139 for Newark, $143 for LaGuardia, $170 for JFK and $172 for Teterboro, tolls and fees included."'));
+    assert.ok(graph.find((n) => n["@type"] === "FAQPage").mainEntity[0].acceptedAnswer.text.startsWith("It's $139 from Times Square to Newark, $143 to LaGuardia"));
+    assert.ok(html.includes("<td class=\"num\">$139.00</td>"));
+    assert.ok(text.includes("Executive Sedan between Manhattan and JFK or Newark"));
+  }
+});
+
+await test("R2: the default render carries only today's figures, and every other book's render carries only that book's own figures where the tables and answers print a price", async () => {
+  const base = prices(readPage(RATES_HTML).text);
+  for (let i = 0; i < 40; i++) {
+    const book = randomBook(5000 + i);
+    const table = P.tablesOf(book);
+    const date = DATES[i % DATES.length];
+    const { text, model } = await checkPage(table, date, `own ${i}`);
+    const own = new Set();
+    for (const cls of CLASSES) for (const ap of COLUMNS) own.add(model.air[cls][ap]);
+    for (const key of Object.keys(model.nyc)) for (const ap of COLUMNS) own.add(model.nyc[key][ap]);
+    for (const key of Object.keys(model.hour)) for (const field of ["rate", "fare", "total"]) own.add(model.hour[key][field]);
+    const allowed = new Set([...own].map((c) => money(c)));
+    const { document } = new JSDOM(await renderRates(TEMPLATE, table, date)).window;
+    const area = ["#airport-rates", "#sprinter-airport", "#hourly"].map((sel) => squash(document.querySelector(sel).textContent)).join(" ") + [...document.querySelectorAll("details.acc .acc__body")].slice(0, 5).map((n) => squash(n.textContent)).join(" ");
+    for (const shown of prices(area)) assert.ok(allowed.has(shown) || ["$1.20", "$25", "$20"].includes(shown), `book ${i}: ${shown} is not one of its figures`);
+    const rest = prices(text);
+    for (const shown of rest) assert.ok(allowed.has(shown) || base.has(shown), `book ${i}: ${shown}`);
+  }
+});
+
+await test("R3: GET /rates answers 200 text/html with a 30 second CDN cache and revalidation in the browser, HEAD answers the same headers, and ?book=1 answers the version, source and full book", async () => {
+  const { res, body } = await page();
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(res.headers.get("cache-control"), "public, max-age=0, must-revalidate");
+  assert.equal(res.headers.get("vercel-cdn-cache-control"), "max-age=30");
+  assert.equal(body, RATES_HTML);
+  const head = await HEAD(new Request("http://127.0.0.1:4173/rates"));
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  assert.equal(head.headers.get("vercel-cdn-cache-control"), "max-age=30");
+  const json = await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"));
+  assert.equal(json.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(json.headers.get("vercel-cdn-cache-control"), "max-age=30");
+  assert.deepEqual(await json.json(), { version: 0, source: "defaults", book: factory() });
+  process.env.PRICES_LIVE = "on";
+  Object.assign(db, { mode: "ok", version: 7, book: { ...factory(), "hour.electric": 13000 } });
+  shift += 2 * DAY;
+  assert.deepEqual(await (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json(), { version: 7, source: "database", book: db.book });
+  assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'));
+  delete process.env.PRICES_LIVE;
+});
+
+await test("R3: the generated template module matches rates.html, and rates.html is the template file in git with no marker", () => {
+  assert.equal(TEMPLATE, RATES_HTML);
+  assert.equal(readFileSync(join(ROOT, "api/_rates-template.mjs"), "utf8"), templateModule(RATES_HTML));
+  assert.equal(RATES_HTML.includes("<!--p "), false);
+});
+
+await test("R3: vercel.json rewrites /rates to the function, cleanUrls redirects /rates.html to /rates, keeps /pricing and /prices on /rates, gives /rates the security headers the static page has today, and .vercelignore leaves rates.html out", () => {
+  const config = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8"));
+  assert.deepEqual(config.rewrites, [{ source: "/rates", destination: "/api/rates-page" }]);
+  const { routes } = getTransformedRoutes(config);
+  const hit = (path) => routes.filter((r) => !r.has && r.status >= 300 && r.status < 400 && new RegExp(r.src).test(path)).map((r) => [r.status, r.headers.Location]);
+  assert.deepEqual(hit("/rates.html")[0], [308, "/$1"]);
+  assert.equal(new RegExp(routes.find((r) => r.headers && r.headers.Location === "/$1" && new RegExp(r.src).test("/rates.html")).src).exec("/rates.html")[1], "rates");
+  assert.deepEqual(hit("/pricing"), [[301, "/rates"]]);
+  assert.deepEqual(hit("/prices"), [[301, "/rates"]]);
+  assert.deepEqual(hit("/rates"), []);
+  const headers = (path) => Object.assign({}, ...routes.filter((r) => r.continue && r.headers && new RegExp(r.src).test(path)).map((r) => r.headers));
+  assert.deepEqual(headers("/rates"), { "Speculation-Rules": '"/assets/speculation.json"', "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" });
+  assert.equal(headers("/api/rates-page")["Cache-Control"], "no-store");
+  const ignored = readFileSync(join(ROOT, ".vercelignore"), "utf8").split("\n").map((l) => l.trim());
+  assert.ok(ignored.includes("rates.html"));
+  assert.ok(!ignored.includes("api/_rates-template.mjs") && !ignored.includes("api/_prices-snapshot.mjs"));
+});
+
+await test("R3: scripts/serve.mjs routes /rates through the renderer with the page headers and redirects /rates.html", async () => {
+  const port = 41000 + Math.floor(RealDate.now() % 9000);
+  const child = spawn(process.execPath, ["scripts/serve.mjs", String(port)], { cwd: ROOT, env: { ...process.env, PRICES_LIVE: "", GOOGLE_MAPS_SERVER_KEY: "" }, stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    await new Promise((resolve, reject) => {
+      child.stdout.on("data", (chunk) => String(chunk).includes("dev server") && resolve());
+      child.on("exit", () => reject(new Error("serve.mjs exited")));
+    });
+    const http = await import("node:http");
+    const get = (path) => new Promise((resolve, reject) => http.get({ host: "127.0.0.1", port, path }, (res) => {
+      let data = "";
+      res.on("data", (c) => (data += c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+    }).on("error", reject));
+    const rates = await get("/rates");
+    assert.equal(rates.status, 200);
+    assert.equal(rates.headers["vercel-cdn-cache-control"], "max-age=30");
+    assert.equal(rates.headers["speculation-rules"], '"/assets/speculation.json"');
+    assert.equal(rates.body, RATES_HTML);
+    const old = await get("/rates.html");
+    assert.deepEqual([old.status, old.headers.location], [308, "/rates"]);
+    assert.equal((await get("/faq")).status, 200);
+  } finally {
+    child.kill();
+  }
+});
+
+if (failures) {
+  console.error(`\n${failures} test(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll rates-page tests passed");
+process.exit(0);

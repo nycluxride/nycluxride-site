@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, readdirSync, renameSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
+import { writeTemplate } from './rates-template.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ASSETS = join(ROOT, 'assets')
@@ -76,3 +77,5 @@ if (!first.size) {
   for (const [to, from] of first) console.log(`  ${from} -> ${to}`)
   console.log(`  rewrote references in ${touched.size} files`)
 }
+writeTemplate()
+console.log('  api/_rates-template.mjs matches rates.html')

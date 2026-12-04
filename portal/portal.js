@@ -70,6 +70,17 @@ const ERRORS = {
   "need-current": "Enter your current password.",
   "email-taken": "That email already has a login.",
   "own-password": "Use Change password in your menu for your own password.",
+  "prices-changed": "Someone else changed prices just now. Check the new prices and try again.",
+  "prices-bad": "Check the prices and try again.",
+  "prices-busy": "Too many price changes this hour. Try again later.",
+  "prices-off": "Prices are not on yet.",
+  "code-changed": "Someone else changed this code just now. Check it and try again.",
+  "code-taken": "Another code already uses these letters. Pick other letters.",
+  "code-locked": "This code has been used, so its letters cannot change.",
+  "codes-busy": "Too many code changes this hour. Try again later.",
+  "code-used": "This code has been used, so it cannot be deleted. Pause it instead.",
+  "code-bad": "Check the code and try again.",
+  "no-change": "Nothing changed.",
 };
 
 const formats = {
@@ -784,7 +795,7 @@ function loading(main, { stats = 0, rides = 4, head = true, strip = false } = {}
     h("p", { class: "sr-only" }, "Loading"));
 }
 
-const SHAPES = { "": { stats: 4, rides: 3 }, booking: { rides: 2 }, driver: { stats: 3, rides: 3 }, drivers: { rides: 3 }, bookings: { rides: 3 }, team: { rides: 2 }, form: { rides: 1 } };
+const SHAPES = { "": { stats: 4, rides: 3 }, booking: { rides: 2 }, driver: { stats: 3, rides: 3 }, drivers: { rides: 3 }, bookings: { rides: 3 }, team: { rides: 2 }, prices: { rides: 3 }, form: { rides: 1 } };
 
 const isOwner = () => Boolean(session.me && session.me.role === "owner");
 
@@ -1081,6 +1092,7 @@ function tabs() {
     ["bookings", "#/bookings", "Bookings", "list"],
     ["drivers", "#/drivers", "Drivers", "chauffeur"],
     isOwner() ? ["team", "#/team", "Team", "team"] : null,
+    isOwner() ? ["prices", "#/prices", "Prices", "tag"] : null,
   ].filter(Boolean);
 }
 
@@ -1171,6 +1183,7 @@ async function signOut(button) {
   if (release) await release({ reset: false });
   session.me = null;
   session.open = null;
+  stagedWrite(0, null, 0);
   history.replaceState(null, "", location.pathname);
   signinView({ note: "signed-out" });
 }
@@ -1254,11 +1267,12 @@ function dayGroups(legs, options) {
   ]);
 }
 
-function stat(label, value, { href, tone, note } = {}) {
+function stat(label, value, { href, tone, note, more } = {}) {
   const body = [
     h("span", { class: "stat__label" }, label, href ? icon("arrow") : null),
     h("span", { class: "stat__value" }, value),
     note ? h("span", { class: "stat__note" }, note) : null,
+    more ? h("span", { class: "stat__note" }, more) : null,
   ];
   const cls = `stat${tone ? ` stat--${tone}` : ""}`;
   return href ? h("a", { class: cls, href }, body) : h("div", { class: cls }, body);
@@ -1280,7 +1294,7 @@ function dashboardBody(board) {
   ];
   const earnings = board.money ? h("div", { class: "stats stats--money", "aria-label": "Payments, owner only", role: "group", "data-key": "money" },
     stat("Paid today", money(board.money.today_cents), { tone: "gold", note: "After refunds" }),
-    stat("This month", money(board.money.month_cents), { tone: "gold", note: board.money.tips_month_cents ? `${money(board.money.tips_month_cents)} in gratuity` : formats.month.format(new Date()) })) : null;
+    stat("This month", money(board.money.month_cents), { tone: "gold", note: board.money.tips_month_cents ? `${money(board.money.tips_month_cents)} in gratuity` : formats.month.format(new Date()), more: board.money.codes_month_count ? `Codes: ${money(board.money.codes_month_cents)} off on ${plural(board.money.codes_month_count, "booking")}` : "" })) : null;
   const today = board.today.length
     ? h("div", { class: "rides", "data-key": "t-list" }, board.today.map((leg) => rideCard(leg, { key: "t" })))
     : empty("No rides today", "New website bookings show up here on their own.", { quiet: true });
@@ -3279,6 +3293,7 @@ function paymentCard(m) {
     h("div", { class: "card__head" }, h("h2", { id: "h-pay" }, "Payment"), h("span", { class: "owner-only" }, icon("lock"), "Owner only")),
     h("div", { class: "card__pad money" },
       lines.map(([label, cents]) => h("div", {}, h("span", {}, label), h("span", { class: "num" }, money(cents)))),
+      m.discount_code ? h("div", { class: "discount" }, h("span", {}, `Code ${m.discount_code}, ${money(m.discount_cents)} off`)) : null,
       h("div", { class: "total" }, h("span", {}, "Total paid"), h("span", { class: "num" }, money(m.total_cents))),
       m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null));
 }
@@ -3785,9 +3800,552 @@ async function teamView(ctx) {
   await commit(ctx);
 }
 
-const TITLES = { today: "Today", bookings: "Bookings", drivers: "Drivers", team: "Team" };
+const PRICE_AIRPORTS = [["jfk", "JFK"], ["lga", "LaGuardia"], ["ewr", "Newark"], ["teb", "Teterboro"]];
+const PRICE_LIVE = "Prices are live. Quotes and the rates page update within a minute.";
+const shortMoney = (cents) => money(cents).replace(/\.00$/, "");
+const bookOf = (rows) => Object.fromEntries(rows.map((row) => [row.key, row.value]));
+const nameOf = (row) => (row.group === "hour" ? row.label.replace(/ by the hour$/, "") : row.label.split(", ")[0]);
 
-const ORDER = ["today", "bookings", "drivers", "team"];
+function priceValue(row, value) {
+  if (row.group === "hour") return value === null ? `Automatic, ${shortMoney(row.rate)} an hour` : `${shortMoney(value)} an hour`;
+  return value === null ? `Automatic, ${shortMoney(row.figure)} from Times Square` : money(value);
+}
+
+function priceNote(row) {
+  if (row.group === "hour") return `${row.hours} hours ${money(row.fare)}, ${money(row.figure)} with the fee`;
+  return "";
+}
+
+function priceSheet(row, current, onDone) {
+  const hint = h("span", { class: "field__hint", id: "p-hint" }, `Use a price between ${shortMoney(row.min)} and ${shortMoney(row.max)}.`);
+  const input = h("input", { class: "input num", id: "p-value", inputmode: "decimal", autocomplete: "off", "aria-describedby": "p-hint", value: current === null ? "" : (current / 100).toFixed(2), "data-autofocus": !(row.nullable && current === null) });
+  const auto = row.nullable ? h("input", { type: "checkbox", id: "p-auto", checked: current === null, "data-autofocus": current === null }) : null;
+  if (auto) {
+    input.disabled = current === null;
+    auto.addEventListener("change", () => {
+      input.disabled = auto.checked;
+      if (!auto.checked) input.focus();
+    });
+  }
+  const error = h("p", { class: "error-text", id: "p-error", role: "alert" });
+  const done = h("button", { class: "btn", type: "submit" }, "Done");
+  const form = h("form", {
+    class: "stack stack--tight", novalidate: true,
+    onsubmit: (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      hint.hidden = false;
+      input.removeAttribute("aria-invalid");
+      input.setAttribute("aria-describedby", "p-hint");
+      if (auto && auto.checked) {
+        s.close();
+        onDone(null);
+        return;
+      }
+      const typed = input.value.trim().replace(/^\$/, "").replace(/,/g, "");
+      const cents = /^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN;
+      if (!(cents >= row.min && cents <= row.max)) {
+        input.setAttribute("aria-invalid", "true");
+        input.setAttribute("aria-describedby", "p-error");
+        error.textContent = hint.textContent;
+        hint.hidden = true;
+        input.focus();
+        return;
+      }
+      s.close();
+      onDone(cents);
+    },
+  },
+  h("p", { class: "muted", "data-key": "price-now" }, `Now: ${priceValue(row, current)}.`),
+  auto ? h("label", { class: "check" }, auto, "Use automatic price") : null,
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "p-value" }, "Price in dollars"), input, hint),
+  error,
+  h("div", { class: "btn-row" }, done, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
+  const s = sheet(row.label, [form], { returnTo: () => document.querySelector(`[data-focus="price-${row.key}"]`) });
+}
+
+function reviewSheet(plan, publish, returnTo) {
+  const rows = plan.rows.map((r) => h("li", { class: "review", "data-key": `review-${r.key}` },
+    h("b", {}, r.label),
+    h("span", {}, `Now ${r.old_text}. New ${r.new_text}.`),
+    r.again ? h("span", { class: "small muted" }, `${r.again}.`) : null,
+    r.warnings.map((text) => h("span", { class: "review__warn" }, icon("alert"), text))));
+  const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Publish prices");
+  const error = h("p", { class: "error-text", role: "alert" });
+  const s = sheet("Review prices", [h("p", { class: "muted" }, plural(plan.rows.length, "change")), h("ul", { class: "reviews", role: "list" }, rows), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing")), error], { returnTo });
+  yes.addEventListener("click", async () => {
+    error.textContent = "";
+    const release = busy(yes);
+    try {
+      await publish();
+      await release({ reset: false });
+      s.close({ silent: true });
+      toast(PRICE_LIVE);
+      render();
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      if (err.code === "prices-changed") {
+        s.close({ silent: true });
+        toast(errorText(err), { warn: true });
+        render();
+        return;
+      }
+      error.textContent = errorText(err);
+    }
+  });
+}
+
+const STAGED_KEY = "nlr-prices-staged";
+let leaving = null;
+
+function leaveGuard(on) {
+  if (on && !leaving) {
+    leaving = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", leaving);
+  } else if (!on && leaving) {
+    window.removeEventListener("beforeunload", leaving);
+    leaving = null;
+  }
+}
+
+function stagedRead(version) {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(STAGED_KEY) || "null");
+    if (kept && kept.version === version && kept.book && typeof kept.book === "object") return kept.book;
+  } catch {}
+  return null;
+}
+
+function stagedWrite(version, book, count) {
+  try {
+    if (count) sessionStorage.setItem(STAGED_KEY, JSON.stringify({ version, book }));
+    else sessionStorage.removeItem(STAGED_KEY);
+  } catch {}
+  leaveGuard(count > 0);
+}
+
+const priceFits = (row, value) => (value === null ? row.nullable === true : Number.isInteger(value) && value >= row.min && value <= row.max);
+
+async function pricesView(ctx) {
+  const main = ctx.view;
+  storeSet(SHOW_KEY, "prices");
+  const data = await api("prices");
+  if (ctx.mine !== renderToken) return;
+  const saved = bookOf(data.rows);
+  const staged = { ...saved };
+  const kept = data.live ? stagedRead(data.version) : null;
+  if (kept) for (const row of data.rows) if (Object.hasOwn(kept, row.key) && priceFits(row, kept[row.key])) staged[row.key] = kept[row.key];
+  const changed = () => Object.keys(saved).filter((key) => saved[key] !== staged[key]);
+  const keep = () => stagedWrite(data.version, staged, data.live ? changed().length : 0);
+  const redraw = (focus) => {
+    fill(main, ...body());
+    keep();
+    if (focus) refocus(main, `[data-focus="${focus}"]`);
+    watchSwitch(main);
+  };
+  const plan = async (button, kind, extra, publish) => {
+    const release = busy(button);
+    try {
+      const review = await api("prices-preview", { kind, ...extra });
+      await release();
+      reviewSheet(review, publish, () => main.querySelector(`[data-focus="${button.dataset.focus}"]`));
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      toast(errorText(err), { warn: true });
+    }
+  };
+  const priceRow = (row) => {
+    const moved = staged[row.key] !== saved[row.key];
+    const note = priceNote(row);
+    const kids = [h("span", { class: "price__name" }, nameOf(row)), h("span", { class: "price__value" }, priceValue(row, staged[row.key])), note && !moved ? h("span", { class: "price__note" }, note) : null, moved ? h("span", { class: "chip chip--assigned price__chip" }, "Changed") : null];
+    if (!data.live) return h("div", { class: "price", "data-key": `price-${row.key}` }, kids);
+    kids.push(h("span", { class: "price__go", "aria-hidden": "true" }, "Change"));
+    return h("button", { class: `price${moved ? " is-changed" : ""}`, type: "button", "data-key": `price-${row.key}`, "data-focus": `price-${row.key}`, onclick: () => priceSheet(row, staged[row.key], (value) => {
+      staged[row.key] = value;
+      redraw(`price-${row.key}`);
+    }) }, kids);
+  };
+  const card = (title, rows) => h("section", { class: "card price-card", "aria-label": title }, h("h3", { class: "price-card__title" }, title), rows.map(priceRow));
+  const rowsOf = (group, test) => data.rows.filter((row) => row.group === group && test(row));
+  const discard = () => {
+    Object.assign(staged, saved);
+    redraw();
+    toast("Changes discarded");
+  };
+  const discardSheet = (n) => {
+    const yes = h("button", { class: "btn btn--danger", type: "button", "data-autofocus": true }, "Discard");
+    const s = sheet(`Discard ${n} changes?`, [h("p", {}, "Prices go back to what the website shows now."), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing"))], { returnTo: () => main.querySelector('[data-focus="price-discard"]') });
+    yes.addEventListener("click", () => {
+      s.close({ silent: true });
+      discard();
+    });
+  };
+  const bar = () => {
+    const n = changed().length;
+    if (!n || !data.live) return null;
+    const review = h("button", { class: "btn", type: "button", "data-focus": "price-review" }, "Review");
+    review.addEventListener("click", () => plan(review, "edit", { book: staged }, () => api("prices-save", { base: data.version, kind: "edit", book: staged })));
+    return h("div", { class: "price-bar", role: "region", "aria-label": "Unsaved price changes" },
+      h("span", { class: "price-bar__count", role: "status" }, plural(n, "change")),
+      h("div", { class: "btn-row" }, review, h("button", { class: "btn btn--quiet", type: "button", "data-focus": "price-discard", onclick: () => (n > 1 ? discardSheet(n) : discard()) }, "Discard")));
+  };
+  const entry = (item) => {
+    const undo = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `undo-${item.id}` }, "Undo this change");
+    undo.addEventListener("click", () => plan(undo, "undo", { id: item.id }, () => api("prices-undo", { base: data.version, id: item.id })));
+    return h("li", { class: "history", "data-key": `history-${item.id}` },
+      h("div", { class: "history__head" }, h("b", {}, item.actor_name || "Owner"), h("span", { class: "small muted" }, when(item.at)), item.kind === "undo" ? h("span", { class: "chip" }, "Undo") : item.kind === "reset" ? h("span", { class: "chip" }, "Reset") : null),
+      h("ul", { class: "history__lines", role: "list" }, item.lines.map((line) => h("li", {}, line))),
+      data.live ? undo : null);
+  };
+  const reset = () => {
+    const button = h("button", { class: "btn btn--ghost", type: "button", "data-focus": "price-reset" }, "Reset all prices");
+    button.addEventListener("click", () => plan(button, "reset", {}, () => api("prices-save", { base: data.version, kind: "reset" })));
+    return h("div", { class: "section" }, button, h("p", { class: "small muted" }, "Puts every price back to the starting prices. You see the list before anything changes."));
+  };
+  const body = () => [
+    codesHead("prices", "Prices", "Changes show on the website within a minute."),
+    data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, "Prices are not on yet.")),
+    h("h2", { class: "section price-head" }, "Airport and Manhattan"),
+    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([airport, name]) => card(name, rowsOf("air", (row) => row.airport === airport)))),
+    h("p", { class: "small muted" }, "Other boroughs keep their own price."),
+    h("h2", { class: "section price-head" }, "Electric Class and Sprinters, any New York City address"),
+    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([airport, name]) => card(name, rowsOf("nyc", (row) => row.airport === airport)))),
+    h("h2", { class: "section price-head" }, "By the hour"),
+    card("Every vehicle", rowsOf("hour", () => true)),
+    data.live ? h("h2", { class: "section price-head" }, "History") : null,
+    data.live ? (data.history.length ? h("ul", { class: "card histories", role: "list" }, data.history.map(entry)) : h("p", { class: "small muted" }, "No price changes yet.")) : null,
+    data.live ? reset() : null,
+    bar(),
+  ];
+  fill(main, ...body());
+  keep();
+  await commit(ctx, () => watchSwitch(main));
+}
+
+const SHOW_KEY = "nlr-prices-show";
+const CODE_FILTER_KEY = "nlr-codes-filter";
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const CODE_CARS = [["suv", "Business SUV"], ["premium", "Business Premium SUV"], ["first", "First Class"], ["sedan", "Executive Sedan"], ["electric", "Electric Class"], ["sprinter", "Luxury Sprinter"]];
+const CODE_TRIPS = [["airport", "Airport rides"], ["city", "City rides"], ["hourly", "By the hour"]];
+const CODE_STATUS = { on: ["On", "chip--assigned"], paused: ["Paused", "chip--none"], ended: ["Ended", "chip--none"], "used-up": ["Used up", "chip--open"] };
+const CODE_USES = { held: "Waiting for payment", paid: "Paid", returned: "Refunded, use given back" };
+const CODE_LOGS = { created: "Created", changed: "Changed", paused: "Paused", resumed: "Turned on", deleted: "Deleted" };
+const CODES_OFF = "Codes are not on yet. Customers cannot use them.";
+const CODE_HINT = "Short words are easy to guess. Use Make one for me for a private code.";
+const CODE_RULES = {
+  code: "Use 3 to 20 letters and numbers.",
+  discount: "Use 1 to 50 percent, or $1 to $500 in whole dollars.",
+  ends_on: "Pick today or a later day.",
+  max_uses: "Use 1 to 10,000, or leave it empty.",
+  max_per_customer: "Use 1 to 100, or leave it empty.",
+  classes: "Tick at least one car.",
+  trips: "Tick at least one trip.",
+  min_cents: "Use whole dollars, or leave it empty.",
+  note: "Use at most 200 characters.",
+};
+const codeDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+const listWords = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+const offText = (c) => (c.kind === "percent" ? `${c.percent}% off` : `${shortMoney(c.amount_cents)} off`);
+const nyDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+
+function coverText(c) {
+  const cars = c.classes.length === CODE_CARS.length ? "All cars" : listWords(CODE_CARS.filter(([key]) => c.classes.includes(key)).map(([, name]) => name));
+  const trips = c.trips.length === CODE_TRIPS.length ? "all trips" : listWords(CODE_TRIPS.filter(([key]) => c.trips.includes(key)).map(([, name]) => name.toLowerCase()));
+  return c.classes.length === CODE_CARS.length && c.trips.length === CODE_TRIPS.length ? "All cars, all trips." : `${cars}. ${trips.charAt(0).toUpperCase()}${trips.slice(1)}.`;
+}
+
+function makeCode() {
+  let out = "";
+  while (out.length < 8) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) if (b < 248 && out.length < 8) out += CODE_LETTERS[b % CODE_LETTERS.length];
+  }
+  return out;
+}
+
+function showSwitch(active) {
+  const group = h("div", { class: "seg seg--view seg--show", role: "group", "aria-label": "Show" },
+    [["prices", "Prices", "#/prices"], ["codes", "Codes", "#/prices/codes"]].map(([value, text, hash]) => h("button", {
+      type: "button", "aria-pressed": String(active === value), "data-value": value, "data-focus": `show-${value}`,
+      onclick: () => {
+        storeSet(SHOW_KEY, value);
+        if (active !== value) go(hash);
+      },
+    }, h("span", { class: "seg__text" }, text))),
+    h("span", { class: "seg__thumb", "aria-hidden": "true" }));
+  return group;
+}
+
+function watchSwitch(main) {
+  const group = main.querySelector(".seg--show");
+  if (!group) return;
+  thumbs.observe(group);
+  placeThumb(group);
+}
+
+function codeField(id, label, input, hint) {
+  const error = h("p", { class: "error-text", id: `${id}-error` });
+  const help = hint ? h("span", { class: "field__hint", id: `${id}-hint` }, hint) : null;
+  if (input.setAttribute) input.setAttribute("aria-describedby", help ? `${id}-hint` : `${id}-error`);
+  return { node: h("div", { class: "field", "data-field": id }, h("label", { class: "field__label", for: id }, label), input, help, error), error, input };
+}
+
+function codeSheet(code, onSaved, returnTo) {
+  const fresh = !code;
+  const c = code || { code: "", kind: "percent", percent: 10, amount_cents: null, ends_on: null, max_uses: null, max_per_customer: 1, classes: CODE_CARS.map(([key]) => key), trips: CODE_TRIPS.map(([key]) => key), min_cents: null, note: "", locked: false };
+  const text = (id, value, extra = {}) => h("input", { class: "input", id, value: value === null || value === undefined ? "" : String(value), autocomplete: "off", ...extra });
+  const codeInput = text("c-code", c.code, { maxlength: "24", autocapitalize: "characters", spellcheck: "false", disabled: c.locked, "data-autofocus": !c.locked });
+  const make = h("button", { class: "btn btn--ghost btn--sm", type: "button", disabled: c.locked }, "Make one for me");
+  make.addEventListener("click", () => {
+    codeInput.value = makeCode();
+    codeInput.focus();
+  });
+  const fields = {};
+  fields.code = codeField("c-code", "Code", h("span", { class: "code-row" }, codeInput, make), c.locked ? "This code has been used, so its letters stay." : CODE_HINT);
+  fields.code.input = codeInput;
+  codeInput.setAttribute("aria-describedby", "c-code-hint");
+  const kinds = [["percent", "Percent"], ["amount", "Dollar amount"]].map(([value, name]) => h("label", { class: "check" }, h("input", { type: "radio", name: "c-kind", value, checked: c.kind === value }), name));
+  const amount = text("c-amount", c.kind === "percent" ? c.percent : c.amount_cents === null ? "" : c.amount_cents / 100, { inputmode: "numeric", class: "input num" });
+  const unit = (kind) => (kind === "percent" ? "Discount in percent" : "Discount in dollars");
+  fields.discount = codeField("c-amount", unit(c.kind), amount, "A code never takes more than half off the ride price.");
+  const unitLabel = fields.discount.node.querySelector(".field__label");
+  for (const radio of kinds.map((label) => label.querySelector("input"))) {
+    radio.addEventListener("change", () => {
+      unitLabel.textContent = unit(radio.value);
+      amount.value = "";
+    });
+  }
+  fields.discount.node.insertBefore(h("div", { class: "pills-row", role: "radiogroup", "aria-label": "Kind of discount" }, kinds), amount);
+  fields.ends_on = codeField("c-ends", "Last day to book", text("c-ends", c.ends_on, { type: "date" }), "Optional. Leave it empty for no last day. New York time.");
+  fields.max_uses = codeField("c-uses", "Total uses", text("c-uses", c.max_uses, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
+  fields.max_per_customer = codeField("c-each", "Uses per customer", text("c-each", c.max_per_customer, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
+  const ticks = (name, list, chosen) => list.map(([value, label]) => h("label", { class: "check" }, h("input", { type: "checkbox", name, value, checked: chosen.includes(value) }), label));
+  const group = (id, legend, kids) => {
+    const error = h("p", { class: "error-text", id: `${id}-error` });
+    return { node: h("fieldset", { class: "field code-ticks", "data-field": id, id }, h("legend", { class: "field__label" }, legend), kids, error), error, input: null };
+  };
+  fields.classes = group("c-cars", "Cars", ticks("c-cars", CODE_CARS, c.classes));
+  fields.trips = group("c-trips", "Trips", ticks("c-trips", CODE_TRIPS, c.trips));
+  fields.min_cents = codeField("c-min", "Minimum price", text("c-min", c.min_cents === null ? "" : c.min_cents / 100, { inputmode: "numeric", class: "input num" }), "Optional. Before the code and the tip.");
+  fields.note = codeField("c-note", "Note", text("c-note", c.note, { maxlength: "200" }), "Optional. Only owners see it.");
+  const formError = h("p", { class: "error-text", role: "alert" });
+  const save = h("button", { class: "btn", type: "submit" }, fresh ? "Make code" : "Save");
+  const clear = () => {
+    for (const f of Object.values(fields)) {
+      f.error.textContent = "";
+      if (f.input) f.input.removeAttribute("aria-invalid");
+    }
+    formError.textContent = "";
+  };
+  const mark = (names) => {
+    for (const name of names) {
+      const f = fields[name];
+      if (!f) continue;
+      f.error.textContent = CODE_RULES[name];
+      if (f.input) {
+        f.input.setAttribute("aria-invalid", "true");
+        f.input.setAttribute("aria-describedby", `${f.input.id}-hint ${f.input.id}-error`);
+      }
+    }
+    const first = names.map((name) => fields[name]).find(Boolean);
+    if (first) (first.input || first.node.querySelector("input")).focus();
+    formError.textContent = names.length ? `Check ${plural(names.length, "field")}.` : "";
+  };
+  const read = () => {
+    const kind = form.querySelector('[name="c-kind"]:checked').value;
+    const num = (input) => (input.value.trim() === "" ? null : /^\d{1,6}$/.test(input.value.trim().replace(/^\$/, "").replace(/,/g, "")) ? Number(input.value.trim().replace(/^\$/, "").replace(/,/g, "")) : NaN);
+    const value = num(amount);
+    const out = {
+      code: codeInput.value.toUpperCase().replace(/[\s-]+/g, ""),
+      kind,
+      percent: kind === "percent" ? value : null,
+      amount_cents: kind === "amount" && Number.isInteger(value) ? value * 100 : kind === "amount" ? value : null,
+      ends_on: fields.ends_on.input.value || null,
+      max_uses: num(fields.max_uses.input),
+      max_per_customer: num(fields.max_per_customer.input),
+      classes: [...form.querySelectorAll('[name="c-cars"]:checked')].map((x) => x.value),
+      trips: [...form.querySelectorAll('[name="c-trips"]:checked')].map((x) => x.value),
+      min_cents: (() => {
+        const n = num(fields.min_cents.input);
+        return Number.isInteger(n) ? n * 100 : n;
+      })(),
+      note: fields.note.input.value.trim(),
+    };
+    const bad = [];
+    if (!/^[A-Z0-9]{3,20}$/.test(out.code)) bad.push("code");
+    if (kind === "percent" ? !(Number.isInteger(out.percent) && out.percent >= 1 && out.percent <= 50) : !(Number.isInteger(out.amount_cents) && out.amount_cents >= 100 && out.amount_cents <= 50000)) bad.push("discount");
+    if (out.ends_on && out.ends_on < nyDay() && (fresh || out.ends_on !== c.ends_on)) bad.push("ends_on");
+    if (out.max_uses !== null && !(Number.isInteger(out.max_uses) && out.max_uses >= 1 && out.max_uses <= 10000)) bad.push("max_uses");
+    if (out.max_per_customer !== null && !(Number.isInteger(out.max_per_customer) && out.max_per_customer >= 1 && out.max_per_customer <= 100)) bad.push("max_per_customer");
+    if (!out.classes.length) bad.push("classes");
+    if (!out.trips.length) bad.push("trips");
+    if (out.min_cents !== null && !Number.isInteger(out.min_cents)) bad.push("min_cents");
+    if (Array.from(out.note).length > 200) bad.push("note");
+    return { out, bad };
+  };
+  const form = h("form", { class: "stack stack--tight code-form", novalidate: true }, Object.values(fields).map((f) => f.node), formError, h("div", { class: "btn-row" }, save, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clear();
+    const { out, bad } = read();
+    if (bad.length) return mark(bad);
+    const release = busy(save);
+    try {
+      const saved = await api("code-save", fresh ? { fields: out } : { id: c.id, version: c.version, fields: out });
+      await release({ reset: false });
+      s.close({ silent: true });
+      onSaved(saved, fresh);
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      if (err.code === "code-bad" && err.body && Array.isArray(err.body.problems)) return mark(err.body.problems);
+      if (err.code === "code-changed") {
+        s.close({ silent: true });
+        toast(errorText(err), { warn: true });
+        render();
+        return;
+      }
+      formError.textContent = errorText(err);
+    }
+  });
+  const s = sheet(fresh ? "New code" : `Edit ${c.code}`, [fresh ? null : h("p", { class: "muted" }, "A change applies to new bookings only."), form], { returnTo });
+}
+
+function codeConfirm(title, text, yesText, run, returnTo) {
+  const yes = h("button", { class: "btn btn--danger", type: "button", "data-autofocus": true }, yesText);
+  const error = h("p", { class: "error-text", role: "alert" });
+  const s = sheet(title, [h("p", {}, text), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep it")), error], { returnTo });
+  yes.addEventListener("click", async () => {
+    const release = busy(yes);
+    try {
+      await run();
+      await release({ reset: false });
+      s.close({ silent: true });
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      if (err.code === "code-changed") {
+        s.close({ silent: true });
+        toast(errorText(err), { warn: true });
+        render();
+        return;
+      }
+      error.textContent = errorText(err);
+    }
+  });
+}
+
+function codesHead(active, title, note) {
+  return h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, title), h("p", { class: "muted" }, note)), h("div", { class: "page-head__side" }, showSwitch(active)));
+}
+
+const CODES_NOTE = "Customers type a code on the booking page. It comes off the ride price.";
+
+async function codesView(ctx) {
+  const main = ctx.view;
+  storeSet(SHOW_KEY, "codes");
+  const data = await api("codes");
+  if (ctx.mine !== renderToken) return;
+  let filter = storeGet(CODE_FILTER_KEY) === "all" ? "all" : "on";
+  const after = (message, focus) => {
+    toast(message);
+    render().then(() => focus && refocus(document.getElementById("main"), `[data-focus="${focus}"]`));
+  };
+  const card = (c) => {
+    const [status, tone] = CODE_STATUS[c.status] || CODE_STATUS.on;
+    const pause = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": `pause-${c.code}` }, c.paused ? "Turn on" : "Pause");
+    pause.addEventListener("click", async () => {
+      const release = busy(pause);
+      try {
+        await api("code-pause", { id: c.id, version: c.version, paused: !c.paused });
+        await release({ reset: false });
+        after(c.paused ? `${c.code} is on.` : `${c.code} is paused.`, `pause-${c.code}`);
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        await release();
+        toast(errorText(err), { warn: true });
+        if (err.code === "code-changed") render();
+      }
+    });
+    const edit = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": `edit-${c.code}` }, "Edit");
+    edit.addEventListener("click", () => codeSheet(c, (saved) => after(`${saved.code} saved. It applies to new bookings.`, `edit-${saved.code}`), () => main.querySelector(`[data-focus="edit-${c.code}"]`)));
+    const remove = c.locked ? null : h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `delete-${c.code}` }, "Delete");
+    if (remove) remove.addEventListener("click", () => codeConfirm(`Delete ${c.code}?`, "Nobody has used it. Its history stays.", "Delete code", async () => {
+      await api("code-delete", { id: c.id, version: c.version });
+      after(`${c.code} deleted.`);
+    }, () => main.querySelector(`[data-focus="delete-${c.code}"]`)));
+    return h("article", { class: "card code-card", "data-key": `code-${c.code}` },
+      h("div", { class: "code-card__head" }, h("a", { class: "code-card__code", href: `#/prices/codes/${c.id}` }, c.code), h("span", { class: "code-card__off" }, offText(c)), h("span", { class: `chip ${tone}` }, status)),
+      h("p", { class: "code-card__line" }, [c.max_uses === null ? `Used ${c.used}` : `Used ${c.used} of ${c.max_uses}`, c.ends_on ? `Ends ${codeDay.format(new Date(`${c.ends_on}T12:00:00Z`))}` : ""].filter(Boolean).join(". ")),
+      h("p", { class: "code-card__line muted" }, coverText(c)),
+      c.note ? h("p", { class: "code-card__line small muted" }, c.note) : null,
+      h("div", { class: "btn-row" }, pause, edit, remove, h("a", { class: "btn btn--quiet btn--sm", href: `#/prices/codes/${c.id}` }, "Usage")));
+  };
+  const filterSeg = h("div", { class: "seg seg--range seg--codes", role: "group", "aria-label": "Show codes" },
+    [["on", "On now"], ["all", "All codes"]].map(([value, text]) => h("button", { type: "button", "aria-pressed": String(filter === value), "data-value": value, onclick: () => {
+      if (filter === value) return;
+      filter = value;
+      storeSet(CODE_FILTER_KEY, value);
+      for (const b of filterSeg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.value === value));
+      placeThumb(filterSeg);
+      fill(list, ...cards());
+    } }, text)),
+    h("span", { class: "seg__thumb", "aria-hidden": "true" }));
+  const make = h("button", { class: "btn", type: "button", "data-focus": "code-new" }, icon("plus"), "New code");
+  make.addEventListener("click", () => codeSheet(null, (saved) => after(`${saved.code} made.`), () => main.querySelector('[data-focus="code-new"]')));
+  const cards = () => {
+    const shownCodes = data.codes.filter((c) => filter === "all" || c.status === "on");
+    if (!shownCodes.length) return [empty(data.codes.length ? "No codes on" : "No codes yet", data.codes.length ? "Choose All codes to see paused and ended codes." : "Make a code to give customers money off.", { glyph: "tag", quiet: true })];
+    const hidden = data.codes.length - shownCodes.length;
+    return [...shownCodes.map(card), hidden ? h("p", { class: "small muted", "data-key": "codes-hidden" }, hidden === 1 ? "1 code is paused or ended. Choose All codes to see it." : `${hidden} codes are paused or ended. Choose All codes to see them.`) : null];
+  };
+  const list = h("div", { class: "code-list" }, cards());
+  fill(main,
+    codesHead("codes", "Codes", CODES_NOTE),
+    data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, CODES_OFF)),
+    h("div", { class: "toolbar code-bar" }, make, filterSeg),
+    list);
+  await commit(ctx, () => {
+    watchSwitch(main);
+    thumbs.observe(filterSeg);
+    placeThumb(filterSeg);
+  });
+}
+
+async function codeView(ctx, { id }) {
+  const main = ctx.view;
+  const data = await api("code", { id });
+  if (ctx.mine !== renderToken) return;
+  const c = data.code;
+  const [status, tone] = CODE_STATUS[c.status] || CODE_STATUS.on;
+  const t = data.tiles;
+  const use = (u) => h("li", { class: "code-use", "data-key": `use-${u.ref}` },
+    h("div", { class: "code-use__head" }, u.booking_id ? h("a", { class: "link", href: `#/booking/${u.booking_id}` }, u.ref) : h("b", {}, u.ref), h("span", { class: "small muted" }, day(u.at)), h("span", { class: `chip ${u.state === "returned" ? "chip--refunded" : u.over_limit ? "chip--open" : u.state === "held" ? "chip--none" : "chip--ok"}` }, u.state !== "returned" && u.over_limit ? "Over the limit" : CODE_USES[u.state])),
+    h("span", {}, [u.rider, `${money(u.cents)} off`, u.total_cents === null || u.total_cents === undefined ? "" : `${money(u.total_cents - (u.refunded_cents || 0))} paid`].filter(Boolean).join(". ")));
+  const entry = (item, i) => h("li", { class: "history", "data-key": `log-${i}` },
+    h("div", { class: "history__head" }, h("b", {}, item.actor_name || "Owner"), h("span", { class: "small muted" }, when(item.at)), h("span", { class: "chip" }, CODE_LOGS[item.kind] || "Changed")),
+    item.lines.length ? h("ul", { class: "history__lines", role: "list" }, item.lines.map((line) => h("li", {}, line))) : null);
+  fill(main,
+    h("a", { class: "back", href: "#/prices/codes" }, icon("chevron"), "Codes"),
+    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Owner only"), h("h1", { class: "title", tabindex: "-1" }, c.code), h("p", { class: "muted" }, `${offText(c)}. ${coverText(c)}`)), h("span", { class: `chip ${tone}` }, status)),
+    data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, CODES_OFF)),
+    h("div", { class: "stats stats--money", role: "group", "aria-label": "Usage", "data-key": "code-tiles" },
+      stat("Bookings", String(t.bookings), { tone: "gold" }), stat("Discount given", money(t.given_cents), { tone: "gold" }), stat("Paid after the code", money(t.paid_cents), { tone: "gold" }), stat("Held now", String(t.held), { note: t.held ? "Payments in progress" : "" })),
+    c.test ? h("p", { class: "small muted code-test", "data-key": "code-test" }, `Test bookings: ${c.test}`) : null,
+    h("h2", { class: "section price-head" }, "Uses"),
+    data.uses.length ? h("ul", { class: "card histories code-uses", role: "list" }, data.uses.map(use)) : h("p", { class: "small muted" }, "No bookings with this code yet."),
+    h("h2", { class: "section price-head" }, "History"),
+    h("ul", { class: "card histories", role: "list" }, data.log.map(entry)));
+  await commit(ctx);
+}
+
+const TITLES = { today: "Today", bookings: "Bookings", drivers: "Drivers", team: "Team", prices: "Prices" };
+
+const ORDER = ["today", "bookings", "drivers", "team", "prices"];
 let shown = null;
 let routeWait = null;
 const scrolls = new Map();
@@ -3807,6 +4365,12 @@ function pageFor(top, id, extra) {
   if (top === "driver" && id && extra === "edit") return driverForm;
   if (top === "driver" && id && !extra) return driverView;
   if (top === "team" && isOwner()) return teamView;
+  if (top === "prices" && !id && isOwner()) return storeGet(SHOW_KEY) === "codes" ? (ctx) => {
+    history.replaceState(null, "", "#/prices/codes");
+    return codesView(ctx);
+  } : pricesView;
+  if (top === "prices" && id === "codes" && !extra && isOwner()) return codesView;
+  if (top === "prices" && id === "codes" && /^[0-9a-f-]{36}$/.test(extra || "") && isOwner()) return (ctx) => codeView(ctx, { id: extra });
   return null;
 }
 
@@ -3824,6 +4388,9 @@ function frameFor(top, id, extra) {
   if (top === "drivers" && !id) return [head("Saved profiles", "Drivers", "", h("a", { class: "btn", href: "#/drivers/new" }, icon("plus"), "Add driver"))];
   if (top === "drivers") return [back("#/drivers", "Drivers"), head("New profile", "Add a driver", "Saved once, used for every booking.")];
   if (top === "team") return [head("Owner only", "Team", "Dispatchers see bookings and drivers. They never see prices or payments.")];
+  if (top === "prices" && id === "codes" && extra) return [h("a", { class: "back", href: "#/prices/codes" }, icon("chevron"), "Codes")];
+  if (top === "prices" && (id === "codes" || storeGet(SHOW_KEY) === "codes")) return [codesHead("codes", "Codes", CODES_NOTE)];
+  if (top === "prices") return [codesHead("prices", "Prices", "Changes show on the website within a minute.")];
   if (top === "booking") return [back(session.list, "Bookings")];
   if (top === "driver" && !extra) return [back("#/drivers", "Drivers")];
   return [];
@@ -3897,11 +4464,11 @@ async function render({ focus = false } = {}) {
   const [top, id, extra] = parts;
   const view = pageFor(top, id, extra);
   if (!view) return go("#/");
-  const active = top === "bookings" || top === "booking" ? "bookings" : top === "drivers" || top === "driver" ? "drivers" : top === "team" ? "team" : "today";
+  const active = top === "bookings" || top === "booking" ? "bookings" : top === "drivers" || top === "driver" ? "drivers" : top === "team" ? "team" : top === "prices" ? "prices" : "today";
   document.title = `${TITLES[active]} | NYC LUX RIDE Dispatch`;
   const enter = !shellReady();
   const boot = enter && Boolean(document.querySelector(".gate__card--loading"));
-  const to = { tab: active, depth: top === "driver" && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) ? 1 : 0 };
+  const to = { tab: active, depth: top === "driver" && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) || (top === "prices" && extra) ? 1 : 0 };
   const ctx = { mine, view: h("div", { class: "view" }), to, focus, enter, boot, types: boot ? [] : enter ? ["enter"] : typesFor(shown, to) };
   const old = enter ? null : document.querySelector("#main > .view");
   ctx.wait = routeWait = pending(() => {

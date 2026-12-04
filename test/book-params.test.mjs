@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { fill, readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData } from "../api/_trip.mjs";
+import { fill, money, readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData } from "../api/_trip.mjs";
 import { clientKey, clean, instanceBudget } from "../api/_http.mjs";
 import { sessionParams, encodeForm, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters } from "../api/_mail.mjs";
@@ -4042,6 +4042,57 @@ await test("builder: the true worst case with 14 large, 14 medium and 14 small b
       assert.ok(keysOf(params).length <= 48 && keysOf(params).length + MARKERS.length <= 50, name);
       assert.ok(/ 14 large bags, 14 medium bags, 14 small bags$/.test(params.get("metadata[passengers]")), name);
     }
+  } finally {
+    delete process.env.GOOGLE_MOCK;
+  }
+});
+
+await test("T2: with a code the worst booking writes 47 metadata keys and 50 with the three markers, the only new key is discount on both maps in its shape, line items equal metadata[total_cents], the fare line names the saving, a percent gratuity says it is on the fare before the code, every description holds the longest code within the limit, and the receipt rebuilt from the metadata is the Stripe lines with the note", async () => {
+  setEnv();
+  process.env.GOOGLE_MOCK = "true";
+  try {
+    const { applyCode } = await import("../api/_trip.mjs");
+    const { CODE_COPY } = await import("../api/_copy.mjs");
+    const at = new Date("2026-10-01T16:00:00.000Z");
+    const worst = { ...worstFields(at, "2026-10-01", "13:20", "2026-10-18"), large_bags: "14", medium_bags: "14", small_bags: "14" };
+    const row = localById("jfk-t4");
+    const from = row.gid ? { placeId: row.gid } : { address: row.addr };
+    const to = { placeId: "ChIJ7cv00DwsDogRAMDACa2m4K8" };
+    const stops = [{ placeId: "ChIJb8Jg9pZYwokR-qHGtvSkLzs" }, { placeId: "ChIJ-b2RmVlZwokRpb1pwEQjss0" }];
+    const route = signRoute([[routeKey(from, to, nycToUtc("2026-10-01", "13:20").toISOString(), stops), 168, 43, 1679], [routeKey(to, from, nycToUtc("2026-10-18", "18:00").toISOString()), 168, 43, 571]], at.getTime());
+    const keysOf = (params) => [...params.keys()].filter((k) => k.startsWith("metadata[")).map((k) => k.slice(9, -1));
+    const plain = await build({ ...worst, route }, ON, "nonce-worst-code-00000001", at);
+    const ALL = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
+    const longest = "Z".repeat(20);
+    for (const rule of [{ code: "WINTER10", kind: "percent", percent: 10 }, { code: longest, kind: "amount", amount_cents: 50000 }]) {
+      const done = applyCode(plain.price, plain.trip, { id: "x", version: 1, classes: ALL, trips: ["airport", "city", "hourly"], min_cents: null, percent: null, amount_cents: null, ...rule });
+      const params = sessionParams(plain.trip, done.price, plain.ref, ON, at, SITE);
+      const keys = keysOf(params);
+      assert.deepEqual([keys.length, keys.length + MARKERS.length], [47, 50], rule.code);
+      assert.deepEqual(keys.filter((k) => !keysOf(plain.params).includes(k)), ["discount"]);
+      assert.deepEqual(keysOf(plain.params).filter((k) => !keys.includes(k)), []);
+      const value = `${rule.code} ${done.cents}`;
+      assert.deepEqual([params.get("metadata[discount]"), params.get("payment_intent_data[metadata][discount]")], [value, value]);
+      assert.match(value, /^[A-Z0-9]{3,20} [1-9][0-9]{0,6}$/);
+      assert.equal(stripeTotal(params.toString()), done.price.total);
+      assert.equal(params.get("metadata[total_cents]"), String(done.price.total));
+      assert.equal(params.get("metadata[fare_cents]"), String(done.price.fare));
+      assert.equal(params.get("metadata[tax_cents]"), String(done.price.fee));
+      const fare = params.get("line_items[0][price_data][product_data][description]");
+      assert.ok(fare.endsWith(` Code ${rule.code} saved ${money(done.cents)} on this ride.`), fare);
+      for (const [key, text] of params) if (/description\]$/.test(key)) assert.ok(text.length <= 1000, `${key} ${text.length}`);
+      const meta = metadataOf(params);
+      const rebuilt = receipt(meta, ON);
+      assert.deepEqual(shownLines(rebuilt.lines), stripeItems(params));
+      assert.equal(rebuilt.notes[0], fill(CODE_COPY.receipt, { saving: money(done.cents), code: rule.code }));
+      assert.deepEqual(receipt(metadataOf(plain.params), ON).notes, rebuilt.notes.slice(1));
+    }
+    const tipped = await build({ ...PICKUP, tip: "20" }, ON, "nonce-code-tip-000000001", at);
+    const coded = applyCode(tipped.price, tipped.trip, { id: "x", version: 1, code: "WINTER10", kind: "percent", percent: 10, amount_cents: null, classes: ALL, trips: ["airport", "city", "hourly"], min_cents: null });
+    const params = sessionParams(tipped.trip, coded.price, tipped.ref, ON, at, SITE);
+    const gratuity = lineItems(params).findIndex(([name]) => name === "Gratuity for your chauffeur (20%)");
+    assert.equal(params.get(`line_items[${gratuity}][price_data][product_data][description]`), "Paid in full to your chauffeur. 20% of the fare before the code.");
+    assert.equal(plain.params.get("metadata[discount]"), null, "no code, no key");
   } finally {
     delete process.env.GOOGLE_MOCK;
   }

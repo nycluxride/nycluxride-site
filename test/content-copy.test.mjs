@@ -534,6 +534,7 @@ const NOTICE_USED = {
 };
 const OLD_NOTICE = [/\b(at least|within|less than|under)( the next)? (an?|one|1)[ -]hours?\b/i, /\bnext hour\b/i, /\b(an?|one|1)[ -]hours? (before|ahead of) (the |your )?pickup\b/i, /\b(an?|one|1)[ -]hours? away\b/i];
 const HOUR_ELSEWHERE = [
+  "Too many codes tried. Try again in an hour.",
   "A message an hour ahead gives us time to keep the car for you.",
   "If your day might run long, message us an hour ahead so we can keep the car for you.",
   "If your day might run late, tell us an hour ahead and we'll try to keep the car longer.",
