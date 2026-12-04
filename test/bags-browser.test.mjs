@@ -6,14 +6,11 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { CLASSES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, PEAK_START_DATE, PEAK_END_DATE, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
-const { priceLeg } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
+const { CLASSES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { ERRORS, REASONS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
-const PEAK = DATE >= PEAK_START_DATE && (PEAK_END_DATE === null || DATE <= PEAK_END_DATE);
-const SUV_JFK = priceLeg("suv", "jfk", PEAK);
-const START = PEAK ? SUV_JFK.total + percentCents(SUV_JFK.fare, String(TIP_DEFAULT)) : AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
+const START = AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
 const NOTE = "Too many bags for this car. Choose a bigger car.";
 const NONE = "Too many bags for any of our cars. Send us the trip.";
 const OFF = "Too many bags for this car";

@@ -22,8 +22,6 @@ const SPRINTERS = Object.keys(RATES.VEHICLES).filter((key) => RATES.VEHICLES[key
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", rider: "me", reach: "phone" };
 const ny = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
 const SOON = ny(Date.now() + 6 * 86400000);
-const PEAK = SOON >= RATES.PEAK_START_DATE && (RATES.PEAK_END_DATE === null || SOON <= RATES.PEAK_END_DATE);
-const RAISE = PEAK ? RATES.TRUE_NORTH_LESS_CENTS - RATES.PEAK_LESS_CENTS : 0;
 const BASE = { trip_type: "one", date: SOON, time: "10:00", passengers: "2", class: "suv", tip: "0", from_text: MANHATTAN, ...ME };
 const report = (text) => process.stderr.write(`${text}\n`);
 const logs = [];
@@ -69,9 +67,8 @@ const visible = (d, question) => squash([...d.querySelectorAll("details")].find(
 
 const allIn = (key, tenths) => {
   const rate = RATES.ALL_IN_RATES[key];
-  return rate.start + RAISE + Math.round((rate.near * (Math.min(tenths, 400) - 20) + rate.far * Math.max(tenths - 400, 0)) / 10);
+  return rate.start + Math.round((rate.near * (Math.min(tenths, 400) - 20) + rate.far * Math.max(tenths - 400, 0)) / 10);
 };
-const dated = (cars) => cars.map(([cls, cents]) => [cls, Number.isInteger(cents) && Object.hasOwn(RATES.ALL_IN_RATES, cls) ? cents + RAISE : cents]);
 const TRIPS = [
   ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [853280, 1046227, 1192025, 1288941, 1336973]],
   ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [925063, 1135544, 1294577, 1400303, 1452721]],
@@ -111,8 +108,8 @@ await test("drive times under DRIVE_HOURS_FROM read in minutes as before, and fr
 });
 
 for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS) {
-  const cars = dated(normal);
-  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10, or minus $5 from December 10, in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, the owner booking email and the ride reminder carry the trip with ${time}`, async () => {
+  const cars = normal;
+  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10 in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, the owner booking email and the ride reminder carry the trip with ${time}`, async () => {
     mocked();
     const fields = { ...BASE, to_text: to };
     const options = await json({ ...fields, action: "options" });

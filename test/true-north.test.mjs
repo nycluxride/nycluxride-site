@@ -110,7 +110,7 @@ const ROUTES = [
   ["Philadelphia to Boston, no end in New York, New Jersey or Connecticut", PHILADELPHIA, BOSTON, 3086, ["PA", "MA"]],
 ];
 
-await test("through the booking: each route is priced at True North minus $10 on its traffic-free miles, the same at 2 AM, 8:30 AM and 5:30 PM, with any traffic miles and minutes and with $0, $17.06 or $45.00 of tolls, one way and round trip", async () => {
+await test("through the booking: each route is priced at True North minus $10 on its traffic-free miles, the same at 2 AM, 8:30 AM and 5:30 PM, with any traffic miles and minutes and with $0, $17.06 or $45.00 of tolls, one way and round trip with the return on any date", async () => {
   await mock(async () => {
     for (const [name, from, to, free, states] of ROUTES) {
       const totals = new Set();
@@ -125,8 +125,10 @@ await test("through the booking: each route is priced at True North minus $10 on
         }
       }
       assert.equal(totals.size, ALL_IN.length, `${name}: one price per class whatever the time or the tolls`);
-      const round = await resolved(one(from, to, { return: "1", return_date: "2026-12-12", return_time: "18:00", route: signRoute([[routeKey({ address: from }, { address: to }, nycToUtc("2026-12-09", "10:00").toISOString()), free + 40, 90, 900], [routeKey({ address: to }, { address: from }, nycToUtc("2026-12-12", "18:00").toISOString()), free + 12, 70, 0], [freeKey([{ address: from }, { address: to }]), free, 60], [freeKey([{ address: to }, { address: from }]), free, 60]], NOW) }));
-      for (const cls of ALL_IN) assert.equal(priceTrip({ ...round, class: cls }, ON).total, tn(cls, free, states) - 1000 + tn(cls, free, states) - RATES.PEAK_LESS_CENTS, `${name} ${cls} round trip, the return on December 12 at True North minus $5`);
+      for (const back of ["2026-12-10", "2026-12-12", "2026-12-23", "2026-12-31", "2027-06-01"]) {
+        const round = await resolved(one(from, to, { return: "1", return_date: back, return_time: "18:00", route: signRoute([[routeKey({ address: from }, { address: to }, nycToUtc("2026-12-09", "10:00").toISOString()), free + 40, 90, 900], [routeKey({ address: to }, { address: from }, nycToUtc(back, "18:00").toISOString()), free + 12, 70, 0], [freeKey([{ address: from }, { address: to }]), free, 60], [freeKey([{ address: to }, { address: from }]), free, 60]], NOW) }));
+        for (const cls of ALL_IN) assert.deepEqual(priceTrip({ ...round, class: cls }, ON).legs.map((item) => item.total), [tn(cls, free, states) - 1000, tn(cls, free, states) - 1000], `${name} ${cls} round trip, the return on ${back} at True North minus $10 too`);
+      }
     }
   });
 });
@@ -396,7 +398,7 @@ await test("a route token with a zero traffic-free entry makes the booking ask G
       sent.length = 0;
       const again = await resolved({ ...input, route: zero });
       assert.deepEqual([sent, again.legs[0].ride.free, entries(again).find(([k]) => k === free)], [["TRAFFIC_UNAWARE"], 306, [free, 306, 40]]);
-      assert.equal(priceTrip(again, ON).total, tn("suv", 306, ["NY", "CT"]) - RATES.PEAK_LESS_CENTS);
+      assert.equal(priceTrip(again, ON).total, tn("suv", 306, ["NY", "CT"]) - 1000);
     });
   } finally {
     globalThis.fetch = fetch;

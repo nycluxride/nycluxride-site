@@ -127,7 +127,7 @@ const NEW_YORK = new Intl.DateTimeFormat("en-US", {
 const has = (object, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(object, key);
 const allIn = (key) => has(ALL_IN_RATES, key);
 const PEAK_RAISE_CENTS = TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS;
-const peakDate = (date) => validDate(date) && date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
+const peakDate = (date) => PEAK_START_DATE !== null && validDate(date) && date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
 const peakLeg = (trip, item = {}) => peakDate(item.back ? trip.return_date : trip.date);
 export const pricedTenths = (ride) => (Number.isInteger(ride.free) ? ride.free : ride.tenths);
 const canonical = (text) => (INTEGER.test(text) ? String(Number(text)) : text);
@@ -805,7 +805,7 @@ const townAreaOk = (area) => /^[A-Z]{2}$/.test(area.state) && typeof area.stateN
 const areaOk = (name) => has(TRUE_NORTH_AREAS, name) && (Array.isArray(TRUE_NORTH_AREAS[name].zones) ? zoneAreaOk(TRUE_NORTH_AREAS[name]) : townAreaOk(TRUE_NORTH_AREAS[name]));
 const northOk = Object.values(TRUE_NORTH_CAPS).every((rule) => areaOk(rule.from) && areaOk(rule.to) && Number.isInteger(rule.miles) && rule.miles >= 15 && Object.keys(rule.totals).length === Object.keys(ALL_IN_RATES).length && Object.keys(ALL_IN_RATES).every((key) => Number.isInteger(rule.totals[key]) && rule.totals[key] > TRUE_NORTH_LESS_CENTS));
 if (!northOk) throw new Error("north-config");
-if (!validDate(PEAK_START_DATE) || !(PEAK_END_DATE === null || (validDate(PEAK_END_DATE) && PEAK_END_DATE >= PEAK_START_DATE)) || !Number.isInteger(TRUE_NORTH_LESS_CENTS) || !Number.isInteger(PEAK_LESS_CENTS) || PEAK_LESS_CENTS < 0 || PEAK_LESS_CENTS > TRUE_NORTH_LESS_CENTS || !peakTablesOk) throw new Error("peak-config");
+if (!(PEAK_START_DATE === null ? PEAK_END_DATE === null : validDate(PEAK_START_DATE) && (PEAK_END_DATE === null || (validDate(PEAK_END_DATE) && PEAK_END_DATE >= PEAK_START_DATE))) || !Number.isInteger(TRUE_NORTH_LESS_CENTS) || !Number.isInteger(PEAK_LESS_CENTS) || PEAK_LESS_CENTS < 0 || PEAK_LESS_CENTS > TRUE_NORTH_LESS_CENTS || !peakTablesOk) throw new Error("peak-config");
 
 export function classPrice(trip, cls) {
   if (classReason(trip, cls)) return null;

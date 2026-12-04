@@ -3,9 +3,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
-import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, chargedTrip, priceRide, distanceFare, billedMinutes, routeCap, capPrice, classReason, classTotal, feeOf, nycToUtc, rateKey, hamptonsTrip, fixPrice } from "../api/_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, chargedTrip, priceRide, distanceFare, billedMinutes, routeCap, capPrice, classReason, classTotal, feeOf, nycToUtc, rateKey, hamptonsTrip } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
-import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, NY_NJ_CENTS, STOP_FEE_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, TRUE_NORTH_HOURLY } from "../api/_rates.mjs";
+import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, NY_NJ_CENTS, STOP_FEE_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, TRUE_NORTH_HOURLY } from "../api/_rates.mjs";
 import { REASONS, HEADINGS } from "../api/_copy.mjs";
 import { classifyText } from "../api/_places.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
@@ -62,8 +62,6 @@ const ny = (ms) => {
   return `${p.year}-${p.month}-${p.day}`;
 };
 const SOON = ny(Date.now() + 6 * 86400000);
-const RAISE = SOON >= PEAK_START_DATE && (PEAK_END_DATE === null || SOON <= PEAK_END_DATE) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0;
-const split = (total) => fixPrice({ tolls: 0 }, total);
 const shown = (cents) => `\nTotal shown: $${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 const end = (text, zone, region = zone === "outside" ? "NJ" : "8081") => ({ text, zone, place: "", id: "", region });
 const leg = (from, to, ride, back = false) => ({ from: from.zone, to: to.zone, airport: ["jfk", "lga", "ewr", "teb"].includes(from.zone) ? from.zone : ["jfk", "lga", "ewr", "teb"].includes(to.zone) ? to.zone : "", direction: "", back, reason: "", salesTax: { area: "", percent: "0" }, ride });
@@ -299,7 +297,7 @@ await test("ROUTE_CAPS.westfield: between LaGuardia and Westfield, NJ the total 
   assert.deepEqual(["sedan", "suv", "premium", "first"].map((cls) => priceTrip(rideTrip(cls, lga, town, ride), ON).total), [22550, 24120, 27450, 35991], "the owner's Business SUV, Business Premium SUV and First Class stay, the Executive Sedan comes down from $229.50 to $225.50");
 });
 
-await test("the owner's caps also hold a town typed with a space before the state and no comma, like 330 Windsor Ave, Westfield NJ or Jersey City NJ 07302, in every class, both ways and both dates, at the price of the same town typed with commas: LaGuardia to Westfield NJ is the owner's $241.20 in the Business SUV before December 10, not True North's $261.60, while another town, another state and a street named for a town still get no owner cap", async () => {
+await test("the owner's caps also hold a town typed with a space before the state and no comma, like 330 Windsor Ave, Westfield NJ or Jersey City NJ 07302, in every class, both ways and both dates, at the price of the same town typed with commas: LaGuardia to Westfield NJ is the owner's $241.20 in the Business SUV on every date, not True North's $261.60, while another town, another state and a street named for a town still get no owner cap", async () => {
   const tenths = { lga: 402, jfk: 256 };
   const priceOf = async (text, airport, cls, date, back) => {
     const ends = back ? { from_text: text, to_text: airport.text, to_id: airport.id } : { from_text: airport.text, from_id: airport.id, to_text: text };
@@ -316,7 +314,7 @@ await test("the owner's caps also hold a town typed with a space before the stat
     [jfk, "hudson", "1 Main St, Hoboken, NJ", ["1 Main St, Hoboken NJ", "Hoboken NJ", "630 Avenue C, Bayonne NJ", "North Bergen NJ", "3911 Bergenline Ave, Union City New Jersey"]],
   ];
   for (const [airport, cap, comma, spaced] of forms) {
-    for (const date of ["2026-10-14", "2026-12-10"]) {
+    for (const date of ["2026-10-14", "2026-12-09", "2026-12-10", "2026-12-23"]) {
       for (const cls of CARS) {
         for (const back of [false, true]) {
           const want = await priceOf(comma, airport, cls, date, back);
@@ -357,19 +355,19 @@ await test("a rush-hour detour does not lift the cap: JFK to North Bergen, NJ at
   assert.ok(ROUTE_CAPS.hudson.miles < LONG_MILES, "the cap ends before a trip becomes a quote");
 });
 
-await test("a stop takes the trip off the fixed price, and the rates page says so: JFK Terminal 4 with a stop at 350 5th Ave to 500 Communipaw Ave, Jersey City at 5 PM is priced in full with the stop fee, while the same trip with no stops is capped before December 10", async () => {
+await test("a stop takes the trip off the fixed price, and the rates page says so: JFK Terminal 4 with a stop at 350 5th Ave to 500 Communipaw Ave, Jersey City at 5 PM is priced in full with the stop fee, while the same trip with no stops is capped", async () => {
   const routes = new JSDOM(readFileSync(join(ROOT, "rates.html"), "utf8")).window.document.getElementById("routes");
-  assert.ok(routes.querySelector(".prose p").textContent.replace(/\s+/g, " ").includes("Before December 10, a trip with no stops between JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City never costs more than the price below"));
+  assert.ok(routes.querySelector(".prose p").textContent.replace(/\s+/g, " ").includes("A trip with no stops between JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City never costs more than the price below"));
   assert.ok(routes.querySelector("tfoot td").textContent.startsWith("In either direction with no stops,"));
   await mocked(async () => {
     const now = Date.now();
     const fields = { ...BASE, ...T4, to_text: CPW, to_ticket: signTicket("mock-communipaw", "outside", CPW, now, 0, "NJ"), date: SOON, ...ME, action: "options", nonce: "nonce-quotes-stop-0000001" };
     const plain = await (await post(fields)).json();
     const stopped = await (await post({ ...fields, stop1_text: MANHATTAN })).json();
-    assert.equal(plain.price.total_cents, RAISE ? allIn("suv", 256, true) + RAISE : 21143);
-    const whole = RAISE ? split(allIn("suv", 265, true) + RAISE) : { fare: 21295, fee: 2555 };
+    assert.equal(plain.price.total_cents, 21143);
+    const whole = { fare: 21295, fee: 2555 };
     assert.deepEqual(stopped.price.lines.map((l) => [l.label, l.cents]), [["Fare", whole.fare], ["Service fee", whole.fee], ["Extra stop", 2000]]);
-    assert.deepEqual([stopped.price.total_cents, allIn("suv", 265, true) + RAISE + STOP_FEE_CENTS], [25850 + RAISE, 25850 + RAISE], "the all-in price over the whole 26.5 mile route with the stop, plus the stop fee");
+    assert.deepEqual([stopped.price.total_cents, allIn("suv", 265, true) + STOP_FEE_CENTS], [25850, 25850], "the all-in price over the whole 26.5 mile route with the stop, plus the stop fee");
     assert.ok(stopped.classes.slice(0, 5).every((c) => c.total_cents > ROUTE_CAPS.hudson.totals[c.class]), JSON.stringify(stopped.classes));
   });
 });
@@ -387,25 +385,24 @@ await test("no page says Newark costs the same as JFK or Teterboro, or that anyt
   assert.deepEqual(hits, []);
 });
 
-await test("the owner's JFK Terminal 4 to 500 Communipaw Ave, Jersey City at 5 PM, 25.6 miles and 86 min with $27.20 of tolls, is $211.43 in a Business SUV before December 10 and True North minus $5 from December 10, never above True North's Exchange Place to JFK Terminal 4 price minus $5: options, the cards and Stripe agree, the way back is capped too, and a ride under the cap keeps its own price", async () => {
+await test("the owner's JFK Terminal 4 to 500 Communipaw Ave, Jersey City at 5 PM, 25.6 miles and 86 min with $27.20 of tolls, is $211.43 in a Business SUV, never above True North's Exchange Place to JFK Terminal 4 price minus $10: options, the cards and Stripe agree, the way back is capped too, and a ride under the cap keeps its own price", async () => {
   await mocked(async () => {
     const now = Date.now();
     const to = { to_text: CPW, to_ticket: signTicket("mock-communipaw", "outside", CPW, now, 0, "NJ") };
     const fields = { ...BASE, ...T4, ...to, date: SOON, ...ME, nonce: "nonce-quotes-jc-0000001" };
     const options = await (await post({ ...fields, action: "options" })).json();
     assert.deepEqual([options.kind, options.service, options.pay, options.reason], ["options", "distance", true, ""]);
-    const held = (cls, total) => Math.min(total, TRUE_NORTH_CAPS["jfk-hudson"].totals[cls] - TRUE_NORTH_LESS_CENTS + RAISE);
-    const out = RAISE ? split(held("suv", allIn("suv", 256, true) + RAISE)) : { fare: 18878, fee: 2265, total: 21143 };
+        const out = { fare: 18878, fee: 2265, total: 21143 };
     assert.deepEqual(options.price.lines.map((l) => [l.label, l.cents]), [["Fare", out.fare], ["Service fee", out.fee]]);
     assert.equal(options.price.total_cents, out.total);
-    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), RAISE ? [...["suv", "premium", "first", "sedan"].map((cls) => [cls, held(cls, allIn(cls, 256, true) + RAISE)]), ["electric", 28572], ["sprinter", 49502]] : [["suv", 21143], ["premium", 25143], ["first", 35120], ["sedan", 19428], ["electric", 28572], ["sprinter", 49502]]);
+    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), [["suv", 21143], ["premium", 25143], ["first", 35120], ["sedan", 19428], ["electric", 28572], ["sprinter", 49502]]);
     assert.equal(allIn("first", 256, true), 35120, "First Class at 25.6 traffic-ignoring miles is under its cap");
-    for (const c of options.classes.slice(0, 5)) assert.ok((RAISE && c.class !== "electric") || c.total_cents <= ROUTE_CAPS.hudson.totals[c.class] && c.total_cents >= ROUTE_CAPS.hudson.totals[c.class] - 1 || c.class === "first", c.class);
+    for (const c of options.classes.slice(0, 5)) assert.ok(c.total_cents <= ROUTE_CAPS.hudson.totals[c.class] && c.total_cents >= ROUTE_CAPS.hudson.totals[c.class] - 1 || c.class === "first", c.class);
     const paid = await (await post({ ...fields, route: options.route })).json();
     assert.equal(paid.kind, "pay");
     const back = { ...BASE, from_text: CPW, from_ticket: signTicket("mock-communipaw", "outside", CPW, now, 0, "NJ"), to_text: T4.from_text, to_id: "jfk-t4", date: SOON, ...ME, nonce: "nonce-quotes-jc-0000002", action: "options" };
     const home = await (await post(back)).json();
-    const homeward = RAISE ? split(held("suv", allIn("suv", Math.round(home.ride.miles * 10), true) + RAISE)) : { fare: 18878, fee: 2265, total: 21143 };
+    const homeward = { fare: 18878, fee: 2265, total: 21143 };
     assert.deepEqual([home.price.total_cents, home.price.lines.map((l) => [l.label, l.cents])], [homeward.total, [["Fare", homeward.fare], ["Service fee", homeward.fee]]]);
     const early = await (await post({ ...fields, time: "14:00", action: "options" })).json();
     assert.equal(early.ride.miles, 37.7, "at 2 PM the traffic-aware route takes a longer road");
@@ -413,7 +410,7 @@ await test("the owner's JFK Terminal 4 to 500 Communipaw Ave, Jersey City at 5 P
   });
 });
 
-await test("ROUTE_CAPS.boston: anywhere in New York City to Boston and back in an Executive Sedan never passes $780, the other classes in the ratio of their long-distance card at 215 miles and 230 minutes, and the booking shows those capped prices before December 10, True North minus $5 in the four all-in classes from December 10 up to True North's Boston price minus $5, and pays them online", async () => {
+await test("ROUTE_CAPS.boston: anywhere in New York City to Boston and back in an Executive Sedan never passes $780, the other classes in the ratio of their long-distance card at 215 miles and 230 minutes, and the booking shows those capped prices and pays them online", async () => {
   const { boston } = ROUTE_CAPS;
   assert.deepEqual(boston.from, ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"]);
   assert.deepEqual([boston.state, boston.towns, boston.miles], ["MA", ["Boston"], 260]);
@@ -443,10 +440,10 @@ await test("ROUTE_CAPS.boston: anywhere in New York City to Boston and back in a
     const options = await (await post({ ...fields, action: "options", nonce: "nonce-quotes-boston-0001" })).json();
     const miles = Math.round(options.ride.miles * 10);
     const capped = { suv: 87037, premium: 100061, first: 124045, sedan: 78000 };
-    const want = (cls) => (RAISE ? Math.min(allIn(cls, miles) + RAISE, TRUE_NORTH_CAPS.boston.totals[cls] - PEAK_LESS_CENTS) : capped[cls]);
+    const want = (cls) => capped[cls];
     assert.deepEqual([options.kind, options.service, options.reason, options.pay, options.price.total_cents], ["options", "distance", "", true, want("sedan")]);
     assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), [["suv", want("suv")], ["premium", want("premium")], ["first", want("first")], ["sedan", want("sedan")], ["electric", 108403], ["sprinter", 198323]]);
-    assert.ok(options.classes.every((c) => c.total_cents === null || (RAISE && ALL_IN(c.class) ? c.total_cents > boston.totals[rateKey(c.class)] : c.total_cents <= boston.totals[rateKey(c.class)])), JSON.stringify(options.classes));
+    assert.ok(options.classes.every((c) => c.total_cents === null || c.total_cents <= boston.totals[rateKey(c.class)]), JSON.stringify(options.classes));
     assert.equal(options.price.lines.reduce((sum, l) => sum + l.cents, 0), want("sedan"));
     assert.ok(decodeURIComponent(options.whatsapp).endsWith(shown(want("sedan"))));
     const paid = await (await post({ ...fields, route: options.route, nonce: "nonce-quotes-boston-0002" })).json();
@@ -556,7 +553,7 @@ await test("a far airport typed and not picked from the list is another airport,
         const trip = await resolveTrip(readInput({ ...fields, route, action: "pay" }), { now: new Date() });
         const want = priceTrip(trip, ON).total;
         assert.deepEqual([options.kind, options.reason, options.service, options.pay, options.price.total_cents, options.classes.every((c) => c.total_cents > 0)], ["options", "", "distance", true, want, true], `${airport} options`);
-        if (/Logan/.test(airport)) assert.equal(want, RAISE ? Math.min(allIn("sedan", 2154) + RAISE, TRUE_NORTH_CAPS.logan.totals.sedan - PEAK_LESS_CENTS) : ROUTE_CAPS.boston.totals.sedan, "Logan is in Boston, so the Boston cap holds before December 10, and True North's Logan price minus $5 from December 10");
+        if (/Logan/.test(airport)) assert.equal(want, ROUTE_CAPS.boston.totals.sedan, "Logan is in Boston, so the Boston cap holds");
         else assert.ok(want > ROUTE_CAPS.boston.totals.sedan, airport);
         assert.ok(options.price.lines.every((l) => l.label !== "Tolls") && options.price.lines.reduce((sum, l) => sum + l.cents, 0) === want, `${airport}: the tolls of the route are inside the all-in price`);
         const paid = await (await post({ ...fields, route, nonce: `nonce-quotes-typed-air-${++n}` })).json();
@@ -567,16 +564,16 @@ await test("a far airport typed and not picked from the list is another airport,
   });
 });
 
-await test("Midtown to the White House, 226.2 miles and 250 minutes with $31.50 of tolls, shows the four True North classes at True North minus $10, or minus $5 from December 10, with the tolls inside and Electric Class on the long-distance card, the price lines and the Stripe line items add up to the total, the Executive Sedan pays $1,057.90 online before December 10 and the Executive Sprinter pays too", async () => {
+await test("Midtown to the White House, 226.2 miles and 250 minutes with $31.50 of tolls, shows the four True North classes at True North minus $10 with the tolls inside and Electric Class on the long-distance card, the price lines and the Stripe line items add up to the total, the Executive Sedan pays $1,057.90 online and the Executive Sprinter pays too", async () => {
   await mocked(async () => {
     const fields = { ...BASE, from_text: MANHATTAN, to_text: WASHINGTON, date: SOON, time: "10:00", class: "sedan", ...ME };
     const options = await (await post({ ...fields, action: "options", nonce: "nonce-quotes-dc-0000001" })).json();
-    assert.deepEqual([options.kind, options.service, options.reason, options.pay, options.price.total_cents], ["options", "distance", "", true, 105790 + RAISE]);
-    for (const cls of ["suv", "premium", "first", "sedan"]) assert.equal(options.classes.find((c) => c.class === cls).total_cents, allIn(cls, 2262) + RAISE, cls);
-    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), [["suv", 114345 + RAISE], ["premium", 132260 + RAISE], ["first", 160630 + RAISE], ["sedan", 105790 + RAISE], ["electric", 141209], ["sprinter", options.classes.at(-1).total_cents]]);
+    assert.deepEqual([options.kind, options.service, options.reason, options.pay, options.price.total_cents], ["options", "distance", "", true, 105790]);
+    for (const cls of ["suv", "premium", "first", "sedan"]) assert.equal(options.classes.find((c) => c.class === cls).total_cents, allIn(cls, 2262), cls);
+    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), [["suv", 114345], ["premium", 132260], ["first", 160630], ["sedan", 105790], ["electric", 141209], ["sprinter", options.classes.at(-1).total_cents]]);
     assert.ok(options.classes.at(-1).total_cents > 141209, "the Executive Sprinter is priced on its own long-distance card");
-    assert.equal(options.price.lines.reduce((sum, l) => sum + l.cents, 0), 105790 + RAISE);
-    assert.ok(decodeURIComponent(options.whatsapp).endsWith(shown(105790 + RAISE)));
+    assert.equal(options.price.lines.reduce((sum, l) => sum + l.cents, 0), 105790);
+    assert.ok(decodeURIComponent(options.whatsapp).endsWith(shown(105790)));
     const paid = await (await post({ ...fields, route: options.route, nonce: "nonce-quotes-dc-0000002" })).json();
     assert.deepEqual([paid.kind, "url" in paid], ["pay", true]);
     const form = await post({ ...fields, route: options.route, nonce: "nonce-quotes-dc-0000003" }, true);
@@ -648,7 +645,7 @@ await test("every airport with no flat price is priced by distance and time like
       }
     }
     const isp = await (await post({ ...BASE, from_text: "Long Island MacArthur (ISP)", from_id: "isp", to_text: MANHATTAN, date: SOON, time: "10:00", ...ME, action: "options", nonce: "nonce-quotes-isp-midtown1" })).json();
-    const ispPrice = RAISE ? split(31030 + RAISE) : { fare: 27705, fee: 3325, total: 31030 };
+    const ispPrice = { fare: 27705, fee: 3325, total: 31030 };
     assert.deepEqual([isp.ride.miles, isp.ride.minutes, isp.price.lines.map((l) => [l.label, l.cents]), isp.price.total_cents], [50.8, 72, [["Fare", ispPrice.fare], ["Service fee", ispPrice.fee]], ispPrice.total], "Long Island MacArthur to 350 5th Ave in a Business SUV, 50.8 miles and 72 min with $6.94 of tolls");
     assert.deepEqual([feeOf(27086), allIn("suv", 508)], [3250, 31030]);
     const jfk = await (await post({ ...BASE, from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: MANHATTAN, date: SOON, time: "10:00", ...ME, action: "options", nonce: "nonce-quotes-isp-midtown2" })).json();
@@ -656,7 +653,7 @@ await test("every airport with no flat price is priced by distance and time like
   });
 });
 
-await test("a trip between two airports is priced by distance: the four True North classes at True North minus $10, or minus $5 from December 10, Electric Class and the Sprinters by distance and time never below the flat total of either flat airport on it, so JFK to LaGuardia over 10.6 miles costs the JFK flat total there, Long Island MacArthur to JFK and Newark to Teterboro price by distance, and with the route off it is still the airport-to-airport request", async () => {
+await test("a trip between two airports is priced by distance: the four True North classes at True North minus $10, Electric Class and the Sprinters by distance and time never below the flat total of either flat airport on it, so JFK to LaGuardia over 10.6 miles costs the JFK flat total there, Long Island MacArthur to JFK and Newark to Teterboro price by distance, and with the route off it is still the airport-to-airport request", async () => {
   const { floorPrice } = await import("../api/_trip.mjs");
   assert.deepEqual(floorPrice({ fare: 14000, fee: 1680, tolls: 0, total: 15680 }, 18500), { fare: 16518, fee: 1982, tolls: 0, total: 18500 });
   assert.deepEqual(floorPrice({ fare: 30000, fee: 3600, tolls: 1679, total: 35279 }, 18500), { fare: 30000, fee: 3600, tolls: 1679, total: 35279 }, "a dearer ride keeps its own price");
@@ -666,14 +663,14 @@ await test("a trip between two airports is priced by distance: the four True Nor
     const short = signRoute([[routeKey({ address: "John F. Kennedy International Airport, Queens, NY 11430" }, { address: "LaGuardia Airport, East Elmhurst, NY 11371" }, departure), 106, 22, 0]], Date.now());
     const fields = { ...BASE, from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: "LaGuardia (LGA)", to_id: "lga", date: SOON, time: "10:00", ...ME };
     const options = await (await post({ ...fields, route: short, action: "options", nonce: "nonce-quotes-jfk-lga-0001" })).json();
-    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), CARS.map((cls) => [cls, ALL_IN(cls) ? allIn(cls, 106) + RAISE : Math.max(AIRPORT_TOTALS[cls].jfk, AIRPORT_TOTALS[cls].lga)]).concat([["sprinter", AIRPORT_TOTALS["sprinter-executive"].jfk]]));
-    assert.deepEqual([options.meet, options.pay, options.price.lines.map((l) => l.label), options.price.total_cents], [true, true, ["Fare", "Service fee"], 17080 + RAISE]);
+    assert.deepEqual(options.classes.map((c) => [c.class, c.total_cents]), CARS.map((cls) => [cls, ALL_IN(cls) ? allIn(cls, 106) : Math.max(AIRPORT_TOTALS[cls].jfk, AIRPORT_TOTALS[cls].lga)]).concat([["sprinter", AIRPORT_TOTALS["sprinter-executive"].jfk]]));
+    assert.deepEqual([options.meet, options.pay, options.price.lines.map((l) => l.label), options.price.total_cents], [true, true, ["Fare", "Service fee"], 17080]);
     const paid = await (await post({ ...fields, route: short, nonce: "nonce-quotes-jfk-lga-0002" })).json();
     assert.equal(paid.kind, "pay");
     for (const [from, to] of [[["Long Island MacArthur (ISP)", "isp"], ["John F. Kennedy (JFK)", "jfk"]], [["Newark Liberty (EWR)", "ewr"], ["Teterboro (TEB)", "teb"]]]) {
       const body = await (await post({ ...BASE, from_text: from[0], from_id: from[1], to_text: to[0], to_id: to[1], date: SOON, time: "10:00", ...ME, action: "options", nonce: `nonce-quotes-pair-${from[1]}-${to[1]}0` })).json();
       assert.deepEqual([body.kind, body.reason, body.service], ["options", "", "distance"], `${from[0]} to ${to[0]}`);
-      for (const c of body.classes.slice(0, 5)) assert.ok(ALL_IN(c.class) ? c.total_cents === allIn(c.class, Math.round(body.ride.miles * 10), from[1] === "ewr" && to[1] !== "teb") + RAISE : c.total_cents >= Math.max(...[from[1], to[1]].filter((z) => AIRPORT_TOTALS[c.class][z]).map((z) => AIRPORT_TOTALS[c.class][z])), `${from[0]} to ${to[0]} ${c.class}`);
+      for (const c of body.classes.slice(0, 5)) assert.ok(ALL_IN(c.class) ? c.total_cents === allIn(c.class, Math.round(body.ride.miles * 10), from[1] === "ewr" && to[1] !== "teb") : c.total_cents >= Math.max(...[from[1], to[1]].filter((z) => AIRPORT_TOTALS[c.class][z]).map((z) => AIRPORT_TOTALS[c.class][z])), `${from[0]} to ${to[0]} ${c.class}`);
     }
   });
   const trip = await resolveTrip(readInput({ ...BASE, from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: "LaGuardia (LGA)", to_id: "lga" }), { now: NOW });
@@ -684,7 +681,7 @@ const PLAZA = "The Plaza Hotel, 768 5th Ave, New York, NY 10019";
 const WAINSCOTT = "14 Wainscott Main St, Wainscott, NY 11975";
 const RATED = [...CARS, "sprinter"];
 
-await test("the owner's Hamptons trip: The Plaza Hotel to 14 Wainscott Main St, 98.7 miles and 139 minutes, is $620.10 in the Business SUV before December 10, the $689.00 Uber SUV less 10%, from ALL_IN_HAMPTONS_FACTOR on the all-in price of the four True North classes, the way back, 97.6 miles and 146 minutes, is $614.07, and Electric Class and every Sprinter keep HAMPTONS_FACTOR on the fare with the 12% service fee on top, both ways", async () => {
+await test("the owner's Hamptons trip: The Plaza Hotel to 14 Wainscott Main St, 98.7 miles and 139 minutes, is $620.10 in the Business SUV, the $689.00 Uber SUV less 10%, from ALL_IN_HAMPTONS_FACTOR on the all-in price of the four True North classes, the way back, 97.6 miles and 146 minutes, is $614.07, and Electric Class and every Sprinter keep HAMPTONS_FACTOR on the fare with the 12% service fee on top, both ways", async () => {
   assert.equal(ALL_IN_HAMPTONS_FACTOR, 1.15297);
   assert.equal(Math.round(allIn("suv", 987) * ALL_IN_HAMPTONS_FACTOR), 62010);
   assert.deepEqual(HAMPTONS_ZIPS, { 11968: "Southampton", 11976: "Water Mill", 11932: "Bridgehampton", 11962: "Sagaponack", 11975: "Wainscott", 11937: "East Hampton", 11930: "Amagansett", 11954: "Montauk", 11963: "Sag Harbor", 11978: "Westhampton Beach", 11959: "Quogue", 11946: "Hampton Bays" });
@@ -717,10 +714,10 @@ await test("the owner's Hamptons trip: The Plaza Hotel to 14 Wainscott Main St, 
   });
   await mocked(async () => {
     const options = await (await post({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", action: "options", nonce: "nonce-quotes-hamptons-01" })).json();
-    const hamptons = RAISE ? split(Math.round((allIn("suv", 987) + RAISE) * ALL_IN_HAMPTONS_FACTOR)) : { fare: 55366, fee: 6644, total: 62010 };
+    const hamptons = { fare: 55366, fee: 6644, total: 62010 };
     assert.deepEqual([options.reason, options.pay, options.price.total_cents, options.classes.find((c) => c.class === "suv").total_cents], ["", true, hamptons.total, hamptons.total]);
     assert.deepEqual(options.price.lines.map((item) => [item.label, item.cents]), [["Fare", hamptons.fare], ["Service fee", hamptons.fee]]);
-    assert.deepEqual(options.classes.map((c) => c.total_cents), RATED.map((cls) => { if (ALL_IN(cls)) return Math.round((allIn(cls, 987) + RAISE) * ALL_IN_HAMPTONS_FACTOR); const fare = Math.round(distanceFare(rateKey(cls), 987, 139) * HAMPTONS_FACTOR); return fare + feeOf(fare); }));
+    assert.deepEqual(options.classes.map((c) => c.total_cents), RATED.map((cls) => { if (ALL_IN(cls)) return Math.round(allIn(cls, 987) * ALL_IN_HAMPTONS_FACTOR); const fare = Math.round(distanceFare(rateKey(cls), 987, 139) * HAMPTONS_FACTOR); return fare + feeOf(fare); }));
     const paid = await (await post({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", ...ME, nonce: "nonce-quotes-hamptons-02" })).json();
     assert.deepEqual([paid.kind, "url" in paid], ["pay", true]);
     const trip = await resolveTrip(readInput({ ...BASE, from_text: PLAZA, to_text: WAINSCOTT, date: SOON, time: "10:50", ...ME }), { now: Date.now() });

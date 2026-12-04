@@ -9,7 +9,7 @@ import { chromium, webkit, firefox } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const api = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
-const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES, ALL_IN_RATES, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_AIRPORTS, TRUE_NORTH_CAPS, OWNER_FLATS } = await api("_rates.mjs");
+const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES, ALL_IN_RATES, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, OWNER_FLATS } = await api("_rates.mjs");
 const { readPhone } = await api("_phone.mjs");
 const { rateKey, hourlyPrice, allInTotal, fixPrice, priceLeg } = await api("_trip.mjs");
 const { HEADINGS, NOTES, REASONS, POLICY, CANADA_SWAP } = await api("_copy.mjs");
@@ -24,16 +24,13 @@ const inWindow = () => { const t = nyClock(Math.ceil((Date.now() + 15 * 6e4) / 6
 const HOUR_NOTE = "For a pickup within the next 30 minutes, email or WhatsApp us.";
 const DRIVE_N = "16.8 miles, about 43 min by car. Google Maps";
 const DRIVE_SEEN = "16.8 miles, about 43 min by car.";
-const peakDay = (date) => date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
-const DATE = peakDay(nyDate(6)) && !peakDay(nyDate(3)) ? PEAK_START_DATE : nyDate(3);
+const DATE = nyDate(3);
 const RDATE = new Date(Date.parse(DATE) + 3 * 864e5).toISOString().slice(0, 10);
-const PEAK = peakDay(DATE);
-const TODAY_PEAK = () => peakDay(nyDate(0));
 const YEAR = nyDate(0).slice(0, 4);
 const shortDate = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { ...(iso.slice(0, 4) === YEAR && { weekday: "short" }), month: "short", day: "numeric", timeZone: "UTC" }) + (iso.slice(0, 4) !== YEAR ? `, ${iso.slice(0, 4)}` : "");
 const cash = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const ownAt = (key, airport) => (Object.hasOwn(OWNER_FLATS, key) && Object.hasOwn(OWNER_FLATS[key], airport) ? OWNER_FLATS[key][airport] : AIRPORT_TOTALS[key][airport]);
-const legOn = (key, airport, date = DATE) => priceLeg(rateKey(key), airport, peakDay(date), ownAt(rateKey(key), airport));
+const legOn = (key, airport) => priceLeg(rateKey(key), airport, false, ownAt(rateKey(key), airport));
 const FARE = legOn("suv", "jfk").fare;
 const FEE = legOn("suv", "jfk").fee;
 const TOTAL = legOn("suv", "jfk").total;
@@ -43,15 +40,11 @@ const CARD_KEYS = [...CLASS_KEYS.slice(0, 5), ...SPRINTERS];
 const JFK_PLAIN = ["$185.00", "$228.00", "$310.00", "$170.00", "$250.00", "$450.00", "$575.00", "$650.00", "$700.00", "$750.00"];
 const VANS = SPRINTERS.slice(1);
 const AIN = (cls) => Object.hasOwn(ALL_IN_RATES, rateKey(cls));
-const JFK_CARDS_ON = (date) => (peakDay(date) ? CARD_KEYS.map((k, i) => (AIN(k) ? cash(Math.max(ownAt(rateKey(k), "jfk"), TRUE_NORTH_AIRPORTS[rateKey(k)].jfk - PEAK_LESS_CENTS)) : JFK_PLAIN[i])) : JFK_PLAIN);
-const JFK_CARDS = JFK_CARDS_ON(DATE);
-const RAISE = (date = DATE) => (peakDay(date) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const keptOn = (cls, date) => (peakDay(date) ? Math.max(ownAt(cls, "jfk"), allInTotal(cls, 168, ["NY"], 1, RAISE(date))) : ownAt(cls, "jfk"));
-const JFK_ROUTED_ON = (date = DATE) => [cash(keptOn("suv", date)), cash(allInTotal("premium", 168, ["NY"], 1, RAISE(date))), cash(keptOn("first", date)), cash(keptOn("sedan", date)), ...JFK_PLAIN.slice(4)];
-const JFK_ROUTED = JFK_ROUTED_ON();
+const JFK_CARDS = JFK_PLAIN;
+const JFK_ROUTED = [cash(ownAt("suv", "jfk")), cash(allInTotal("premium", 168, ["NY"])), cash(ownAt("first", "jfk")), cash(ownAt("sedan", "jfk")), ...JFK_PLAIN.slice(4)];
 const ALL_IN_NOTE = NOTES.flatTolled + POLICY.later.waiting;
 const ALL_IN_AIRPORT = NOTES.flatTolled + POLICY.later.airport;
-const allIn = (cls, tenths, states = ["NY"], date = DATE) => { const { fare, fee, total } = fixPrice({ tolls: 0 }, allInTotal(rateKey(cls), tenths, states, 1, RAISE(date))); return { fare, fee, tolls: 0, total, base: fare }; };
+const allIn = (cls, tenths, states = ["NY"]) => { const { fare, fee, total } = fixPrice({ tolls: 0 }, allInTotal(rateKey(cls), tenths, states)); return { fare, fee, tolls: 0, total, base: fare }; };
 const DIST_CARDS = (total) => [...CLASS_KEYS.map((cls) => cash(total(cls))), ...VANS.map((key) => cash(total(key)))];
 const TOLLS = TOTAL - FARE - FEE;
 const L_TAX = "NYC sales tax";
@@ -59,9 +52,8 @@ const L_BCF = "Black Car Fund";
 const L_FEES = "Service fee";
 const L_TOLLS = "Tolls";
 const AIRPORT_LINES = [["Fare", cash(FARE)], [L_FEES, cash(FEE)], [L_TOLLS, cash(TOLLS)]];
-const SUV_ROUTED = (tenths = 168, date = DATE, ap = "jfk") => { const flat = priceLeg("suv", ap); const total = peakDay(date) ? Math.max(flat.total, allInTotal("suv", tenths, ap === "ewr" ? ["NY", "NJ"] : ["NY"], 1, RAISE(date))) : flat.total; return total === flat.total ? flat : fixPrice(flat, total); };
-const RLEG = (tenths = 168, date = DATE, ap = "jfk") => SUV_ROUTED(tenths, date, ap);
-const ROUTED_LINES = (tenths = 168, date = DATE, ap = "jfk") => { const l = SUV_ROUTED(tenths, date, ap); return [["Fare", cash(l.fare)], [L_FEES, cash(l.fee)], [L_TOLLS, cash(l.tolls)]]; };
+const RLEG = () => priceLeg("suv", "jfk");
+const ROUTED_LINES = () => AIRPORT_LINES;
 const TIP25 = percentCents(FARE, "25");
 const L_TIP25 = "Gratuity for your chauffeur (25%)";
 const ADDS = [["Meet and greet", cash(MEET_AND_GREET)], [L_TIP25, cash(TIP25)]];
@@ -69,10 +61,7 @@ const PICKED = TOTAL + MEET_AND_GREET + TIP25;
 const PICKED_LINES = [...AIRPORT_LINES, ...ADDS];
 const START = TOTAL;
 const START_LINES = AIRPORT_LINES;
-const START_OF = (k, ap = "jfk", date = DATE) => legOn(k, ap, date).total;
-const UP = (text, date = DATE) => (peakDay(date) ? cash(Math.round(Number(text.replace(/[$,]/g, "")) * 100) + RAISE(date)) : text);
-const UP_LINES = (text, date = DATE) => { const { fare, fee } = fixPrice({ tolls: 0 }, Math.round(Number(UP(text, date).replace(/[$,]/g, "")) * 100)); return [["Fare", cash(fare)], ["Service fee", cash(fee)]]; };
-const CARDS_AT = (ap, date = DATE) => CARD_KEYS.map((k) => cash(START_OF(k, ap, date)));
+const START_OF = (k, ap = "jfk") => legOn(k, ap).total;
 const plain = async (page) => {
   await page.click('label[for="bk-t-0"]');
   if (await page.isVisible("#bk-meet-f")) await page.check("#bk-meet-no");
@@ -85,7 +74,7 @@ const picked = async (page) => {
 };
 const hourly = (vehicle, hours = 3, event = false) => {
   if (!(event && VEHICLES[vehicle].event)) {
-    const { fare, fee } = hourlyPrice(vehicle, hours, PEAK);
+    const { fare, fee } = hourlyPrice(vehicle, hours);
     return fare + fee;
   }
   const fare = VEHICLES[vehicle].event * hours;
@@ -646,7 +635,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await view(page);
     await priced(page);
     assert.equal(await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), cash(START_OF("suv", "lga")));
-    assert.deepEqual(await cards(page), PEAK ? CARDS_AT("lga") : ["$167.00", "$198.00", "$257.00", "$143.00", "$215.00", "$450.00", "$550.00", "$625.00", "$675.00", "$707.14"]);
+    assert.deepEqual(await cards(page), ["$167.00", "$198.00", "$257.00", "$143.00", "$215.00", "$450.00", "$550.00", "$625.00", "$675.00", "$707.14"]);
   });
   await check("B8 without Google keys there is no route figure and no reserved space", async () => {
     assert.deepEqual([await page.isVisible("#bk-map"), await page.isVisible("#bk-drive"), await page.$("#bk-map img")], [false, false, null]);
@@ -695,9 +684,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(await page.$$eval("#bk-cards input[name=class]", (r) => r.map((x) => [x.value, x.dataset.v || ""])), [...CLASS_KEYS.slice(0, 5).map((k) => [k, ""]), ...SPRINTERS.map((v) => ["sprinter", v])]);
     assert.deepEqual(await cards(page), JFK_CARDS);
     assert.deepEqual(await scopes(page), Array(10).fill(""));
-    assert.deepEqual(JFK_CARDS, PEAK ? CARDS_AT("jfk") : CARD_KEYS.map((k) => cash(ownAt(k.startsWith("sprinter") ? rateKey("sprinter", k) : rateKey(k), "jfk"))));
+    assert.deepEqual(JFK_CARDS, CARD_KEYS.map((k) => cash(ownAt(k.startsWith("sprinter") ? rateKey("sprinter", k) : rateKey(k), "jfk"))));
     assert.deepEqual(await panel(page), { lines: START_LINES, total: cash(START), notes: NOTES.included + POLICY.later.airport });
-    assert.deepEqual([(await page.textContent("#price-lines")).includes(L_TAX), (await page.textContent("#price-lines")).includes(L_BCF), FEE + TOLLS + FARE, TIP25, PICKED], [false, false, TOTAL, PEAK ? 4157 : 3845, PEAK ? 26557 : 24845], "one Service fee line, no sales tax or Black Car Fund line, and the same total (owner change 2), and once chosen the Inside pickup and the 25% gratuity of the fare");
+    assert.deepEqual([(await page.textContent("#price-lines")).includes(L_TAX), (await page.textContent("#price-lines")).includes(L_BCF), FEE + TOLLS + FARE, TIP25, PICKED], [false, false, TOTAL, 3845, 24845], "one Service fee line, no sales tax or Black Car Fund line, and the same total (owner change 2), and once chosen the Inside pickup and the 25% gratuity of the fare");
     assert.deepEqual(await page.$$eval("#price-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.querySelector("span:not(.sr-only)").textContent.replace(" (opens in a new tab)", "")])), [["#i-check", NOTES.included], ["#i-clock", POLICY.later.airport]]);
     assert.deepEqual(await page.$$eval("#price-notes a", (l) => l.map((a) => [a.getAttribute("href"), a.target, a.rel, a.firstChild.textContent, a.querySelector(".sr-only").textContent])), [["/rates#waiting", "_blank", "noopener", "Extra waiting", " (opens in a new tab)"]], "the after the ride note links its extra waiting words to the waiting charges");
     assert.deepEqual(await page.$eval("#price-notes a", (a) => { const i = a.querySelector("svg.icon"), s = getComputedStyle(i); return [i.getAttribute("aria-hidden"), i.querySelector("use").getAttribute("href"), s.width, s.height, s.marginInlineStart, s.marginTop, getComputedStyle(a).whiteSpace, i.getBoundingClientRect().width > 0]; }), ["true", "#i-external", "14px", "14px", "4px", "0px", "nowrap", true], "the waiting link shows the new tab icon, sized like the other new tab links on the form");
@@ -722,7 +711,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), await page.getAttribute("#price-total", "aria-busy")], [cash(START), "true"], "a reprice keeps the old total readable and busy");
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + tip));
     assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Gratuity for your chauffeur (15%)", cash(tip)]]);
-    assert.deepEqual([tip, TOTAL + tip], PEAK ? [2494, 22394] : [2307, 20807]);
+    assert.deepEqual([tip, TOTAL + tip], [2307, 20807]);
     assert.deepEqual(await cards(page), JFK_CARDS, "the cards stay at the ride price");
     await page.check("#bk-meet");
     assert.deepEqual((await panel(page)).lines.slice(-1), [["Gratuity for your chauffeur (15%)", "..."]]);
@@ -806,10 +795,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await view(page);
     await priced(page);
     assert.deepEqual(await cards(page), [cash(hourly("suv-suburban")), cash(hourly("premium")), cash(hourly("first")), cash(hourly("sedan")), cash(hourly("electric")), ...SPRINTERS.map(() => "4 hours minimum")]);
-    assert.equal(cash(hourly("first")), PEAK ? "$535.00" : "$530.00");
+    assert.equal(cash(hourly("first")), "$530.00");
     assert.equal(await page.isVisible("#bk-vehicle"), true);
     assert.deepEqual(await page.$$eval("#bk-vehicle option", (o) => o.map((x) => x.textContent)), ["suv-suburban", "suv-denali", "suv-navigator"].map((v) => `${VEHICLES[v].model}, ${cash(hourly(v))}`));
-    const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3, PEAK);
+    const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3);
     assert.deepEqual(await panel(page), { lines: [["Fare, 3 hours", cash(fare)], [L_FEES, cash(hourFee)]], total: cash(hourly("suv-suburban")), notes: NOTES.hourly });
     assert.equal(await page.isVisible("#bk-meet"), false);
     await page.selectOption("#bk-vehicle", "suv-navigator");
@@ -892,13 +881,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await priced(page);
     const f = FARE * 2, t = FEE * 2;
     assert.deepEqual(await panel(page), { lines: [["Fare", cash(f)], [L_FEES, cash(t)], [L_TOLLS, cash(TOTAL * 2 - f - t)]], total: cash(TOTAL * 2), notes: NOTES.included + POLICY.later.airport });
-    assert.equal(await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), PEAK ? cash(2 * TOTAL) : "$370.00");
-    assert.deepEqual(await cards(page), PEAK ? CARD_KEYS.map((k) => cash(2 * START_OF(k))) : ["$370.00", "$456.00", "$620.00", "$340.00", cash(2 * AIRPORT_TOTALS.electric.jfk), "$900.00", "$1,150.00", "$1,300.00", "$1,400.00", "$1,500.00"]);
+    assert.equal(await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), "$370.00");
+    assert.deepEqual(await cards(page), ["$370.00", "$456.00", "$620.00", "$340.00", cash(2 * AIRPORT_TOTALS.electric.jfk), "$900.00", "$1,150.00", "$1,300.00", "$1,400.00", "$1,500.00"]);
     assert.deepEqual(await scopes(page), Array(10).fill("both rides"));
     assert.equal(await page.evaluate(() => document.getElementById("price-total").previousElementSibling.textContent), "Total, both rides");
     assert.match(await page.textContent("#bk-sum"), new RegExp(`Return: ${shortDate(RDATE)}, 6:00 PM`));
     await page.click('label[for="bk-t-15"]');
-    await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, PEAK ? "$447.89" : "$416.14");
+    await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, "$416.14");
     await next(page);
   });
   await check("B10 Remove return trip clears the return fields", async () => {
@@ -1301,8 +1290,8 @@ for (const path of ["/", "/book"]) {
     await p.waitForTimeout(1300);
     await p.click('label[for="bk-t-15"]');
     await p.waitForTimeout(1300);
-    await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(keptOn("first", DATE) + MEET_AND_GREET + percentCents(legOn("first", "jfk").fare, "15")));
-    assert.equal(keptOn("first", DATE), 31000, "the owner's First Class $310 from Manhattan");
+    await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(ownAt("first", "jfk") + MEET_AND_GREET + percentCents(legOn("first", "jfk").fare, "15")));
+    assert.equal(ownAt("first", "jfk"), 31000, "the owner's First Class $310 from Manhattan");
     await p.click(await go(p));
     await p.waitForTimeout(1300);
     const [value, shifts] = await cls(p);
@@ -2502,7 +2491,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await routed(q);
     await plain(q);
     const b = await mapBoxes(q);
-    assert.deepEqual([v.route.length, v.ride.minutes, v.ride.back, b.routeNote, await shown(q)], [0, 27, { minutes: 31, miles: 4.8 }, "4.6 miles, about 27 min by car. Return: 4.8 miles, about 31 min by car. Google Maps", UP(UP("$306.20"))]);
+    assert.deepEqual([v.route.length, v.ride.minutes, v.ride.back, b.routeNote, await shown(q)], [0, 27, { minutes: 31, miles: 4.8 }, "4.6 miles, about 27 min by car. Return: 4.8 miles, about 31 min by car. Google Maps", "$306.20"]);
     [value, shifts] = await cls(q);
     assert.ok(value < 0.001, `return: ${value} ${shifts.join(" | ")}`);
     await q.close();
@@ -2516,7 +2505,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await plain(t);
       const c = await mapBoxes(t);
       assert.deepEqual([u.route.length, u.ride.minutes, u.ride.miles, ret ? u.ride.back : undefined], [0, 43, 16.8, ret ? { minutes: 43, miles: 16.8 } : undefined], "an airport ride gets its route from the options answer, with the return when there is one");
-      assert.deepEqual([c.routeNote, c.route[1], await shown(t)], [ret ? "16.8 miles, about 43 min by car. Return: 16.8 miles, about 43 min by car. Google Maps" : DRIVE_N, "About 2:45 PM350 5th Ave, New York, NY 10118", ret ? (PEAK ? cash(2 * RLEG().total) : "$370.00") : PEAK ? cash(RLEG().total) : "$185.00"]);
+      assert.deepEqual([c.routeNote, c.route[1], await shown(t)], [ret ? "16.8 miles, about 43 min by car. Return: 16.8 miles, about 43 min by car. Google Maps" : DRIVE_N, "About 2:45 PM350 5th Ave, New York, NY 10118", ret ? "$370.00" : "$185.00"]);
       await t.close();
     }
     const n = await open(ctx, G, "/book");
@@ -2575,20 +2564,20 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await place(p, "to", "19 Coventry Ln, Riverside, CT 06878");
     await view(p);
     await priced(p);
-    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$297.00"));
+    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), "$297.00");
     box = await panel(p);
     assert.equal(Math.round(14500 + (300 * 380 + 475 * 125) / 10), 31838, "52.5 miles at True North minus $10 is $318.38, New Jersey to Connecticut with no crossing amount, above the $307 True North prints from Greenwich station to Newark");
-    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$297.00") : [["Fare", "$265.18"], ["Service fee", "$31.82"]], total: UP("$297.00"), notes: ALL_IN_AIRPORT });
+    assert.deepEqual(box, { lines: [["Fare", "$265.18"], ["Service fee", "$31.82"]], total: "$297.00", notes: ALL_IN_AIRPORT });
     assert.equal(await p.$$eval("#price-lines tr.bk-hint", (r) => r.length), 0);
-    assert.deepEqual(await cards(p), [...["$297.00", "$343.00", "$449.00", "$257.00"].map((t) => UP(t)), "$443.44", "$738.82", "$902.57", "$1,025.36", "$1,107.59", "$1,148.07"], "Electric Class and the Sprinters keep their distance and time prices with the tolls on top");
+    assert.deepEqual(await cards(p), ["$297.00", "$343.00", "$449.00", "$257.00", "$443.44", "$738.82", "$902.57", "$1,025.36", "$1,107.59", "$1,148.07"], "Electric Class and the Sprinters keep their distance and time prices with the tolls on top");
     await plain(p);
     await p.click('label[for="bk-c-electric"]');
     await p.waitForFunction(() => /443\.44/.test(document.getElementById("price-total").textContent));
     assert.deepEqual((await panel(p)).lines.find(([label]) => label === "Tolls"), ["Tolls", "$22.50"], "Electric Class shows the Google estimate as its Tolls line");
     await p.click('label[for="bk-c-sedan"]');
-    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), UP("$257.00"));
+    await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), "$257.00");
     box = await panel(p);
-    assert.deepEqual(box, { lines: PEAK ? UP_LINES("$257.00") : [["Fare", "$229.46"], ["Service fee", "$27.54"]], total: UP("$257.00"), notes: ALL_IN_AIRPORT });
+    assert.deepEqual(box, { lines: [["Fare", "$229.46"], ["Service fee", "$27.54"]], total: "$257.00", notes: ALL_IN_AIRPORT });
     await next(p);
     await priced(p);
     await details(p);
@@ -2597,7 +2586,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
     assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => tr.cells[0].textContent), document.getElementById("cf-notes").textContent]), [["Fare", "Service fee"], ALL_IN_AIRPORT]);
     await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-    assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]), document.getElementById("cf-total").textContent, document.getElementById("cf-notes").textContent]), [PEAK ? UP_LINES("$257.00") : [["Fare", "$229.46"], ["Service fee", "$27.54"]], UP("$257.00"), ALL_IN_AIRPORT]);
+    assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]), document.getElementById("cf-total").textContent, document.getElementById("cf-notes").textContent]), [[["Fare", "$229.46"], ["Service fee", "$27.54"]], "$257.00", ALL_IN_AIRPORT]);
     assert.match(await p.textContent("#cf-summary"), /Executive Sedan, 52\.5 miles and 64 min\.$/);
     assert.deepEqual([p.errors, p.failed], [[], []]);
     await p.close();
@@ -2624,15 +2613,15 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await p.waitForFunction(() => /\$27\.20/.test(document.getElementById("price-lines").textContent));
     assert.deepEqual((await panel(p)).lines.find(([label]) => label === "Tolls"), ["Tolls", "$27.20"], "Electric Class shows Google's $10.41 plus the $16.79 return crossing");
     await p.click('label[for="bk-c-suv"]');
-    const CAP = PEAK ? Math.max(21143, allInTotal("suv", 256, ["NY", "NJ"], 1, RAISE())) : 21143;
-    const LINES = PEAK ? [["Fare", cash(fixPrice({ tolls: 0 }, CAP).fare)], ["Service fee", cash(fixPrice({ tolls: 0 }, CAP).fee)]] : [["Fare", "$188.78"], ["Service fee", "$22.65"]];
+    const CAP = 21143;
+    const LINES = [["Fare", "$188.78"], ["Service fee", "$22.65"]];
     await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t), cash(CAP));
     assert.equal(8500 + 256 * 40 + 74 * 65, 23550, "25.6 miles bills at most 74 of the 86 minutes");
-    const tip = percentCents(PEAK ? fixPrice({ tolls: 0 }, CAP).fare : 18878, "25");
+    const tip = percentCents(18878, "25");
     assert.deepEqual(await panel(p), { lines: LINES, total: cash(CAP), notes: ALL_IN_AIRPORT }, "the first view, Curbside pickup and no gratuity");
     await picked(p);
     assert.deepEqual(await panel(p), { lines: [...LINES, ["Meet and greet", cash(MEET_AND_GREET)], [L_TIP25, cash(tip)]], total: cash(CAP + MEET_AND_GREET + tip), notes: ALL_IN_AIRPORT });
-    assert.equal(tip, PEAK ? percentCents(fixPrice({ tolls: 0 }, CAP).fare, "25") : 4720, "the gratuity is 25% of the Fare line the $211.43 holds, so it does not move with the tolls");
+    assert.equal(tip, 4720, "the gratuity is 25% of the Fare line the $211.43 holds, so it does not move with the tolls");
     assert.equal(await p.$$eval("#price-lines tr.bk-hint", (r) => r.length), 0);
     await next(p);
     await priced(p);
@@ -3006,7 +2995,7 @@ const reqBar = (p) => p.evaluate(() => {
       assert.match(b.href, /^mailto:info@nycluxride\.com\?subject=Booking request( [1-9]\d{7})?&body=Hi NYC LUX RIDE, I would like to book this trip\.\n/, reason);
       assert.match(b.wa, /^https:\/\/wa\.me\/16467750556\?text=Hi NYC LUX RIDE, I would like to book this trip\.\n/, reason);
       assert.equal(b.href.split("&body=")[1], b.wa.split("?text=")[1], `${reason}: the email and the WhatsApp message carry the same text`);
-      if (/^(short-notice|far-ahead)$/.test(reason)) assert.deepEqual([b.qline, await cards(p), await scopes(p)], ["", JFK_CARDS_ON(trip.date || DATE), reason === "short-notice" ? ["", "", "Book 90 minutes ahead", "", "", ...JFK_CARDS.slice(5).map(() => "Book 3 hours ahead")] : Array(10).fill("")], `${reason} holds the payment, the prices stay, and under 30 minutes First Class, which needs 90 minutes, keeps its price with Book 90 minutes ahead and the Sprinters, which need 3 hours, keep theirs with Book 3 hours ahead`);
+      if (/^(short-notice|far-ahead)$/.test(reason)) assert.deepEqual([b.qline, await cards(p), await scopes(p)], ["", JFK_CARDS, reason === "short-notice" ? ["", "", "Book 90 minutes ahead", "", "", ...JFK_CARDS.slice(5).map(() => "Book 3 hours ahead")] : Array(10).fill("")], `${reason} holds the payment, the prices stay, and under 30 minutes First Class, which needs 90 minutes, keeps its price with Book 90 minutes ahead and the Sprinters, which need 3 hours, keep theirs with Book 3 hours ahead`);
       else assert.equal(b.qline, `Price on request for this trip. ${fix}`, reason);
       await p.evaluate(() => document.getElementById("bk-bar-mail").addEventListener("click", (e) => e.preventDefault()));
       await p.click("#bk-bar-mail");
@@ -6973,8 +6962,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.evaluate(() => Promise.all(["sedan", "electric", "sprinter-executive"].map((k) => { const i = document.querySelector(`label[for="bk-c-${k}"] img`); i.loading = "eager"; return i.complete && i.naturalWidth ? 0 : new Promise((r) => { i.onload = i.onerror = r; }); })));
     const rows = await p.evaluate(() => [...document.querySelectorAll("label.bk-card")].filter((c) => c.checkVisibility()).map((c) => { const r = c.getBoundingClientRect(), i = c.querySelector("img"); return [c.getAttribute("for"), c.querySelector(".bk-card__name").textContent, c.querySelector(".bk-card__model").textContent, i ? i.getAttribute("src") : "", Math.round(r.left) >= 0 && Math.round(r.right) <= innerWidth, i ? i.naturalWidth > 0 : false]; }));
     assert.deepEqual(rows.slice(3, 6), [["bk-c-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "/fleet/mercedes-e-class-studio-card-300.webp", true, true], ["bk-c-electric", "Electric Class", "Cadillac Lyriq or similar", "/fleet/cadillac-lyriq-card-300.webp", true, true], ["bk-c-sprinter-executive", "Executive Sprinter", "Luxury Sprinter", "/fleet/sprinter-executive-studio-card-300.webp", true, true]]);
-    assert.deepEqual((await cards(p)).slice(3, 5), [cash(keptOn("sedan", DATE)), "$250.00"]);
-    assert.equal(cash(keptOn("sedan", DATE)), "$170.00", "the owner's Executive Sedan price from Manhattan on both dates, True North minus $5 at 16.8 miles is $167.00");
+    assert.deepEqual((await cards(p)).slice(3, 5), [cash(ownAt("sedan", "jfk")), "$250.00"]);
+    assert.equal(cash(ownAt("sedan", "jfk")), "$170.00", "the owner's Executive Sedan price from Manhattan");
     const inside = await p.evaluate(() => ["sedan", "electric"].map((k) => { const c = document.querySelector(`label[for="bk-c-${k}"]`).getBoundingClientRect(); return ["n", "m", "p"].map((x) => document.getElementById(`bk-${x}-${k}`).getBoundingClientRect()).filter((r) => r.width > 0).every((r) => r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.bottom <= c.bottom + 0.5); }));
     assert.deepEqual(inside, [true, true], "the name, model line and any price shown on both cards stay inside their card");
     await p.click('label[for="bk-c-electric"]');
@@ -7046,7 +7035,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await setTime(p, "14:00");
   };
   await check(`B153 at ${width} a New Jersey address to JFK shows True North minus $10 in the all-in classes and the airport fare or the distance and time fare in the others on the cards, the panel with no tolls line and the all-in note, the route of that price, Book and pay online and CLS 0, and pays the same total`, async () => {
-    assert.deepEqual([ride("suv").fare, total("suv"), ride("sedan").fare, total("sedan")], PEAK ? [fixPrice({ tolls: 0 }, 23900).fare, 23900, fixPrice({ tolls: 0 }, 20750).fare, 20750] : [20893, 23400, 18080, 20250]);
+    assert.deepEqual([ride("suv").fare, total("suv"), ride("sedan").fare, total("sedan")], [20893, 23400, 18080, 20250]);
     const p = await open(ctx, G, "/book");
     const w = watch(p);
     await njTrip(p);
@@ -7134,7 +7123,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const [post] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/book")), p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
     assert.deepEqual(["from_text", "to_text", "class", "route"].map((k) => new URLSearchParams(post.postData()).get(k)), ["Secaucus, NJ 07094", "John F. Kennedy (JFK)", "suv", null]);
     const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 25.0 miles and 45 min.")], [PEAK ? [["Fare", fixPrice({ tolls: 0 }, 23900).fare], [L_FEES, fixPrice({ tolls: 0 }, 23900).fee]] : [["Fare", 20893], [L_FEES, 2507]], PEAK ? 23900 : 23400, [NOTES.flatTolled, POLICY.later.airport], true], "the Business SUV pays True North minus $10 with the New York to New Jersey amount");
+    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 25.0 miles and 45 min.")], [[["Fare", 20893], [L_FEES, 2507]], 23400, [NOTES.flatTolled, POLICY.later.airport], true], "the Business SUV pays True North minus $10 with the New York to New Jersey amount");
     await p.goto(`${G.base}/book`, { waitUntil: "load" });
     await fill();
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("label.bk-card")].filter((c) => c.checkVisibility()).map((c) => c.getAttribute("for")).concat(document.getElementById("bk-sprinter-f").checkVisibility() ? ["bk-sprinter-f"] : [])), ["bk-c-suv", "bk-c-premium", "bk-c-first", "bk-c-sedan", "bk-c-electric", "bk-c-sprinter", "bk-sprinter-f"], "without javascript the Luxury Sprinter row and the picker under the rows stand in for the Sprinter rows");
@@ -7378,7 +7367,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await view(p);
     await priced(p);
     assert.deepEqual([await p.inputValue("#bk-to"), (await p.inputValue("#bk-to-ticket")).slice(0, 3)], ["277 Bedford Avenue, Brooklyn, NY", "v1."]);
-    const williamsburg = ["suv", "premium", "first", "sedan"].map((cls) => cash(Math.min(allInTotal(cls, 168, ["NY"], 1, RAISE()), TRUE_NORTH_CAPS["jfk-brooklyn-11211"].totals[cls] - (PEAK ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS))));
+    const williamsburg = ["suv", "premium", "first", "sedan"].map((cls) => cash(Math.min(allInTotal(cls, 168, ["NY"]), TRUE_NORTH_CAPS["jfk-brooklyn-11211"].totals[cls] - TRUE_NORTH_LESS_CENTS)));
     assert.deepEqual(await cards(p), [...williamsburg, ...JFK_ROUTED.slice(4)], "JFK to Brooklyn is priced on its route in every all-in class, held at True North's JFK to Williamsburg price since the pick carries its ZIP code 11211");
     const chip = await p.textContent("#bk-sum .bk-chip");
     assert.ok(chip.includes("277 Bedford Avenue, Brooklyn") && !chip.includes("277 Bedford "  + "Ave,"), chip);
@@ -7630,9 +7619,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await plain(p);
       assert.deepEqual([waiting.lines.map(([label]) => label).filter((l) => !/^(Meet|Gratuity)/.test(l)), waiting.notes, waiting.sprinter.startsWith("..."), waiting.sprinter === waiting.suv], [["Fare", L_FEES, "Extra stop"], ALL_IN_AIRPORT, true, true], "the placeholders are those of the all-in Business SUV plus the stop line");
       assert.deepEqual(await cards(p), [...CLASS_KEYS.map((cls) => cash(priceOf(cls))), ...VANS.map((key) => cash(priceOf(key)))]);
-      assert.deepEqual(await cards(p), [...["$209.40", "$243.10", "$311.60", "$182.00"].map((t) => UP(t)), "$237.76", "$470.00", "$570.00", "$645.00", "$695.00", "$727.14"], "the all-in classes pay their whole route of 16.8 miles plus the stop fee, Electric Class its whole route, which costs more than the flat total without its tolls line plus the fee, and every Sprinter its flat total plus the fee");
+      assert.deepEqual(await cards(p), ["$209.40", "$243.10", "$311.60", "$182.00", "$237.76", "$470.00", "$570.00", "$645.00", "$695.00", "$727.14"], "the all-in classes pay their whole route of 16.8 miles plus the stop fee, Electric Class its whole route, which costs more than the flat total without its tolls line plus the fee, and every Sprinter its flat total plus the fee");
       const box = await panel(p);
-      assert.deepEqual([box.lines, box.total, box.notes], [[...(PEAK ? UP_LINES("$189.40") : [["Fare", "$169.11"], [L_FEES, "$20.29"]]), ["Extra stop", "$20.00"]], UP("$209.40"), ALL_IN_AIRPORT]);
+      assert.deepEqual([box.lines, box.total, box.notes], [[...[["Fare", "$169.11"], [L_FEES, "$20.29"]], ["Extra stop", "$20.00"]], "$209.40", ALL_IN_AIRPORT]);
       assert.equal(await p.isVisible("#q-stop-leg"), false);
       assert.equal(await p.textContent("#bk-route-n"), DRIVE_N);
       assert.deepEqual((await p.$$eval("#bk-route li", (l) => l.map((x) => x.textContent))).map((t) => t.includes("26 Ann St")), [false, true, false]);
@@ -7678,7 +7667,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await plain(p);
       assert.equal(waiting.notes, ALL_IN_AIRPORT, "the placeholder notes are those of an all-in trip with an airport");
       assert.deepEqual(await cards(p), [...CLASS_KEYS.map((cls) => cash(priceOf(cls) + back(cls))), ...VANS.map((key) => cash(priceOf(key) + AIRPORT_TOTALS[key].lga))]);
-      assert.deepEqual((await cards(p)).slice(0, 6), [...["$398.80", "$466.20", "$603.20", "$344.00"].map((t) => UP(UP(t))), "$452.76", "$920.00"]);
+      assert.deepEqual((await cards(p)).slice(0, 6), ["$398.80", "$466.20", "$603.20", "$344.00", "$452.76", "$920.00"]);
       const box = await panel(p);
       assert.deepEqual([box.lines.map(([label]) => label), box.total, box.notes], [["Fare", L_FEES, "Extra stop"], cash(priceOf("suv") + back("suv")), ALL_IN_AIRPORT]);
       await p.waitForFunction(() => document.getElementById("bk-route-n").textContent.includes("Return"), null, { timeout: 5000 }).catch(() => 0);
@@ -7766,7 +7755,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await plain(p);
     const two = (cls) => (AIN(cls) ? allIn(cls, 168).total : AIRPORT_TOTALS[rateKey(cls)].lga) + 2 * STOP_FEE_CENTS;
     assert.deepEqual(await cards(p), [...CLASS_KEYS.map((cls) => cash(priceOf(cls, 2))), ...VANS.map((key) => cash(priceOf(key, 2)))]);
-    assert.deepEqual((await cards(p)).slice(0, 6), [...["$229.40", "$263.10", "$331.60", "$202.00"].map((t) => UP(t)), "$255.00", "$490.00"]);
+    assert.deepEqual((await cards(p)).slice(0, 6), ["$229.40", "$263.10", "$331.60", "$202.00", "$255.00", "$490.00"]);
     await p.click('label[for="bk-c-sedan"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(two("sedan")));
     const box = await panel(p);
@@ -7822,11 +7811,11 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await plain(p);
       const out = (cls) => (AIN(cls) ? { total: allIn(cls, 168).total + STOP_FEE_CENTS } : priceDistance(rateKey(cls), { tenths: 168, minutes: 43 }, "jfk"));
       const round = (cls) => out(cls).total + (AIN(cls) ? allIn(cls, 48).total : priceDistance(rateKey(cls), { tenths: 48, minutes: 31 }).total);
-      assert.deepEqual(CLASS_KEYS.map(round), [...[36280, 42720, 54920, 31400].map((c) => c + 2 * RAISE()), 39872, 82924]);
+      assert.deepEqual(CLASS_KEYS.map(round), [...[36280, 42720, 54920, 31400].map((c) => c), 39872, 82924]);
       assert.deepEqual(await cards(p), DIST_CARDS(round));
       for (const cls of CLASS_KEYS) assert.ok(round(cls) > out(cls).total && (AIN(cls) || out(cls).fare >= AIRPORT_FARES[rateKey(cls)].jfk), cls);
       const box = await panel(p);
-      assert.deepEqual([box.lines.map(([label]) => label), box.lines[0][1], box.total, box.notes], [["Fare", L_FEES, "Extra stop"], cash(allIn("suv", 168).fare + allIn("suv", 48).fare), cash(36280 + 2 * RAISE()), ALL_IN_AIRPORT]);
+      assert.deepEqual([box.lines.map(([label]) => label), box.lines[0][1], box.total, box.notes], [["Fare", L_FEES, "Extra stop"], cash(allIn("suv", 168).fare + allIn("suv", 48).fare), cash(36280), ALL_IN_AIRPORT]);
       await p.waitForFunction(() => document.getElementById("bk-route-n").textContent.includes("Return"), null, { timeout: 5000 }).catch(() => 0);
       assert.equal(await p.textContent("#bk-route-n"), "16.8 miles, about 43 min by car. Return: 4.8 miles, about 31 min by car. Google Maps");
       const [value, shifts] = await cls(p);
@@ -9234,7 +9223,7 @@ for (const width of [1440, 390]) {
 }
 
 {
-  const OWNER_TOTALS = Object.fromEntries(Object.entries({ suv: 198900, premium: 229850, first: 275600, sedan: 186000, sprinter: 437629 }).map(([k, v]) => [k, k === "sprinter" ? v : v + RAISE()]));
+  const OWNER_TOTALS = Object.fromEntries(Object.entries({ suv: 198900, premium: 229850, first: 275600, sedan: 186000, sprinter: 437629 }).map(([k, v]) => [k, k === "sprinter" ? v : v]));
   const { priceDistance } = await api("_trip.mjs");
   const typedRow = async (p, end, text, area) => {
     await type(p, end, text);
@@ -9253,25 +9242,25 @@ for (const width of [1440, 390]) {
       await priced(p);
       await settle(p, 600);
       assert.deepEqual(await cards(p), [...CLASS_KEYS.map((c) => (c === "electric" ? "Too far for this car" : cash(OWNER_TOTALS[c]))), ...VANS.map((key) => cash(priceDistance(rateKey(key), { tenths: 4000, minutes: 420 }, null).total))]);
-      assert.deepEqual(await cards(p), [UP("$1,989.00"), UP("$2,298.50"), UP("$2,756.00"), UP("$1,860.00"), "Too far for this car", "$4,376.29", "$5,373.86", "$6,127.74", "$6,628.76", "$6,876.92"]);
-      assert.deepEqual(await panel(p), { lines: (PEAK ? UP_LINES("$1,989.00") : [["Fare", "$1,775.89"], [L_FEES, "$213.11"]]), total: UP("$1,989.00"), notes: ALL_IN_NOTE });
+      assert.deepEqual(await cards(p), ["$1,989.00", "$2,298.50", "$2,756.00", "$1,860.00", "Too far for this car", "$4,376.29", "$5,373.86", "$6,127.74", "$6,628.76", "$6,876.92"]);
+      assert.deepEqual(await panel(p), { lines: [["Fare", "$1,775.89"], [L_FEES, "$213.11"]], total: "$1,989.00", notes: ALL_IN_NOTE });
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next")], [false, true]);
       let [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       await plain(p);
-      assert.equal((await panel(p)).total, UP("$1,989.00"));
+      assert.equal((await panel(p)).total, "$1,989.00");
       await p.click('label[for="bk-c-sedan"]');
       await priced(p);
       await next(p);
       await details(p);
       await priced(p);
-      const want = (PEAK ? UP_LINES("$1,860.00") : [["Fare", "$1,660.71"], [L_FEES, "$199.29"]]);
+      const want = [["Fare", "$1,660.71"], [L_FEES, "$199.29"]];
       assert.deepEqual((await panel(p)).lines, want);
-      assert.ok((await waText(p, "#q-wa")).includes(`\nTotal shown: ${UP("$1,860.00")}\n`));
+      assert.ok((await waText(p, "#q-wa")).includes(`\nTotal shown: ${"$1,860.00"}\n`));
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
       assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), want);
-      assert.deepEqual([await p.textContent("#cf-total"), await p.textContent("#cf-notes")], [UP("$1,860.00"), ALL_IN_NOTE]);
+      assert.deepEqual([await p.textContent("#cf-total"), await p.textContent("#cf-notes")], ["$1,860.00", ALL_IN_NOTE]);
       assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 400.0 miles and 7 h."), await p.textContent("#cf-summary"));
       await p.waitForTimeout(300);
       [value, shifts] = await cls(p);
@@ -9328,7 +9317,7 @@ for (const width of [1440, 390]) {
       assert.equal(value, 0, shifts.join(" | "));
       await p.click(fix);
       await priced(p);
-      assert.deepEqual([await p.isChecked("#bk-c-suv"), (await panel(p)).total], [true, UP("$1,989.00")]);
+      assert.deepEqual([await p.isChecked("#bk-c-suv"), (await panel(p)).total], [true, "$1,989.00"]);
       [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       assert.deepEqual([p.errors, p.failed], [[], []]);
@@ -9342,9 +9331,9 @@ for (const width of [1440, 390]) {
       await setTime(p, "10:00");
       await view(p);
       await priced(p);
-      assert.equal((await cards(p))[0], cash(allInTotal("suv", 168, ["NY", "NJ"], 1, RAISE())));
+      assert.equal((await cards(p))[0], cash(allInTotal("suv", 168, ["NY", "NJ"])));
       assert.equal(allInTotal("suv", 168, ["NY", "NJ"]), allInTotal("suv", 168, ["NY"]) + 2000);
-      assert.equal((await panel(p)).total, UP("$209.40"));
+      assert.equal((await panel(p)).total, "$209.40");
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), p.errors, p.failed], [false, [], []]);
       await p.close();
     });
@@ -9378,22 +9367,22 @@ for (const width of [1440, 390]) {
       await priced(p);
       await settle(p, 600);
       assert.deepEqual((await cards(p)).slice(0, 5).map((c) => /^\$\d/.test(c)), [true, true, true, true, true]);
-      assert.equal((await cards(p))[0], UP("$310.30"));
-      const suv = fixPrice({ tolls: 0 }, 31030 + RAISE());
-      assert.deepEqual(await panel(p), { lines: [["Fare", cash(suv.fare)], [L_FEES, cash(suv.fee)]], total: UP("$310.30"), notes: ALL_IN_AIRPORT });
+      assert.equal((await cards(p))[0], "$310.30");
+      const suv = fixPrice({ tolls: 0 }, 31030);
+      assert.deepEqual(await panel(p), { lines: [["Fare", cash(suv.fare)], [L_FEES, cash(suv.fee)]], total: "$310.30", notes: ALL_IN_AIRPORT });
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next"), await p.isVisible("#bk-meet")], [false, true, false]);
       await next(p);
       await details(p);
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-      assert.equal(await p.textContent("#cf-total"), UP("$310.30"));
+      assert.equal(await p.textContent("#cf-total"), "$310.30");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
     await check(`B270 at ${width} the owner's Hamptons trip, The Plaza Hotel to 14 Wainscott Main St, Wainscott, NY 11975, shows $620.10 in the Business SUV, Fare $553.66 and Service fee $66.44, the all-in classes by their Hamptons factor and Electric Class and the Sprinters by theirs, and pays that total to the confirmation`, async () => {
       const { HAMPTONS_FACTOR, ALL_IN_HAMPTONS_FACTOR } = await api("_rates.mjs");
       const { distanceFare, feeOf } = await api("_trip.mjs");
-      const hamptons = (key) => { if (AIN(key)) return cash(allInTotal(rateKey(key), 987, ["NY"], ALL_IN_HAMPTONS_FACTOR, RAISE())); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
+      const hamptons = (key) => { if (AIN(key)) return cash(allInTotal(rateKey(key), 987, ["NY"], ALL_IN_HAMPTONS_FACTOR)); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "The Plaza Hotel, 768 5th Ave, New York, NY 10019", "Manhattan");
       await typedRow(p, "to", "14 Wainscott Main St, Wainscott, NY 11975", "Outside New York City");
@@ -9403,14 +9392,14 @@ for (const width of [1440, 390]) {
       await priced(p);
       await settle(p, 600);
       assert.deepEqual((await cards(p)).slice(0, 6), [...["suv", "premium", "first", "sedan", "electric"].map(hamptons), hamptons("sprinter-executive")]);
-      assert.equal((await cards(p))[0], PEAK ? "$625.87" : "$620.10");
-      assert.deepEqual(await panel(p), { lines: PEAK ? [["Fare", cash(fixPrice({ tolls: 0 }, 62587).fare)], [L_FEES, cash(fixPrice({ tolls: 0 }, 62587).fee)]] : [["Fare", "$553.66"], [L_FEES, "$66.44"]], total: PEAK ? "$625.87" : "$620.10", notes: ALL_IN_NOTE });
+      assert.equal((await cards(p))[0], "$620.10");
+      assert.deepEqual(await panel(p), { lines: [["Fare", "$553.66"], [L_FEES, "$66.44"]], total: "$620.10", notes: ALL_IN_NOTE });
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next")], [false, true]);
       await next(p);
       await details(p);
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-      assert.equal(await p.textContent("#cf-total"), PEAK ? "$625.87" : "$620.10");
+      assert.equal(await p.textContent("#cf-total"), "$620.10");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
@@ -9423,14 +9412,14 @@ for (const width of [1440, 390]) {
       await view(p);
       await priced(p);
       await settle(p, 600);
-      assert.deepEqual((await cards(p)).slice(0, 5), PEAK ? [cash(SUV_ROUTED(168, DATE, "ewr").total), UP("$243.10"), UP("$311.60"), UP("$182.00"), "$250.00"] : ["$190.00", "$225.00", "$311.60", "$175.00", "$250.00"], "the owner's Newark prices in the Business SUV, Business Premium SUV and Executive Sedan, Electric Class at its Newark total and First Class priced on the 16.8 mile route");
-      assert.deepEqual((await panel(p)).lines, PEAK ? ROUTED_LINES(168, DATE, "ewr") : [["Fare", "$149.55"], [L_FEES, "$17.95"], ["Tolls", "$22.50"]]);
-      assert.equal((await panel(p)).total, PEAK ? cash(SUV_ROUTED(168, DATE, "ewr").total) : "$190.00");
+      assert.deepEqual((await cards(p)).slice(0, 5), ["$190.00", "$225.00", "$311.60", "$175.00", "$250.00"], "the owner's Newark prices in the Business SUV, Business Premium SUV and Executive Sedan, Electric Class at its Newark total and First Class priced on the 16.8 mile route");
+      assert.deepEqual((await panel(p)).lines, [["Fare", "$149.55"], [L_FEES, "$17.95"], ["Tolls", "$22.50"]]);
+      assert.equal((await panel(p)).total, "$190.00");
       await p.click('label[for="bk-c-first"]');
-      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), UP("$311.60"));
+      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), "$311.60");
       await priced(p);
       const first = await panel(p);
-      assert.deepEqual([first.total, first.notes, first.lines.map(([label]) => label).slice(0, 2)], [UP("$311.60"), ALL_IN_AIRPORT, ["Fare", L_FEES]]);
+      assert.deepEqual([first.total, first.notes, first.lines.map(([label]) => label).slice(0, 2)], ["$311.60", ALL_IN_AIRPORT, ["Fare", L_FEES]]);
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
@@ -9474,21 +9463,21 @@ for (const width of [1440, 390]) {
       await priced(p);
       await settle(p, 600);
       assert.deepEqual(await cards(p), [...farCards(4913), "$5,380.25", "$6,604.65", "$7,530.02", "$8,144.98", "$8,449.51"]);
-      assert.deepEqual(farCards(4913).slice(0, 4), [UP("$2,402.68"), UP("$2,780.65"), UP("$3,329.45"), UP("$2,250.85")]);
+      assert.deepEqual(farCards(4913).slice(0, 4), ["$2,402.68", "$2,780.65", "$3,329.45", "$2,250.85"]);
       assert.deepEqual([await p.isVisible("#price-busy"), await p.textContent("#price-busy")], [false, ""], "the Business SUV has no Canada line");
       const toronto = allIn("suv", 4913, ["NY"]);
-      assert.deepEqual(await panel(p), { lines: [["Fare", cash(toronto.fare)], [L_FEES, cash(toronto.fee)]], total: UP("$2,402.68"), notes: ALL_IN_NOTE });
+      assert.deepEqual(await panel(p), { lines: [["Fare", cash(toronto.fare)], [L_FEES, cash(toronto.fee)]], total: "$2,402.68", notes: ALL_IN_NOTE });
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next"), await p.isVisible("#bk-meet")], [false, true, false]);
       let [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       await next(p);
       await details(p);
       await priced(p);
-      assert.ok((await waText(p, "#q-wa")).includes(`\nTotal shown: ${UP("$2,402.68")}\n`));
+      assert.ok((await waText(p, "#q-wa")).includes(`\nTotal shown: ${"$2,402.68"}\n`));
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
       assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), [["Fare", cash(toronto.fare)], [L_FEES, cash(toronto.fee)]]);
-      assert.equal(await p.textContent("#cf-total"), UP("$2,402.68"));
+      assert.equal(await p.textContent("#cf-total"), "$2,402.68");
       assert.ok((await p.textContent("#cf-summary")).endsWith("Business SUV, 491.3 miles and 8 h 46 min."), await p.textContent("#cf-summary"));
       [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
@@ -9505,9 +9494,9 @@ for (const width of [1440, 390]) {
       await priced(p);
       await settle(p, 600);
       assert.deepEqual((await cards(p)).map((c) => /^\$\d/.test(c)), Array(10).fill(true));
-      assert.deepEqual([(await cards(p))[0], cash(allIn("suv", 3677).total)], [UP("$1,815.58"), UP("$1,815.58")]);
+      assert.deepEqual([(await cards(p))[0], cash(allIn("suv", 3677).total)], ["$1,815.58", "$1,815.58"]);
       await p.click('label[for="bk-c-sedan"]');
-      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), UP("$1,694.65"));
+      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), "$1,694.65");
       assert.deepEqual((await panel(p)).lines.map(([label]) => label), ["Fare", L_FEES], "the route's $7.17 of tolls are inside the Executive Sedan price");
       assert.equal(await p.isVisible("#quote .bk-q.is-on"), false);
       await next(p);
@@ -9515,7 +9504,7 @@ for (const width of [1440, 390]) {
       await priced(p);
       await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-      assert.equal(await p.textContent("#cf-total"), UP("$1,694.65"));
+      assert.equal(await p.textContent("#cf-total"), "$1,694.65");
       assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 367.7 miles and 5 h 59 min."), await p.textContent("#cf-summary"));
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
@@ -9554,13 +9543,13 @@ for (const width of [1440, 390]) {
       await setTime(p, "10:00");
       await view(p);
       await priced(p);
-      for (const [card, total] of [["first", UP("$3,329.45")], ["sprinter-executive", "$5,380.25"]]) {
+      for (const [card, total] of [["first", "$3,329.45"], ["sprinter-executive", "$5,380.25"]]) {
         await p.click(`label[for="bk-c-${card}"]`);
         await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("price-busy").hidden, total);
         assert.deepEqual([await p.textContent("#price-busy"), await p.isVisible("#price"), await p.isVisible("#bk-next"), await p.isVisible("#quote .bk-q.is-on")], [CANADA_SWAP, true, true, false], card);
       }
       await p.click('label[for="bk-c-suv"]');
-      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), UP("$2,402.68"));
+      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), "$2,402.68");
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#price-busy")], [false, false]);
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
@@ -9670,7 +9659,7 @@ for (const width of [1440, 390]) {
     await details(p);
     await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
     const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 491.3 miles and 8 h 46 min.")], [[["Fare", allIn("suv", 4913, ["NY"]).fare], [L_FEES, allIn("suv", 4913, ["NY"]).fee]], 240268 + RAISE(), [NOTES.flatTolled, POLICY.later.waiting], true]);
+    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 491.3 miles and 8 h 46 min.")], [[["Fare", allIn("suv", 4913, ["NY"]).fare], [L_FEES, allIn("suv", 4913, ["NY"]).fee]], 240268, [NOTES.flatTolled, POLICY.later.waiting], true]);
     await p.close();
   });
   await check("B192 without javascript a trip to British Columbia lands on the outside-us request with its static text and WhatsApp to reserve, and the owner's trip to Niagara Falls, NY pays True North minus $10 for 400.0 miles", async () => {
@@ -9689,8 +9678,8 @@ for (const width of [1440, 390]) {
     await fill("806 6th Street, Secaucus, NJ", "Niagara Falls, NY 14303");
     await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
     const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 400.0 miles and 7 h.")], [PEAK ? [["Fare", fixPrice({ tolls: 0 }, 199400).fare], [L_FEES, fixPrice({ tolls: 0 }, 199400).fee]] : [["Fare", 177589], [L_FEES, 21311]], PEAK ? 199400 : 198900, [NOTES.flatTolled, POLICY.later.waiting], true]);
-    assert.equal(PEAK ? 199400 : 177589 + 21311, session.total_cents);
+    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 400.0 miles and 7 h.")], [[["Fare", 177589], [L_FEES, 21311]], 198900, [NOTES.flatTolled, POLICY.later.waiting], true]);
+    assert.equal(177589 + 21311, session.total_cents);
     await p.close();
   });
   await ctx.close();
@@ -9859,7 +9848,7 @@ for (const width of [1440, 390]) {
       for (const [type, n] of [["infant", 1], ["toddler", 1]]) await seats(q, type, n);
       await priced(q);
       await settle(q, 400);
-      const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3, PEAK);
+      const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3);
       assert.deepEqual(await panel(q), { lines: [["Fare, 3 hours", cash(fare)], [L_FEES, cash(hourFee)], [SEAT(2), cash(2 * CHILD_SEAT_CENTS)]], total: cash(hourly("suv-suburban") + 2 * CHILD_SEAT_CENTS), notes: POLICY.later.hourly });
       assert.ok((await waText(q, "#q-wa")).includes("\nChild seats: 1\nInfant seats: 1\n"));
       assert.deepEqual((await steppers(q)).map((x) => x[6]), ["true", "true", "true"], "a Business SUV with 4 passengers takes 2 child seats, so every More is off");
@@ -10166,7 +10155,7 @@ for (const width of [1440, 390]) {
       await dogs(q, "large", 2);
       await priced(q);
       await settle(q, 400);
-      const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3, PEAK);
+      const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3);
       assert.deepEqual(await panel(q), { lines: [["Fare, 3 hours", cash(fare)], [L_FEES, cash(hourFee)], [`Child seats (1 x ${cash(CHILD_SEAT_CENTS)})`, cash(CHILD_SEAT_CENTS)], [DOG("large", 2), cash(2 * LARGE_DOG_CENTS)]], total: cash(hourly("suv-suburban") + CHILD_SEAT_CENTS + 2 * LARGE_DOG_CENTS), notes: POLICY.later.hourly });
       assert.ok((await waText(q, "#q-wa")).includes("\nChild seats: 1\nLarge dogs: 2\n"));
       assert.deepEqual([p.errors, q.errors], [[], []]);
@@ -10253,7 +10242,7 @@ for (const width of [1440, 390]) {
 
 {
   const ctx = await context(G, { viewport: { width: 390, height: 844 } });
-  await check("B221 with GOOGLE_MOCK by the hour from 1332 Clinton Street, Hoboken, NJ, picked from the list, 4 hours in a Business Premium SUV for 5 passengers at 5:40 PM shows $470.40 before December 10 with the hourly lines and pays through to the confirmation", async () => {
+  await check("B221 with GOOGLE_MOCK by the hour from 1332 Clinton Street, Hoboken, NJ, picked from the list, 4 hours in a Business Premium SUV for 5 passengers at 5:40 PM shows $470.40 with the hourly lines and pays through to the confirmation", async () => {
     const p = await open(ctx, G, "/book");
     await p.click('label[for="bk-hour"]');
     await place(p, "from", "1332 clinton", "1332 Clinton Street");
@@ -10267,7 +10256,7 @@ for (const width of [1440, 390]) {
     await p.click('label[for="bk-t-0"]');
     await p.click('label[for="bk-c-premium"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(hourly("premium", 4)));
-    assert.deepEqual(await panel(p), { lines: (PEAK ? [["Fare, 4 hours", cash(hourlyPrice("premium", 4, PEAK).fare)], [L_FEES, cash(hourlyPrice("premium", 4, PEAK).fee)]] : [["Fare, 4 hours", "$420.00"], [L_FEES, "$50.40"]]), total: cash(hourly("premium", 4)), notes: NOTES.hourly });
+    assert.deepEqual(await panel(p), { lines: [["Fare, 4 hours", "$420.00"], [L_FEES, "$50.40"]], total: cash(hourly("premium", 4)), notes: NOTES.hourly });
     assert.equal(await p.isVisible("#q-outside-hourly"), false);
     await next(p);
     assert.equal(await p.isChecked("#bk-t-0"), true);
@@ -10306,12 +10295,12 @@ for (const width of [1440, 390]) {
     await pax(q, 5);
     await q.click('label[for="bk-c-premium"]');
     await q.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(hourly("premium", 4)));
-    assert.deepEqual(await panel(q), { lines: (PEAK ? [["Fare, 4 hours", cash(hourlyPrice("premium", 4, PEAK).fare)], [L_FEES, cash(hourlyPrice("premium", 4, PEAK).fee)]] : [["Fare, 4 hours", "$420.00"], [L_FEES, "$50.40"]]), total: cash(hourly("premium", 4)), notes: NOTES.hourly });
+    assert.deepEqual(await panel(q), { lines: [["Fare, 4 hours", "$420.00"], [L_FEES, "$50.40"]], total: cash(hourly("premium", 4)), notes: NOTES.hourly });
     assert.equal(await q.isVisible("#q-outside-hourly"), false);
     assert.deepEqual(q.errors, []);
     await q.close();
   });
-  await check("B223 with GOOGLE_MOCK by the hour from Newark Liberty (EWR) for a 10-hour day in a Business SUV offers meet and greet inside the terminal, shows $1,064.00 and $1,089.00 with it before December 10, and pays through to the confirmation", async () => {
+  await check("B223 with GOOGLE_MOCK by the hour from Newark Liberty (EWR) for a 10-hour day in a Business SUV offers meet and greet inside the terminal, shows $1,064.00 and $1,089.00 with it, and pays through to the confirmation", async () => {
     const p = await open(ctx, G, "/book");
     await p.click('label[for="bk-hour"]');
     await place(p, "from", "newark", "Newark Liberty (EWR)");
@@ -10324,12 +10313,12 @@ for (const width of [1440, 390]) {
     await p.click('label[for="bk-t-0"]');
     await p.check("#bk-meet-no");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(hourly("suv-suburban", 10)));
-    assert.deepEqual(await panel(p), { lines: (PEAK ? [["Fare, 10 hours", cash(hourlyPrice("suv-suburban", 10, PEAK).fare)], [L_FEES, cash(hourlyPrice("suv-suburban", 10, PEAK).fee)]] : [["Fare, 10 hours", "$950.00"], [L_FEES, "$114.00"]]), total: cash(hourly("suv-suburban", 10)), notes: NOTES.hourly });
+    assert.deepEqual(await panel(p), { lines: [["Fare, 10 hours", "$950.00"], [L_FEES, "$114.00"]], total: cash(hourly("suv-suburban", 10)), notes: NOTES.hourly });
     assert.equal(await p.isVisible("#bk-meet-f"), true);
     assert.deepEqual(await p.evaluate(() => [document.getElementById("bk-meet").parentNode.querySelector(".bk-mrow__t").textContent, document.getElementById("bk-meet-bc").textContent, document.getElementById("bk-meet-p").textContent]), ["Inside pickup", "Your chauffeur waits inside near baggage claim with a name sign. ", "+$25.00"]);
     await p.check("#bk-meet");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(hourly("suv-suburban", 10) + MEET_AND_GREET));
-    assert.deepEqual((await panel(p)).lines, [...(PEAK ? [["Fare, 10 hours", cash(hourlyPrice("suv-suburban", 10, PEAK).fare)], [L_FEES, cash(hourlyPrice("suv-suburban", 10, PEAK).fee)]] : (PEAK ? [["Fare, 10 hours", cash(hourlyPrice("suv-suburban", 10, PEAK).fare)], [L_FEES, cash(hourlyPrice("suv-suburban", 10, PEAK).fee)]] : [["Fare, 10 hours", "$950.00"], [L_FEES, "$114.00"]])), ["Meet and greet", "$25.00"]]);
+    assert.deepEqual((await panel(p)).lines, [...[["Fare, 10 hours", "$950.00"], [L_FEES, "$114.00"]], ["Meet and greet", "$25.00"]]);
     assert.equal(await p.isChecked("#bk-t-0"), true);
     await next(p);
     await details(p);
@@ -10372,7 +10361,7 @@ for (const width of [1440, 390]) {
     await plain(q);
     await q.click('label[for="bk-c-suv"]');
     await q.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(hourly("suv-suburban", 4)));
-    assert.deepEqual(await panel(q), { lines: PEAK ? [["Fare, 4 hours", cash(hourlyPrice("suv-suburban", 4, PEAK).fare)], [L_FEES, cash(hourlyPrice("suv-suburban", 4, PEAK).fee)]] : [["Fare, 4 hours", "$380.00"], [L_FEES, "$45.60"]], total: cash(hourly("suv-suburban", 4)), notes: NOTES.hourly });
+    assert.deepEqual(await panel(q), { lines: [["Fare, 4 hours", "$380.00"], [L_FEES, "$45.60"]], total: cash(hourly("suv-suburban", 4)), notes: NOTES.hourly });
     await next(q);
     assert.equal(await q.isVisible("#bk-meet-f"), false);
     assert.deepEqual(q.errors, []);
@@ -11343,13 +11332,9 @@ for (const [name, b] of ENGINES) {
       await priced(q);
       assert.equal((await panel(q)).total, cash(allIn("suv", 168).total));
       await next(q);
-      if (RLEG().total !== allIn("suv", 168).total) {
-        await q.waitForSelector("#bk-upd");
-        assert.equal(await q.textContent("#bk-upd"), `Trip updated. The total is now ${cash(allIn("suv", 168).total)}.`);
-      } else {
-        await q.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
-        assert.equal(await q.isVisible("#bk-upd"), false, "from December 10 the Manhattan JFK and LaGuardia routes cost the same, so no update line");
-      }
+      assert.notEqual(RLEG().total, allIn("suv", 168).total);
+      await q.waitForSelector("#bk-upd");
+      assert.equal(await q.textContent("#bk-upd"), `Trip updated. The total is now ${cash(allIn("suv", 168).total)}.`);
       assert.deepEqual([await fxBox(q, "#bk-flw"), await fxBox(q, "#bk-flw-p")], [null, null]);
       assert.match(await q.textContent("#bk-check-route"), /LGA Terminal C/);
       assert.deepEqual(q.errors, []);

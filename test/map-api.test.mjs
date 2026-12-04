@@ -8,9 +8,9 @@ import { googleUp, reverseGeocode, mapJs } from "../api/_google.mjs";
 import { signTicket, verifyTicket, readRoute, TICKET, TICKET_TTL } from "../api/_ticket.mjs";
 import { readInput, resolveTrip, priceDistance } from "../api/_trip.mjs";
 import { REASONS } from "../api/_copy.mjs";
-import { ALL_IN_RATES, STOP_FEE_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } from "../api/_rates.mjs";
+import { ALL_IN_RATES, STOP_FEE_CENTS } from "../api/_rates.mjs";
 
-const allIn = (key, tenths, date = DATE) => ALL_IN_RATES[key].start + raise(date) + Math.round((ALL_IN_RATES[key].near * (Math.max(tenths, 20) - 20)) / 10);
+const allIn = (key, tenths) => ALL_IN_RATES[key].start + Math.round((ALL_IN_RATES[key].near * (Math.max(tenths, 20) - 20)) / 10);
 
 const SITE = "https://www.nycluxride.com";
 const SERVER_KEY = "test-server-key-SENTINEL";
@@ -20,9 +20,7 @@ const ENV_KEYS = ["GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_M
 const NY_DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 const DATE = NY_DATE.format(new Date(Date.now() + 10 * 86400000));
 const RDATE = NY_DATE.format(new Date(Date.now() + 12 * 86400000));
-const peak = (date) => date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
-const raise = (date) => (peak(date) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const PREMIUM_4 = peak(DATE) ? [59500, 53125, 6375] : [59000, 52679, 6321];
+const PREMIUM_4 = [47040, 42000, 5040];
 const BEDFORD = { lat: 40.714224, lng: -73.961452 };
 const JFK_T4 = { lat: 40.644166, lng: -73.782425 };
 const EDITION_LABEL = "The New York EDITION, Madison Avenue, New York, NY";
@@ -166,7 +164,7 @@ await test("U2 here: a spot whose nearest Google record says 350 5th Ave, New Yo
   assert.equal(calls.length, 0);
 });
 
-await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour, True North's 4 hours minus $10, or minus $5 for a date from December 10, with the service fee inside, and so does a spot in Boston", async () => {
+await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour at the owner's $105 an hour plus the 12% service fee on any date, and so does a spot in Boston", async () => {
   mock();
   const r = await places({ action: "here", lat: 40.753, lng: -74.0343 });
   assert.deepEqual([r.body.kind, r.body.label, r.body.zone, r.body.area], ["ok", "1332 Clinton St, Hoboken, NJ 07030", "outside", "Outside New York City"]);
@@ -301,7 +299,7 @@ await test("U7 one route: the drawn route answers path, points and a token whose
   live();
   const ob = await book(fields({ from_ticket: from, to_ticket: to, route: back.body.route, return: "1", return_date: RDATE, return_time: "18:00", draw: "1" }));
   assert.equal(calls.filter((c) => c.url.startsWith("https://routes.googleapis.com")).length, 0);
-  assert.equal(ob.body.classes.find((c) => c.class === "suv").total_cents, allIn("suv", 46) + allIn("suv", 48, RDATE));
+  assert.equal(ob.body.classes.find((c) => c.class === "suv").total_cents, allIn("suv", 46) + allIn("suv", 48));
   assert.equal(ob.body.classes.find((c) => c.class === "electric").total_cents, priceDistance("electric", { tenths: 46, minutes: 27 }).total + priceDistance("electric", { tenths: 48, minutes: 31 }).total);
   for (const key of ENV_KEYS) delete process.env[key];
   mock();

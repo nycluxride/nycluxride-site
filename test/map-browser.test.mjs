@@ -9,7 +9,7 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 process.env.GOOGLE_MOCK = "true";
 const api = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { priceDistance, priceRide, rateKey, allInTotal } = await api("_trip.mjs");
-const { ALL_IN_RATES, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS } = await api("_rates.mjs");
+const { ALL_IN_RATES } = await api("_rates.mjs");
 const AIN = (c) => Object.hasOwn(ALL_IN_RATES, rateKey(c));
 const { readRoute } = await api("_ticket.mjs");
 const { AIRPORT_TOTALS, STOP_FEE_CENTS, OWNER_FLATS } = await api("_rates.mjs");
@@ -17,13 +17,9 @@ const { REASONS } = await api("_copy.mjs");
 
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "FLIGHT_API_KEY", "PLACE_TICKET_SECRET", "SALES_TAX_RATE_ID", "SALES_TAX_PERCENT"];
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
-const peakDay = (date) => date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
-const DATE = peakDay(nyDate(6)) && !peakDay(nyDate(3)) ? PEAK_START_DATE : nyDate(3);
+const DATE = nyDate(3);
 const RDATE = new Date(Date.parse(DATE) + 3 * 864e5).toISOString().slice(0, 10);
-let DAY = DATE;
-const RAISE = () => (peakDay(DAY) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const tnAt = (key, tenths, states) => allInTotal(key, tenths, states, 1, RAISE());
-const UP = (text) => cash(Math.round(Number(text.replace(/[$,]/g, "")) * 100) + RAISE());
+const tnAt = (key, tenths, states) => allInTotal(key, tenths, states);
 const cash = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const BEDFORD = [40.714224, -73.961452];
 const EDITION = [40.741389, -73.987193];
@@ -164,7 +160,6 @@ const cls = (page) => page.evaluate(() => [window.__cls, window.__shifts]);
 async function view(page) {
   await page.click("#bk-view");
   await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && !document.getElementById("bk-wait").textContent.startsWith("Finding") && /\d/.test(document.getElementById("bk-p-suv").textContent));
-  DAY = await page.inputValue("#bk-date");
 }
 async function showMap(page) {
   await page.evaluate(() => document.getElementById("bk-live").scrollIntoView({ block: "center", behavior: "instant" }));
@@ -295,8 +290,8 @@ await check("M5 an airport trip keeps the Business SUV, Executive Sedan and Firs
   await settle(p);
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
   const kept = { suv: AIRPORT_TOTALS.suv.jfk, sedan: OWNER_FLATS.sedan.jfk, first: OWNER_FLATS.first.jfk };
-  assert.deepEqual(cards.slice(0, 5), ["suv", "premium", "first", "sedan", "electric"].map((c) => cash(!AIN(c) ? AIRPORT_TOTALS[c].jfk : Object.hasOwn(kept, c) ? Math.max(kept[c], RAISE() ? tnAt(c, 168, ["NY"]) : 0) : tnAt(c, 168, ["NY"]))));
-  assert.deepEqual([cards[2], cards[3]], ["$310.00", "$170.00"], "the owner's First Class and Executive Sedan prices from Manhattan, above True North minus $5 at 16.8 miles on either date");
+  assert.deepEqual(cards.slice(0, 5), ["suv", "premium", "first", "sedan", "electric"].map((c) => cash(!AIN(c) ? AIRPORT_TOTALS[c].jfk : Object.hasOwn(kept, c) ? kept[c] : tnAt(c, 168, ["NY"]))));
+  assert.deepEqual([cards[2], cards[3]], ["$310.00", "$170.00"], "the owner's First Class and Executive Sedan prices from Manhattan, above True North minus $10 at 16.8 miles");
   assert.ok(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls")));
   assert.equal(routes(ctx).length, 1, "the vehicle step reuses the drawn route");
   assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("bk-live")).display), "block");
@@ -649,8 +644,8 @@ await check("M18 a stop: one line through three points, three pins, and the vehi
   const opt = ctx.api.filter((x) => x.path === "book").map((x) => JSON.parse(x.body)).find((b) => b.action === "options");
   assert.deepEqual([...readRoute(opt.route, Date.now()).values()].map((x) => [x.tenths, x.minutes]), [[168, 43], [168, 43]]);
   assert.equal(routes(ctx).length, 1, "no second route request");
-  assert.deepEqual([await p.isVisible("#q-stop-leg"), await p.evaluate(() => document.getElementById("bk-p-suv").querySelector(".bk-fig").textContent), await p.textContent("#bk-route-n")], [false, UP("$209.40"), "16.8 miles, about 43 min by car. Google Maps"]);
-  assert.equal(tnAt("suv", 168, ["NY"]) + STOP_FEE_CENTS, RAISE() ? 21440 : 20940, "the whole route plus the stop fee costs more than the JFK flat total plus the stop fee, $205.00");
+  assert.deepEqual([await p.isVisible("#q-stop-leg"), await p.evaluate(() => document.getElementById("bk-p-suv").querySelector(".bk-fig").textContent), await p.textContent("#bk-route-n")], [false, "$209.40", "16.8 miles, about 43 min by car. Google Maps"]);
+  assert.equal(tnAt("suv", 168, ["NY"]) + STOP_FEE_CENTS, 20940, "the whole route plus the stop fee costs more than the JFK flat total plus the stop fee, $205.00");
   assert.equal(AIRPORT_TOTALS.suv.jfk + STOP_FEE_CENTS, 20500);
   assert.deepEqual((await pins(p)).map((x) => x.c).sort(), ["bk-pin--a", "bk-pin--b", "bk-pin--s"]);
   assert.deepEqual(p.errors, []);
@@ -921,7 +916,7 @@ await check("M27 a New Jersey address to JFK: the caption reads 25.0 miles, abou
   assert.deepEqual([n.text, n.attr], ["25.0 miles, about 45 min by car. Google Maps", "hidden"]);
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
   assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(AIN(c) ? tnAt(rateKey(c), 250, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total)), "every card shows its airport fare or its distance and time fare");
-  assert.deepEqual(cards, [...["$234.00", "$269.75", "$348.50", "$202.50"].map(UP), "$280.01", "$437.24", "$562.24", "$637.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
+  assert.deepEqual(cards, ["$234.00", "$269.75", "$348.50", "$202.50", "$280.01", "$437.24", "$562.24", "$637.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
   assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), ["", "", "Book 90 minutes ahead", "", "", ...Array(5).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 90 minutes away, so First Class shows Book 90 minutes ahead and each Sprinter Book 3 hours ahead under its price");
   assert.ok(!(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls"))));
   const [value, shifts] = await cls(p);
@@ -933,7 +928,7 @@ await check("M27 a New Jersey address to JFK: the caption reads 25.0 miles, abou
 const visiblePins = (page) => page.evaluate(() => { const r = document.getElementById("bk-live").getBoundingClientRect(); return __gmock.overlays().filter((o) => /bk-pin--[ab]\b/.test(o.className) && !o.hidden).map((o) => { const b = o.node.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; return { c: o.className.replace("bk-pin ", ""), lat: +o.lat.toFixed(4), lng: +o.lng.toFixed(4), inside: x >= r.left && x <= r.right && y >= r.top && y <= r.bottom }; }); });
 const inked = (page) => page.waitForFunction(() => window.__gmock && __gmock.lines().some((l) => l.color === "#0F1319" && l.points > 1), null, { timeout: 8000 });
 const panelOf = (page) => page.evaluate(() => { const m = document.getElementById("bk-mp"); return !m || !m.isConnected ? "none" : m.hidden ? "hidden" : "shown"; });
-const setTrip = (page, names, values) => (names.includes("date") && (DAY = values[names.indexOf("date")]), page.evaluate(([n, v]) => { const f = document.getElementById("book-form").elements; n.forEach((k, i) => { f[k].value = v[i]; f[k].dispatchEvent(new Event("change", { bubbles: true })); }); }, [names, values]));
+const setTrip = (page, names, values) => page.evaluate(([n, v]) => { const f = document.getElementById("book-form").elements; n.forEach((k, i) => { f[k].value = v[i]; f[k].dispatchEvent(new Event("change", { bubbles: true })); }); }, [names, values]);
 
 await check("M28 keyboard pick while the map loads: the empty pickup list starts with Use my current location, keeps the highlighted row when the map adds Choose on the map, and Enter picks that row", async () => {
   const ctx = await context(M);
@@ -1479,7 +1474,7 @@ for (const phone of [true, false]) {
     assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) ? tnAt(rateKey(c), 4000, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 4000, minutes: 420 }, []).total))), "every car and every Sprinter is priced by distance and time");
     assert.deepEqual(cards.slice(5), ["$4,376.29", "$5,373.86", "$6,127.74", "$6,628.76", "$6,876.92"], "the Sprinters on the long-distance card scaled by their hourly rates");
     assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")).then((a) => a.slice(5)), Array(5).fill("Book 3 hours ahead"), "the pickup that filled in by itself is under 3 hours away, so each Sprinter shows Book 3 hours ahead under its price");
-    assert.deepEqual(cards.slice(0, 5), [...["$1,989.00", "$2,298.50", "$2,756.00", "$1,860.00"].map(UP), "Too far for this car"], "New Jersey to Niagara Falls is True North minus $10 in the all-in classes and Electric Class is off at 400 miles");
+    assert.deepEqual(cards.slice(0, 5), ["$1,989.00", "$2,298.50", "$2,756.00", "$1,860.00", "Too far for this car"], "New Jersey to Niagara Falls is True North minus $10 in the all-in classes and Electric Class is off at 400 miles");
     assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
     await p.waitForTimeout(300);
     const [value, shifts] = await cls(p);

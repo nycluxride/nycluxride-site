@@ -9,9 +9,9 @@ import { bookingLetters, bookingEvents } from "../api/_mail.mjs";
 import { POST as routePost } from "../api/route.mjs";
 import { POST as bookPost } from "../api/book.mjs";
 import { CHECKOUT, NOTES, POLICY, LABELS } from "../api/_copy.mjs";
-import { AIRPORT_TOTALS, AIRPORT_FARES, FEE_PERCENT, STOP_FEE_CENTS, TOLL_CLASS, PA_TOLLS, PA_PEAK, NJTP_TOLLS, TOLL_TABLE_UNTIL, percentCents, ALL_IN_RATES, NY_NJ_CENTS, PEAK_START_DATE, PEAK_END_DATE, PEAK_LESS_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
+import { AIRPORT_TOTALS, AIRPORT_FARES, FEE_PERCENT, STOP_FEE_CENTS, TOLL_CLASS, PA_TOLLS, PA_PEAK, NJTP_TOLLS, TOLL_TABLE_UNTIL, percentCents, ALL_IN_RATES, NY_NJ_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
 import { instanceBudget } from "../api/_http.mjs";
-import { distanceFare, nycToUtc, fixPrice } from "../api/_trip.mjs";
+import { distanceFare, nycToUtc } from "../api/_trip.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
@@ -51,8 +51,7 @@ const tolled = (...prices) => ({ travelAdvisory: { tollInfo: { estimatedPrice: p
 const fare = (cls, tenths, minutes, airport = "ewr") => priceRide(rateKey(cls), { tenths, minutes }, [airport]).fare;
 const feeOf = (cents) => percentCents(cents, FEE_PERCENT);
 const ALL_IN = (cls) => cls in ALL_IN_RATES;
-const raiseOn = (date) => (date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE) ? TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS : 0);
-const riverside = (cls, total, date) => Math.min(total, TRUE_NORTH_CAPS["ewr-greenwich"].totals[cls] - (raiseOn(date) ? PEAK_LESS_CENTS : TRUE_NORTH_LESS_CENTS));
+const riverside = (cls, total) => Math.min(total, TRUE_NORTH_CAPS["ewr-greenwich"].totals[cls] - TRUE_NORTH_LESS_CENTS);
 const allIn = (cls, tenths, nj = false) => ALL_IN_RATES[cls].start + Math.round((ALL_IN_RATES[cls].near * (Math.min(Math.max(tenths, 20), 400) - 20) + ALL_IN_RATES[cls].far * Math.max(tenths - 400, 0)) / 10) + (nj ? NY_NJ_CENTS : 0);
 
 async function run(fields, now = NOW) {
@@ -374,7 +373,7 @@ await test("tamper: the toll estimate rides in the signed route token, a changed
   const options = await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, route: changed, action: "options", nonce: "nonce-tolls-tamper-0001" }) }));
   const answer = await options.json();
   assert.deepEqual(answer.price.lines.map(({ label, cents }) => [label, cents]), [["Fare", 37584], ["Service fee", 4510], ["Tolls", 2250]]);
-  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium", "first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525) + raiseOn(date), date)), 44344, 73882]]);
+  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium", "first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525))), 44344, 73882]]);
   assert.match(answer.route, ROUTE);
 });
 
@@ -1022,7 +1021,7 @@ await test("tamper: the return crossing rides in the signed route token from /ap
   assert.equal((await priced({ ...fields, route: signRoute([[data.l[0][0], 256, 86, 1999]], now) }, new Date(now))).trip.legs[0].ride.tolls, 1999, "a token the server signed is the server's own estimate");
   const options = await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, route: changed, action: "options", nonce: "nonce-return-tamper-0001" }) }));
   const answer = await options.json();
-  const ride = raiseOn(date) ? fixPrice({ tolls: 0 }, allIn("suv", 256, true) + raiseOn(date)) : { fare: 18878, fee: 2265, total: 21143 };
+  const ride = { fare: 18878, fee: 2265, total: 21143 };
   assert.deepEqual([answer.price.lines.map(({ label, cents }) => [label, cents]), answer.price.total_cents], [[["Fare", ride.fare], ["Service fee", ride.fee], ["Child seats (1 x $20.00)", 2000]], ride.total + 2000]);
   const electric = await (await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, class: "electric", route: changed, action: "options", nonce: "nonce-return-tamper-0002" }) }))).json();
   assert.deepEqual(electric.price.lines.find(({ label }) => label === "Tolls"), { label: "Tolls", cents: 2720 }, "Electric Class shows the server's own estimate, never the posted one");
