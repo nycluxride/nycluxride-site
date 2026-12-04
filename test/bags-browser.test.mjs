@@ -11,10 +11,11 @@ const { ERRORS, REASONS } = await import(pathToFileURL(join(ROOT, "api", "_copy.
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
 const START = AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
-const NOTE = "Too many bags for this car. Choose a bigger car.";
-const NONE = "Too many bags for any of our cars. Send us the trip.";
+const NOTE = "Too many bags for this car. We help with extra luggage. Choose a bigger car.";
+const NONE = "Too many bags for any of our cars. We help with extra luggage. Send us the trip.";
+const NONE_BLOCK = "Too many bags for any of our cars. Send us the trip.";
 const OFF = "Too many bags for this car";
-const HINT = "Bags are free. See what fits in each car (opens in a new tab)";
+const HINT = "Bags are free. We help with extra luggage. See what fits in each car (opens in a new tab)";
 const cash = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const ROOM = Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, (/^(\d+) large plus (\d+) small bags?$/.exec(c.bags) || []).slice(1).map(Number)]));
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
@@ -337,7 +338,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await bags(page, large, small, medium);
       await quiet(page);
       assert.deepEqual([await noteShown(page), await page.textContent("#bk-bagfit"), await status(page), (await offCards(page)).length], [true, NONE, NONE, 10], `${large} ${medium} ${small}`);
-      assert.deepEqual([await page.textContent("#q-too-many-bags p"), await page.isVisible("#q-body"), await page.isVisible("#bk-fix"), await page.evaluate(() => document.getElementById("q-mail").classList.contains("btn--ghost"))], [NONE, true, false, false], `${large} ${medium} ${small}: with no car for the bags the block asks for the trip with the request steps and Email to reserve is the gold button`);
+      assert.deepEqual([await page.textContent("#q-too-many-bags p"), await page.isVisible("#q-body"), await page.isVisible("#bk-fix"), await page.evaluate(() => document.getElementById("q-mail").classList.contains("btn--ghost"))], [NONE_BLOCK, true, false, false], `${large} ${medium} ${small}: with no car for the bags the block asks for the trip with the request steps and Email to reserve is the gold button`);
     }
     await bags(page, ROOM.sprinter[0], 0, 0);
     await quiet(page);

@@ -183,7 +183,7 @@ test("the airport table caption says by vehicle class and the footer names both 
 test("the airport section shows no fare split: #airport-total is one line after the airport table saying every airport price includes tolls, airport fees and the FEE_PERCENT service fee, and no fare, fee or toll figure of api/_trip.mjs legLines appears in the section", () => {
   const line = row("airport-total");
   assert.ok(line.matches("p") && line.previousElementSibling === row("airport-rates").closest(".table-scroll"));
-  assert.equal(squash(line), `Every airport price includes tolls, airport fees and the ${FEE_PERCENT}% service fee. Any meet and greet, child seats, pets and gratuity are added when you book.`);
+  assert.equal(squash(line), `Every airport price includes tolls, airport fees and the ${FEE_PERCENT}% service fee. Any meet and greet, child seats, pets and your tip are added when you book.`);
   const shown = new Set(cents(squash(row("airport"))));
   const parts = [...CAR_KEYS, ...SPRINTER_KEYS].flatMap((key) => Object.keys(AIRPORT_TOTALS[key]).flatMap((airport) => [leg(key, airport).fare, leg(key, airport).fee, leg(key, airport).tolls]));
   const totals = new Set(Object.values(AIRPORT_TOTALS).flatMap((t) => Object.values(t)));
@@ -326,15 +326,15 @@ test("child seats equal CHILD_SEAT_CENTS per seat, charged once per booking and 
   assert.deepEqual([...dd.querySelectorAll("a")].map((a) => [a.getAttribute("href"), squash(a)]), [["/car-service-with-car-seat-nyc", "Child, infant and booster seats"]]);
 });
 
-test("the gratuity line says it is optional and lists TIP_PERCENTS after none", () => {
-  const text = facts.Gratuity || "";
-  assert.ok(text.startsWith("Optional. Choose "), text);
-  const listed = [...text.matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => Number(m[1]));
+test("the tip line says it is optional, that 100% goes to the chauffeur, and lists TIP_PERCENTS after none", () => {
+  const text = facts.Tip || "";
+  assert.ok(text.startsWith(`Optional, and ${copy.TIP_SHARE.field}. Choose `), text);
+  const listed = [...text.split(copy.TIP_SHARE.field).join(" ").matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => Number(m[1]));
   assert.deepEqual([0, ...listed], TIP_PERCENTS);
   assert.ok(text.endsWith("of the fare, or your own amount, before you pay"), text);
 });
 
-test("the service fee line says the fee is FEE_PERCENT of the fare and in every price on the page but the hourly rates, the hourly captions say so too, nothing on the page claims taxes, and the only percents on the page are the fee, the gratuity choices and the cancellation charges of CANCEL_TIERS", () => {
+test("the service fee line says the fee is FEE_PERCENT of the fare and in every price on the page but the hourly rates, the hourly captions say so too, nothing on the page claims taxes, and the only percents on the page are the fee, the tip choices, the 100% of TIP_SHARE and the cancellation charges of CANCEL_TIERS", () => {
   assert.equal(facts["Service fee"], `${FEE_PERCENT}% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking`);
   assert.equal(facts.Taxes, undefined);
   assert.ok(squash(page.getElementById("hourly-caption")).includes(`A ${FEE_PERCENT}% service fee is added at booking.`));
@@ -342,7 +342,7 @@ test("the service fee line says the fee is FEE_PERCENT of the fare and in every 
   const all = [squash(page.body), page.title, ...[...page.querySelectorAll('script[type="application/ld+json"], meta[content]')].map((n) => n.textContent || n.getAttribute("content"))].join(" ");
   for (const percent of ["8.875", "2.25", "11.125"]) assert.doesNotMatch(all, new RegExp(`(?<![\\d.$])${percent.replace(".", "\\.")}(?!\\d)`), percent);
   assert.doesNotMatch(all, /\btax(es)?\b|Black Car Fund|valueAddedTax/i);
-  const percents = [...squash(page.body).matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => m[1]);
+  const percents = [...Object.values(copy.TIP_SHARE).reduce((t, x) => t.split(x).join(" "), squash(page.body)).matchAll(/(\d+(?:\.\d+)?)%/g)].map((m) => m[1]);
   const allowed = new Set([FEE_PERCENT, ...TIP_PERCENTS.filter((t) => t > 0), ...CANCEL_TIERS.map((t) => t.percent).filter((p) => p > 0 && p < 100)].map(String));
   assert.deepEqual(percents.filter((p) => !allowed.has(p)), []);
   assert.ok(percents.includes(FEE_PERCENT));
@@ -404,7 +404,7 @@ test("the fixed-price routes table gives the highest total for each car class be
     assert.deepEqual(cents(squash(rows[i].querySelector("td"))), [ROUTE_CAPS.hudson.totals[cls]], cls);
   }
   assert.deepEqual(CAR_KEYS.map((cls) => squash(row(`route-${cls}`).querySelector("td"))), ["$211.43", "$251.43", "$354.29", "$194.28", "$285.72"]);
-  assert.equal(squash(section.querySelector("tfoot td")), "In either direction with no stops, with tolls and the service fee included. Any meet and greet, child seats, pets and gratuity are added when you book.");
+  assert.equal(squash(section.querySelector("tfoot td")), "In either direction with no stops, with tolls and the service fee included. Any meet and greet, child seats, pets and your tip are added when you book.");
   assert.deepEqual([...page.querySelectorAll(".jumps a")].map((a) => [a.getAttribute("href"), squash(a)]), [["#airport", "Airport transfers"], ["#hourly", "Hourly"], ["#routes", "Fixed-price routes"], ["#distance", "Other trips"], ["#add-ons", "Add-ons and terms"], ["#policies", "Policies"]]);
 });
 

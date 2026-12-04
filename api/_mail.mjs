@@ -218,8 +218,10 @@ function told(b) {
   ];
 }
 
-function payment(b, summary = true) {
-  return [{ prices: shownLines(b.receipt.lines).map((line) => [line.label, money(line.cents)]), total: b.total === null ? null : [MAIL.paid, money(b.total)] }, ...b.receipt.notes.map((note) => ({ p: note })), ...(summary && b.receipt.summary ? [{ p: b.receipt.summary }] : [])];
+const tipLine = (label) => (label.startsWith(LABELS.gratuityAmount) ? MAIL.tipLine + label.slice(LABELS.gratuityAmount.length) : label);
+
+function payment(b, summary = true, label = (x) => x) {
+  return [{ prices: shownLines(b.receipt.lines).map((line) => [label(line.label), money(line.cents)]), total: b.total === null ? null : [MAIL.paid, money(b.total)] }, ...b.receipt.notes.map((note) => ({ p: note })), ...(summary && b.receipt.summary ? [{ p: b.receipt.summary }] : [])];
 }
 
 export function textOf(blocks) {
@@ -293,7 +295,7 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const night = overnight(f("date"), f("time"));
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, { h2: MAIL.payment }, ...payment(b, false), ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {

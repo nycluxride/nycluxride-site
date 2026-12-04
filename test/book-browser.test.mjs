@@ -55,7 +55,7 @@ const AIRPORT_LINES = [["Fare", cash(FARE)], [L_FEES, cash(FEE)], [L_TOLLS, cash
 const RLEG = () => priceLeg("suv", "jfk");
 const ROUTED_LINES = () => AIRPORT_LINES;
 const TIP25 = percentCents(FARE, "25");
-const L_TIP25 = "Gratuity for your chauffeur (25%)";
+const L_TIP25 = "Tip (25%)";
 const ADDS = [["Meet and greet", cash(MEET_AND_GREET)], [L_TIP25, cash(TIP25)]];
 const PICKED = TOTAL + MEET_AND_GREET + TIP25;
 const PICKED_LINES = [...AIRPORT_LINES, ...ADDS];
@@ -705,22 +705,22 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   });
   await check("B7 on step 1 a 15% tip adds the gratuity line, Inside pickup adds the meet and greet, Curbside pickup takes it out and Inside pickup brings it back, then Continue opens step 2 with only the rider's details and no gratuity or pickup", async () => {
     const tip = percentCents(FARE, "15");
-    assert.deepEqual([await page.getByRole("radio", { name: "Other amount" }).count(), await page.isVisible("#bk-tipamt"), await page.textContent("#bk-tip-h")], [1, false, "Optional. It goes directly to your chauffeur. Change or remove it anytime."], "Other is read as Other amount, its field waits until it is chosen");
+    assert.deepEqual([await page.getByRole("radio", { name: "Other amount" }).count(), await page.isVisible("#bk-tipamt"), await page.textContent("#bk-tip-h")], [1, false, "100% goes to your chauffeur."], "Other is read as Other amount, its field waits until it is chosen");
     assert.ok(await page.evaluate(() => { const c = document.getElementById("bk-cards").getBoundingClientRect(), t = document.getElementById("bk-tip").getBoundingClientRect(), m = document.getElementById("bk-meet-f").getBoundingClientRect(), n = document.getElementById("bk-next").getBoundingClientRect(); return c.bottom <= t.top && t.bottom <= m.top && m.bottom <= n.top; }), "the gratuity follows the cards, Where we meet follows it, both above Continue");
     await page.click('label[for="bk-t-15"]');
     assert.deepEqual([await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), await page.getAttribute("#price-total", "aria-busy")], [cash(START), "true"], "a reprice keeps the old total readable and busy");
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + tip));
-    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Gratuity for your chauffeur (15%)", cash(tip)]]);
+    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Tip (15%)", cash(tip)]]);
     assert.deepEqual([tip, TOTAL + tip], [2307, 20807]);
     assert.deepEqual(await cards(page), JFK_CARDS, "the cards stay at the ride price");
     await page.check("#bk-meet");
-    assert.deepEqual((await panel(page)).lines.slice(-1), [["Gratuity for your chauffeur (15%)", "..."]]);
+    assert.deepEqual((await panel(page)).lines.slice(-1), [["Tip (15%)", "..."]]);
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + MEET_AND_GREET + tip));
-    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Gratuity for your chauffeur (15%)", cash(tip)]]);
+    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Tip (15%)", cash(tip)]]);
     assert.equal(await page.isVisible("#bk-sign-f"), true, "the sign name comes with the Inside pickup");
     await page.check("#bk-meet-no");
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + tip));
-    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Gratuity for your chauffeur (15%)", cash(tip)]]);
+    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Tip (15%)", cash(tip)]]);
     assert.equal(await page.isVisible("#bk-sign-f"), false, "the sign name goes with the Inside pickup");
     await page.check("#bk-meet");
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + tip + MEET_AND_GREET));
@@ -729,7 +729,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await next(page);
     assert.deepEqual(await page.evaluate(() => [location.hash, document.activeElement.id, document.activeElement.textContent, getComputedStyle(document.getElementById("bk-sum")).display]), ["#details", "bk-det-h", "Step 2 of 2 Details and payment", "none"], "the step count is part of the focused heading, the trip line waits in Your trip");
     assert.deepEqual([await page.isVisible("#bk-tip"), await page.isVisible("#bk-meet-f"), await page.isVisible("#bk-sign-f"), await page.isVisible("#bk-submit"), await page.isVisible("#bk-consent"), await page.isVisible("#bk-cards"), await page.isVisible("#bk-name"), await page.isVisible("#bk-email")], [false, false, false, true, true, false, true, true], "step 2 holds the rider's details and the pay block, no gratuity or pickup");
-    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Gratuity for your chauffeur (15%)", cash(tip)]], "the summary card keeps both lines on step 2");
+    assert.deepEqual((await panel(page)).lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Tip (15%)", cash(tip)]], "the summary card keeps both lines on step 2");
     await page.click("#bk-back");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
     await priced(page);
@@ -982,7 +982,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     ref = s.ref;
     assert.match(s.ref, /^[1-9]\d{7}$/);
     assert.ok(s.summary.includes("Business SUV"), s.summary);
-    assert.deepEqual(s.lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Gratuity for your chauffeur (20%)", cash(tip)]]);
+    assert.deepEqual(s.lines, [...AIRPORT_LINES, ["Meet and greet", cash(MEET_AND_GREET)], ["Tip (20%)", cash(tip)]]);
     assert.equal(s.total, cash(TOTAL + MEET_AND_GREET + tip));
     assert.equal(s.test, true);
     assert.equal(s.search, "");
@@ -1992,7 +1992,7 @@ for (const [width, kind] of [[390, "one"], [1440, "one"], [390, "hour"], [1440, 
     });
     await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
     const first = await p.evaluate(() => ({ rows: [...document.querySelectorAll("#cf-lines tr")].map((tr) => tr.cells[0].textContent), trip: [...document.querySelectorAll("#cf-trip dt")].map((d) => d.textContent), test: !document.getElementById("cf-test").hidden, notes: document.getElementById("cf-notes").textContent, ret: !document.getElementById("cf-return").hidden }));
-    const rows = kind === "one" ? ["Fare", "Service fee", "Tolls", "Meet and greet", "Gratuity for your chauffeur (15%)"] : ["Fare, 3 hours", "Service fee", L_TIP25];
+    const rows = kind === "one" ? ["Fare", "Service fee", "Tolls", "Meet and greet", "Tip (15%)"] : ["Fare, 3 hours", "Service fee", L_TIP25];
     assert.deepEqual(first, { rows, trip: ["When", "Car"], test: true, notes: kind === "one" ? NOTES.included + POLICY.later.airport : POLICY.later.hourly, ret: kind === "one" });
     assert.deepEqual(await p.evaluate(() => [document.getElementById("cf").classList.contains("is-wait"), document.getElementById("cf-refrow").hidden, document.getElementById("cf-noref").hidden, document.querySelector("#cf-ref .bk-sk") !== null, document.getElementById("cf-copy").getAttribute("aria-disabled"), document.getElementById("cf-ics").getAttribute("aria-disabled")]), [true, false, true, true, "true", "true"], "the checking state: skeletons in the chip, Copy and Add to calendar wait");
     const pill = () => p.evaluate(() => { const r = document.getElementById("cf-refrow").getBoundingClientRect(), c = document.getElementById("cf-copy").getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(c.left * 10) / 10]; });
@@ -3133,7 +3133,7 @@ for (const width of [1440, 390]) {
     assert.equal(await p.isChecked("#bk-meet-no"), true);
     await next(p);
     const rows = () => p.$$eval("#bk-check-rows > div", (d) => d.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent, (x.querySelector("button") || {}).textContent || ""]));
-    assert.deepEqual(await rows(), [["When", `${new Date(`${DATE}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}, 12:40 PM, New York time`, ""], ["Passengers", "1", "Change passengers"], ["Car", "Business SUVChevrolet Suburban or similar", "Change car"], ["Gratuity", "None", "Change gratuity"], ["Pickup", "Curbside pickup", "Change pickup"]], "Your trip shows the defaults, None and Curbside pickup");
+    assert.deepEqual(await rows(), [["When", `${new Date(`${DATE}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}, 12:40 PM, New York time`, ""], ["Passengers", "1", "Change passengers"], ["Car", "Business SUVChevrolet Suburban or similar", "Change car"], ["Tip", "None", "Change tip"], ["Pickup", "Curbside pickup", "Change pickup"]], "Your trip shows the defaults, None and Curbside pickup");
     assert.equal(await p.$("#bk-check-rows button[data-c=\"when\"]"), null, "Edit trip covers the date and time");
     assert.deepEqual(await p.$$eval("#bk-check-route li", (l) => l.map((x) => x.textContent)), ["12:40 PMJFK Terminal 4", "350 5th Ave, New York, NY 10118"]);
     assert.ok(await p.evaluate(() => { const c = document.getElementById("bk-check"), r = c.getBoundingClientRect(); return c.previousElementSibling.id === "bk-det-h" && c.nextElementSibling.id === "bk-errs" && r.top >= document.getElementById("bk-det-h").getBoundingClientRect().bottom && r.bottom <= document.getElementById("bk-name-f").getBoundingClientRect().top; }), "Your trip opens step 2, under its heading and above the details");
@@ -5257,7 +5257,7 @@ const TIP_ERROR = `Type an amount from ${dollars(TIP_CUSTOM.min)} to ${dollars(M
 const OVER_MAX = "This takes the total over $999,999.99. Type a smaller amount, or choose None.";
 const WA_HELLO = "Hi NYC LUX RIDE, I'd like to book a ride.";
 const chipText = (p) => p.$$eval("#bk-tip-opts label", (l) => l.map((x) => [...x.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("")));
-const lastGratuity = (p) => panel(p).then((x) => x.lines.filter(([l]) => /^Gratuity/.test(l)));
+const lastGratuity = (p) => panel(p).then((x) => x.lines.filter(([l]) => /^Tip\b/.test(l)));
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
   const touch = width < 1024;
@@ -5288,7 +5288,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const n0 = sent.length;
     await p.keyboard.type("40");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + 4000));
-    assert.deepEqual(await lastGratuity(p), [["Gratuity for your chauffeur", "$40.00"]]);
+    assert.deepEqual(await lastGratuity(p), [["Tip", "$40.00"]]);
     assert.deepEqual([await p.$eval("#bk-tot-v", (x) => x.firstChild.textContent), ...(touch ? [] : [await p.$eval("#bk-side #price-total", (x) => x.firstChild.textContent)])], [cash(TOTAL + 4000), ...(touch ? [] : [cash(TOTAL + 4000)])], "the total above the buttons and the side card follow");
     assert.deepEqual(sent.slice(n0).filter((b) => b.tip === "custom").map((b) => [b.action, b.tip_amount]), [["quote", "40"]], "one price request after the last key, with the amount");
     for (const v of ["$40", "40.00", "040", "40."]) {
@@ -5350,7 +5350,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await priced(p);
       await p.click("#bk-next");
       await p.waitForFunction(() => document.getElementById("e-tip_amount").classList.contains("is-on"));
-      assert.deepEqual([await p.textContent("#e-tip_amount"), await p.evaluate(() => document.activeElement.id), await p.getAttribute("#bk-tipamt", "aria-invalid"), await p.textContent("#bk-status"), new URL(p.url()).pathname, await p.getAttribute("#book-form", "data-step")], [TIP_ERROR, "bk-tipamt", "true", "1 thing to fix: gratuity amount.", "/book", "options"], `Continue stops on ${JSON.stringify(v)}`);
+      assert.deepEqual([await p.textContent("#e-tip_amount"), await p.evaluate(() => document.activeElement.id), await p.getAttribute("#bk-tipamt", "aria-invalid"), await p.textContent("#bk-status"), new URL(p.url()).pathname, await p.getAttribute("#book-form", "data-step")], [TIP_ERROR, "bk-tipamt", "true", "1 thing to fix: tip amount.", "/book", "options"], `Continue stops on ${JSON.stringify(v)}`);
     }
     const fit = await p.evaluate(() => { const e = document.getElementById("e-tip_amount"), w = (x) => Math.round(x.getBoundingClientRect().width); return [w(e) === w(document.getElementById("bk-tip")), w(document.querySelector(".bk-tipamt__in")), Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))]; });
     assert.ok(fit[0] && fit[1] === 192 && fit[2] <= (width < 1024 ? 2 : 1), `the message takes the width of the gratuity box and only the amount stays 12rem wide: ${JSON.stringify(fit)}`);
@@ -5390,7 +5390,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + 4000));
     await p.click('label[for="bk-t-20"]');
     await priced(p);
-    assert.deepEqual([await p.isVisible("#bk-tipamt"), await lastGratuity(p)], [false, [["Gratuity for your chauffeur (20%)", cash(percentCents(FARE, "20"))]]]);
+    assert.deepEqual([await p.isVisible("#bk-tipamt"), await lastGratuity(p)], [false, [["Tip (20%)", cash(percentCents(FARE, "20"))]]]);
     await p.click('label[for="bk-t-custom"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + 4000));
     assert.deepEqual([await p.isVisible("#bk-tipamt"), await p.inputValue("#bk-tipamt")], [true, "40"], "Other brings back what was typed");
@@ -5404,10 +5404,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const body = JSON.parse(req.postData());
     assert.deepEqual([body.tip, body.tip_amount, body.meet], ["custom", "40", ""]);
     const rows = await p.$$eval("#cf-lines tr", (r) => r.map((x) => x.cells[0].textContent));
-    assert.deepEqual(rows, ["Fare", "Service fee", "Tolls", "Gratuity for your chauffeur"], "the skeleton already has the gratuity row");
+    assert.deepEqual(rows, ["Fare", "Service fee", "Tolls", "Tip"], "the skeleton already has the gratuity row");
     await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
     await p.waitForTimeout(300);
-    assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), [...AIRPORT_LINES, ["Gratuity for your chauffeur", "$40.00"]]);
+    assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), [...AIRPORT_LINES, ["Tip", "$40.00"]]);
     assert.equal(await p.textContent("#cf-total"), cash(TOTAL + 4000));
     const [value, shifts] = await cls(p);
     assert.equal(value, 0, shifts.join(" | "));
@@ -5428,7 +5428,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const press = (sel) => (touch ? p.tap(sel) : p.click(sel));
     assert.equal(await p.isVisible("#e-tip_amount"), false, "no message while the amount is being typed");
     await press("#bk-next");
-    await p.waitForFunction(() => document.getElementById("bk-status").textContent === "1 thing to fix: gratuity amount.", null, { timeout: 3000 });
+    await p.waitForFunction(() => document.getElementById("bk-status").textContent === "1 thing to fix: tip amount.", null, { timeout: 3000 });
     assert.deepEqual([await p.evaluate(() => document.activeElement.id), await p.isVisible("#e-tip_amount"), new URL(p.url()).pathname, await p.getAttribute("#book-form", "data-step")], ["bk-tipamt", true, "/book", "options"], "the press reached Continue, which checks the amount and moves focus to it");
     await p.fill("#bk-tipamt", "40");
     await p.waitForFunction(() => !document.getElementById("e-tip_amount").classList.contains("is-on"));
@@ -6194,7 +6194,7 @@ for (const width of [390, 1440]) {
     await view(p);
     await priced(p);
     await next(p);
-    assert.deepEqual(await p.$$eval("#bk-check-rows > div", (d) => d.map((x) => [x.querySelector("dt").textContent, (x.querySelector("button") || {}).textContent || ""])), [["When", ""], ["Return", "Change return date and time"], ["Passengers", "Change passengers"], ["Car", "Change car"], ["Gratuity", "Change gratuity"], ["Pickup", "Change pickup"]]);
+    assert.deepEqual(await p.$$eval("#bk-check-rows > div", (d) => d.map((x) => [x.querySelector("dt").textContent, (x.querySelector("button") || {}).textContent || ""])), [["When", ""], ["Return", "Change return date and time"], ["Passengers", "Change passengers"], ["Car", "Change car"], ["Tip", "Change tip"], ["Pickup", "Change pickup"]]);
     assert.match(await p.textContent("#bk-check-rows > div:nth-child(2) dd"), /, 6:00 PM, New York time$/);
     await p.click('#bk-check-rows button[data-c="rd"]');
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && !document.getElementById("bk-cal").hidden);
@@ -7617,7 +7617,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await p.unroute("**/api/book");
       assert.deepEqual((await panel(p)).lines.map(([label]) => label), ["Fare", L_FEES, "Extra stop"], "the LaGuardia pickup opens on Curbside pickup and no gratuity, over the whole route of 16.8 miles in the Business SUV plus the stop fee");
       await plain(p);
-      assert.deepEqual([waiting.lines.map(([label]) => label).filter((l) => !/^(Meet|Gratuity)/.test(l)), waiting.notes, waiting.sprinter.startsWith("..."), waiting.sprinter === waiting.suv], [["Fare", L_FEES, "Extra stop"], ALL_IN_AIRPORT, true, true], "the placeholders are those of the all-in Business SUV plus the stop line");
+      assert.deepEqual([waiting.lines.map(([label]) => label).filter((l) => !/^(Meet|Tip\b)/.test(l)), waiting.notes, waiting.sprinter.startsWith("..."), waiting.sprinter === waiting.suv], [["Fare", L_FEES, "Extra stop"], ALL_IN_AIRPORT, true, true], "the placeholders are those of the all-in Business SUV plus the stop line");
       assert.deepEqual(await cards(p), [...CLASS_KEYS.map((cls) => cash(priceOf(cls))), ...VANS.map((key) => cash(priceOf(key)))]);
       assert.deepEqual(await cards(p), ["$209.40", "$243.10", "$311.60", "$182.00", "$237.76", "$470.00", "$570.00", "$645.00", "$695.00", "$727.14"], "the all-in classes pay their whole route of 16.8 miles plus the stop fee, Electric Class its whole route, which costs more than the flat total without its tolls line plus the fee, and every Sprinter its flat total plus the fee");
       const box = await panel(p);
@@ -9212,7 +9212,7 @@ for (const width of [1440, 390]) {
     assert.equal((await answer).headers().location, "/book#e-tip_amount");
     await p.waitForLoadState("load");
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.getElementById("e-tip_amount").getClientRects().length > 0, null, { timeout: 8000 });
-    assert.deepEqual(await p.evaluate(() => [location.hash, (document.querySelector("[name=tip]:checked") || {}).value, document.getElementById("bk-tipamt").value, document.getElementById("bk-tipamt").getAttribute("aria-invalid"), document.getElementById("bk-status").textContent]), ["#options", "custom", "abc", "true", "1 thing to fix: gratuity amount."]);
+    assert.deepEqual(await p.evaluate(() => [location.hash, (document.querySelector("[name=tip]:checked") || {}).value, document.getElementById("bk-tipamt").value, document.getElementById("bk-tipamt").getAttribute("aria-invalid"), document.getElementById("bk-status").textContent]), ["#options", "custom", "abc", "true", "1 thing to fix: tip amount."]);
     await p.fill("#bk-tipamt", "20");
     await p.click("#bk-opt-h");
     await p.waitForFunction(() => !document.getElementById("e-tip_amount").getClientRects().length && !document.getElementById("bk-tipamt").getAttribute("aria-invalid"));
@@ -10813,7 +10813,7 @@ for (const width of [390, 1440]) {
     await view(p);
     await priced(p);
     assert.deepEqual(await p.$$eval("#bk-tip-opts input:checked", (i) => i.map((x) => [x.value, x.labels[0].textContent])), [[String(TIP_DEFAULT), "None"]]);
-    assert.equal(await p.textContent("#bk-tip-h"), "Optional. It goes directly to your chauffeur. Change or remove it anytime.");
+    assert.equal(await p.textContent("#bk-tip-h"), "100% goes to your chauffeur.");
     assert.deepEqual(await panel(p), { lines: AIRPORT_LINES, total: cash(TOTAL), notes: NOTES.included + POLICY.later.airport }, "no gratuity and no meet and greet on the first view");
     assert.deepEqual(await cards(p), JFK_CARDS, "the cards stay at the ride price");
     if (width === 390) assert.equal(await p.textContent("#bk-bar-total"), `${cash(TOTAL)} total`);
@@ -10825,7 +10825,7 @@ for (const width of [390, 1440]) {
     await p.click('label[for="bk-t-custom"]');
     await p.fill("#bk-tipamt", "40");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + 4000));
-    assert.deepEqual((await panel(p)).lines.at(-1), ["Gratuity for your chauffeur", "$40.00"]);
+    assert.deepEqual((await panel(p)).lines.at(-1), ["Tip", "$40.00"]);
     await p.click('label[for="bk-t-0"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL));
     assert.deepEqual([(await panel(p)).lines, await p.isVisible("#bk-tipamt")], [AIRPORT_LINES, false], "None takes the gratuity line out");
@@ -10882,15 +10882,15 @@ for (const width of [390, 1440]) {
     assert.deepEqual(p.errors, []);
     await p.close();
   });
-  await check(`B239 at ${width} the homepage shows Instant booking and Upfront fixed pricing. No surprises. in the hero, ${width === 390 ? "above the booking card with Book your ride still on the first screen" : "one per line under the headline and its gold rule, above the booking bar, on the first screen, with their lines kept for screen readers"}, with their lines, and CLS 0`, async () => {
+  await check(`B239 at ${width} the homepage shows Instant booking, Upfront fixed pricing. No surprises. and Tips optional, 100% to your chauffeur in the hero, ${width === 390 ? "above the booking card with Book your ride still on the first screen" : "one per line under the headline and its gold rule, above the booking bar, on the first screen, with their lines kept for screen readers"}, with their lines, and CLS 0`, async () => {
     const p = await open(ctx, P, "/");
     await p.waitForTimeout(600);
     const m = await p.evaluate(() => {
       const l = document.querySelector(".hero .hero__promise"), r = l.getBoundingClientRect(), s = document.getElementById("bk-search").getBoundingClientRect(), v = document.getElementById("bk-view").getBoundingClientRect();
       const q = l.querySelector("p"), c = getComputedStyle(q);
-      return { items: [...l.children].map((li) => [li.querySelector("b").textContent, li.querySelector("span").textContent, li.querySelector("svg").getBoundingClientRect().width > 0]), top: Math.round(r.top), bottom: Math.round(r.bottom), search: [Math.round(s.top), Math.round(s.bottom)], view: Math.round(v.bottom), h: innerHeight, inHero: document.querySelector(".hero").contains(l), svc: Math.round(document.querySelector(".hero__tags--svc").getBoundingClientRect().bottom), h1: Math.round(document.querySelector(".hero > h1").getBoundingClientRect().bottom), lines: [...l.querySelectorAll("p")].map((x) => x.getBoundingClientRect().height), lh: parseFloat(c.lineHeight), fs: parseFloat(c.fontSize), spans: [...l.querySelectorAll("span")].map((x) => x.getBoundingClientRect().width) };
+      return { items: [...l.children].map((li) => [li.querySelector("b").textContent, li.querySelector("span")?.textContent ?? null, li.querySelector("svg").getBoundingClientRect().width > 0]), top: Math.round(r.top), bottom: Math.round(r.bottom), search: [Math.round(s.top), Math.round(s.bottom)], view: Math.round(v.bottom), h: innerHeight, inHero: document.querySelector(".hero").contains(l), svc: Math.round(document.querySelector(".hero__tags--svc").getBoundingClientRect().bottom), h1: Math.round(document.querySelector(".hero > h1").getBoundingClientRect().bottom), lines: [...l.querySelectorAll("p")].map((x) => x.getBoundingClientRect().height), lh: parseFloat(c.lineHeight), fs: parseFloat(c.fontSize), spans: [...l.querySelectorAll("span")].map((x) => x.getBoundingClientRect().width) };
     });
-    assert.deepEqual(m.items, [["Instant booking", "Pay online and get your booking reference right away.", true], ["Upfront fixed pricing. No surprises.", "Compare car prices before you book.", true]]);
+    assert.deepEqual(m.items, [["Instant booking", "Pay online and get your booking reference right away.", true], ["Upfront fixed pricing. No surprises.", "Compare car prices before you book.", true], ["Tips optional, 100% to your chauffeur", null, true]]);
     assert.ok(m.inHero && (await p.isVisible(".hero__promise")));
     if (width === 390) assert.ok(m.bottom <= m.search[0] && m.top < m.h && m.view <= m.h - 16, JSON.stringify(m));
     else assert.ok(m.top >= m.svc && m.top - m.h1 >= 16 && m.bottom <= m.search[0] && m.bottom < m.h && m.fs >= 15 && m.lines.every((x) => x <= Math.ceil(m.lh)) && m.spans.every((x) => x <= 1), JSON.stringify(m));
@@ -10913,23 +10913,23 @@ for (const width of [390, 1440]) {
         return document.activeElement.id === i && r.top >= top && r.bottom <= (bar.top > 0 && bar.top < innerHeight ? bar.top : innerHeight);
       }, [box, id], { timeout: 6000 });
     };
-    assert.deepEqual(await rows(), [["Gratuity", "None", "Change gratuity"], ["Pickup", "Curbside pickup", "Change pickup"]], "the rows follow the defaults");
+    assert.deepEqual(await rows(), [["Tip", "None", "Change tip"], ["Pickup", "Curbside pickup", "Change pickup"]], "the rows follow the defaults");
     await back("gratuity", "bk-tip", "bk-t-0");
     await p.click('label[for="bk-t-25"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + TIP25));
     await next(p);
-    assert.deepEqual(await rows(), [["Gratuity", "25%", "Change gratuity"], ["Pickup", "Curbside pickup", "Change pickup"]]);
+    assert.deepEqual(await rows(), [["Tip", "25%", "Change tip"], ["Pickup", "Curbside pickup", "Change pickup"]]);
     await back("pickup", "bk-meet-f", "bk-meet-no");
     await p.check("#bk-meet");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(PICKED));
     await next(p);
-    assert.deepEqual([await rows(), (await panel(p)).total], [[["Gratuity", "25%", "Change gratuity"], ["Pickup", "Inside pickup", "Change pickup"]], cash(PICKED)]);
+    assert.deepEqual([await rows(), (await panel(p)).total], [[["Tip", "25%", "Change tip"], ["Pickup", "Inside pickup", "Change pickup"]], cash(PICKED)]);
     await back("gratuity", "bk-tip", "bk-t-25");
     await p.click('label[for="bk-t-custom"]');
     await p.fill("#bk-tipamt", "40");
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + MEET_AND_GREET + 4000));
     await next(p);
-    assert.deepEqual((await rows())[0], ["Gratuity", "$40.00", "Change gratuity"]);
+    assert.deepEqual((await rows())[0], ["Tip", "$40.00", "Change tip"]);
     assert.deepEqual(p.errors, []);
     await p.close();
     const q = await open(ctx, P, "/book");
@@ -10937,7 +10937,7 @@ for (const width of [390, 1440]) {
     await view(q);
     await priced(q);
     await next(q);
-    assert.deepEqual(await q.$$eval("#bk-check-rows dt", (o) => o.map((x) => x.textContent)), ["When", "Passengers", "Car", "Gratuity"], "a city pickup has no Pickup row");
+    assert.deepEqual(await q.$$eval("#bk-check-rows dt", (o) => o.map((x) => x.textContent)), ["When", "Passengers", "Car", "Tip"], "a city pickup has no Pickup row");
     assert.deepEqual(q.errors, []);
     await q.close();
   });
@@ -10974,7 +10974,7 @@ for (const width of [390, 1440]) {
     await priced(p);
     assert.deepEqual([await p.getAttribute("#book-form", "data-step"), ...(await state(p))], ["options", ...want], "a restored step 1");
     await next(p);
-    assert.deepEqual(await p.$$eval("#bk-check-rows > div", (d) => d.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]).slice(-2)), [["Gratuity", "None"], ["Pickup", "Curbside pickup"]]);
+    assert.deepEqual(await p.$$eval("#bk-check-rows > div", (d) => d.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent]).slice(-2)), [["Tip", "None"], ["Pickup", "Curbside pickup"]]);
     await details(p);
     const [req] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
     const body = JSON.parse(req.postData());
@@ -11019,7 +11019,7 @@ for (const width of [390, 1440]) {
     assert.deepEqual(await state(p), [["25"], true, false, cash(PICKED)], "View on the restored trip keeps 25% and Inside pickup");
     assert.deepEqual((await panel(p)).lines, PICKED_LINES);
     await next(p);
-    assert.deepEqual(await rows(p), [["Gratuity", "25%"], ["Pickup", "Inside pickup"]]);
+    assert.deepEqual(await rows(p), [["Tip", "25%"], ["Pickup", "Inside pickup"]]);
     for (const path of ["/", "/locations/jfk-airport"]) {
       await p.goto(`${P.base}${path}`, { waitUntil: "load" });
       await Promise.all([p.waitForURL(/\/book#options$/), p.click("#bk-view")]);
@@ -11043,7 +11043,7 @@ for (const width of [390, 1440]) {
     await priced(q);
     assert.deepEqual(await state(q), [["10"], false, true, cash(TOTAL + TIP10)], "10% and Curbside pickup come back");
     await next(q);
-    assert.deepEqual(await rows(q), [["Gratuity", "10%"], ["Pickup", "Curbside pickup"]]);
+    assert.deepEqual(await rows(q), [["Tip", "10%"], ["Pickup", "Curbside pickup"]]);
     await q.goto(`${P.base}/`, { waitUntil: "load" });
     await Promise.all([q.waitForURL(/\/book#options$/), q.click("#bk-view")]);
     await priced(q);

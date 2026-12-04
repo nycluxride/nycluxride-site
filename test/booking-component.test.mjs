@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CLASSES, VEHICLES, HOURS, PASSENGERS, MAX_DOGS, MAX_BAGS, BAG_SIZES, LUGGAGE_FITS, BAG_INCHES, SEATS_BY_PASSENGERS, CHILD_SEAT_LIMITS, TIP_PERCENTS, TIP_DEFAULT } = await load("_rates.mjs");
-const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_BUSY, CHILD_LIMITS } = await load("_copy.mjs");
+const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_BUSY, CHILD_LIMITS, TIP_SHARE } = await load("_copy.mjs");
 const { PLACE_LIST, norm } = await load("_places.mjs");
 const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
 
@@ -150,26 +150,27 @@ check("the 15 SEARCH copies equal the markup derived from book.html, after rever
   assert.ok(HOURLY_HOSTS.every((f) => parts[f] !== want && parts[f].includes('<input type="radio" id="bk-hour" name="trip_type" value="hour" checked>')) && parts["services.html"] === want);
 });
 
-check("the homepage hero shows the owner's two promises right under the service line and right above the booking card, Instant booking and Upfront fixed pricing. No surprises., each with a gold icon and one short line, and no other page carries them", () => {
+check("the homepage hero shows the owner's three promises right under the service line and right above the booking card, Instant booking and Upfront fixed pricing. No surprises., each with a gold icon and one short line, then Tips optional, 100% to your chauffeur in its bold label alone, and no other page carries them", () => {
   const doc = new JSDOM(read("index.html")).window.document;
   const list = doc.querySelector("section.hero > ul.hero__promise[role=list]");
   assert.ok(list && list.previousElementSibling.matches("ul.hero__tags--svc") && list.nextElementSibling.matches("div.hero__book") && list.nextElementSibling.firstElementChild === doc.getElementById("book-form"));
-  assert.deepEqual([...list.children].map((li) => [li.querySelector("use").getAttribute("href"), li.querySelector("b").textContent, li.querySelector("p > span").textContent, li.textContent]), [
+  assert.deepEqual([...list.children].map((li) => [li.querySelector("use").getAttribute("href"), li.querySelector("b").textContent, li.querySelector("p > span")?.textContent ?? null, li.textContent]), [
     ["#i-check", "Instant booking", "Pay online and get your booking reference right away.", "Instant booking Pay online and get your booking reference right away."],
     ["#i-shield", "Upfront fixed pricing. No surprises.", "Compare car prices before you book.", "Upfront fixed pricing. No surprises. Compare car prices before you book."],
+    ["#i-check", "Tips optional, 100% to your chauffeur", null, "Tips optional, 100% to your chauffeur"],
   ]);
   assert.ok(!/[\u2013\u2014;]/.test(list.textContent));
   for (const f of HOSTS.filter((h) => h !== "index.html")) assert.ok(!read(f).includes("hero__promise"), f);
 });
 
-check("index.html keeps the component directly inside the hero slot right after the two homepage promises, the 18 banner pages inside div.banner__book", () => {
+check("index.html keeps the component directly inside the hero slot right after the three homepage promises, the 18 banner pages inside div.banner__book", () => {
   const slot = (f, open) => {
     const html = read(f), a = html.indexOf('<form id="book-form"');
     assert.ok(html.slice(0, a).endsWith(`${open}\n`), `${f}: wrapper start tag on the line before the form`);
     assert.ok(html.slice(a + parts[f].length).startsWith("\n</div>\n"), `${f}: wrapper end tag on the line after the form`);
   };
   const promise = read("index.html").match(/\n(<ul class="hero__promise" role="list">.*<\/ul>)\n<div class="hero__book">\n<form id="book-form"/);
-  assert.ok(promise && promise[1].split("<li>").length === 3, "index.html: the two homepage promises, then the hero slot with the form");
+  assert.ok(promise && promise[1].split("<li>").length === 4, "index.html: the three homepage promises, then the hero slot with the form");
   slot("index.html", '<div class="hero__book">');
   for (const f of BANNER_PAGES) slot(f, '<div class="banner__book">');
 });
@@ -357,11 +358,11 @@ check("step 2: trip chips, Edit trip, heading, passengers, the request line, row
   assert.ok(parts["book.html"].includes(INCL), "the included list");
   assert.ok(parts["book.html"].includes(PILLS), "the pills");
   assert.ok(parts["book.html"].includes(BAR), "the bar");
-  assert.ok($("bk-tip").matches("fieldset.bk-tip.bk-js-only:not([data-show])") && nt($("bk-tip").querySelector("legend").textContent) === "Gratuity for your chauffeur");
+  assert.ok($("bk-tip").matches("fieldset.bk-tip.bk-js-only:not([data-show])") && nt($("bk-tip").querySelector("legend").textContent) === "Optional tip");
   assert.ok($("bk-tip-opts").matches("div.bk-chips") && $("bk-tip-opts").children.length === 0);
   assert.ok(TIP_PERCENTS.includes(TIP_DEFAULT) && TIP_DEFAULT === 0 && $("bk-tip-opts").dataset.d === String(TIP_DEFAULT), "the gratuity opens on None, the owner's default, one of TIP_PERCENTS");
-  assert.ok($("bk-tip-h").matches("p.field__hint") && $("bk-tip-h").previousElementSibling === $("bk-tipamt-f") && $("bk-tipamt-f").previousElementSibling === $("bk-tip-opts") && nt($("bk-tip-h").textContent) === "Optional. It goes directly to your chauffeur. Change or remove it anytime." && LABELS.gratuityDescription === "Paid in full to your chauffeur.");
-  assert.equal($("bk-tipamt-f").outerHTML, '<div class="field bk-tipamt" id="bk-tipamt-f" hidden=""><label for="bk-tipamt">Amount in dollars</label><span class="bk-row bk-tipamt__in"><input id="bk-tipamt" name="tip_amount" type="text" inputmode="numeric" pattern="[0-9,]*" maxlength="9" enterkeyhint="done" aria-describedby="bk-tipamt-h"></span><p class="field__hint bk-js-only" id="bk-tipamt-h"></p><p class="bk-e field__hint" id="e-tip_amount">Type the gratuity in whole dollars, or choose None.</p></div>', "Other opens a whole dollar amount with a number keypad, its hint built at run time and its own message");
+  assert.ok($("bk-tip-h").matches("p.field__hint.bk-tip__lead") && $("bk-tip-h").previousElementSibling === $("bk-tip").querySelector("legend") && $("bk-tip-h").nextElementSibling === $("bk-tip-opts") && $("bk-tipamt-f").previousElementSibling === $("bk-tip-opts") && $("bk-tip").getAttribute("aria-describedby") === "bk-tip-h" && nt($("bk-tip-h").textContent) === `${TIP_SHARE.field}.` && LABELS.gratuityDescription === "Paid in full to your chauffeur.", "the optional tip says first that 100% goes to the chauffeur, before the choices");
+  assert.equal($("bk-tipamt-f").outerHTML, '<div class="field bk-tipamt" id="bk-tipamt-f" hidden=""><label for="bk-tipamt">Amount in dollars</label><span class="bk-row bk-tipamt__in"><input id="bk-tipamt" name="tip_amount" type="text" inputmode="numeric" pattern="[0-9,]*" maxlength="9" enterkeyhint="done" aria-describedby="bk-tipamt-h"></span><p class="field__hint bk-js-only" id="bk-tipamt-h"></p><p class="bk-e field__hint" id="e-tip_amount">Type the tip in whole dollars, or choose None.</p></div>', "Other opens a whole dollar amount with a number keypad, its hint built at run time and its own message");
 });
 
 
@@ -444,8 +445,8 @@ check("step 1: the bags, three counts in the sheet behind the Bags row, right un
   assert.deepEqual([...f.querySelectorAll(":scope > div.field")].map((d) => [d.querySelector("label").getAttribute("for"), nt(d.querySelector("label").textContent), d.querySelector("select").id, d.querySelector("select").name, d.querySelector("select").getAttribute("aria-describedby"), [...d.querySelector("select").options].map((o) => o.value), d.querySelector("select").value]), [["bk-bags-large", "Large suitcase", "bk-bags-large", "large_bags", "bk-bags-h", counts, "0"], ["bk-bags-medium", "Medium suitcase", "bk-bags-medium", "medium_bags", "bk-bags-h", counts, "0"], ["bk-bags-small", "Small suitcase or hand carry", "bk-bags-small", "small_bags", "bk-bags-h", counts, "0"]]);
   assert.deepEqual([...f.querySelectorAll(":scope > div.field > label")].map((l) => l.textContent), BAG_SIZES.map((k) => LABELS.bagTypes[k]), "the messages name each size as the server does");
   assert.deepEqual([...f.children].map((c) => c.id || c.tagName.toLowerCase() + "." + c.className), ["bk-xr-bags-h", "div.field", "div.field", "div.field", "bk-bags-h", "e-bags", "bk-bagfit"]);
-  assert.ok($("bk-bags-h").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-bags-h").textContent) === "Bags are free. See what fits in each car (opens in a new tab)");
-  assert.equal($("bk-bags-h").innerHTML, `Bags are free. <a class="lnk" href="/faq#q-passengers-and-bags" target="_blank" rel="noopener">See what fits in each car${EXT}</a>`, "the hint links the FAQ answer that lists the luggage chart");
+  assert.ok($("bk-bags-h").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-bags-h").textContent) === "Bags are free. We help with extra luggage. See what fits in each car (opens in a new tab)" && nt($("bk-bags-h").querySelector(".bk-lug").textContent) === "We help with extra luggage.");
+  assert.equal($("bk-bags-h").innerHTML, `Bags are free. <span class="bk-lug">We help with extra luggage.</span> <a class="lnk" href="/faq#q-passengers-and-bags" target="_blank" rel="noopener">See what fits in each car${EXT}</a>`, "the hint links the FAQ answer that lists the luggage chart");
   const faq = new JSDOM(readFileSync(join(ROOT, "faq.html"), "utf8")).window.document;
   const answer = nt(faq.querySelector("#q-passengers-and-bags .acc__body").textContent);
   const phrase = (r) => [r.large && `${r.large} large`, r.medium && `${r.medium} medium`, r.small && `${r.small} small`].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " and ");
@@ -458,7 +459,7 @@ check("step 1: the bags, three counts in the sheet behind the Bags row, right un
   const ld = JSON.parse([...faq.querySelectorAll('script[type="application/ld+json"]')].map((x) => x.textContent).find((t) => t.includes("FAQPage")));
   const graph = ld["@graph"] || [ld];
   assert.equal(graph.find((g) => g["@type"] === "FAQPage").mainEntity.find((q) => q.name === "How many passengers and bags fit in each class?").acceptedAnswer.text, answer, "the structured data says what the page says");
-  assert.ok($("bk-bagfit").matches("p.bk-mrow__x.bk-js-only[hidden]") && nt($("bk-bagfit").textContent) === "Too many bags for this car. Choose a bigger car.");
+  assert.ok($("bk-bagfit").matches("p.bk-mrow__x.bk-js-only[hidden]") && nt($("bk-bagfit").textContent) === "Too many bags for this car. We help with extra luggage. Choose a bigger car.");
   assert.ok(!f.querySelector(".bk-scope") && !/\$|price/i.test(f.textContent), "the bags are free, so they show no price");
   const at = parts["book.html"].indexOf('<fieldset class="bk-kids bk-bags"');
   const src = parts["book.html"].slice(at, parts["book.html"].indexOf("</fieldset>", at) + 11);
@@ -771,12 +772,13 @@ for (const f of WIDGET) {
     assert.deepEqual([...d.getElementById("bk-pax").options].map((o) => [o.value, o.textContent]), Array.from({ length: PASSENGERS.max - PASSENGERS.min + 1 }, (_, i) => [`${PASSENGERS.min + i}`, `${PASSENGERS.min + i}`]));
     assert.equal(d.getElementById("bk-pax").value, "1");
   });
-  check(`${f}: no dollar figure, percent figure or USD in the static component, apart from the cancellation charges of POLICY.cancel once in #bk-terms on a full booking form`, () => {
+  check(`${f}: no dollar figure, percent figure or USD in the static component, apart from the cancellation charges of POLICY.cancel once in #bk-terms on a full booking form and TIP_SHARE.field once in #bk-tip-h`, () => {
     const attrs = [...fm.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => a.value));
     const text = nt(fm.textContent), next3 = fm.querySelector("#bk-terms");
     assert.equal(text.split(POLICY.cancel).length, next3 ? 2 : 1);
     if (next3) assert.ok(nt(next3.textContent).includes(POLICY.cancel));
-    assert.equal([text.split(POLICY.cancel).join(" "), ...attrs].join(" ").match(/\$\s*\d|\d\s*%|\bUSD\b/), null);
+    assert.equal(text.split(TIP_SHARE.field).length, fm.querySelector("#bk-tip-h") ? 2 : 1);
+    assert.equal([text.split(POLICY.cancel).join(" ").split(TIP_SHARE.field).join(" "), ...attrs].join(" ").match(/\$\s*\d|\d\s*%|\bUSD\b/), null);
   });
   check(`${f}: no em dash, en dash or semicolon in the visible copy of the component`, () => {
     const attrs = [...fm.querySelectorAll("*")].flatMap((el) => ["alt", "aria-label", "placeholder", "title", "value"].map((a) => el.getAttribute(a) || ""));

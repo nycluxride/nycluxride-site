@@ -57,10 +57,10 @@ const BANNED = [
 
 const A = {
   A1: "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included.",
-  A2: "A gratuity for your chauffeur is optional and chosen when you book.",
+  A2: "With us, a tip is optional, 100% to your chauffeur.",
   A3: "After an airport transfer, only true extras are charged to the card saved at booking: waiting beyond the free window, extra stops and parking, each with an itemized receipt.",
   A4: "Hourly bookings are charged the hourly fare with the service fee at booking. Tolls and parking are charged after the ride to the card saved at booking, each with an itemized receipt.",
-  A5: "Airport rides to or from New York City include tolls, airport fees and the service fee, and the tip is up to you. Tolls are in the price on one-way trips, and parking, plus tolls on hourly trips, is charged after the ride.",
+  A5: "Airport rides to or from New York City include tolls, airport fees and the service fee, and the tip is optional, with 100% to your chauffeur. Tolls are in the price on one-way trips, and parking, plus tolls on hourly trips, is charged after the ride.",
   A6: "Airport transfer prices for New York City addresses include tolls, airport fees and the service fee, and the gratuity is optional.",
   A7: "Airport transfer prices for New York City addresses include tolls, airport fees and the service fee. Hourly rates and rates by distance and time are before the service fee, tolls and parking, and the gratuity is optional.",
   A8: "Airport prices from NYC LUX RIDE include tolls and airport fees, so the route does not change the price.",
@@ -97,7 +97,7 @@ const USED = {
   A8: ["blog/best-black-car-service-brooklyn-queens-march-20.html"],
 };
 
-const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. Tolls are in the price on one-way trips. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. A gratuity is optional and chosen when you book.";
+const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. Tolls are in the price on one-way trips. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. Tips are optional, and 100% goes to your chauffeur.";
 const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and gratuity you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
 const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
 const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
@@ -108,18 +108,19 @@ const RATES_LEDE = "Every trip shows its total before you pay, and airport price
 const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
   "Meet and greet": "Inside the terminal with a name sign, $25 charged at booking, plus any airport parking charged after the ride",
-  Gratuity: "Optional. Choose 10%, 15%, 20% or 25% of the fare, or your own amount, before you pay",
+  Tip: "Optional, and 100% goes to your chauffeur. Choose 10%, 15%, 20% or 25% of the fare, or your own amount, before you pay",
   "Tolls and airport fees": "Included on airport rides to or from New York City and on other one-way trips. On hourly trips, they are charged to your card after the ride",
   "Service fee": "12% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking",
   "Extra stops": "$20 per stop, charged at booking, or more if the stop takes the car out of the way. A stop added during an airport ride is charged after the ride",
   "Child seats": "Child, infant and booster seats, $20 per seat, charged once at booking, even on a round trip",
   Pets: "$20 per small dog and $45 per large dog, charged once at booking, even on a round trip. Service animals ride free",
+  Bags: "Free. We help with extra luggage",
 };
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
 const RATES_FAQ = [
   ["How much does a car service to the airport cost?", "It's $143 from Times Square to LaGuardia, $170 to JFK, $172 to Teterboro and $175 to Newark in an Executive Sedan. Tolls, airport fees and the service fee are included, and the price stays the same in any traffic. Other addresses show their total before you pay."],
-  ["How much is a car from Manhattan to JFK?", "It's $185 in a Business SUV, $170 in an Executive Sedan and $310 in First Class from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Business Premium SUV is $228, Electric Class $250 and Luxury Sprinter from $450. A gratuity is optional."],
+  ["How much is a car from Manhattan to JFK?", "It's $185 in a Business SUV, $170 in an Executive Sedan and $310 in First Class from anywhere in Manhattan, with tolls, airport fees and the service fee included. From Times Square, Business Premium SUV is $228, Electric Class $250 and Luxury Sprinter from $450. A tip is optional and 100% goes to your chauffeur."],
   ["How much is a car to LaGuardia?", "It's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
   ["How much is a car service by the hour in NYC?", "It's $85 per hour in an Executive Sedan and from $95 in a Business SUV, with a 3-hour minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."],
   ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan that's $255 plus the service fee, with tolls and parking after the ride."],
@@ -296,7 +297,7 @@ const visibleAnswer = (p, question) => {
 
 check("faq.html: the tolls and gratuity answer is exact, visible and in json-ld, with tolls included only on airport transfers to or from a New York City address", () => {
   const p = pages.get("faq.html");
-  const question = "Are tolls and gratuity included in the rate?";
+  const question = "Are tolls and tips included in the rate?";
   assert.equal(visibleAnswer(p, question), FAQ_TOLLS);
   assert.equal(faqAnswer(p, question), FAQ_TOLLS);
 });
@@ -427,7 +428,7 @@ check("rates.html: #airport-total is one line after the airport table with no fa
   const line = rates.document.getElementById("airport-total");
   assert.ok(line && line.matches("p"), "no p#airport-total");
   assert.equal(rates.document.getElementById("jfk").closest(".table-scroll").nextElementSibling, line, "#airport-total does not follow the airport table");
-  assert.equal(squash(line.textContent), "Every airport price includes tolls, airport fees and the 12% service fee. Any meet and greet, child seats, pets and gratuity are added when you book.");
+  assert.equal(squash(line.textContent), "Every airport price includes tolls, airport fees and the 12% service fee. Any meet and greet, child seats, pets and your tip are added when you book.");
   assert.doesNotMatch(squash(rates.document.querySelector("main").textContent), /What a Business SUV total includes|\$(?:153\.79|153\.75|154\.00|18\.45|18\.48|12\.76|22\.80)/);
 });
 
@@ -441,7 +442,7 @@ check("rates.html: the hourly caption says the service fee is added at booking a
 check("rates.html: the add-ons facts and the footnote are exact", () => {
   const facts = Object.fromEntries([...rates.document.querySelectorAll("#add-ons dl.facts dt")].map((dt) => [squash(dt.textContent), squash(dt.nextElementSibling.textContent)]));
   for (const [dt, dd] of Object.entries(RATES_FACTS)) assert.equal(facts[dt], dd, dt);
-  assert.deepEqual(Object.keys(facts), ["Meet and greet", "Gratuity", "Tolls and airport fees", "Service fee", "Free waiting at airports", "Other pickups", "Extra waiting", "Extra stops", "Child seats", "Pets", "Cancellation"]);
+  assert.deepEqual(Object.keys(facts), ["Meet and greet", "Tip", "Tolls and airport fees", "Service fee", "Free waiting at airports", "Other pickups", "Extra waiting", "Extra stops", "Child seats", "Pets", "Bags", "Cancellation"]);
   const note = squash(rates.document.querySelector("#add-ons dl.facts").nextElementSibling.textContent);
   assert.equal(note, RATES_FOOTNOTE);
 });
@@ -627,7 +628,7 @@ for (const file of FILES.filter((f) => f.startsWith("blog/"))) {
     const shown = p.document.querySelector(".note__date time:not(.note__date)") || once || [...p.document.querySelectorAll("main time")][1];
     assert.ok(shown, "no visible updated date");
     assert.equal(shown.getAttribute("datetime"), post.dateModified.slice(0, 10));
-    if (post.dateModified.startsWith("2026-10-12")) assert.equal(squash(shown.textContent), "October 12, 2026");
+    assert.equal(squash(shown.textContent), new Date(`${post.dateModified.slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }));
   });
 }
 
@@ -688,7 +689,7 @@ const after = (doc, id, n) => {
 const startsWith = (file, start) => [...pages.get(file).document.querySelectorAll("main p")].map((p) => p.textContent).find((t) => squash(t).startsWith(start)) || "";
 const CAPS = [
   ["faq.html: Do you drive outside New York City?", visibleAnswer(pages.get("faq.html"), "Do you drive outside New York City?"), 70],
-  ["faq.html: Are tolls and gratuity included in the rate?", visibleAnswer(pages.get("faq.html"), "Are tolls and gratuity included in the rate?"), 50],
+  ["faq.html: Are tolls and tips included in the rate?", visibleAnswer(pages.get("faq.html"), "Are tolls and tips included in the rate?"), 50],
   ["faq.html: Where will I meet my chauffeur at JFK?", visibleAnswer(pages.get("faq.html"), "Where will I meet my chauffeur at JFK?"), 75],
   ["terms-of-service.html: #payments first paragraph", after(pages.get("terms-of-service.html").document, "payments", 1), 90],
   ["terms-of-service.html: #payments second paragraph", after(pages.get("terms-of-service.html").document, "payments", 2), 50],

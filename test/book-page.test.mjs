@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
-const { REASONS, ERRORS, NOTES, POLICY, HEADINGS } = await load("_copy.mjs");
+const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
@@ -72,7 +72,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(PAY, /a=SV\?SV\[0\]\.split\("\\n"\)\.filter\(l=>!\/\^\(Flight\|\(Large\|Medium\|Small\) suitcase\[\^:\]\*\): \/\.test\(l\)\):wl\(\)/);
   assert.match(PAY, /SV&&\(i=a\.findIndex\(l=>\/\^Passengers: \/\.test\(l\)\)\)>=0&&a\.splice\(i\+1,0,\.\.\.bl\(\)\);/);
   assert.match(PAY, /rw\("Passengers",PA\.value,"pax"\)\+\(bg\(\)&&rw\("Bags",bg\(\),"bags"\)\)\+rw\("Car"/);
-  assert.match(PAY, /pax:"passengers",bags:"bags",car:"car"\}/);
+  assert.match(PAY, /pax:"passengers",bags:"bags",car:"car",gratuity:"tip"\}/);
   assert.match(PAY, /BV=="pax"\?SX\.firstChild:XM\[BV\]\?\(XV\(XM\[BV\],1\),XE&&\(iv\(XE\),XE=0\),qs\(XM\[BV\]\.d,"\.bk-stepper button"\)\):/, "Change on the Bags row of Your trip goes back to step 1, opens the bags sheet and focuses Fewer large suitcases");
   assert.match(PAY, /\|return\(_date\|_time\|_flight\)\?\|passengers\|\(large\|medium\|small\)_bags\)\$\/\.test\(k\)/);
   assert.match(PAY, /R\("trip-type pickup dropoff hours date time passengers large-bags medium-bags small-bags flight class sprinter"\)/);
@@ -80,7 +80,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(DONE, /\+rw\("Car",cn\[0\]&&ES\(cn\[0\]\)\+sm\(ES\(cn\[1\]\|\|""\)\)\)\+rw\("Bags",\["large","medium","small"\]\.filter\(k=>\+f\[k\+"_bags"\]\)\.map\(k=>f\[k\+"_bags"\]\+" "\+k\)\.join\(", "\)\)/);
   assert.equal(book.html.split('id="bk-bags"').length, 2);
   assert.equal($("e-bags").textContent, ERRORS.bags.text);
-  assert.equal($("bk-bagfit").textContent, "Too many bags for this car. Choose a bigger car.");
+  assert.equal($("bk-bagfit").textContent, "Too many bags for this car. We help with extra luggage. Choose a bigger car.");
   assert.ok($("bk-bagfit").hidden && $("bk-bagfit").matches(".bk-mrow__x.bk-js-only"));
   assert.doesNotMatch(SRC, /bag_cents|bags_cents/);
 });
@@ -146,7 +146,8 @@ check("booking-confirmed.html static copy works without javascript: seal, H1, th
   const col = cf.querySelector("main > section.section.bk-conf#cf > .frame.bk-conf__col");
   assert.ok(col, "the one centered column");
   assert.deepEqual([...col.children].map((e) => e.id || e.className), ["bk-seal", "cf-h", "cf-test", "cf-refrow", "cf-noref", "cf-missing", "cf-none", "cf-trip", "cf-other", "cf-other-nojs", "cf-next", "cf-policy", "cf-acts", "cf-quiet", "cf-receipt", "cf-help", "", "cf-status"]);
-  assert.deepEqual([...$("cf-receipt", cf).children].map((e) => e.id || e.tagName.toLowerCase()), ["cf-receipt-h", "cf-fail", "table", "cf-notes", "cf-summary"]);
+  assert.deepEqual([...$("cf-receipt", cf).children].map((e) => e.id || e.tagName.toLowerCase()), ["cf-receipt-h", "cf-fail", "table", "cf-tip", "cf-notes", "cf-summary"]);
+  assert.equal($("cf-tip", cf).textContent, MAIL.tip, "the receipt says 100% of any tip goes to the chauffeur, as the email does");
   assert.deepEqual(["cf-gcal", "cf-share"].map((id) => $(id, cf).getAttribute("aria-disabled")), ["true", "true"]);
   assert.equal(col.querySelector(".bk-seal").outerHTML, '<p class="bk-seal" aria-hidden="true"><svg viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="28" r="28"></circle><path d="M17 29l7.5 7.5L39 21" pathLength="1"></path></svg></p>');
   assert.ok($("cf-test", cf).matches('div.notice[role="status"][hidden]') && norm($("cf-test", cf).textContent) === "Test booking. No real payment was taken.");
@@ -202,13 +203,15 @@ check("booking-confirmed.html main uses only booking classes that lux.css or boo
 });
 
 for (const [name, { document }] of [["book.html", book], ["booking-confirmed.html", confirmed]]) {
-  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button" : ""}`, () => {
+  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button and TIP_SHARE.field once in the tip field" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
     const body = document.body.cloneNode(true);
     for (const n of body.querySelectorAll("script, style")) n.remove();
     const attrs = [...document.querySelectorAll("*")].map((el) => [...el.attributes].map((a) => a.value)).flat();
     const text = body.textContent.replace(/\s+/g, " ");
     assert.equal(text.split(POLICY.cancel).length, name === "book.html" ? 2 : 1);
-    const all = [document.title, text.split(POLICY.cancel).join(" "), ...attrs].join(" ");
+    const share = name === "book.html" ? TIP_SHARE.field : TIP_SHARE.paid;
+    assert.equal(text.split(share).length, 2);
+    const all = [document.title, text.split(POLICY.cancel).join(" ").split(share).join(" "), ...attrs].join(" ");
     assert.equal(all.match(/\$\s*\d|\d\s*%|\bUSD\b/), null);
   });
 
@@ -336,13 +339,13 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('Kx=(k,l)=>k=="too-many-bags"?"Too many bags for this car":k=="electric-range"?"Too far for this car":k=="adult"?"Needs an adult":(k=="one-adult"?"Fits "+l.dataset.kids1+" with 1 adult":(k=kl(l.dataset))?"Fits "+k+" child seat"+(k>1?"s":""):"No room for child seats")'));
   assert.ok(PAY.includes('fc=n=>[...F.querySelectorAll("[name=class]")].find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!F9(i.value)&&!KR(i.parentNode))'));
   assert.ok(PAY.includes('y?{total_cents:null,reason:y}:c.reason?{}:c}'));
-  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. Send us the trip.",'));
+  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. We help with extra luggage. Send us the trip.",BQ="Too many bags for any of our cars. Send us the trip.",'));
   assert.ok(PAY.includes('qh=(c,l)=>CF.test(c.reason)?null:'));
   assert.ok(PAY.includes('seats:["Too small for N passengers","Show cars for N"],"too-many-bags":["Too many bags for this car","Choose a bigger car"],'));
   assert.ok(PAY.includes('"child-seats":["Too many child seats for this car","Show cars that fit"],adult:["Every car needs an adult"],"one-adult":["Too many child seats for 1 adult","Show cars that fit"]'));
   assert.ok(PAY.includes('else if(CF.test(r)){let x=fc(+PA.value);x&&(x.checked=!0,dc(x))}'));
   assert.ok(PAY.includes('y=CF.test(r)&&fc(+n),g=!!(f&&y),k=N("fix")') && PAY.includes('tg(N("bar"),"is-f",g);k.hidden=!g;[k,N("bar-fix")].map(b=>(tc(b,g?f:""),b.dataset.r=r));tg($("q-mail"),"btn--ghost",g||!BG.hidden);'), "a car that cannot take the trip, with a car that can, gets its fix as the gold button by the price and in the bar, Email and WhatsApp as the outline buttons");
-  assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BN:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
+  assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BQ:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
   assert.ok(PAY.includes('[$("q-fix"),N("fix"),N("bar-fix")].map(b=>b.onclick=()=>fx(b.dataset.r));') && PAY.includes('[cs(N("bar"),"is-q")?cs(N("bar"),"is-f")?"bk-fix":"q-mail":'));
   assert.ok(PAY.includes('k?\'<span class="bk-fig">\'+Kx(k,l)+"</span>"'));
 });

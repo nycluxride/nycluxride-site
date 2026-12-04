@@ -19,6 +19,8 @@ export const CHILD_LIMITS = {
   suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER_TEXT.slice(0, -1).join(", ")} and ${FEWER_TEXT.at(-1)}. Every car needs at least ${SUV_SEATS.adults} adult.`,
 };
 
+export const TIP_SHARE = { field: "100% goes to your chauffeur", paid: "100% of any tip goes to your chauffeur", short: "100% to your chauffeur" };
+
 export const HEADINGS = {
   price: "Get a price for this trip",
   phone: "Reserve this trip by email or WhatsApp",
@@ -77,8 +79,8 @@ export const ERRORS = {
   "first-notice": { field: "class", text: `${FIRST_AHEAD} Choose a later pickup or another car, or send us the trip.` },
   flight: { field: "flight", text: "Type the airline code and flight number, like BA 117." },
   return_flight: { field: "return_flight", text: "Type the return airline code and flight number, like BA 117." },
-  tip: { field: "tip", text: "Choose a gratuity from the list." },
-  tip_amount: { field: "tip_amount", text: "Type the gratuity in whole dollars, or choose None." },
+  tip: { field: "tip", text: "Choose a tip from the list." },
+  tip_amount: { field: "tip_amount", text: "Type the tip in whole dollars, or choose None." },
   rider: { field: "rider", text: "Choose who is riding." },
   name: { field: "name", text: "Add your full name." },
   email: { field: "email", text: "Add your email address, for example name@example.com." },
@@ -208,6 +210,8 @@ export const MAIL = {
   test: "[TEST] ",
   testNote: ["Test booking.", "No real payment was taken."],
   heading: "Your ride is booked",
+  tip: `${TIP_SHARE.paid}.`,
+  tipLine: "Tip",
   lead: "{when} from {from}. Reference {ref}.",
   leadRef: "Reference {ref}.",
   preheaderPaid: "Paid {total}.",

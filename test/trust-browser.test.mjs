@@ -60,7 +60,7 @@ const MEASURE = (above) => {
     const b = li.getBoundingClientRect();
     return { x: Math.round(b.left), y: Math.round(b.top), n: Math.round(li.querySelector(".trust__n").getBoundingClientRect().top), s: Math.round(li.querySelector(".trust__s").getBoundingClientRect().top), inside: b.left >= r.left && b.right <= r.right && b.bottom <= r.bottom, clipped: [...li.querySelectorAll("p")].some((p) => p.scrollWidth > p.clientWidth + 1) };
   });
-  const icons = [...t.querySelectorAll("svg.icon")].map((s) => { const cs = getComputedStyle(s); return [Math.round(s.getBoundingClientRect().width * 10) / 10, cs.color, cs.strokeWidth, getComputedStyle(s.querySelector("path")).vectorEffect, s.getAttribute("aria-hidden")]; });
+  const icons = [...t.querySelectorAll(".trust__list svg.icon")].map((s) => { const cs = getComputedStyle(s); return [Math.round(s.getBoundingClientRect().width * 10) / 10, cs.color, cs.strokeWidth, getComputedStyle(s.querySelector("path")).vectorEffect, s.getAttribute("aria-hidden")]; });
   const seat = document.querySelector(".seats__list .icon");
   return {
     shown: getComputedStyle(t).display !== "none" && r.height > 0,

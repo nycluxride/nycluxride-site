@@ -1124,7 +1124,7 @@ await test("handler: a typed gratuity that is not 1 to 999999 whole dollars is t
   setEnv(LIVE);
   const flat = flatAt("suv", "jfk").total;
   const top = Math.floor((99999999 - flat) / 100);
-  assert.deepEqual(ERRORS.tip_amount, { field: "tip_amount", text: "Type the gratuity in whole dollars, or choose None." });
+  assert.deepEqual(ERRORS.tip_amount, { field: "tip_amount", text: "Type the tip in whole dollars, or choose None." });
   for (const tip_amount of ["", "0", "1000000", "40.5", "40.00", "$40", "-1", "abc"]) {
     for (const action of ["options", "quote", "pay"]) assert.deepEqual(await readJson(await post({ ...STRIPE_JFK, tip: "custom", tip_amount, action }), 422), { kind: "invalid", code: "tip_amount", field: "tip_amount", text: ERRORS.tip_amount.text }, `${action} ${tip_amount}`);
     assertRedirect(await formPost({ ...STRIPE_JFK, tip: "custom", tip_amount }), "/book#e-tip_amount");

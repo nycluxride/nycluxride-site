@@ -331,8 +331,8 @@ for (const route of ["/faq", "/fleet", "/"]) {
     assert.ok(r.text > 800, `only ${r.text} chars of text`);
   });
   if (route === "/faq") {
-    check(`/faq: 26 native details elements render in main without javascript, the pets and Canada questions among them`, () => {
-      assert.equal(r.details, 26);
+    check(`/faq: 27 native details elements render in main without javascript, the pets and Canada questions among them`, () => {
+      assert.equal(r.details, 27);
     });
     const answers = await p.evaluate(() => document.body.textContent);
     check(`/faq: answers are in the static html, not javascript`, () => {
@@ -572,7 +572,7 @@ await wide.goto(`${base}/`, { waitUntil: "load" });
 await wide.evaluate(() => document.fonts.ready);
 const w1 = await heroBoxes(wide);
 check("/: at 1440x900 the framed hero photo sits right of the headline, ends with the booking bar and starts under a header painted the same cream as the hero that shows Book a car, and Book your ride is in the first screen", () => {
-  assert.ok(w1.form, "no form#book-form alone in .hero__book right after the two promises");
+  assert.ok(w1.form, "no form#book-form alone in .hero__book right after the promises");
   assert.ok(w1.photo.left >= w1.h1.right + 32 && Math.abs(w1.photo.right - w1.bar.right) <= 0.5, `photo ${w1.photo.left} to ${w1.photo.right}, headline ends at ${w1.h1.right}, bar ends at ${w1.bar.right}`);
   assert.ok(w1.photo.top >= w1.header.bottom && w1.photo.bottom <= w1.bar.top, `photo ${w1.photo.top} to ${w1.photo.bottom}, header ends at ${w1.header.bottom}, bar starts at ${w1.bar.top}`);
   assert.equal(w1.mask, "none");

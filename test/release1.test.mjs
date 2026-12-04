@@ -44,7 +44,7 @@ check("index.html: the title, description and H1 all say airport transfers and c
   const desc = doc.querySelector('meta[name="description"]').getAttribute("content");
   const h1 = norm(doc.querySelector("main h1").textContent);
   assert.equal(title, "NYC Luxury Airport and Chauffeur Service | NYC LUX RIDE");
-  assert.equal(desc, "Luxury airport transfers and chauffeur service in New York City. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and cars by the hour.");
+  assert.equal(desc, "Luxury airport transfers and chauffeur service in NYC. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and hourly rides. We help with extra luggage.");
   assert.equal(h1, "NYC luxury airport transfers and chauffeur service. Travel in First Class");
   assert.deepEqual([doc.querySelector('meta[property="og:title"]').getAttribute("content"), doc.querySelector('meta[property="og:description"]').getAttribute("content")], [title, desc]);
   assert.ok(title.length <= 59 && desc.length <= 154, `${title.length} ${desc.length}`);

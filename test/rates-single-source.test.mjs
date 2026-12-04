@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { DISTANCE_RATES, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS, AIRPORT_TOTALS, CLASSES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, VEHICLES } from "../api/_rates.mjs";
-import { POLICY } from "../api/_copy.mjs";
+import { POLICY, TIP_SHARE } from "../api/_copy.mjs";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const RATES = "rates.html";
@@ -32,6 +32,7 @@ const PET_PRICES = [`$${SMALL_DOG_CENTS / 100} per dog`, `$${LARGE_DOG_CENTS / 1
 const PET_PAGE = "pet-friendly-car-service-nyc.html";
 const PET_PAGE_PRICES = [`$${SMALL_DOG_CENTS / 100} per small dog`, `$${LARGE_DOG_CENTS / 100} per large dog`];
 const CANCEL_PAGES = ["faq.html", "terms-of-service.html", "card-authorization.html", "schedule.html", "book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
+const TIP_SHARES = Object.values(TIP_SHARE);
 const SEAT_FORM = /\$\s*(\d+(?:[.,]\d+)*)\s*(?:per|a)\s+seat/gi;
 const RATE_ANCHORS = ["airport", "jfk", "ewr", "teb", "lga", "airport-total", "hourly", "executive-sedan", "electric-class", "airport-sedan", "airport-electric", "business-suv", "business-premium-suv", "first-class", "luxury-sprinter", "add-ons", "policies", "waiting", "cancellation", "no-show", "changes"];
 
@@ -98,7 +99,7 @@ const pages = new Map(FILES.map((f) => [f, read(f)]));
 
 for (const [file, p] of pages) {
   if (file === RATES) continue;
-  const allowed = [...(ALLOWED[file] || []), ...(file === PET_CARD ? PET_PRICES : []), ...(file === PET_PAGE ? PET_PAGE_PRICES : []), ...(CANCEL_PAGES.includes(file) ? [POLICY.cancel] : [])];
+  const allowed = [...(ALLOWED[file] || []), ...(file === PET_CARD ? PET_PRICES : []), ...(file === PET_PAGE ? PET_PAGE_PRICES : []), ...(CANCEL_PAGES.includes(file) ? [POLICY.cancel] : []), ...TIP_SHARES];
 
   check(`${file}: no NYC LUX RIDE price in text, title, attributes or json-ld apart from the child seat price written ${SEAT_PRICE}${file === PET_CARD ? ` and the pets card prices ${PET_PRICES.join(" and ")}` : ""}${file === PET_PAGE ? ` and the dog prices ${PET_PAGE_PRICES.join(" and ")}` : ""}${CANCEL_PAGES.includes(file) ? ", and the cancellation charges only inside POLICY.cancel word for word" : ""}`, () => {
     const hits = [];
@@ -265,7 +266,7 @@ check(`the cancellation charges appear outside the rates page only on ${CANCEL_P
     const p = pages.get(file);
     const text = [p.text, JSON.stringify(p.ld)].join(" ");
     assert.ok(p.text.includes(POLICY.cancel), `${file} does not show POLICY.cancel`);
-    const left = text.split(POLICY.cancel).join(" ");
+    const left = [POLICY.cancel, ...TIP_SHARES].reduce((t, x) => t.split(x).join(" "), text);
     assert.doesNotMatch(left, /\d\s*%/, `${file}: a percent outside POLICY.cancel`);
   }
 });

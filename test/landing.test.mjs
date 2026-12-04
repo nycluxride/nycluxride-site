@@ -267,8 +267,8 @@ check("index.html: under the H1 the two lines read Professional, Luxury, Reliabl
     ["hero__tags hero__tags--svc", "list", [["LI", "Airport Transfers"], ["LI", "Hourly Service"], ["LI", "Corporate Travel"]]],
   ]);
   assert.equal(h1.nextElementSibling, lists[0], "the first line does not follow the H1");
-  assert.equal(lists[1].nextElementSibling, hero.querySelector(":scope > ul.hero__promise"), "the two promises do not follow the second line");
-  assert.equal(lists[1].nextElementSibling.nextElementSibling, hero.querySelector(":scope > div.hero__book"), "the booking card does not follow the two promises");
+  assert.equal(lists[1].nextElementSibling, hero.querySelector(":scope > ul.hero__promise"), "the promises do not follow the second line");
+  assert.equal(lists[1].nextElementSibling.nextElementSibling, hero.querySelector(":scope > div.hero__book"), "the booking card does not follow the promises");
   assert.equal(hero.querySelectorAll(".hero__lede, .eyebrow").length, 0, "the hero still has a lede or an eyebrow");
 });
 

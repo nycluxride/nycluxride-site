@@ -3,6 +3,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { TIP_SHARE } from "../api/_copy.mjs";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const read = (f) => readFileSync(join(ROOT, f), "utf8");
@@ -28,6 +29,8 @@ const ITEMS = {
   pricing: ["M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3.5", "Transparent pricing", "You see the total before you pay."],
 };
 const FOUR = ["licensed", "chauffeurs", "payments", "pricing"];
+const OFFER = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", "We help with extra luggage"];
+const OFFER_PAGE = "index.html";
 const PAGES = {
   "index.html": FOUR,
   "book.html": FOUR,
@@ -74,7 +77,7 @@ for (const [file, keys] of Object.entries(PAGES)) {
   check(`${file}: one section.trust labelled by its h2, ${keys.length} list items, each a gold ring with an aria-hidden line icon, a short title and one line`, () => {
     assert.equal(doc.querySelectorAll("section.trust").length, 1);
     assert.equal(trust.getAttribute("aria-labelledby"), "trust-h");
-    assert.deepEqual([...trust.children].map((c) => `${c.tagName.toLowerCase()}.${c.className}`), ["h2.trust__h", "ul.trust__list"]);
+    assert.deepEqual([...trust.children].map((c) => `${c.tagName.toLowerCase()}.${c.className}`), ["h2.trust__h", "ul.trust__list", ...(file === OFFER_PAGE ? ["ul.trust__more"] : [])]);
     assert.equal(norm(trust.querySelector(":scope > h2#trust-h").textContent), TITLE);
     const list = trust.querySelector(":scope > ul.trust__list");
     assert.equal(list.getAttribute("role"), "list");
@@ -92,6 +95,14 @@ for (const [file, keys] of Object.entries(PAGES)) {
     const got = [...trust.querySelectorAll("ul.trust__list > li")].map((li) => [li.querySelector("path").getAttribute("d"), norm(li.querySelector(".trust__n").textContent), norm(li.querySelector(".trust__s").textContent)]);
     assert.deepEqual(got, keys.map((k) => ITEMS[k]));
   });
+
+  if (file === OFFER_PAGE)
+    check(`${file}: under the four items, the owner's five points in a few plain words, each with an aria-hidden check icon: ${OFFER.join(", ")}`, () => {
+      const more = trust.querySelector(":scope > ul.trust__more");
+      assert.equal(more.getAttribute("role"), "list");
+      assert.deepEqual([...more.children].map((li) => norm(li.textContent)), OFFER);
+      for (const li of more.children) assert.deepEqual([...li.children].map((c) => [c.tagName.toLowerCase(), c.getAttribute("class"), c.getAttribute("aria-hidden"), c.querySelector("use")?.getAttribute("href")]), [["svg", "icon", "true", "#i-check"]]);
+    });
 
   check(`${file}: the copy has no question mark, ampersand, dash other than the TLC-licensed hyphen, semicolon, hidden fees or round the clock promise`, () => {
     const text = norm(trust.textContent);
@@ -153,11 +164,16 @@ for (const [file, keys] of Object.entries(PAGES)) {
   });
 }
 
-check("the six sections are the same markup, less the items a page leaves out", () => {
+check("the six sections are the same markup, less the items a page leaves out and the five points only the homepage shows", () => {
   const full = sections["index.html"];
   for (const [file, keys] of Object.entries(PAGES)) {
     const doc = new JSDOM(full).window.document;
-    [...doc.querySelectorAll("li")].forEach((li, i) => { if (!keys.includes(FOUR[i])) { li.nextSibling?.remove(); li.remove(); } });
+    const more = doc.querySelector("ul.trust__more");
+    if (file !== OFFER_PAGE) {
+      more.nextSibling.remove();
+      more.remove();
+    }
+    [...doc.querySelectorAll("ul.trust__list > li")].forEach((li, i) => { if (!keys.includes(FOUR[i])) { li.nextSibling?.remove(); li.remove(); } });
     assert.equal(sections[file], doc.querySelector("section").outerHTML, file);
   }
 });

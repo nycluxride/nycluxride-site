@@ -538,7 +538,7 @@ await test("one way trip, live: both emails' headers, the whole plain text and t
   const pay = ["Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", "Sun, Nov 8, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.", ""];
   const change = ["Free cancellation up to 24 hours before pickup. Under 24 hours, the charge is 25% of the price. Under 12 hours, it's 50%. Under 2 hours, it's the full price.", "", "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference 83558982.", "WhatsApp: https://wa.me/16467750556", "Terms of service: https://www.nycluxride.com/terms-of-service", "Cancellation, no-show and waiting terms: https://www.nycluxride.com/rates#policies"];
   assert.equal(change[0], POLICY.cancel);
-  assert.equal(customer.text, [`Your ride is booked`, "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", ...trip, "Your payment", ...pay.slice(0, -2), ...steps.slice(0, 1), ...steps.slice(1), ...change, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
+  assert.equal(customer.text, [`Your ride is booked`, "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", ...trip, "Your payment", ...pay.slice(0, -2), MAIL.tip, "", ...steps.slice(0, 1), ...steps.slice(1), ...change, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
   assert.equal(owner.text, ["New booking 83558982", "", "Customer", "Name: Ana Lopez", "Email: ana.lopez@example.com", "Phone: +1 212 555 0100", "Preferred contact: WhatsApp", "", "Trip", ...trip, "Payment", ...pay, `Open the payment in Stripe: https://dashboard.stripe.com/payments/${session.payment_intent}`, "", "What the customer email says", ...steps.slice(1), ...change, ""].join("\n"));
   const doc = checkHtml(customer);
   assert.deepEqual([...doc.querySelectorAll("h2")].map((h) => h.textContent), ["Your trip", "Your payment", "What happens next", "Where to meet your chauffeur"]);
@@ -577,10 +577,11 @@ await test("both emails show the price as the site does (owner change 2): one Se
     for (const letter of bookingLetters(session, SETTINGS)) {
       const at = `${letter.kind} ${fix.metadata.service} ${m.date}`;
       const text = sectionOf(letter.text, letter.kind === "owner" ? "Payment" : "Your payment");
-      assert.deepEqual(text.slice(0, -1), want.map(([label, value]) => `${label}: ${value}`), at);
+      const lines = letter.kind === "owner" ? want : want.map(([label, value]) => [label.replace(/^Gratuity for your chauffeur/, "Tip"), value]);
+      assert.deepEqual(text.slice(0, -1), lines.map(([label, value]) => `${label}: ${value}`), at);
       assert.equal(text.at(-1), `Paid: ${money(session.amount_total)}`, at);
       const table = tripTable(new JSDOM(letter.html).window.document).find(([h]) => h === (letter.kind === "owner" ? "Payment" : "Your payment"))[1];
-      assert.deepEqual(table, [...want, ["Paid", money(session.amount_total)]], at);
+      assert.deepEqual(table, [...lines, ["Paid", money(session.amount_total)]], at);
       assert.doesNotMatch(`${letter.text}\n${letter.html}`, /NYC sales tax|Black Car Fund|Taxes and fees|Tolls and airport fees:|>Tolls and airport fees<|workers' compensation/, at);
     }
   }
@@ -593,7 +594,7 @@ await test("round trip with meet and greet, the sign name, notes and someone els
   assert.equal(customer.subject, "[TEST] Booked: Thu Nov 12, 7:30 AM, JFK to 350 5th Ave, return Sun Nov 15, 6:00 PM, ref 83558982");
   assert.equal(owner.subject, "[TEST] New booking 83558982: Thu Nov 12, 7:30 AM, Business Premium SUV, JFK to 350 5th Ave, return Sun Nov 15, 6:00 PM");
   assert.deepEqual(sectionOf(customer.text, "Your trip"), ["Reference: 83558982", "Trip: Round trip", "Pickup: John F. Kennedy (JFK), Terminal 4", "Drop-off: 350 5th Ave, New York, NY 10118", "Date: Thu, Nov 12, 2026", "Time: 7:30 AM, New York time", "Return: Sun, Nov 15, 2026, 6:00 PM, New York time, from 350 5th Ave, New York, NY 10118", "Passengers: 3", "Vehicle: Business Premium SUV", "Flight: DL 401", "Meet and greet: Yes", "Name for the sign: Ortiz Party", "Notes for the chauffeur: Infant seat, please", "  Two large cases"]);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $398.40", "Service fee: $47.80", "Meet and greet: $25.00", "Gratuity for your chauffeur (15%): $59.76", "Paid: $530.96"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $398.40", "Service fee: $47.80", "Meet and greet: $25.00", "Tip (15%): $59.76", "Paid: $530.96"]);
   assert.deepEqual(sectionOf(customer.text, "Where to meet your chauffeur"), [`Ride out: ${MAIL.where.insideOther} ${MAIL.day.tracked} ${MAIL.where.landing}`, `Return ride: ${fill(MAIL.where.returnAddress, { place: MANHATTAN })}`]);
   assert.ok(customer.text.includes("\nRide out: Your chauffeur waits inside the terminal near baggage claim with a name sign and takes their bags. We track your flight. You get 45 minutes of free waiting after a domestic landing and 60 minutes after an international landing.\nReturn ride: Your chauffeur comes to 350 5th Ave, New York, NY 10118.\n"));
   assert.ok(!customer.text.includes("comes to the pickup address"), "the return pickup is named, never the pickup address of the ride out at JFK");
@@ -682,7 +683,7 @@ await test("hourly booking: the hours, the vehicle model, the typed gratuity, th
   assert.equal(customer.subject, "Booked: Tue Dec 1, 2:00 PM, 4 hours from 1 Main Street, ref 83558982");
   assert.equal(owner.subject, "New booking 83558982: Tue Dec 1, 2:00 PM, Business Premium SUV, 4 hours from 1 Main Street");
   assert.deepEqual(sectionOf(customer.text, "Your trip"), ["Reference: 83558982", "Trip: By the hour, 4 hours", "Pickup: 1 Main Street, Brooklyn, NY 11201", "Date: Tue, Dec 1, 2026", "Time: 2:00 PM, New York time", "Passengers: 1", "Vehicle: Cadillac Escalade ESV (Business Premium SUV)", "Notes for the chauffeur: A toddler seat, please"]);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare, 4 hours: $420.00", "Service fee: $50.40", "Gratuity for your chauffeur: $40.00", "Paid: $510.40"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare, 4 hours: $420.00", "Service fee: $50.40", "Tip: $40.00", "Paid: $510.40"]);
   assert.ok(customer.text.includes(`\n${NOTES.hourly}\n`));
   assert.ok(customer.text.includes("\nWhere to meet your chauffeur\nYour chauffeur comes to the pickup address. The same car and chauffeur stay with you for the hours you booked. If your day might run long, message us an hour ahead so we can keep the car for you.\n"));
   assert.doesNotMatch(customer.text, /Drop-off|Stop 1|Tolls:|Tolls and airport fees:/);
@@ -756,7 +757,7 @@ await test("airport trip from New Jersey: priced at True North minus $10 with no
   assert.equal(customer.subject, "[TEST] Booked: Fri Nov 20, 5:15 AM, Secaucus to Newark Liberty (EWR), ref 83558982");
   assert.equal(owner.subject, "[TEST] New booking 83558982: Fri Nov 20, 5:15 AM, Executive Sedan, Secaucus to Newark Liberty (EWR)");
   assert.deepEqual(sectionOf(customer.text, "Your trip"), ["Reference: 83558982", "Trip: One way", "Pickup: Secaucus, NJ 07094", "Drop-off: Newark Liberty (EWR)", "Date: Fri, Nov 20, 2026", "Time: 5:15 AM, New York time", "Passengers: 2", "Vehicle: Executive Sedan"]);
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $127.23", "Service fee: $15.27", "Gratuity for your chauffeur (20%): $25.45", "Paid: $167.95"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $127.23", "Service fee: $15.27", "Tip (20%): $25.45", "Paid: $167.95"]);
   assert.equal(12723 + 1527, 12500 + 250 * 7);
   assert.ok(customer.text.includes(`\n${NOTES.flatTolled}\n\n${POLICY.later.airport}\n`));
   assert.ok(!customer.text.includes(POLICY.later.outside));
@@ -777,7 +778,7 @@ await test("the same New Jersey trip in the Electric Class: the subject, the veh
   const [customer, owner] = bookingLetters(session, SETTINGS);
   assert.ok(owner.subject.endsWith(", Electric Class, Secaucus to Newark Liberty (EWR)"), owner.subject);
   assert.equal(sectionOf(customer.text, "Your trip").at(-1), "Vehicle: Electric Class");
-  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $203.13", "Service fee: $24.38", "Gratuity for your chauffeur (20%): $40.63", "Paid: $268.14"]);
+  assert.deepEqual(sectionOf(customer.text, "Your payment"), ["Fare: $203.13", "Service fee: $24.38", "Tip (20%): $40.63", "Paid: $268.14"]);
   assert.ok(owner.text.includes(" AM. Electric Class, 9.0 miles and 18 min.\n") && !customer.text.includes(" AM. Electric Class, 9.0 miles and 18 min.\n"), "the receipt summary is in the owner email only");
   const doc = checkHtml(customer);
   assert.equal(tripTable(doc)[0][1].find(([label]) => label === "Vehicle")[1], "Electric Class");
@@ -936,7 +937,7 @@ await test("once the pickup, and the return when there is one, has passed, the c
   assert.ok(before.text.includes("\nWhat happens next\n") && ownerBefore.text.includes(`\n${MAIL.ownerNext}\n`));
   const [customer, owner] = bookingLetters(session, SETTINGS, pickup);
   assert.deepEqual([customer.subject, owner.subject], [before.subject, ownerBefore.subject]);
-  assert.equal(customer.text, ["Your ride is booked", "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", "Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", "", "Your payment", "Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
+  assert.equal(customer.text, ["Your ride is booked", "", "Sun, Nov 8, 10:00 AM from 253 West 72nd Street. Reference 83558982.", "", "Your trip", "Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", "", "Your payment", "Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", MAIL.tip, "", "NYC LUX RIDE", "+1 (646) 775-0556", "https://www.nycluxride.com", ""].join("\n"));
   const doc = checkHtml(customer);
   assert.deepEqual([...doc.querySelectorAll("h2")].map((h) => h.textContent), ["Your trip", "Your payment"]);
   assert.equal(doc.querySelectorAll("ol, ul").length, 0);
@@ -957,7 +958,7 @@ await test("once the pickup, and the return when there is one, has passed, the c
   assert.deepEqual(await settled(), ["sent"]);
   const [mailed, notice] = delivered().map((m) => m.mail);
   assert.equal(mailed.headers.get("subject"), "[TEST] Booked: Sun Jan 4, 10:00 AM, 253 West 72nd Street to Newark Liberty (EWR), ref 83558982");
-  assert.ok(mailed.text.includes("\nDate: Sun, Jan 4, 2026\n") && mailed.text.endsWith(`\n${POLICY.later.airport}\n\nNYC LUX RIDE\n+1 (646) 775-0556\nhttps://www.nycluxride.com\n`) && notice.text.includes("\nSun, Jan 4, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.\n"));
+  assert.ok(mailed.text.includes("\nDate: Sun, Jan 4, 2026\n") && mailed.text.endsWith(`\n${POLICY.later.airport}\n\n${MAIL.tip}\n\nNYC LUX RIDE\n+1 (646) 775-0556\nhttps://www.nycluxride.com\n`) && notice.text.includes("\nSun, Jan 4, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.\n"));
   assert.ok(!mailed.text.includes("What happens next") && !notice.text.includes(MAIL.ownerNext));
 });
 
@@ -1155,11 +1156,12 @@ await test("a paid booking with child seats from the booking form names the seat
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes("\nPassengers: 3\nVehicle: Business SUV\n"), letter.kind);
     assert.ok(letter.text.includes("\nChild seats: 1 infant seat and 2 booster seats\n"), letter.kind);
-    assert.deepEqual(sectionOf(letter.text, letter.kind === "customer" ? "Your payment" : "Payment"), pay, letter.kind);
+    const lines = letter.kind === "customer" ? pay.map((line) => line.replace(/^Gratuity for your chauffeur/, "Tip")) : pay;
+    assert.deepEqual(sectionOf(letter.text, letter.kind === "customer" ? "Your payment" : "Payment"), lines, letter.kind);
     const doc = checkHtml(letter, letter.kind === "owner" ? { stripeLink: `https://dashboard.stripe.com/test/payments/${session.payment_intent}` } : {});
     const tables = Object.fromEntries(tripTable(doc));
     assert.deepEqual(tables[letter.kind === "customer" ? "Your trip" : "Trip"].find(([label]) => label === "Child seats"), ["Child seats", "1 infant seat and 2 booster seats"], letter.kind);
-    assert.deepEqual(tables[letter.kind === "customer" ? "Your payment" : "Payment"], pay.map((line) => line.split(": ")), letter.kind);
+    assert.deepEqual(tables[letter.kind === "customer" ? "Your payment" : "Payment"], lines.map((line) => line.split(": ")), letter.kind);
   }
   assert.equal(receipt(session.metadata, readSettings({}), undefined).lines.reduce((sum, line) => sum + line.cents, 0), session.amount_total);
   const one = bookingLetters(paid(ONE_WAY, { metadata: { seats_cents: "2000", child_seats: "1", toddler_seats: "1" } }), SETTINGS)[0];
@@ -1176,13 +1178,14 @@ await test("a paid booking with pets names them in a Pets row right after the Ch
   const pay = ["Fare: $153.79", "Service fee: $18.45", "Tolls: $12.76", "Meet and greet: $25.00", "Child seats (3 x $20.00): $60.00", "Small dog (1 x $20.00): $20.00", "Large dog (2 x $45.00): $90.00", "Gratuity for your chauffeur (15%): $23.07", "Paid: $403.07"];
   for (const letter of [customer, owner]) {
     assert.ok(letter.text.includes("\nChild seats: 1 infant seat and 2 booster seats\nPets: 1 small dog and 2 large dogs\n"), letter.kind);
-    assert.deepEqual(sectionOf(letter.text, letter.kind === "customer" ? "Your payment" : "Payment"), pay, letter.kind);
+    const lines = letter.kind === "customer" ? pay.map((line) => line.replace(/^Gratuity for your chauffeur/, "Tip")) : pay;
+    assert.deepEqual(sectionOf(letter.text, letter.kind === "customer" ? "Your payment" : "Payment"), lines, letter.kind);
     const doc = checkHtml(letter, letter.kind === "owner" ? { stripeLink: `https://dashboard.stripe.com/test/payments/${session.payment_intent}` } : {});
     const tables = Object.fromEntries(tripTable(doc));
     const rows = tables[letter.kind === "customer" ? "Your trip" : "Trip"];
     const at = rows.findIndex(([label]) => label === "Child seats");
     assert.deepEqual(rows[at + 1], ["Pets", "1 small dog and 2 large dogs"], letter.kind);
-    assert.deepEqual(tables[letter.kind === "customer" ? "Your payment" : "Payment"], pay.map((line) => line.split(": ")), letter.kind);
+    assert.deepEqual(tables[letter.kind === "customer" ? "Your payment" : "Payment"], lines.map((line) => line.split(": ")), letter.kind);
   }
   assert.equal(receipt(session.metadata, readSettings({}), undefined).lines.reduce((sum, line) => sum + line.cents, 0), session.amount_total);
   const one = bookingLetters(paid(ONE_WAY, { metadata: { dogs: "1 large 4500" } }), SETTINGS)[0];
