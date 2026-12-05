@@ -848,7 +848,7 @@ await check("S26 a Sprinter Book link with no pickup time fills in a pickup at l
   }
 });
 
-await check("S27 at 320 and 390 the bar under the cards keeps Email to reserve with the trip while the Sprinter notice is on, like every other request, with its line readable and no sideways scroll, it goes back to the price bar once another car is chosen, and Change the date in the notice opens the calendar on the first Sprinter day", async () => {
+await check("S27 at 320 and 390 the bar under the cards keeps Email us with the trip while the Sprinter notice is on, like every other request, with its line readable and no sideways scroll, it goes back to the price bar once another car is chosen, and Change the date in the notice opens the calendar on the first Sprinter day", async () => {
   for (const width of [320, 390]) {
     const p = await open(soonUrl(slotAt(Date.now() + SOON_MS)), { width, height: 800 });
     await view(p);
@@ -860,7 +860,7 @@ await check("S27 at 320 and 390 the bar under the cards keeps Email to reserve w
       const r = document.getElementById("bk-bar-mail").getBoundingClientRect(), q = document.getElementById("bk-bar-q").getBoundingClientRect();
       return [document.getElementById("bk-bar").classList.contains("is-q"), document.getElementById("bk-bar-q").textContent, document.getElementById("bk-bar-mail").textContent, r.bottom <= innerHeight, r.right <= innerWidth, r.height >= 44, q.width >= 100, document.getElementById("bk-bar-mail").getAttribute("href") === document.getElementById("q-mail").getAttribute("href"), [...document.querySelectorAll("#bk-bar button")].filter((b) => b.checkVisibility()).length, document.documentElement.scrollWidth - document.documentElement.clientWidth];
     });
-    assert.deepEqual(await bar(), [true, "Book a Sprinter 3 hours ahead", "Email to reserve", true, true, true, true, true, 0, 0], String(width));
+    assert.deepEqual(await bar(), [true, "Book a Sprinter 3 hours ahead", "Email us", true, true, true, true, true, 0, 0], String(width));
     assert.match(decodeURIComponent(await p.getAttribute("#bk-bar-mail", "href")), /Limo Sprinter/, "the email carries the trip with its Sprinter");
     await p.click('label[for="bk-c-suv"]');
     await priceShown(p);

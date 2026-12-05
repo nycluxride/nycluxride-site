@@ -13,6 +13,7 @@ import {
   TIP_PERCENTS,
   percentCents,
   MEET_AND_GREET,
+  MEET_AND_GREET_SPRINTER,
   CHILD_SEAT_CENTS,
   SMALL_DOG_CENTS,
   LARGE_DOG_CENTS,
@@ -313,8 +314,8 @@ test("the #business-suv seats, range and three hour range match the suv- entries
 
 const facts = Object.fromEntries([...page.querySelectorAll("#add-ons dl.facts dt")].map((dt) => [squash(dt), squash(dt.nextElementSibling)]));
 
-test("meet and greet equals MEET_AND_GREET", () => {
-  assert.deepEqual(cents(facts["Meet and greet"] || ""), [MEET_AND_GREET]);
+test("meet and greet equals MEET_AND_GREET, or MEET_AND_GREET_SPRINTER in a Sprinter", () => {
+  assert.deepEqual(cents(facts["Meet and greet"] || ""), [MEET_AND_GREET, MEET_AND_GREET_SPRINTER]);
 });
 
 test("child seats equal CHILD_SEAT_CENTS per seat, charged once per booking and also once on a round trip, and the add-on links the car seat page", () => {
@@ -465,7 +466,7 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   const nodes = [...page.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []);
   const catalog = nodes.find((n) => n["@type"] === "OfferCatalog");
   assert.ok(catalog, "rates.html has no OfferCatalog");
-  const known = new Set([...Object.values(AIRPORT_TOTALS).flatMap((byAirport) => Object.values(byAirport)), ...sprinters.map(([, v]) => v.hourly), ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls !== "sprinter").map((k) => VEHICLES[k].hourly), ...Object.values(ROUTE_CAPS.hudson.totals), ...Object.values(AIRPORT_PAIRS["ewr-jfk"]), ...Object.keys(AIRPORT_PAIRS["ewr-jfk"]).map(pairShown), ...CAR_KEYS.flatMap((cls) => AIRPORT_PLACES.map((airport) => shownAt(cls, airport))), MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS]);
+  const known = new Set([...Object.values(AIRPORT_TOTALS).flatMap((byAirport) => Object.values(byAirport)), ...sprinters.map(([, v]) => v.hourly), ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls !== "sprinter").map((k) => VEHICLES[k].hourly), ...Object.values(ROUTE_CAPS.hudson.totals), ...Object.values(AIRPORT_PAIRS["ewr-jfk"]), ...Object.keys(AIRPORT_PAIRS["ewr-jfk"]).map(pairShown), ...CAR_KEYS.flatMap((cls) => AIRPORT_PLACES.map((airport) => shownAt(cls, airport))), MEET_AND_GREET, MEET_AND_GREET_SPRINTER, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS]);
   const unknown = [];
   assert.deepEqual(catalog.itemListElement.filter((o) => o.name === "Child seat").map((o) => [Number(o.price) * 100, Number(o.priceSpecification.price) * 100]), [[CHILD_SEAT_CENTS, CHILD_SEAT_CENTS]]);
   assert.deepEqual(catalog.itemListElement.filter((o) => / dog$/.test(o.name)).map((o) => [o.name, Number(o.price) * 100, Number(o.priceSpecification.price) * 100, "valueAddedTaxIncluded" in o.priceSpecification, o.url]), [["Small dog", SMALL_DOG_CENTS, SMALL_DOG_CENTS, false, "https://www.nycluxride.com/rates#add-ons"], ["Large dog", LARGE_DOG_CENTS, LARGE_DOG_CENTS, false, "https://www.nycluxride.com/rates#add-ons"]]);

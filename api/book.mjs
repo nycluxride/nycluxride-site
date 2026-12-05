@@ -1,4 +1,4 @@
-import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, MEET_AND_GREET, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
+import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, meetCents, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
 import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money } from "./_trip.mjs";
@@ -141,7 +141,7 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
     tips: TIP_PERCENTS,
     tip_custom: TIP_RANGE,
     meet: trip.meetOffered,
-    meet_cents: trip.meetOffered ? MEET_AND_GREET : null,
+    meet_cents: trip.meetOffered ? meetCents(trip.class) : null,
     seat_cents: CHILD_SEAT_CENTS,
     small_dog_cents: SMALL_DOG_CENTS,
     large_dog_cents: LARGE_DOG_CENTS,

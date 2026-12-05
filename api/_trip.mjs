@@ -46,7 +46,7 @@ import {
   TIP_PERCENTS,
   TIP_CUSTOM,
   percentCents,
-  MEET_AND_GREET,
+  meetCents,
   CHILD_SEAT_CENTS,
   CHILD_SEATS,
   CHILD_SEAT_LIMITS,
@@ -996,7 +996,7 @@ export function priceTrip(input, settings) {
   const fee = hourly ? time.fee : sum("fee");
   const tolls = hourly ? 0 : sum("tolls");
   const estimate = tollsIn(trip) ? trip.legs.reduce((total, item, i) => total + (item.flat ? 0 : legs[i].tolls), 0) : null;
-  const meet = trip.meet ? MEET_AND_GREET : 0;
+  const meet = trip.meet ? meetCents(trip.class) : 0;
   const seatCount = seatTotal(trip);
   const seats = seatCount * CHILD_SEAT_CENTS;
   const dogCount = dogCounts(trip);

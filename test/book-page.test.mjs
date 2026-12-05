@@ -370,8 +370,8 @@ check("an all-in note stays in view and Electric Class never invites a request p
   assert.ok(PAY.includes('"electric-range":["Too far for an electric car","Choose another car"]'));
   assert.equal(HEADINGS.range, "Too far for an electric car");
   assert.ok(PAY.includes('let er=r=="electric-range";$("q-body").hidden=r=="too-many-bags"&&!!y||er;[N("go"),N("bar")].map(x=>tg(x,"is-far",er));'));
-  assert.ok(SHEETS.includes("#bk-go.is-far :is(.bk-alt__h,.bk-alt),.bk-bar.is-far>#bk-bar-mail{display:none}"));
-  assert.ok($("bk-go").querySelector(".bk-alt #q-mail") && $("bk-go").querySelector(".bk-alt__h"));
+  assert.ok(SHEETS.includes("#bk-go.is-far .bk-alt,.bk-bar.is-far>#bk-bar-mail{display:none}"));
+  assert.ok($("bk-go").querySelector(".bk-alt #q-mail") && !$("bk-go").querySelector(".bk-alt__h"));
 });
 
 check("the busy line: the price box shows the server's busy line of the chosen class, the two SUVs line for a Sprinter under SPRINTER_BUSY_HOURS and the Escalade line for First Class under FIRST_BUSY_HOURS, from an empty hidden #price-busy on every booking form, and no Sprinter is a request", () => {

@@ -24,7 +24,7 @@ export const TIP_SHARE = { field: "100% goes to your chauffeur", paid: "100% of 
 
 export const HEADINGS = {
   price: "Get a price for this trip",
-  phone: "Reserve this trip by email or WhatsApp",
+  phone: "Ask us about this trip",
   sprinter: `Book a Sprinter ${SPRINTER_NOTICE_HOURS} hours ahead`,
   first: `Book ${CLASSES.first.name} ${NOTICE_MINUTES.first} minutes ahead`,
   bags: "Too many bags for this car",
@@ -45,7 +45,7 @@ export const REASONS = {
   "canada-province": { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." },
   "outside-city": { group: "price", text: "For this address, we'll send you a price." },
   "outside-hourly": { group: "price", text: "For this pickup, we'll send you a price." },
-  "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us to book." },
+  "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us." },
   seats: { group: "phone", text: "This car doesn't seat that many people. Choose a larger car, or send us the trip for a price." },
   "too-many-bags": { group: "bags", text: "Choose a bigger car to see its price and book online." },
   "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },

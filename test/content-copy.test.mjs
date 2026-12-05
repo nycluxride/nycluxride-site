@@ -107,7 +107,7 @@ const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143
 const RATES_LEDE = "Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
 const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
-  "Meet and greet": "Inside the terminal with a name sign, $25 charged at booking, plus any airport parking charged after the ride",
+  "Meet and greet": "Inside the terminal with a name sign, $25, or $80 in a Sprinter, charged at booking, plus any airport parking charged after the ride",
   Tip: "Optional, and 100% goes to your chauffeur. Choose 10%, 15%, 20% or 25% of the fare, or your own amount, before you pay",
   "Tolls and airport fees": "Included on airport rides to or from New York City and on other one-way trips. On hourly trips, they are charged to your card after the ride",
   "Service fee": "12% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking",

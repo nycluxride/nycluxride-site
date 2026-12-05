@@ -305,6 +305,8 @@ export const PRICE_LIMITS = { air: [9000, 100000], electric: [9000, 100000], spr
 export const MAX_STOPS = 2;
 export const percentCents = (cents, percent) => Math.round((cents * Math.round(Number(percent) * 10000)) / 1000000);
 export const MEET_AND_GREET = 2500;
+export const MEET_AND_GREET_SPRINTER = 8000;
+export const meetCents = (cls) => (cls === "sprinter" ? MEET_AND_GREET_SPRINTER : MEET_AND_GREET);
 export const CHILD_SEAT_CENTS = 2000;
 export const SMALL_DOG_CENTS = 2000;
 export const LARGE_DOG_CENTS = 4500;

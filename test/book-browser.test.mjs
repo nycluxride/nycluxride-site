@@ -695,7 +695,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(await page.$$eval("#bk-tip-opts input", (l) => l.map((x) => x.value)), ["0", "custom", ...TIP_PERCENTS.filter(Boolean).sort((a, b) => b - a).map(String)]);
     assert.deepEqual(await page.$$eval("#bk-tip-opts input", (l) => l.filter((x) => x.checked).map((x) => x.value)), [String(TIP_DEFAULT)], "the gratuity opens on None (owner request)");
     assert.deepEqual([await page.isVisible("#bk-bar-go"), await page.isEnabled("#bk-bar-go"), await page.isVisible("#bk-next"), await page.isVisible("#bk-submit"), await page.isVisible("#bk-tip"), await page.isVisible("#bk-meet-f")], [true, true, true, false, true, true], "step 2 shows Book and pay online in the bar and under the rows, meet and greet waits for step 3");
-    assert.deepEqual(await page.evaluate(() => [document.getElementById("bk-tot").innerText.replace(/\s+/g, " "), ...["bk-next", "q-mail", "q-wa"].map((i) => [document.getElementById(i).className, document.getElementById(i).textContent.trim()])]), [`Total ${cash(START)}`, ["btn bk-js-only is-shown", "Continue"], ["btn btn--ghost", "Email to reserve"], ["btn btn--ghost", "WhatsApp to reserve"]]);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("bk-tot").innerText.replace(/\s+/g, " "), ...["bk-next", "q-mail", "q-wa"].map((i) => [document.getElementById(i).className, document.getElementById(i).textContent.trim()])]), [`Total ${cash(START)}`, ["btn bk-js-only is-shown", "Continue"], ["btn btn--ghost", "Email us"], ["btn btn--ghost", "WhatsApp us"]]);
     assert.deepEqual([await page.isVisible("#bk-tot"), (await page.textContent("#bk-bar-go")).trim(), await page.evaluate(() => document.getElementById("bk-side").contains(document.getElementById("bk-go")))], [false, "Continue", true], "step 1 says Continue in the bar and in the summary card, the total lives in the card");
     assert.equal(await page.textContent("#bk-bar-total"), `${cash(START)} total`);
     assert.equal(await page.isVisible("#quote"), false);
@@ -1465,7 +1465,7 @@ for (const path of ["/", "/book", "/locations/laguardia-airport", "/locations/ma
 
 {
   const ctx = await context(P, { viewport: { width: 1280, height: 900 } });
-  await check("B19 the tab order reaches Book your ride, in step 1 the Bags, Child seats and Dogs rows, the cards, the gratuity, Where we meet, the sign name and Continue, in step 2 Edit trip in Your trip, every detail control, Book and pay online, Email to reserve and WhatsApp to reserve, each with a visible focus ring", async () => {
+  await check("B19 the tab order reaches Book your ride, in step 1 the Bags, Child seats and Dogs rows, the cards, the gratuity, Where we meet, the sign name and Continue, in step 2 Edit trip in Your trip, every detail control and Book and pay online, each with a visible focus ring", async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await p.focus("#bk-time");
@@ -1512,9 +1512,9 @@ for (const path of ["/", "/book", "/locations/laguardia-airport", "/locations/ma
     await p.keyboard.press("Enter");
     assert.equal(await p.evaluate(() => document.activeElement.id), "bk-det-h");
     const kids = [];
-    const want = ["bk-check-edit", "bk-r-other", "bk-name", "bk-email", "bk-phone-cc", "bk-phone", "bk-reach-phone", "bk-notes-add", "bk-submit", "q-mail", "q-wa"];
+    const want = ["bk-check-edit", "bk-r-other", "bk-name", "bk-email", "bk-phone-cc", "bk-phone", "bk-reach-phone", "bk-notes-add", "bk-submit"];
     const order = [];
-    for (let i = 0; i < 46 && !order.includes("q-wa"); i++) {
+    for (let i = 0; i < 46 && !order.includes("bk-submit"); i++) {
       await p.keyboard.press("Tab");
       const id = await p.evaluate(() => document.activeElement.id || document.activeElement.getAttribute("aria-label") || "");
       order.push(id);
@@ -3002,7 +3002,7 @@ const reqBar = (p) => p.evaluate(() => {
       assert.deepEqual([await p.isVisible("#q-sent"), await p.textContent("#q-sent b")], [true, "Your email app should open with the trip."]);
       const [popup] = await Promise.all([p.waitForEvent("popup", { timeout: 3000 }).catch(() => null), p.click("#q-wa")]);
       popup && (await popup.close());
-      assert.deepEqual([await p.isVisible("#q-sent"), await p.textContent("#q-sent")], [true, /^(short-notice|far-ahead)$/.test(reason) ? "Your trip is in a WhatsApp message. Press send there, and we'll reply to confirm your booking." : "Your trip is in a WhatsApp message. Press send there, and we'll reply with the fare and a payment link."]);
+      assert.deepEqual([await p.isVisible("#q-sent"), await p.textContent("#q-sent")], [true, /^(short-notice|far-ahead)$/.test(reason) ? "Your trip is in a WhatsApp message. Press send there, and we'll reply with a payment link." : "Your trip is in a WhatsApp message. Press send there, and we'll reply with the fare and a payment link."]);
       assert.notEqual(await p.evaluate(() => document.activeElement.id), "q-sent", "the notice never takes focus");
       await p.click("#q-fix");
       assert.ok(await after(p), `${reason}: the recovery`);
@@ -3430,7 +3430,7 @@ for (const motion of ["no-preference", "reduce"]) {
 
 for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
   const ctx = await context(P, { viewport: { width, height } });
-  await check(`B54 at ${width} by ${height} Book and pay online is fully in view in the summary card with no scrolling in step 2 of the reference trip with meet and greet and a 15% gratuity chosen on step 1, with no bar repeating it${height >= 900 ? ", the card fits without scrolling inside itself" : ""}, and the flow reads gratuity, meet and greet, then the total, the pay button, Email and WhatsApp, the consent and the terms`, async () => {
+  await check(`B54 at ${width} by ${height} Book and pay online is fully in view in the summary card with no scrolling in step 2 of the reference trip with meet and greet and a 15% gratuity chosen on step 1, with no bar repeating it${height >= 900 ? ", the card fits without scrolling inside itself" : ""}, and the flow reads gratuity, meet and greet, then the total, the pay button, the consent and the terms`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
@@ -3447,8 +3447,9 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 108
     const r = await p.evaluate(() => { const b = document.getElementById("bk-submit").getBoundingClientRect(), h = document.querySelector(".site-header").getBoundingClientRect(), s = document.getElementById("bk-side"); return [Math.round(b.top), Math.round(b.bottom), Math.round(h.bottom), innerHeight, scrollY, s.scrollTop, getComputedStyle(document.getElementById("bk-bar")).display, s.scrollHeight - s.clientHeight]; });
     assert.ok(r[0] >= r[2] && r[1] <= r[3] && r[4] === 0 && r[5] === 0 && r[6] === "none", JSON.stringify(r));
     if (height >= 900) assert.ok(r[7] <= 0, `the summary card fits the window: ${JSON.stringify(r)}`);
-    const order = await p.evaluate(() => ["price-total", "bk-submit", "q-mail", "bk-consent", "bk-terms"].map((i) => Math.round(document.getElementById(i).getBoundingClientRect().top)));
-    assert.ok(order.every((y, i) => !i || y > order[i - 1]), `the total, Book and pay online, Email and WhatsApp, then the consent and the terms: ${order}`);
+    const order = await p.evaluate(() => ["price-total", "bk-submit", "bk-consent", "bk-terms"].map((i) => Math.round(document.getElementById(i).getBoundingClientRect().top)));
+    assert.ok(order.every((y, i) => !i || y > order[i - 1]), `the total, Book and pay online, then the consent and the terms: ${order}`);
+    assert.deepEqual([await p.isVisible("#q-mail"), await p.isVisible("#q-wa")], [false, false], "no Email or WhatsApp under Book and pay online");
     assert.deepEqual([await p.isVisible("#bk-tip"), await p.isVisible("#bk-meet-f")], [false, false], "step 2 has no gratuity or pickup");
     await p.close();
   });
@@ -3457,16 +3458,16 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 108
 
 for (const width of [390, 1440]) {
   const ctx = await context(P, { viewport: { width, height: width === 390 ? 844 : 900 } });
-  await check(`B55 at ${width} the owner order (owner changes 2 and 3): on the vehicle step the rows, the total, Continue, Email and WhatsApp side by side, then the information, First Class shows the S-Class, ${width === 390 ? "the bar keeps Continue" : "the summary card beside the rows holds Continue at every scroll with no bar"}, the gratuity and Where we meet after the rows, and on the payment step the total and the three buttons, with the typed details in both messages`, async () => {
+  await check(`B55 at ${width} the owner order (owner changes 2 and 3): on the vehicle step the rows, the total and Continue with no Email or WhatsApp, then the information, First Class shows the S-Class, ${width === 390 ? "the bar keeps Continue" : "the summary card beside the rows holds Continue at every scroll with no bar"}, the gratuity and Where we meet after the rows, and on the payment step the total and Book and pay online, with the typed details in both messages`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
     await priced(p);
     await picked(p);
     const tops = (ids) => p.evaluate((ids) => ids.map((i) => { const e = document.getElementById(i); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().top) : null; }), ids);
-    const s2 = await tops(width === 390 ? ["bk-sx", "bk-tip", "bk-meet-f", "bk-sign-f", "price-total", "bk-next", "q-mail", "bk-incl"] : ["price-total", "bk-next", "q-mail", "bk-policy"]);
+    const s2 = await tops(width === 390 ? ["bk-sx", "bk-tip", "bk-meet-f", "bk-sign-f", "price-total", "bk-next", "bk-incl"] : ["price-total", "bk-next", "bk-policy"]);
     assert.ok(s2.every((y, i) => y !== null && (!i || y > s2[i - 1])), `step 2 order ${s2}`);
-    assert.deepEqual(await tops(["q-mail", "q-wa"]).then(([a, b]) => a === b), true, "Email and WhatsApp sit side by side");
+    assert.deepEqual(await tops(["q-mail", "q-wa"]), [null, null], "no Email or WhatsApp under Continue");
     if (width === 1440) assert.ok((await tops(["bk-sx", "bk-incl"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "the information follows the rows");
     assert.ok((await tops(["bk-sx", "bk-tip", "bk-meet-f", "bk-sign-f"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "the gratuity, Where we meet and the sign name follow the rows on the vehicle step");
     const gap = await p.evaluate(() => Math.round(document.getElementById("bk-side").getBoundingClientRect().top - document.getElementById("bk-sign-f").getBoundingClientRect().bottom));
@@ -3500,7 +3501,7 @@ for (const width of [390, 1440]) {
     await p.fill("#bk-name", "Ana Lopez");
     await p.fill("#bk-email", "ana@example.org");
     await p.fill("#bk-phone", "+1 212 555 0100");
-    const s3 = await tops(["price-total", "bk-submit", "q-mail", "bk-consent", "bk-terms"]);
+    const s3 = await tops(["price-total", "bk-submit", "bk-consent", "bk-terms"]);
     assert.ok(s3.every((y, i) => y !== null && (!i || y > s3[i - 1])), `step 3 order ${s3}`);
     assert.deepEqual(await tops(["bk-tip", "bk-meet-f", "bk-sign-f"]), [null, null, null], "the payment step holds no gratuity, pickup or sign name");
     const mail = decodeURIComponent((await p.getAttribute("#q-mail", "href")).split("&body=")[1]), wa = await waText(p, "#q-wa");
@@ -4701,8 +4702,8 @@ for (const [name, b] of ENGINES) {
       assert.ok(line.length && line[0] < 0.5 && line.at(-1) === 1 && line.filter((v) => v > 0 && v < 1).length >= 3, `the request line fades in: ${line.join()}`);
       if (width >= 1024) {
         assert.ok(fr.every((x) => x.choice === 1), "the class name in the card never dims");
-        const mid = during.filter((x) => x.side < before.side - 2 && x.side > after.side + 2);
-        assert.ok(before.side - after.side > 40 && mid.length >= 3, `the card height moves through ${mid.length} frames from ${before.side} to ${after.side}`);
+        const [hi, lo] = [Math.max(before.side, after.side), Math.min(before.side, after.side)], mid = during.filter((x) => x.side < hi - 2 && x.side > lo + 2);
+        assert.ok(hi - lo > 30 && mid.length >= 3, `the card height moves through ${mid.length} frames from ${before.side} to ${after.side}`);
         const keys = during.map((x) => x.keys).filter(Boolean);
         assert.ok(keys.length && keys.every((h) => /^[\d.]+px>[\d.]+px(,[\d.]+px>[\d.]+px)*$/.test(h)), `measured pixel heights in every engine: ${[...new Set(keys)].join(" ")}`);
         assert.ok(during.every((x) => x.pay >= x.side - 1), `the white card fills the moving card in every frame: ${JSON.stringify(during.filter((x) => x.pay < x.side - 1).slice(0, 2))}`);
@@ -4739,7 +4740,7 @@ for (const [name, b] of ENGINES) {
     await frames(p, true, 450);
     let fr = await p.evaluate(() => window.__fr);
     let i = fr.findIndex((x) => x.q);
-    assert.ok(i >= 0 && fr.slice(i).every((x) => x.qbody && !x.tot), "to the First Class request: the request steps show and the total hides from the first frame");
+    assert.ok(i >= 0 && fr.slice(i).every((x) => !x.qbody && !x.tot), "to the First Class request, which a bigger car fixes: no request steps, and the total hides from the first frame");
     assert.ok(fr.at(-1).side < h0 - 60 && fr.filter((x) => x.side < h0 - 2 && x.side > fr.at(-1).side + 2).length >= 3, `the card shrinks over several frames: ${h0} to ${fr.at(-1).side} through ${fr.map((x) => x.side).join()}`);
     assert.ok(fr.filter((x) => x.act > fr[i].act + 2 && x.act < fr.at(-1).act - 2).length >= 3, "the actions grow over several frames");
     await p.evaluate(() => (window.__fr = []));
@@ -5414,7 +5415,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(p.errors, []);
     await p.close();
   });
-  await check(`B101 at ${width}, a wrong amount still in the field when the rider ${touch ? "taps" : "clicks"} Continue or Email to reserve: the press lands on the button, then the message shows under the amount, Continue moves focus to it and Email to reserve opens the email`, async () => {
+  await check(`B101 at ${width}, a wrong amount still in the field when the rider ${touch ? "taps" : "clicks"} Continue: the press lands on the button, then the message shows under the amount and Continue moves focus to it, both times, with no Email or WhatsApp while the trip can be paid online`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
@@ -5435,10 +5436,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.fill("#bk-tipamt", "abc");
     await p.waitForTimeout(500);
     assert.equal(await p.isVisible("#e-tip_amount"), false, "a new mistake shows no message before the field is left");
-    await press("#q-mail");
-    await p.waitForFunction(() => !document.getElementById("q-sent").hidden, null, { timeout: 3000 });
-    assert.equal(await p.textContent("#q-sent b"), "Your email app should open with the trip.", "the press reached Email to reserve");
+    assert.deepEqual([await p.isVisible("#q-mail"), await p.isVisible("#q-wa")], [false, false], "no Email or WhatsApp while the trip can be paid online");
+    await press("#bk-next");
     await p.waitForFunction(() => document.getElementById("e-tip_amount").classList.contains("is-on"), null, { timeout: 3000 });
+    assert.deepEqual([await p.evaluate(() => document.activeElement.id), await p.getAttribute("#book-form", "data-step")], ["bk-tipamt", "options"], "the second press reached Continue too");
     assert.deepEqual(p.errors, []);
     await p.close();
   });
@@ -5903,7 +5904,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
 for (const [width, height] of [[390, 844], [768, 1024]]) {
   const ctx = await context(P, { viewport: { width, height } });
-  await check(`B112 at ${width}, the details step has no bottom bar (owner request 4): not at load, not while typing the name, email, mobile or notes, not at the top or the foot of the page, not with a short notice or paused hold, the step ends with the summary card holding the total, Book and pay online, then Email and WhatsApp side by side, and on the vehicle step the bar steps aside while the hourly Vehicle select has focus`, async () => {
+  await check(`B112 at ${width}, the details step has no bottom bar (owner request 4): not at load, not while typing the name, email, mobile or notes, not at the top or the foot of the page, not with a short notice or paused hold, the step ends with the summary card holding the total and Book and pay online with no Email or WhatsApp, and on the vehicle step the bar steps aside while the hourly Vehicle select has focus`, async () => {
     const p = await open(ctx, P, "/book");
     const none = async (why) => assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("bk-bar")).display), "none", why);
     await trip(p);
@@ -5922,9 +5923,9 @@ for (const [width, height] of [[390, 844], [768, 1024]]) {
     await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await p.waitForTimeout(150);
     await none("at the foot");
-    const order = await p.evaluate(() => ["bk-reach", "price-total", "bk-submit", "q-mail"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));
-    assert.ok(order.every((y, i) => !i || y > order[i - 1]), `contact method, total, pay, email in that order: ${order}`);
-    assert.ok(await p.evaluate(() => document.getElementById("q-mail").getBoundingClientRect().top === document.getElementById("q-wa").getBoundingClientRect().top), "Email and WhatsApp side by side");
+    const order = await p.evaluate(() => ["bk-reach", "price-total", "bk-submit"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));
+    assert.ok(order.every((y, i) => !i || y > order[i - 1]), `contact method, total, pay in that order: ${order}`);
+    assert.deepEqual([await p.isVisible("#q-mail"), await p.isVisible("#q-wa")], [false, false], "no Email or WhatsApp under Book and pay online");
     await p.close();
     for (const [server, reason, t] of [[P, "short-notice", inWindow()], [Q, "paused", { date: DATE, time: "12:40" }]]) {
       const qc = server === P ? ctx : await context(Q, { viewport: { width, height } });
@@ -6141,7 +6142,7 @@ for (const [name, b] of ENGINES) {
 
 for (const width of [390, 1440]) {
   const ctx = await context(P, { viewport: { width, height: width < 1024 ? 844 : 900 } });
-  await check(`B120 at ${width} the clean steps: step 2 opens with the trip line as text on the heading's edge and Edit trip, then the step count and a one-line heading, step 2 reads Back to vehicles, the step count, Your trip, the details with one hint and no gratuity or pickup, and the summary card the total, the pay button, Email and WhatsApp, the consent and the terms in that order, a second visit shows Your trip on screen, and the rider checkbox keeps the stored rider`, async () => {
+  await check(`B120 at ${width} the clean steps: step 2 opens with the trip line as text on the heading's edge and Edit trip, then the step count and a one-line heading, step 2 reads Back to vehicles, the step count, Your trip, the details with one hint and no gratuity or pickup, and the summary card the total, the pay button, the consent and the terms in that order, a second visit shows Your trip on screen, and the rider checkbox keeps the stored rider`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
@@ -6159,7 +6160,7 @@ for (const width of [390, 1440]) {
       assert.equal(await lines(), 1, `Choose your vehicle stays on one line at ${w}`);
     }
     await next(p);
-    const left = ["bk-back", "bk-det-h", "bk-check", "bk-who", "bk-name-f", "bk-email-f", "bk-phone-f", "bk-reach", "bk-dflight-f", "bk-notes-add"], card = ["price-total", "bk-submit", "q-mail", "bk-consent", "bk-terms"];
+    const left = ["bk-back", "bk-det-h", "bk-check", "bk-who", "bk-name-f", "bk-email-f", "bk-phone-f", "bk-reach", "bk-dflight-f", "bk-notes-add"], card = ["price-total", "bk-submit", "bk-consent", "bk-terms"];
     for (const ids of width < 1024 ? [[...left, ...card]] : [left, card]) {
       const s3 = await tops(ids);
       assert.ok(inOrder(s3), `step 3 ${JSON.stringify(ids.map((id, i) => [id, s3[i]]))}`);
@@ -10386,6 +10387,7 @@ for (const width of [1440, 390]) {
     wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }));
   const block = (r) => [[`q-${r}`, HEADINGS[REASONS[r].group], REASONS[r].text]];
+  const fixBlock = (r) => [[`q-${r}`, HEADINGS[REASONS[r].group], REASONS[r].text.replace(/,? or send (us )?the trip( for a price)?\./, ".")]];
   const vans = (extra) => JFK_CARDS.slice(5).map((c, i) => [["sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"][i], false, cash(Math.round(Number(c.replace(/[$,]/g, "")) * 100) + extra)]);
   const at = (cls, extra) => [cls, false, cash(START_OF(cls, "jfk") + extra)];
   const settledCards = async (p) => { await p.waitForFunction(() => !document.querySelector(".bk-card__price .bk-sk") && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding")); await p.waitForTimeout(400); };
@@ -10431,7 +10433,7 @@ for (const width of [1440, 390]) {
       await settledCards(p);
       s = await state(p);
       assert.deepEqual(s.cards, [at("suv", 2 * CHILD_SEAT_CENTS), at("premium", 2 * CHILD_SEAT_CENTS), ["first", true, "Fits 1 child seat"], ["sedan", true, "Fits 1 child seat"], ["electric", true, "Fits 1 child seat"], ...vans(2 * CHILD_SEAT_CENTS)], "1 adult and 2 children fit an SUV");
-      assert.deepEqual([s.picked, s.blocks], ["sedan", block("child-seats")]);
+      assert.deepEqual([s.picked, s.blocks], ["sedan", fixBlock("child-seats")]);
       await p.click("#q-fix");
       await priced(p);
       assert.deepEqual([(await state(p)).picked, (await panel(p)).total], ["suv", cash(START_OF("suv", "jfk") + 2 * CHILD_SEAT_CENTS)], "Show cars that fit picks the first car that takes the seats");
@@ -10446,7 +10448,7 @@ for (const width of [1440, 390]) {
       await p.click('label[for="bk-c-suv"]');
       await p.waitForSelector("#q-one-adult", { state: "visible" });
       s = await state(p);
-      assert.deepEqual([s.blocks, s.shown, s.bar], [block("one-adult"), [false, true, true, true], "Too many child seats for 1 adult"]);
+      assert.deepEqual([s.blocks, s.shown, s.bar], [fixBlock("one-adult"), [false, false, false, true], "Too many child seats for 1 adult"]);
       await settledCards(p);
       s = await state(p);
       assert.deepEqual(s.cards, [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["first", true, "Seats 3"], ["sedan", true, "Seats 3"], ["electric", true, "Seats 3"], ...vans(3 * CHILD_SEAT_CENTS)], "1 adult and 3 children");
@@ -10455,11 +10457,11 @@ for (const width of [1440, 390]) {
       await pax(p, 5);
       await settledCards(p);
       s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2)], ["suv", block("child-seats"), [["suv", true, "Fits 1 child seat"], ["premium", true, "Fits 1 child seat"]]], "5 passengers take 1 child seat in an SUV");
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2)], ["suv", fixBlock("child-seats"), [["suv", true, "Fits 1 child seat"], ["premium", true, "Fits 1 child seat"]]], "5 passengers take 1 child seat in an SUV");
       await pax(p, 6);
       await settledCards(p);
       s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2)], ["suv", block("child-seats"), [["suv", true, "No room for child seats"], ["premium", true, "No room for child seats"]]], "6 passengers take no child seat in an SUV");
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2)], ["suv", fixBlock("child-seats"), [["suv", true, "No room for child seats"], ["premium", true, "No room for child seats"]]], "6 passengers take no child seat in an SUV");
       assert.deepEqual(await rows(p), ["suv", "premium"].map(ownRow), "No room for child seats sits on its own row like the other seat reasons");
       await pax(p, 7);
       await settledCards(p);
@@ -10532,7 +10534,7 @@ for (const width of [1440, 390]) {
       await pax(p, 6);
       await settledCards(p);
       let s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2), s.fix], ["premium", block("child-seats"), [["suv", true, "No room for child seats"], ["premium", true, "No room for child seats"]], "Show cars that fit"], "6 passengers leave no room for a child seat");
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2), s.fix], ["premium", fixBlock("child-seats"), [["suv", true, "No room for child seats"], ["premium", true, "No room for child seats"]], "Show cars that fit"], "6 passengers leave no room for a child seat");
       await p.click("#q-fix");
       await priced(p);
       assert.deepEqual([await p.evaluate(() => document.querySelector("[name=class]:checked").dataset.v), (await panel(p)).total], ["sprinter-executive", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)], "the Sprinter takes the child seat");
@@ -10727,13 +10729,13 @@ for (const [label, days, time] of [["under 24 hours", 0, null], ["3 days", 3, "1
 }
 for (const [width, height] of [[320, 640], [360, 740]]) {
   const ctx = await context(P, { viewport: { width, height } });
-  await check(`B233 at ${width} Email and WhatsApp ${width < 360 ? "stack at full width" : "sit side by side"}, each one line and 44 px tall on step 1 and step 2, and each included item reads as one sentence from the left${width < 360 ? ", the long one wrapping once" : " on one line"}`, async () => {
+  await check(`B233 at ${width} Email and WhatsApp stay off step 1 and step 2 while the trip can be paid, and for more bags than any car takes they stack at full width, each one line and 44 px tall, and each included item reads as one sentence from the left${width < 360 ? ", the long one wrapping once" : " on one line"}`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
     await priced(p);
-    const alt = () => p.evaluate(() => { const w = document.getElementById("q-wa").getBoundingClientRect(), m = document.getElementById("q-mail").getBoundingClientRect(); return [Math.round(w.height), Math.round(m.height), w.top === m.top, Math.round(w.width) === Math.round(m.width)]; });
-    assert.deepEqual(await alt(), [44, 44, width >= 360, true], "step 1");
+    const alt = () => p.evaluate(() => { const a = document.getElementById("q-wa").getBoundingClientRect(), b = document.getElementById("q-mail").getBoundingClientRect(); return [Math.round(a.height), Math.round(b.height), a.top > b.top, Math.round(a.width) === Math.round(b.width)]; });
+    assert.deepEqual(await alt(), [0, 0, false, true], "step 1");
     const incl = await p.evaluate(() => [...document.querySelectorAll("#bk-incl > li")].filter((l) => l.offsetHeight).map((l) => [l.offsetHeight, Math.round(l.querySelector("svg").getBoundingClientRect().left - l.getBoundingClientRect().left)]));
     assert.deepEqual(incl, (width < 360 ? [20, 40, 20, 20, 20] : [20, 20, 20, 20, 20]).map((h) => [h, 0]), `each item starts with its icon at the left: ${JSON.stringify(incl)}`);
     if (width < 360) {
@@ -10742,7 +10744,13 @@ for (const [width, height] of [[320, 640], [360, 740]]) {
     }
     await next(p);
     await priced(p);
-    assert.deepEqual(await alt(), [44, 44, width >= 360, true], "step 2");
+    assert.deepEqual(await alt(), [0, 0, false, true], "step 2");
+    assert.equal(await overflow(p), 0);
+    await p.click("#bk-back");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+    await p.evaluate(() => { const s = document.getElementById("bk-bags-large"); s.value = "11"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await p.waitForFunction(() => document.getElementById("q-too-many-bags").classList.contains("is-on") && !document.getElementById("q-mail").classList.contains("btn--ghost"));
+    assert.deepEqual(await alt(), [44, 44, true, true], "more bags than any car takes");
     assert.equal(await overflow(p), 0);
     assert.deepEqual(p.errors, []);
     await p.close();

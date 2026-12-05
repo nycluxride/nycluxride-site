@@ -117,7 +117,7 @@ await test("the public pages say long-distance trips, Sprinters and airports wit
   assert.ok(longDay("roadshow-transportation-nyc.html").includes('For more than 12 hours, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
   assert.ok(longDay("blog/roadshow-day-manhattan-planning-november-19.html").includes('For more than 12 hours or a second car, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
   assert.ok(text("schedule.html").includes("Use this form to book a day longer than 12 hours or a day with many stops."));
-  assert.equal(REASONS["hours-range"].text, "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us to book.");
+  assert.equal(REASONS["hours-range"].text, "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us.");
   assert.ok(text("rates.html").includes(`For ${LONG_MILES} miles or more, the price shows when you book and you can pay online`));
   assert.ok(text("rates.html").includes("For other one-way trips at any distance, you see the total before you pay"));
   assert.ok(text("long-distance-car-service.html").includes(PRICE_SHOWN));

@@ -40,6 +40,13 @@ const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
 const { SPRINTER_NOTE } = await import("../api/_copy.mjs");
+const { MEET_AND_GREET, MEET_AND_GREET_SPRINTER } = await import("../api/_rates.mjs");
+const UP = MEET_AND_GREET_SPRINTER - MEET_AND_GREET;
+const liftMeta = (meta) => ({ ...meta, meet_cents: String(MEET_AND_GREET_SPRINTER), total_cents: String(Number(meta.total_cents) + UP) });
+const liftParams = (list) => {
+  const at = list.find((p) => p.endsWith("[price_data][product_data][name]=Meet and greet")).match(/^line_items\[(\d+)\]/)[1];
+  return list.map((p) => (p === `line_items[${at}][price_data][unit_amount]=${MEET_AND_GREET}` ? `line_items[${at}][price_data][unit_amount]=${MEET_AND_GREET_SPRINTER}` : /\[meet_cents\]=/.test(p) ? p.replace(/=.*/, `=${MEET_AND_GREET_SPRINTER}`) : /\[total_cents\]=/.test(p) ? p.replace(/=(\d+)$/, (m, v) => `=${Number(v) + UP}`) : p));
+};
 
 let failures = 0;
 async function test(name, fn) {
@@ -188,12 +195,16 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       assert.equal(after.answer.kind, before.answer.kind, `${state} ${JSON.stringify(row)}`);
       assert.equal(before.answer.kind, "pay", `${state} ${JSON.stringify(row)}`);
       const params = (r) => [...r.call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`);
-      assert.deepEqual(params(after), params(before), `${state} ${row.class}`);
-      assert.deepEqual(strip(after.metadata), strip(before.metadata), `${state} ${row.class}`);
+      const lift = row.class === "sprinter" && row.meet === "1";
+      if (lift) assert.deepEqual([before.metadata.meet_cents, after.metadata.meet_cents, Number(after.metadata.total_cents) - Number(before.metadata.total_cents)], [String(MEET_AND_GREET), String(MEET_AND_GREET_SPRINTER), UP], `${state} Sprinter inside pickup`);
+      const was = lift ? liftMeta(before.metadata) : before.metadata;
+      const wasTotal = before.call.total + (lift ? UP : 0);
+      assert.deepEqual(params(after), lift ? liftParams(params(before)) : params(before), `${state} ${row.class}`);
+      assert.deepEqual(strip(after.metadata), strip(was), `${state} ${row.class}`);
       assert.deepEqual(Object.keys(after.metadata).sort(), Object.keys(before.metadata).sort());
       checkSession(after, `${state} ${row.class}`);
-      const session = (metadata) => ({ id: "cs_test_g6SessionForCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: before.call.total, currency: "usd", livemode: false, created: 1796000000, payment_intent: "pi_test_g6compare0001", client_reference_id: before.metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata });
-      const old = session(before.metadata);
+      const session = (metadata) => ({ id: "cs_test_g6SessionForCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: wasTotal, currency: "usd", livemode: false, created: 1796000000, payment_intent: "pi_test_g6compare0001", client_reference_id: before.metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata });
+      const old = session(was);
       const mine = session({ ...after.metadata, ref: before.metadata.ref });
       const settings = { owners: ["owner@example.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } };
       const letters = (M, s) => M.bookingLetters(s, settings, 1796000000000).map(({ kind, subject, text, html, to }) => ({ kind, subject, text, html, to }));
