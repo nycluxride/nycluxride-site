@@ -1,0 +1,211 @@
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+import { createServer } from "node:net";
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+
+const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
+const { VEHICLES, CLASSES } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { SPRINTER_NOTE } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "SMTP_USER", "SMTP_PASS"];
+const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
+const OTHERS = Object.keys(CLASSES).filter((cls) => cls !== "sprinter");
+const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
+const ONE_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const HOURLY_URL = `/book?trip-type=hour&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&hours=4&date=${DATE}&time=12:40`;
+
+function freePort() {
+  return new Promise((resolve) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+async function serve(env) {
+  const port = await freePort();
+  const clean = { ...process.env };
+  for (const k of ENV_KEYS) delete clean[k];
+  const child = spawn(process.execPath, [join(ROOT, "scripts", "serve.mjs"), String(port)], { cwd: ROOT, env: { ...clean, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  let log = "";
+  child.stdout.on("data", (d) => (log += d));
+  child.stderr.on("data", (d) => (log += d));
+  const base = `http://127.0.0.1:${port}`;
+  for (let i = 0; i < 200; i++) {
+    try {
+      if ((await fetch(`${base}/robots.txt`)).ok) return { base, child };
+    } catch {}
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  child.kill();
+  throw new Error(`dev server did not start\n${log}`);
+}
+
+const G = await serve({ BOOK_MOCK: "true", PAYMENTS_ENABLED: "true", GOOGLE_MOCK: "true", FLIGHT_MOCK: "true" });
+process.on("exit", () => G.child.kill());
+
+let failures = 0;
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
+async function check(name, fn) {
+  if (ONLY && !ONLY.test(name)) return;
+  try {
+    await fn();
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failures++;
+    console.error(`  FAIL ${name}\n       ${String(err.message).split("\n").slice(0, 12).join("\n       ")}`);
+  }
+}
+
+async function open(browser, path, viewport) {
+  const ctx = await browser.newContext({ viewport, reducedMotion: "reduce" });
+  await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
+  page.errors = [];
+  page.on("pageerror", (e) => page.errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && !/Failed to (load resource|preconnect)/.test(m.text()) && page.errors.push(m.text()));
+  page.on("response", (r) => r.url().startsWith(G.base) && !r.url().includes("/api/") && r.status() >= 400 && page.errors.push(`${r.status()} ${r.url()}`));
+  await page.goto(`${G.base}${path}`, { waitUntil: "load" });
+  return page;
+}
+
+const settled = (page) => page.waitForFunction(() => !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding") && !document.querySelector(".bk-card__price .bk-sk"));
+async function view(page) {
+  await page.click("#bk-view");
+  await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && /\d/.test(document.getElementById("bk-p-suv").textContent));
+  await settled(page);
+}
+async function pick(page, id) {
+  await page.click(`label[for="bk-c-${id}"]`);
+  await page.waitForFunction((v) => (document.querySelector("[name=class]:checked").dataset.v || document.querySelector("[name=class]:checked").value) === v && !document.getElementById("price").hidden && /\d/.test(document.getElementById("price-total").textContent), id);
+  await settled(page);
+}
+
+const cardNotes = (page) => page.evaluate(() => [...document.querySelectorAll("#bk-cards label.bk-card")].map((card) => {
+  const note = card.querySelector(".bk-card__note");
+  const r = card.getBoundingClientRect();
+  const n = note && note.getBoundingClientRect();
+  const parts = [...card.querySelectorAll(".bk-card__name,.bk-card__model,.bk-card__cap,.bk-card__bags,.bk-card__price>*")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+  return {
+    v: card.firstChild.dataset.v || card.firstChild.value,
+    shown: card.checkVisibility(),
+    note: note ? note.textContent : null,
+    seen: !!note && note.checkVisibility(),
+    inside: !!n && n.width > 0 && n.left >= r.left && n.right <= r.right && n.top >= r.top && n.bottom <= r.bottom,
+    clear: !!n && parts.every((p) => p.bottom <= n.top + 0.5 || p.top >= n.bottom - 0.5 || p.right <= n.left || p.left >= n.right),
+    size: note ? parseFloat(getComputedStyle(note).fontSize) : 0,
+    text: card.innerText,
+  };
+}));
+const priceNote = (page) => page.evaluate(() => {
+  const e = document.getElementById("price-spn");
+  return [e.checkVisibility(), e.textContent, e.closest("#price") !== null, document.documentElement.scrollWidth - document.documentElement.clientWidth];
+});
+const confirmNote = (page) => page.evaluate(() => {
+  const e = document.getElementById("cf-spn");
+  return [e.checkVisibility(), e.textContent, e.parentElement.id, e.previousElementSibling.id, document.documentElement.scrollWidth - document.documentElement.clientWidth];
+});
+async function payAndConfirm(page) {
+  await page.click("#bk-next");
+  await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+  for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await page.fill(`#bk-${k}`, v);
+  await Promise.all([page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
+  await page.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && !document.getElementById("cf-trip").hidden && document.querySelectorAll("#cf-rows dt").length > 1, null, { timeout: 15000 });
+}
+
+const ENGINES = [["chromium", await chromium.launch()], ["webkit", await webkit.launch()]];
+
+for (const [engine, browser] of ENGINES) {
+  for (const width of [390, 1440]) {
+    const viewport = { width, height: width === 390 ? 844 : 900 };
+
+    await check(`N1 ${engine} ${width}: each of the five Sprinter cards shows "${SPRINTER_NOTE}" in its own row inside the card, the Executive Sprinter before the 4 more Sprinters list opens and the other four once it does, and no other car shows it`, async () => {
+      const p = await open(browser, ONE_URL, viewport);
+      await view(p);
+      let notes = await cardNotes(p);
+      assert.deepEqual(notes.map((n) => n.v), [...OTHERS, ...SPRINTERS]);
+      for (const n of notes.slice(0, OTHERS.length)) assert.deepEqual([n.note, n.text.includes(SPRINTER_NOTE)], [null, false], n.v);
+      assert.deepEqual(notes.slice(OTHERS.length).map((n) => [n.v, n.shown, n.seen]), SPRINTERS.map((v, i) => [v, i === 0, i === 0]), "before the list opens only the Executive Sprinter card and its line show");
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      await p.waitForFunction(() => document.getElementById("bk-cards").classList.contains("is-sx"));
+      notes = await cardNotes(p);
+      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.shown, n.note, n.seen, n.inside, n.clear, n.size >= 14], [true, SPRINTER_NOTE, true, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
+      for (const n of notes.slice(0, OTHERS.length)) assert.equal(n.note, null, n.v);
+      assert.equal((await priceNote(p))[3], 0, "no sideways scroll");
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+    });
+
+    await check(`N2 ${engine} ${width}: by the hour, the line sits under the 4 hours minimum and the bags without touching them on every Sprinter card`, async () => {
+      const p = await open(browser, HOURLY_URL, viewport);
+      await view(p);
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      await p.waitForFunction(() => document.getElementById("bk-cards").classList.contains("is-sx"));
+      const notes = await cardNotes(p);
+      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.note, n.seen, n.inside, n.clear], [SPRINTER_NOTE, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
+      for (const n of notes.slice(0, OTHERS.length)) assert.equal(n.note, null, n.v);
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+    });
+
+    await check(`N3 ${engine} ${width}: the price box shows the line while any Sprinter is chosen, on the vehicle step and on the details step next to Book and pay online, and drops it for every other car`, async () => {
+      const p = await open(browser, ONE_URL, viewport);
+      await view(p);
+      assert.deepEqual((await priceNote(p)).slice(0, 3), [false, SPRINTER_NOTE, true], "the Business SUV has no line");
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      for (const v of SPRINTERS) {
+        await pick(p, v);
+        assert.deepEqual(await priceNote(p), [true, SPRINTER_NOTE, true, 0], v);
+        for (const cls of OTHERS) {
+          await pick(p, cls);
+          assert.equal((await priceNote(p))[0], false, `${cls} after ${v}`);
+        }
+      }
+      await pick(p, "sprinter-white-limo");
+      const box = await p.evaluate(() => { const n = document.getElementById("price-spn").getBoundingClientRect(), b = document.getElementById("bk-next").getBoundingClientRect(); return n.bottom <= b.top; });
+      assert.ok(box, "the line sits above Continue");
+      await p.click("#bk-next");
+      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      assert.deepEqual([...(await priceNote(p)).slice(0, 2), await p.isVisible("#bk-submit")], [true, SPRINTER_NOTE, true], "the details step keeps the line beside Book and pay online");
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+    });
+
+    await check(`N4 ${engine} ${width}: the confirmation page shows the line in the trip card for a paid Sprinter, also in a new tab that only has the server's booking, and not for a paid Business SUV`, async () => {
+      const p = await open(browser, ONE_URL, viewport);
+      await view(p);
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      await pick(p, "sprinter-presidential");
+      await payAndConfirm(p);
+      assert.deepEqual(await confirmNote(p), [true, SPRINTER_NOTE, "cf-trip", "cf-rows", 0]);
+      const id = await p.evaluate(() => JSON.parse(sessionStorage.getItem("nlr-cf")).id);
+      assert.match(id, /^cs_mock_\d{8}$/);
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+      const fresh = await open(browser, `/booking-confirmed?session_id=${id}`, viewport);
+      await fresh.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && !document.getElementById("cf-trip").hidden && document.querySelectorAll("#cf-rows dt").length > 1, null, { timeout: 15000 });
+      assert.deepEqual(await confirmNote(fresh), [true, SPRINTER_NOTE, "cf-trip", "cf-rows", 0], "a tab without the saved form reads the Sprinter from the server's car line");
+      assert.deepEqual(fresh.errors, []);
+      await fresh.context().close();
+      const q = await open(browser, ONE_URL, viewport);
+      await view(q);
+      await pick(q, "suv");
+      await payAndConfirm(q);
+      assert.deepEqual((await confirmNote(q)).slice(0, 2), [false, SPRINTER_NOTE]);
+      assert.equal(await q.evaluate(() => document.body.innerText.includes("two SUVs")), false, "a Business SUV booking never shows the line");
+      assert.deepEqual(q.errors, []);
+      await q.context().close();
+    });
+  }
+}
+
+for (const [, browser] of ENGINES) await browser.close();
+if (failures) {
+  console.error(`\n${failures} Sprinter note browser test(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll Sprinter note browser tests passed");
+process.exit(0);

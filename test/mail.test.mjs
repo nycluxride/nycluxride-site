@@ -11,7 +11,7 @@ import { JSDOM } from "jsdom";
 import { readInput, resolveTrip, priceTrip, readSettings, receipt, shownLines, money, fill, nycToUtc, bookingData } from "../api/_trip.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
 import { metadataFor } from "../api/_stripe.mjs";
-import { MAIL, CHECKOUT, NOTES, POLICY, SEATS as SEAT_COPY, SPRINTER_BUSY, FIRST_BUSY } from "../api/_copy.mjs";
+import { MAIL, CHECKOUT, NOTES, POLICY, SEATS as SEAT_COPY, SPRINTER_BUSY, SPRINTER_NOTE, FIRST_BUSY } from "../api/_copy.mjs";
 import { smtpSend, buildMessage, header, mailbox } from "../api/_smtp.mjs";
 import { bookingLetters as lettersAt, mailSettings, bookingText, bookingEvents, refundChanges, reminderLetter } from "../api/_mail.mjs";
 import { dueLegs } from "../api/_remind.mjs";
@@ -635,6 +635,44 @@ await test("a Sprinter booked under SPRINTER_BUSY_HOURS before its pickup tells 
       checkHtml(letter, letter.kind === "owner" ? { stripeLink: `https://dashboard.stripe.com/test/payments/${session.payment_intent}` } : undefined);
     }
   }
+});
+
+await test("a Sprinter booking tells the rider once, right under the trip details, that two SUVs come if a Sprinter is not available, in the text and the HTML, for each of the five Sprinters one way, round trip and by the hour, also when the pickup is soon, while the owner email and every other car carry no such line", async () => {
+  setEnv();
+  assert.equal(SPRINTER_NOTE, "If a Sprinter is not available, we will send two SUVs.");
+  const { VEHICLES } = await import("../api/_rates.mjs");
+  const vans = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
+  assert.equal(vans.length, 5);
+  const one = { trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "2", tip: "0", rider: "me", ...ME, reach: "phone" };
+  const round = { ...one, return: "1", return_date: "2026-11-15", return_time: "18:00" };
+  const hour = { trip_type: "hour", from_text: "1 Main Street, Brooklyn, NY 11201", date: "2026-12-01", time: "14:00", passengers: "2", hours: "4", tip: "15", rider: "me", ...ME, reach: "phone" };
+  const cases = [];
+  for (const key of vans) for (const [shape, fields] of [["one way", one], ["round trip", round], ["by the hour", hour]]) cases.push([`${VEHICLES[key].name} ${shape}`, await booked({ ...fields, class: "sprinter", sprinter: key }), true, VEHICLES[key].name]);
+  for (const cls of ["suv", "premium", "first", "sedan", "electric"]) for (const [shape, fields] of [["one way", one], ["by the hour", hour]]) cases.push([`${cls} ${shape}`, await booked({ ...fields, class: cls }), false, ""]);
+  const soon = cases[0][1];
+  const pickup = Date.parse(soon.metadata.pickup_at);
+  cases.push(["a Sprinter booked 5 hours ahead", { ...soon, created: Math.floor((pickup - 5 * 3600000) / 1000) }, true, VEHICLES[vans[0]].name]);
+  for (const [name, fix, van, vehicle] of cases) {
+    const session = fix.created ? { ...paid(fix), created: fix.created } : paid(fix);
+    const [customer, owner] = bookingLetters(session, SETTINGS);
+    assert.deepEqual([customer.kind, owner.kind], ["customer", "owner"], name);
+    assert.equal(customer.text.split(SPRINTER_NOTE).length - 1, van ? 1 : 0, `${name} customer text`);
+    assert.equal(customer.html.split(SPRINTER_NOTE).length - 1, van ? 1 : 0, `${name} customer html`);
+    assert.equal(owner.text.includes(SPRINTER_NOTE) || owner.html.includes(SPRINTER_NOTE), false, `${name} owner`);
+    const doc = checkHtml(customer);
+    const table = [...doc.querySelectorAll("h2")].find((h) => h.textContent === MAIL.trip).nextElementSibling;
+    assert.equal(table.tagName, "TABLE", name);
+    if (!van) {
+      assert.equal(table.nextElementSibling.textContent, MAIL.payment, name);
+      continue;
+    }
+    assert.ok(customer.text.includes(`\n\n${SPRINTER_NOTE}\n\n${MAIL.payment}\n`), `${name}: the text line sits between the trip rows and the payment`);
+    assert.ok(customer.text.indexOf(`${MAIL.labels.vehicle}: ${vehicle}`) < customer.text.indexOf(SPRINTER_NOTE), name);
+    assert.deepEqual([table.nextElementSibling.tagName, table.nextElementSibling.textContent, table.nextElementSibling.nextElementSibling.textContent], ["P", SPRINTER_NOTE, MAIL.payment], `${name}: the HTML paragraph follows the trip table`);
+    assert.doesNotMatch(SPRINTER_NOTE, /[\u2013\u2014;]/);
+  }
+  const late = bookingLetters(paid(soon), SETTINGS, pickup + 3600000)[0];
+  assert.equal(late.text.split(SPRINTER_NOTE).length - 1, 1, "a confirmation sent after the pickup time still names the swap once");
 });
 
 await test("First Class booked under FIRST_BUSY_HOURS before its pickup tells the rider, and the owner, that a Cadillac Escalade comes if no S-Class or BMW 7 Series is free, right after the paid and confirmed steps, in both emails and on the confirmation page, while First Class booked 2 hours or more ahead and a Sprinter or SUV booked late get no Escalade line", async () => {

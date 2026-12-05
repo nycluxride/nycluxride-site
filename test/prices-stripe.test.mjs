@@ -39,6 +39,7 @@ const NEW_MAIL = await import("../api/_mail.mjs");
 const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
+const { SPRINTER_NOTE } = await import("../api/_copy.mjs");
 
 let failures = 0;
 async function test(name, fn) {
@@ -196,7 +197,11 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       const mine = session({ ...after.metadata, ref: before.metadata.ref });
       const settings = { owners: ["owner@example.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } };
       const letters = (M, s) => M.bookingLetters(s, settings, 1796000000000).map(({ kind, subject, text, html, to }) => ({ kind, subject, text, html, to }));
-      assert.deepEqual(letters(NEW_MAIL, mine), letters(OLD_MAIL, old), `${state} emails ${row.class}`);
+      const fresh = letters(NEW_MAIL, mine);
+      const van = row.class === "sprinter";
+      assert.deepEqual(fresh.map((l) => [l.kind, l.text.split(SPRINTER_NOTE).length - 1, l.html.split(SPRINTER_NOTE).length - 1]), [["customer", +van, +van], ["owner", 0, 0]], `${state} the two SUVs line ${row.class}`);
+      const unnoted = fresh.map((l) => (l.kind === "customer" && van ? { ...l, text: l.text.replace(`${SPRINTER_NOTE}\n\n`, ""), html: l.html.replace(new RegExp(`<p style="[^"]*">${SPRINTER_NOTE.replace(/[.]/g, "\\.")}</p>\n`), "") } : l));
+      assert.deepEqual(unnoted, letters(OLD_MAIL, old), `${state} emails ${row.class}, apart from the two SUVs line of a Sprinter`);
       assert.deepEqual(letters(NEW_MAIL, mine).map((l) => l.kind), ["customer", "owner"]);
       assert.ok(NEW_MAIL.bookingEvents(mine).length >= 1 && NEW_MAIL.bookingText(mine).length > 50);
       assert.deepEqual(NEW_MAIL.bookingText(mine), OLD_MAIL.bookingText(old), `${state} text ${row.class}`);

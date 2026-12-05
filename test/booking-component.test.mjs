@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CLASSES, VEHICLES, HOURS, PASSENGERS, MAX_DOGS, MAX_BAGS, BAG_SIZES, LUGGAGE_FITS, BAG_INCHES, SEATS_BY_PASSENGERS, CHILD_SEAT_LIMITS, TIP_PERCENTS, TIP_DEFAULT } = await load("_rates.mjs");
-const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_BUSY, CHILD_LIMITS, TIP_SHARE } = await load("_copy.mjs");
+const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_BUSY, SPRINTER_NOTE, CHILD_LIMITS, TIP_SHARE } = await load("_copy.mjs");
 const { PLACE_LIST, norm } = await load("_places.mjs");
 const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
 
@@ -846,6 +846,29 @@ check("the old booking code is gone from the scripts and the two stylesheets, th
   for (const sheet of [lcss, bcss]) assert.doesNotMatch(sheet, /\.trip\b|\.book\b|\.bk-f\b|\.bk-cols\b|#q-switch|#bk-estimate|\.bk-help\b|#bk-wa\b|#bk-hl/);
   assert.match(lcss + bcss, /\n\.bk\{[^}]*container:bk\/inline-size/);
   assert.ok(bcss.startsWith("@layer booking{") && !lcss.includes("@layer booking{"));
+});
+
+check("every Sprinter card, the five and the Luxury Sprinter row without JavaScript, ends its text with the two SUVs line, no other car has it, and the price box carries it in a line the stylesheet shows only while a Sprinter is chosen, the same on every page with the form", () => {
+  assert.equal(SPRINTER_NOTE, "If a Sprinter is not available, we will send two SUVs.");
+  for (const h of HOSTS) {
+    const page = new JSDOM(parts[h]).window.document;
+    const cards = [...page.querySelectorAll("#bk-cards label.bk-card")];
+    assert.equal(cards.length, 11, h);
+    for (const card of cards) {
+      const van = card.querySelector("[name=class]").value === "sprinter";
+      const notes = [...card.querySelectorAll(".bk-card__note")];
+      assert.deepEqual(notes.map((n) => [n.tagName, n.textContent, n.id, n.nextElementSibling && n.nextElementSibling.className]), van ? [["SPAN", SPRINTER_NOTE, "", "bk-card__price"]] : [], `${h} ${card.htmlFor}`);
+      assert.equal(card.textContent.includes(SPRINTER_NOTE), van, `${h} ${card.htmlFor}`);
+    }
+    assert.deepEqual(cards.filter((c) => c.querySelector(".bk-card__note")).map((c) => c.htmlFor), [...VANS.map((v) => `bk-c-${v}`), "bk-c-sprinter"], h);
+    const box = page.getElementById("price-spn");
+    assert.ok(box && box.matches("#price > p.bk-mrow__x:not([hidden])") && box.previousElementSibling.id === "price-busy" && box.textContent === SPRINTER_NOTE, h);
+    assert.equal(parts[h].split(SPRINTER_NOTE).length - 1, 7, `${h}: six cards and the price box`);
+  }
+  const css = read(`assets/${readdirSync(join(ROOT, "assets")).find((n) => /^book\.[A-Za-z0-9_-]+\.css$/.test(n))}`);
+  assert.ok(css.includes("#price-spn{display:none}.bk:has([value=sprinter]:checked) #price-spn{display:block}"), "the price box line shows only with a Sprinter radio checked");
+  assert.ok(css.includes(".bk-card__note{grid-area:5/2/6/-1;"), "the card line takes its own row under the seats and bags");
+  assert.doesNotMatch(SPRINTER_NOTE, /[\u2013\u2014;]/);
 });
 
 check("the removed codes, reasons and the retired placeholder appear in no shipped file", () => {

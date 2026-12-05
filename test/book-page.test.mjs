@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
-const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL } = await load("_copy.mjs");
+const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL, SPRINTER_NOTE } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
@@ -138,6 +138,18 @@ check("booking-confirmed.html is noindex with no canonical", () => {
   assert.equal(cf.title, "Your ride is booked | NYC LUX RIDE");
   assert.equal(cf.querySelector('meta[name="robots"]').content, "noindex");
   assert.equal(cf.querySelector('link[rel="canonical"]'), null);
+});
+
+check("booking-confirmed.html keeps the two SUVs line for a Sprinter in the trip card under the trip rows, hidden until done.js shows it for a Sprinter booking only, from the saved form or the server's car line", () => {
+  const line = $("cf-spn", cf);
+  assert.ok(line && line.matches("#cf-trip > p.bk-mrow__x[hidden]:last-child") && line.previousElementSibling === $("cf-rows", cf), "the line closes the trip card, right after the rows");
+  assert.equal(line.textContent, SPRINTER_NOTE);
+  assert.equal(SPRINTER_NOTE, "If a Sprinter is not available, we will send two SUVs.");
+  assert.equal(confirmed.html.split(SPRINTER_NOTE).length - 1, 1, "the page holds the line once");
+  assert.doesNotMatch(SPRINTER_NOTE, /[\u2013\u2014;]/);
+  assert.equal(DONE.split('hd("spn"').length - 1, 1, "done.js toggles the line in one place");
+  assert.ok(DONE.includes('hd("trip day acts",0);hd("spn",f.class!="sprinter"&&!/Sprinter/.test(cn[1]));'), "the line shows with the trip card when the booking is a Sprinter, by its class or its Luxury Sprinter car line");
+  assert.ok(!DONE.includes("two SUVs"), "the copy lives in the page, not the script");
 });
 
 check("booking-confirmed.html static copy works without javascript: seal, H1, the fallback reference line, next steps, P1, help line, home link, every scripted part hidden", () => {
