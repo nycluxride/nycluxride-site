@@ -2981,6 +2981,7 @@
     "/schedule",
     "/services",
     "/sprinter-van-service-nyc",
+    "/sprinters-and-coach-buses-nyc",
     "/terms-of-service"
    ]
   },
@@ -3085,6 +3086,7 @@
     "/services",
     "/services#airport-transfers",
     "/services#corporate",
+    "/sprinters-and-coach-buses-nyc",
     "/terms-of-service",
     "/terms-of-service#payments"
    ]
@@ -10776,8 +10778,108 @@
     "/rates#airport",
     "/schedule",
     "/services",
+    "/sprinters-and-coach-buses-nyc",
+    "/sprinters-and-coach-buses-nyc#coach-buses",
     "/terms-of-service",
     "/wedding-car-service-nyc"
+   ]
+  },
+  "sprinters-and-coach-buses-nyc.html": {
+   "title": "Coach Buses and Sprinters for Groups in NYC | NYC LUX RIDE",
+   "description": "Six Sprinters with a chauffeur for 8 to 14 passengers, booked online, and coach buses for 24 to 60 passengers, quote only.",
+   "robots": "max-image-preview:large",
+   "canonical": "https://www.nycluxride.com/sprinters-and-coach-buses-nyc",
+   "h1": [
+    "Luxury Sprinters and coach buses"
+   ],
+   "og": [
+    [
+     "og:type",
+     "website"
+    ],
+    [
+     "og:site_name",
+     "NYC LUX RIDE"
+    ],
+    [
+     "og:title",
+     "Coach Buses and Sprinters for Groups in NYC | NYC LUX RIDE"
+    ],
+    [
+     "og:description",
+     "Six Sprinters with a chauffeur for 8 to 14 passengers, booked online, and coach buses for 24 to 60 passengers, quote only."
+    ],
+    [
+     "og:url",
+     "https://www.nycluxride.com/sprinters-and-coach-buses-nyc"
+    ],
+    [
+     "og:image",
+     "https://www.nycluxride.com/fleet/sprinter-white-limo-castle-1400.webp"
+    ],
+    [
+     "og:image:width",
+     "1400"
+    ],
+    [
+     "og:image:height",
+     "933"
+    ],
+    [
+     "og:image:alt",
+     "The White Limo Sprinter with its side door open at a stone castle"
+    ]
+   ],
+   "jsonld": [
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"@id\":\"https://www.nycluxride.com/#website\",\"url\":\"https://www.nycluxride.com/\",\"name\":\"NYC LUX RIDE\",\"inLanguage\":\"en-US\",\"publisher\":{\"@id\":\"https://www.nycluxride.com/#organization\"}},{\"@type\":\"LocalBusiness\",\"@id\":\"https://www.nycluxride.com/#organization\",\"name\":\"NYC LUX RIDE\",\"url\":\"https://www.nycluxride.com/\",\"logo\":{\"@type\":\"ImageObject\",\"url\":\"https://www.nycluxride.com/android-chrome-512x512.png\",\"width\":512,\"height\":512},\"image\":[\"https://www.nycluxride.com/fleet/cadillac-escalade.webp\",\"https://www.nycluxride.com/fleet/mercedes-s-class.webp\",\"https://www.nycluxride.com/fleet/lincoln-navigator.webp\"],\"telephone\":\"+16467750556\",\"email\":\"info@nycluxride.com\",\"currenciesAccepted\":\"USD\",\"hasMap\":\"https://www.google.com/maps?cid=15477906940128800338\",\"sameAs\":[\"https://www.instagram.com/nycluxride/\",\"https://www.facebook.com/nycluxride\",\"https://www.tiktok.com/@nycluxride.com\",\"https://www.google.com/maps?cid=15477906940128800338\"],\"contactPoint\":[{\"@type\":\"ContactPoint\",\"contactType\":\"reservations\",\"telephone\":\"+16467750556\",\"email\":\"info@nycluxride.com\",\"areaServed\":\"US\",\"availableLanguage\":[\"English\"]}],\"address\":{\"@type\":\"PostalAddress\",\"addressLocality\":\"New York\",\"addressRegion\":\"NY\",\"addressCountry\":\"US\"},\"areaServed\":[{\"@type\":\"City\",\"name\":\"New York\",\"address\":{\"@type\":\"PostalAddress\",\"addressLocality\":\"New York\",\"addressRegion\":\"NY\",\"addressCountry\":\"US\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Manhattan\"},{\"@type\":\"AdministrativeArea\",\"name\":\"Brooklyn\"},{\"@type\":\"AdministrativeArea\",\"name\":\"Queens\"},{\"@type\":\"AdministrativeArea\",\"name\":\"The Bronx\"},{\"@type\":\"AdministrativeArea\",\"name\":\"Staten Island\"},{\"@type\":\"Airport\",\"name\":\"John F. Kennedy International Airport\",\"iataCode\":\"JFK\"},{\"@type\":\"Airport\",\"name\":\"LaGuardia Airport\",\"iataCode\":\"LGA\"},{\"@type\":\"Airport\",\"name\":\"Newark Liberty International Airport\",\"iataCode\":\"EWR\"},{\"@type\":\"Airport\",\"name\":\"Teterboro Airport\",\"iataCode\":\"TEB\"},{\"@type\":\"AdministrativeArea\",\"name\":\"Nassau County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New York\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Suffolk County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New York\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Westchester County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New York\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Fairfield County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"Connecticut\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Hudson County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Bergen County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Essex County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Morris County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Union County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Mercer County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Atlantic County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Passaic County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Middlesex County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Somerset County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Monmouth County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Ocean County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Hunterdon County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Sussex County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Warren County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Burlington County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Camden County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Gloucester County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Salem County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Cumberland County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"AdministrativeArea\",\"name\":\"Cape May County\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"New Jersey\"}},{\"@type\":\"State\",\"name\":\"New York\"},{\"@type\":\"State\",\"name\":\"New Jersey\"},{\"@type\":\"State\",\"name\":\"Connecticut\"},{\"@type\":\"City\",\"name\":\"Philadelphia\",\"containedInPlace\":{\"@type\":\"State\",\"name\":\"Pennsylvania\"}},{\"@type\":\"State\",\"name\":\"Pennsylvania\"}],\"openingHoursSpecification\":[{\"@type\":\"OpeningHoursSpecification\",\"dayOfWeek\":[\"Monday\",\"Tuesday\",\"Wednesday\",\"Thursday\",\"Friday\",\"Saturday\",\"Sunday\"],\"opens\":\"00:00\",\"closes\":\"23:59\"}],\"description\":\"Black car and SUV service with a chauffeur in New York City. Fixed airport prices, cars by the hour across the five boroughs, and corporate accounts billed monthly.\"}]}",
+    "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"BreadcrumbList\",\"@id\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc#breadcrumb\",\"itemListElement\":[{\"@type\":\"ListItem\",\"position\":1,\"name\":\"Home\",\"item\":\"https://www.nycluxride.com/\"},{\"@type\":\"ListItem\",\"position\":2,\"name\":\"Fleet\",\"item\":\"https://www.nycluxride.com/fleet\"},{\"@type\":\"ListItem\",\"position\":3,\"name\":\"Sprinters and coach buses\",\"item\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc\"}]},{\"@type\":\"Service\",\"@id\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc#service\",\"name\":\"Luxury Sprinters and coach buses\",\"serviceType\":\"Sprinter and coach bus service\",\"provider\":{\"@id\":\"https://www.nycluxride.com/#organization\"},\"url\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc\",\"description\":\"Six Sprinters with a chauffeur for groups of 8 to 14, booked online. Three coach bus sizes for 24 to 60 passengers, quote only.\",\"areaServed\":{\"@type\":\"City\",\"name\":\"New York\",\"address\":{\"@type\":\"PostalAddress\",\"addressLocality\":\"New York\",\"addressRegion\":\"NY\",\"addressCountry\":\"US\"}}},{\"@type\":\"FAQPage\",\"@id\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc#faq\",\"url\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc\",\"inLanguage\":\"en-US\",\"isPartOf\":{\"@id\":\"https://www.nycluxride.com/#website\"},\"breadcrumb\":{\"@id\":\"https://www.nycluxride.com/sprinters-and-coach-buses-nyc#breadcrumb\"},\"mainEntity\":[{\"@type\":\"Question\",\"name\":\"How many passengers fit in a Sprinter?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Up to 14. Each card above shows how many seats that Sprinter has.\"}},{\"@type\":\"Question\",\"name\":\"How far ahead do I book a Sprinter?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Book a Sprinter at least 3 hours ahead.\"}},{\"@type\":\"Question\",\"name\":\"Is there an hourly minimum?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Yes, 4 hours in every Sprinter.\"}},{\"@type\":\"Question\",\"name\":\"How much luggage fits in a Sprinter?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"10 large and 2 small bags, or one small bag per seat for a full group. Extra luggage is welcome.\"}},{\"@type\":\"Question\",\"name\":\"What if no Sprinter is available?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"For an 8 or 10 seat Sprinter, we will send two SUVs. For 12 to 14 seats, we will send three SUVs.\"}},{\"@type\":\"Question\",\"name\":\"What does inside pickup cost?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"$80 in a Sprinter.\"}},{\"@type\":\"Question\",\"name\":\"Do I tip the chauffeur?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Tips are optional, and 100% goes to your chauffeur.\"}},{\"@type\":\"Question\",\"name\":\"Which coach bus sizes are there?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Mini coach, 24 to 35 passengers. Standard coach bus, 47 to 56 passengers. Large coach bus, 55 to 60 passengers.\"}},{\"@type\":\"Question\",\"name\":\"How do I book a coach bus?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"Coach buses are quote only. Email or WhatsApp us the trip.\"}},{\"@type\":\"Question\",\"name\":\"Can I pay for a coach bus online?\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"No. A coach bus has no price or payment online.\"}}]}]}"
+   ],
+   "links": [
+    "/",
+    "/about",
+    "/black-car-service-brooklyn",
+    "/blog",
+    "/book",
+    "/car-service-with-car-seat-nyc",
+    "/card-authorization",
+    "/chauffeur-service-nyc",
+    "/contact",
+    "/corporate-car-service-nyc",
+    "/faq",
+    "/fleet",
+    "/limousine-service-nyc",
+    "/locations",
+    "/locations/bronx",
+    "/locations/brooklyn",
+    "/locations/financial-district",
+    "/locations/jfk-airport",
+    "/locations/laguardia-airport",
+    "/locations/long-island",
+    "/locations/long-island-city",
+    "/locations/manhattan",
+    "/locations/new-jersey",
+    "/locations/newark-airport",
+    "/locations/queens",
+    "/locations/soho",
+    "/locations/staten-island",
+    "/locations/teterboro-airport",
+    "/locations/upper-east-side",
+    "/locations/upper-west-side",
+    "/locations/westchester-county",
+    "/long-distance-car-service",
+    "/privacy-policy",
+    "/rates",
+    "/rates#sprinter-airport",
+    "/rates#sprinter-airport-executive",
+    "/rates#sprinter-airport-limo",
+    "/rates#sprinter-airport-limo-10",
+    "/rates#sprinter-airport-luxury-jet",
+    "/rates#sprinter-airport-presidential",
+    "/rates#sprinter-airport-white-limo",
+    "/schedule",
+    "/services",
+    "/sprinter-van-service-nyc",
+    "/terms-of-service"
    ]
   },
   "terms-of-service.html": {
@@ -11075,6 +11177,7 @@
   "https://www.nycluxride.com/schedule",
   "https://www.nycluxride.com/services",
   "https://www.nycluxride.com/sprinter-van-service-nyc",
+  "https://www.nycluxride.com/sprinters-and-coach-buses-nyc",
   "https://www.nycluxride.com/terms-of-service",
   "https://www.nycluxride.com/wedding-car-service-nyc"
  ]

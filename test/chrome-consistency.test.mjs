@@ -10,6 +10,7 @@ const BOOK = "/book";
 const SECTIONS = {
   "/services": (f) => ["chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html"].includes(f) || f.startsWith("long-distance-car-service/"),
   "/contact": ["schedule.html", "card-authorization.html"],
+  "/fleet": ["sprinters-and-coach-buses-nyc.html"],
   "/locations": (f) => f.startsWith("locations/"),
   "/blog": (f) => f.startsWith("blog/"),
 };

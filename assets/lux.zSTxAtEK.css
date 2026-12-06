@@ -446,6 +446,7 @@ nav[aria-label$="n this page"] .jumps a{block-size:100%;line-height:16px;padding
 .plate__img img,.icard__photo>picture,.icard__photo>picture img{inline-size:100%;block-size:100%;object-fit:cover}
 .plate--wide{--plate-ar:16/10}
 :is(.frame,.grid12)>.plate--wide{--plate-ar:2/1}
+.plate--coach{max-inline-size:260px}
 .slate{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-block-start:8px;font:500 var(--type-body-sm) var(--font-sans);color:var(--muted)}
 :is(.fleet-card,.banner) .slate,.fleet-sets:has(.fleet-set:target)>.fleet-set,.facts .tel .icon{display:none}
 main .plate:has(>.slate){overflow:visible;background:none}

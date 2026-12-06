@@ -36,6 +36,8 @@ const PET_PAGE = "pet-friendly-car-service-nyc.html";
 const PET_PAGE_PRICES = [`$${SMALL_DOG_CENTS / 100} per small dog`, `$${LARGE_DOG_CENTS / 100} per large dog`];
 const MEET_PAGE = "faq.html";
 const MEET_PRICE = `$${MEET_AND_GREET / 100}, or $${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`;
+const GROUP_PAGE = "sprinters-and-coach-buses-nyc.html";
+const GROUP_MEET = `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`;
 const CANCEL_PAGES = ["faq.html", "terms-of-service.html", "card-authorization.html", "schedule.html", "book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const TIP_SHARES = Object.values(TIP_SHARE);
 const SEAT_FORM = /\$\s*(\d+(?:[.,]\d+)*)\s*(?:per|a)\s+seat/gi;
@@ -103,9 +105,9 @@ const pages = new Map(FILES.map((f) => [f, read(f)]));
 
 for (const [file, p] of pages) {
   if (file === RATES) continue;
-  const allowed = [...(ALLOWED[file] || []), ...(file === PET_CARD ? PET_PRICES : []), ...(file === PET_PAGE ? PET_PAGE_PRICES : []), ...(file === MEET_PAGE ? [MEET_PRICE] : []), ...(CANCEL_PAGES.includes(file) ? [POLICY.cancel] : []), ...TIP_SHARES];
+  const allowed = [...(ALLOWED[file] || []), ...(file === PET_CARD ? PET_PRICES : []), ...(file === PET_PAGE ? PET_PAGE_PRICES : []), ...(file === MEET_PAGE ? [MEET_PRICE] : []), ...(file === GROUP_PAGE ? [GROUP_MEET] : []), ...(CANCEL_PAGES.includes(file) ? [POLICY.cancel] : []), ...TIP_SHARES];
 
-  check(`${file}: no NYC LUX RIDE price in text, title, attributes or json-ld apart from the child seat price written ${SEAT_PRICE}${file === PET_CARD ? ` and the pets card prices ${PET_PRICES.join(" and ")}` : ""}${file === PET_PAGE ? ` and the dog prices ${PET_PAGE_PRICES.join(" and ")}` : ""}${file === MEET_PAGE ? ` and the meet and greet price ${MEET_PRICE}` : ""}${CANCEL_PAGES.includes(file) ? ", and the cancellation charges only inside POLICY.cancel word for word" : ""}`, () => {
+  check(`${file}: no NYC LUX RIDE price in text, title, attributes or json-ld apart from the child seat price written ${SEAT_PRICE}${file === PET_CARD ? ` and the pets card prices ${PET_PRICES.join(" and ")}` : ""}${file === PET_PAGE ? ` and the dog prices ${PET_PAGE_PRICES.join(" and ")}` : ""}${file === MEET_PAGE ? ` and the meet and greet price ${MEET_PRICE}` : ""}${file === GROUP_PAGE ? ` and the inside pickup price ${GROUP_MEET}` : ""}${CANCEL_PAGES.includes(file) ? ", and the cancellation charges only inside POLICY.cancel word for word" : ""}`, () => {
     const hits = [];
     const scan = (where, s, re = PROSE_PRICE) => {
       const rest = unseat(strip(String(s), allowed));

@@ -21,10 +21,6 @@
     {
       "path": "/api/portal-sweep",
       "schedule": "15 * * * *"
-    },
-    {
-      "path": "/api/owner-guide",
-      "schedule": "0 5 * * *"
     }
   ],
   "redirects": [
