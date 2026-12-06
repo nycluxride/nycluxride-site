@@ -1288,7 +1288,7 @@ async function engineChecks(engine, b) {
       const n = g.getClientRects()[0], wrapped = s[0].top > a.top && Math.abs(s[0].left - start) <= 1;
       return [wrapped ? 0 : Math.round(s[0].left - a.right), wrapped ? 0 : Math.round(s[0].top - a.top), s.length, Math.round(n.left - s[0].right), Math.round(n.top - s[0].top)];
     });
-    check(`${engine}: /limousine-service-nyc at ${width}: the steps' nowrap words run on in the sentence, unbroken, right after the words before them or at the start of the next line of the sentence, with the words after them on the same line`, () => assert.deepEqual(step, [0, 0, 1, 0, 0]));
+    check(`${engine}: /limousine-service-nyc at ${width}: the steps' nowrap words run on in the sentence, unbroken, right after the words before them or at the start of the next line of the sentence, with the words after them on the same line`, () => assert.deepEqual(step.map((v) => v + 0), [0, 0, 1, 0, 0]));
     await done(p);
   }
 

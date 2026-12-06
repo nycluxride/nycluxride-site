@@ -122,7 +122,7 @@ const sprinterCard = (s, first) => `<article class="fleet-card" data-seats="${s.
 <ul class="fleet-card__feats" role="list">
 <li>${icon("clock")}Hourly, <span class="nowrap">4-hour</span> minimum</li>
 </ul>
-<p class="fleet-card__cta"><a class="lnk" href="${s.rates}">See rates<span class="sr-only"> for the ${esc(s.name)}</span> ${ARROW}</a> <a class="btn btn--sm" href="/book?class=sprinter&amp;sprinter=${s.id}">Book<span class="sr-only"> the ${esc(s.name)}</span></a></p>
+<p class="fleet-card__cta"><a class="lnk" href="${s.rates}">See rates<span class="sr-only"> for the ${esc(s.name)}</span> ${ARROW}</a> <a class="btn btn--sm btn--ghost" href="/book?class=sprinter&amp;sprinter=${s.id}">Book<span class="sr-only"> the ${esc(s.name)}</span></a></p>
 </article>`;
 
 const group = (id, heading, text, list, first) => `<section class="section frame" id="${id}" aria-labelledby="h-${id}">
