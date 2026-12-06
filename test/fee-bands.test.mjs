@@ -44,13 +44,13 @@ const session = (metadata) => ({ id: "cs_test_feebands0000000000000001", livemod
 
 await test("the constants of api/_rates.mjs: a 12% fee, the short card under 50 miles with the owner's bases, the long card from 75 miles, every short minimum at its base but the Sprinters' (the Executive Sprinter's $350, the other four scaled by their hourly rate, as are their short and long cards) and the First Class $170, and billed minutes capped at 2.5 a mile plus 10", () => {
   assert.deepEqual([FEE_PERCENT, SHORT_MILES, LONG_MILES, TIME_CAP_PER_MILE, TIME_CAP_BASE], ["12", 50, 75, 2.5, 10]);
-  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, rate.base])), { suv: 8500, premium: 9500, first: 10500, sedan: 7500, electric: 10621, "sprinter-executive": 8000, "sprinter-luxury-jet": 9829, "sprinter-presidential": 11200, "sprinter-limo": 12114, "sprinter-white-limo": 12571 });
-  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [475, 80], first: [525, 90], sedan: [300, 50], electric: [442, 74], "sprinter-executive": [900, 145], "sprinter-luxury-jet": [1106, 178], "sprinter-presidential": [1260, 203], "sprinter-limo": [1363, 220], "sprinter-white-limo": [1414, 228] });
-  for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, { "sprinter-executive": 35000, "sprinter-luxury-jet": 43000, "sprinter-presidential": 49000, "sprinter-limo": 53000, "sprinter-white-limo": 55000, first: 17000 }[key] || rate.base, key);
+  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, rate.base])), { suv: 8500, premium: 9500, first: 10500, sedan: 7500, electric: 10621, "sprinter-executive": 8000, "sprinter-luxury-jet": 9829, "sprinter-limo-10": 9829, "sprinter-presidential": 11200, "sprinter-limo": 12114, "sprinter-white-limo": 12571 });
+  assert.deepEqual(Object.fromEntries(Object.entries(DISTANCE_RATES).map(([key, rate]) => [key, [rate.mile, rate.minute]])), { suv: [400, 65], premium: [475, 80], first: [525, 90], sedan: [300, 50], electric: [442, 74], "sprinter-executive": [900, 145], "sprinter-luxury-jet": [1106, 178], "sprinter-limo-10": [1106, 178], "sprinter-presidential": [1260, 203], "sprinter-limo": [1363, 220], "sprinter-white-limo": [1414, 228] });
+  for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, { "sprinter-executive": 35000, "sprinter-luxury-jet": 43000, "sprinter-limo-10": 43000, "sprinter-presidential": 49000, "sprinter-limo": 53000, "sprinter-white-limo": 55000, first: 17000 }[key] || rate.base, key);
   assert.deepEqual(Object.keys(LONG_RATES), Object.keys(DISTANCE_RATES));
   assert.deepEqual(LONG_RATES.suv, { base: 0, mile: 410, minute: 25 });
   assert.deepEqual(LONG_RATES["sprinter-executive"], { base: 7300, mile: 820, minute: 132 });
-  for (const key of ["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) {
+  for (const key of ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) {
     const scale = (card) => Object.fromEntries(Object.entries(card).map(([part, cents]) => [part, Math.round((cents * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly)]));
     assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
   }
@@ -205,6 +205,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
     electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
     "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
     "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
+    "sprinter-limo-10": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
     "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
     "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
     "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },

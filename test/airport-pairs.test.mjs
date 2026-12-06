@@ -15,7 +15,7 @@ const NOW = new Date("2026-11-29T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
 const MANHATTAN = "350 5th Ave, New York, NY 10118";
-const FIXED = { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 };
+const FIXED = { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-limo-10": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 };
 const CARS = RATE_KEYS.map((key) => {
   const cls = VEHICLES[key] && VEHICLES[key].cls === "sprinter" ? "sprinter" : key;
   return { key, cls, vehicle: cls === "sprinter" ? key : "" };
@@ -83,7 +83,7 @@ await test("AIRPORT_PAIRS in api/_rates.mjs fixes Newark to JFK in every class: 
   const order = ["sedan", "suv", "electric", "premium", "first"];
   for (let i = 1; i < order.length; i++) assert.ok(FIXED[order[i]] > FIXED[order[i - 1]], order[i]);
   const sprinters = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
-  for (let i = 1; i < sprinters.length; i++) assert.ok(FIXED[sprinters[i]] > FIXED[sprinters[i - 1]], sprinters[i]);
+  for (const a of sprinters) for (const b of sprinters) assert.equal(Math.sign(FIXED[a] - FIXED[b]), Math.sign(VEHICLES[a].hourly - VEHICLES[b].hourly), `${a} ${b}`);
 });
 
 await test("fixPrice keeps the tolls, puts the 12% service fee on the fare and gives the fee any odd cent, so fare + fee + tolls is the fixed total exactly", () => {

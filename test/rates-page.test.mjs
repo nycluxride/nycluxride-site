@@ -106,7 +106,7 @@ const CLASSES = ["suv", "premium", "first", "sedan"];
 const COLUMNS = ["jfk", "ewr", "teb", "lga"];
 const AIRPORT = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia" };
 const CLASS_NAMES = { suv: "Business SUV", premium: "Business Premium SUV", first: "First Class", sedan: "Executive Sedan" };
-const SPRINTERS = { executive: "sprinter-executive", "luxury-jet": "sprinter-luxury-jet", presidential: "sprinter-presidential", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
+const SPRINTERS = { "luxury-jet": "sprinter-luxury-jet", "limo-10": "sprinter-limo-10", presidential: "sprinter-presidential", executive: "sprinter-executive", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
 const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 const squash = (text) => text.replace(/\s+/g, " ").trim();
 
@@ -267,7 +267,7 @@ await test("R1: a lowered Newark Executive Sedan shows in the table, the offer, 
     assert.match(html, /<title>Car Service Rates and Airport Cost from \$139 \| NYC LUX RIDE<\/title>/);
     assert.ok(html.includes('content="Airport car service to or from Times Square from $139 for Newark, $143 for LaGuardia, $170 for JFK and $172 for Teterboro, tolls and fees included."'));
     assert.ok(graph.find((n) => n["@type"] === "FAQPage").mainEntity[0].acceptedAnswer.text.startsWith("It's $139 from Times Square to Newark, $143 to LaGuardia"));
-    assert.ok(html.includes("<td class=\"num\">$139.00</td>"));
+    assert.ok(html.includes("<td class=\"num\" data-label=\"Newark\">$139.00</td>"));
     assert.ok(text.includes("Executive Sedan between Manhattan and JFK or Newark"));
   }
 });

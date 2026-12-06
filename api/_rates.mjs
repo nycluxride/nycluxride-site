@@ -26,12 +26,14 @@ export const VEHICLES = {
   sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 },
   electric: { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 },
   first: { cls: "first", model: "", hourly: 16071 },
-  "sprinter-executive": { cls: "sprinter", name: "Executive Sprinter", hourly: 17500, seats: 14, minHours: 4 },
-  "sprinter-luxury-jet": { cls: "sprinter", name: "Luxury Jet Sprinter", hourly: 21500, seats: 8, minHours: 4 },
-  "sprinter-presidential": { cls: "sprinter", name: "Presidential Sprinter", hourly: 24500, seats: 12, minHours: 4 },
-  "sprinter-limo": { cls: "sprinter", name: "Limo Sprinter", hourly: 26500, seats: 14, minHours: 4 },
-  "sprinter-white-limo": { cls: "sprinter", name: "White Luxury Limo Sprinter", hourly: 27500, seats: 10, minHours: 4 },
+  "sprinter-luxury-jet": { cls: "sprinter", name: "Jet Sprinter", hourly: 21500, seats: 8, minHours: 4 },
+  "sprinter-limo-10": { cls: "sprinter", name: "Limo Sprinter, 10 passengers", hourly: 21500, seats: 10, minHours: 4 },
+  "sprinter-presidential": { cls: "sprinter", name: "Presidential Sprinter", hourly: 24500, seats: 14, minHours: 4 },
+  "sprinter-executive": { cls: "sprinter", name: "Executive Luxury Sprinter", hourly: 17500, seats: 14, minHours: 4 },
+  "sprinter-limo": { cls: "sprinter", name: "Limo Sprinter, 14 passengers", hourly: 26500, seats: 14, minHours: 4 },
+  "sprinter-white-limo": { cls: "sprinter", name: "White Limo Sprinter", hourly: 27500, seats: 10, minHours: 4 },
 };
+for (const [key, van] of Object.entries(VEHICLES)) if (van.cls === "sprinter") LUGGAGE_FITS[key] = [...LUGGAGE_FITS.sprinter, { large: 0, medium: 0, small: van.seats }];
 export const RETIRED_VEHICLES = { "sprinter-shuttle": { cls: "sprinter", name: "Shuttle Sprinter" }, "sprinter-jet": { cls: "sprinter", name: "Jet Sprinter" } };
 export const CLASS_DEFAULT_VEHICLE = { suv: "suv-suburban", premium: "premium", first: "first", sedan: "sedan", electric: "electric", sprinter: "sprinter-executive" };
 export const PLACES = {
@@ -55,9 +57,10 @@ export const AIRPORT_FARES = {
   first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021 },
   sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218 },
   electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182 },
-  "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41295, teb: 41271 },
   "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
+  "sprinter-limo-10": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
   "sprinter-presidential": { jfk: 56896, lga: 54664, ewr: 59152, teb: 59129 },
+  "sprinter-executive": { jfk: 39039, lga: 39039, ewr: 41295, teb: 41271 },
   "sprinter-limo": { jfk: 61361, lga: 59129, ewr: 63616, teb: 63593 },
   "sprinter-white-limo": { jfk: 65825, lga: 61998, ewr: 68080, teb: 68057 },
 };
@@ -67,14 +70,15 @@ export const AIRPORT_TOTALS = {
   first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300 },
   sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 },
   electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
-  "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
   "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
+  "sprinter-limo-10": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
   "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
+  "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
   "sprinter-limo": { jfk: 70000, lga: 67500, ewr: 73500, teb: 72500 },
   "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
 };
 export const AIRPORT_PAIRS = {
-  "ewr-jfk": { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
+  "ewr-jfk": { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-luxury-jet": 54000, "sprinter-limo-10": 54000, "sprinter-presidential": 61300, "sprinter-executive": 44300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
 };
 export const ALL_IN_RATES = {
   sedan: { start: 12500, near: 250, far: 450 },
@@ -110,9 +114,10 @@ export const DISTANCE_RATES = {
   first: { base: 10500, mile: 525, minute: 90, minimum: 17000 },
   sedan: { base: 7500, mile: 300, minute: 50, minimum: 7500 },
   electric: { base: 10621, mile: 442, minute: 74, minimum: 10621 },
-  "sprinter-executive": { base: 8000, mile: 900, minute: 145, minimum: 35000 },
   "sprinter-luxury-jet": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
+  "sprinter-limo-10": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
   "sprinter-presidential": { base: 11200, mile: 1260, minute: 203, minimum: 49000 },
+  "sprinter-executive": { base: 8000, mile: 900, minute: 145, minimum: 35000 },
   "sprinter-limo": { base: 12114, mile: 1363, minute: 220, minimum: 53000 },
   "sprinter-white-limo": { base: 12571, mile: 1414, minute: 228, minimum: 55000 },
 };
@@ -122,9 +127,10 @@ export const LONG_RATES = {
   first: { base: 0, mile: 585, minute: 35 },
   sedan: { base: 0, mile: 370, minute: 20 },
   electric: { base: 0, mile: 514, minute: 28 },
-  "sprinter-executive": { base: 7300, mile: 820, minute: 132 },
   "sprinter-luxury-jet": { base: 8969, mile: 1007, minute: 162 },
+  "sprinter-limo-10": { base: 8969, mile: 1007, minute: 162 },
   "sprinter-presidential": { base: 10220, mile: 1148, minute: 185 },
+  "sprinter-executive": { base: 7300, mile: 820, minute: 132 },
   "sprinter-limo": { base: 11054, mile: 1242, minute: 200 },
   "sprinter-white-limo": { base: 11471, mile: 1289, minute: 207 },
 };
@@ -136,7 +142,7 @@ const HUDSON_ZIPS = ["07002", "07030", "07047", "07087", ...JERSEY_CITY_ZIPS];
 export const ROUTE_CAPS = {
   hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: HUDSON_TOWNS, zips: HUDSON_ZIPS, miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
   westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090", "07091"], miles: 60, totals: { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 } },
-  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
+  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-executive": 198323, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
 const zipRun = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(5, "0"));
 export const TRUE_NORTH_AREAS = {
@@ -325,10 +331,10 @@ export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };
 export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, first: 280, sprinter: 400 };
 export const CANCEL_TIERS = [{ hours: 24, percent: 0 }, { hours: 12, percent: 25 }, { hours: 2, percent: 50 }, { hours: 0, percent: 100 }];
 export const SPRINTER_NOTICE_HOURS = 3;
+export const SPRINTER_SWAP_SUVS = [{ seats: 10, suvs: 2 }, { seats: 14, suvs: 3 }];
 export const NOTICE_MINUTES = { suv: 30, premium: 30, first: 90, sedan: 30, electric: 30, sprinter: SPRINTER_NOTICE_HOURS * 60 };
 export const MIN_NOTICE_MINUTES = Math.min(...Object.values(NOTICE_MINUTES));
 export const PAID_NOTICE_MINUTES = 60;
-export const SPRINTER_BUSY_HOURS = 24;
 export const FIRST_BUSY_HOURS = 2;
 export const AUTO_LEAD_MINUTES = 5;
 export const AUTO_GUARD_MINUTES = 2;

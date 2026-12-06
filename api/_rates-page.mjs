@@ -1,6 +1,6 @@
 import { CLASSES, VEHICLES } from "./_rates.mjs";
 import { TIP_SHARE } from "./_copy.mjs";
-import { timesSquare, CARS, SPRINTERS, AIRPORTS, pricingDay } from "./_prices.mjs";
+import { timesSquare, hourRate, CARS, SPRINTERS, AIRPORTS, pricingDay } from "./_prices.mjs";
 
 const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" };
 const AIRPORT_JSON = {
@@ -30,7 +30,8 @@ export async function rateModel(table, date = pricingDay()) {
   const figures = await timesSquare(table, date);
   const flat = (cls, airport) => ((table.FLAT_KEEP[cls] || {})[airport] || []).includes("manhattan");
   const lowest = (airport) => Math.min(...SPRINTERS.map((key) => figures.nyc[key][airport]));
-  return { ...figures, flat, lowest };
+  const hour = Object.fromEntries(Object.entries(figures.hour).map(([key, figure]) => [key, { ...figure, rate: hourRate(figure) }]));
+  return { ...figures, hour, flat, lowest };
 }
 
 const TIP_TAIL = ` A tip is optional and ${TIP_SHARE.field}.`;
@@ -164,7 +165,8 @@ function once(source, from, to) {
 }
 
 const inRow = (source, id, edit) => once(source, new RegExp(`(<tr id="${id}"[^>]*>\\n)([\\s\\S]*?)(\\n</tr>)`), (_, a, body, b) => `${a}${edit(body)}${b}`);
-const SPRINTER_ROWS = { executive: "sprinter-executive", "luxury-jet": "sprinter-luxury-jet", presidential: "sprinter-presidential", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
+export const sprinterRow = (key) => key.replace(/^sprinter-/, "");
+const SPRINTER_ROWS = Object.fromEntries(SPRINTERS.map((key) => [sprinterRow(key), key]));
 const HOURLY_IDS = { "business-premium-suv": "premium", "first-class": "first", "executive-sedan": "sedan", "electric-class": "electric", ...Object.fromEntries(Object.entries(SPRINTER_ROWS).map(([id, key]) => [`hourly-${id}`, key])) };
 const COLUMN_OF = { JFK: "jfk", Newark: "ewr", Teterboro: "teb", LaGuardia: "lga" };
 
@@ -173,7 +175,7 @@ export function fillSlots(source, put) {
   for (const cls of ["suv", "premium", "first", "sedan", "electric", "sprinter"]) {
     out = inRow(out, `airport-${cls}`, (body) => {
       let at = 0;
-      const next = body.replace(/(<td class="num">)(\$[\d,]+\.\d\d)/g, (_, a, price) => `${a}${put(`cell.${cls}.${COLUMNS[at++]}`, price)}`);
+      const next = body.replace(/(<td class="num"[^>]*>)(\$[\d,]+\.\d\d)/g, (_, a, price) => `${a}${put(`cell.${cls}.${COLUMNS[at++]}`, price)}`);
       if (at !== 4) throw new Error(`rates-template airport-${cls}`);
       return next;
     });

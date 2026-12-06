@@ -82,6 +82,7 @@ export function rpc(settings, fn, args, bearer, ms) {
 }
 
 const keyCache = new Map();
+const keyFetched = new Map();
 
 async function signingKeys(settings, fresh) {
   const cached = keyCache.get(settings.url);
@@ -90,6 +91,7 @@ async function signingKeys(settings, fresh) {
   if (cached && fresh && now - cached.at < KEYS_RETRY_MS) return cached.keys;
   const result = await send(`${settings.url}/auth/v1/.well-known/jwks.json`, { method: "GET", headers: { Accept: "application/json", apikey: settings.publishable } });
   const list = result.ok && result.body && Array.isArray(result.body.keys) ? result.body.keys : null;
+  keyFetched.set(settings.url, Boolean(list));
   if (!list) return cached ? cached.keys : [];
   const keys = list.filter((key) => key && typeof key.kid === "string" && ALGS[key.alg] && ALGS[key.alg].kty === key.kty && (key.use === undefined || key.use === "sig") && (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes("verify"))));
   keyCache.set(settings.url, { at: now, keys });
@@ -174,12 +176,14 @@ export async function resolveSession(request, settings, guest) {
   }
   if (!refresh || !/^[A-Za-z0-9_-]{8,512}$/.test(refresh)) return null;
   const result = await authCall(settings, "token?grant_type=refresh_token", { refresh_token: refresh });
+  if (result.status === 0 || result.status === 429 || result.status >= 500) return { transient: true, cookies: [] };
   const session = result.ok ? sessionShape(result.body) : null;
   if (!session) return null;
-  const claims = await verifyAccess(session.access_token, settings);
-  if (!claims) return null;
   const left = guest ? DRIVER_HOURS * 3600 : STAFF_DAYS * 86400;
-  return { claims, token: session.access_token, cookies: sessionCookies(session, left, guest) };
+  const cookies = sessionCookies(session, left, guest);
+  const claims = await verifyAccess(session.access_token, settings);
+  if (!claims) return keyFetched.get(settings.url) === false ? { transient: true, cookies, token: session.access_token } : null;
+  return { claims, token: session.access_token, cookies };
 }
 
 export async function staffOff(request, settings) {

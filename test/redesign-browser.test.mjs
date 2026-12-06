@@ -936,8 +936,8 @@ for (const width of [320, 390, 768, 900, 1024]) {
     return p.evaluate(() => { const f = document.querySelector(".site-footer"); return { h: f.getBoundingClientRect().height, wraps: [...f.querySelectorAll(".site-footer__grid a")].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size > 1; }).map((a) => a.textContent.trim()) }; });
   };
   const foot = await footAt(390);
-  check(`/rates: the footer at 390 is at most 1,560px tall with no wrapped link (${Math.round(foot.h)}px)`, () => {
-    assert.ok(foot.h <= 1560, `${foot.h}px`);
+  check(`/rates: the footer at 390 is at most 1,624px tall with no wrapped link (${Math.round(foot.h)}px)`, () => {
+    assert.ok(foot.h <= 1624, `${foot.h}px`);
     assert.deepEqual(foot.wraps, []);
   });
   for (const width of [360, 600, 1024]) {
@@ -1048,9 +1048,9 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await p.evaluate(() => document.fonts.ready);
     rows[route] = await p.evaluate(() => { const b = [...document.querySelectorAll(".banner .btn-row a")].filter((a) => getComputedStyle(a).display !== "none"); return [new Set(b.map((a) => Math.round(a.getBoundingClientRect().top))).size, b.map((a) => a.textContent.trim())]; });
   }
-  check(`Hero C banners at ${width}px: the button row stays on one line, and /contact keeps Book on WhatsApp from 1280`, () => {
+  check(`Hero C banners at ${width}px: the button row stays on one line, and /contact keeps WhatsApp us from 1280`, () => {
     for (const route of ["/rates", "/schedule", "/contact"]) assert.equal(rows[route][0], 1, `${route}: ${rows[route][1].join(" | ")}`);
-    assert.equal(rows["/contact"][1].includes("Book on WhatsApp"), width >= 1280);
+    assert.equal(rows["/contact"][1].includes("WhatsApp us"), width >= 1280);
   });
   if (width >= 1440) {
     await p.goto(`${base}/chauffeur-service-nyc`, { waitUntil: "load" });

@@ -26,22 +26,23 @@ function check(name, fn) {
   }
 }
 
-const LUGGAGE = "We help with extra luggage.";
+const LUGGAGE = "We accommodate and help with extra luggage.";
+const WELCOME = "Extra luggage welcome";
 const FORM_PAGES = ["index.html", "book.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const AIRPORTS = {
-  "locations/jfk-airport.html": "Chauffeur pickups at every JFK terminal, timed to your flight. Fixed prices by class, hourly bookings, car seats and dogs. We help with extra luggage.",
-  "locations/laguardia-airport.html": "LaGuardia black car service at a fixed price by class, with curbside pickups, meet and greet, car seats and dogs. We help with extra luggage.",
-  "locations/newark-airport.html": "Pickups at Newark Liberty Terminals A, B and C, timed to your flight, with the total shown before you book. Add child seats. We help with extra luggage.",
-  "locations/teterboro-airport.html": "Car service between Teterboro FBOs and any NYC address, with the total shown before you pay. Atlantic, Jet Aviation and Signature. We help with extra luggage.",
+  "locations/jfk-airport.html": "Chauffeur pickups at every JFK terminal, timed to your flight. Fixed prices by class, hourly bookings, car seats and dogs. Extra luggage welcome.",
+  "locations/laguardia-airport.html": "LaGuardia black car service at a fixed price by class, with curbside pickups, meet and greet, car seats and dogs. Extra luggage welcome.",
+  "locations/newark-airport.html": "Pickups at Newark Liberty Terminals A, B and C, timed to your flight, with the total shown before you book. Add child seats. Extra luggage welcome.",
+  "locations/teterboro-airport.html": "Car service between Teterboro FBOs and any NYC address, with the total shown before you pay. Atlantic, Jet Aviation and Signature. Extra luggage welcome.",
 };
-const HOME_DESCRIPTION = "Luxury airport transfers and chauffeur service in NYC. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and hourly rides. We help with extra luggage.";
+const HOME_DESCRIPTION = "Luxury airport transfers and chauffeur service in NYC. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and hourly rides. Extra luggage welcome.";
 const BAG_LINES = {
-  "locations/jfk-airport.html": "Tell us how many bags you have when you book, and we'll send the right class. We help with extra luggage.",
-  "locations/laguardia-airport.html": "With a family and a lot of luggage, an SUV is the easy choice. We help with extra luggage.",
-  "locations/newark-airport.html": "Count children and infants as passengers, and tell us how many bags you have when you book. We help with extra luggage.",
-  "locations/teterboro-airport.html": "has room for 10 large and 2 small bags. We help with extra luggage.",
+  "locations/jfk-airport.html": "Tell us how many bags you have when you book, and we'll send the right class. We accommodate and help with extra luggage.",
+  "locations/laguardia-airport.html": "With a family and a lot of luggage, an SUV is the easy choice. We accommodate and help with extra luggage.",
+  "locations/newark-airport.html": "Count children and infants as passengers, and tell us how many bags you have when you book. We accommodate and help with extra luggage.",
+  "locations/teterboro-airport.html": "has room for 10 large and 2 small bags. We accommodate and help with extra luggage.",
 };
-const FIVE = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", "We help with extra luggage"];
+const FIVE = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", WELCOME];
 const TIP_SENTENCE = `, and the tip is optional, with ${TIP_SHARE.short}.`;
 const outsideForm = (doc) => {
   const body = doc.body.cloneNode(true);
@@ -110,27 +111,28 @@ check("booking-confirmed.html: the receipt says 100% of any tip goes to the chau
   assert.ok(p.previousElementSibling.matches("table.bk-lines") && p.nextElementSibling.id === "cf-notes" && p.closest("#cf-receipt"));
 });
 
-check("index.html: the hero's third promise is the optional tip, the trust section lists the owner's five points in a few plain words, and each point is said once on the page, the tip twice", () => {
+check("index.html: the hero's third promise is the optional tip and its fourth Extra luggage welcome, the trust section lists the owner's five points in a few plain words, and each point is said once on the page, the tip and the luggage twice", () => {
   const doc = load("index.html");
   const hero = [...doc.querySelectorAll("section.hero > ul.hero__promise > li")];
-  assert.deepEqual([hero.length, norm(hero[2].querySelector("p").innerHTML), hero[2].querySelector("use").getAttribute("href")], [3, `<b>${FIVE[1]}</b>`, "#i-check"]);
+  assert.deepEqual([hero.length, norm(hero[2].querySelector("p").innerHTML), hero[2].querySelector("use").getAttribute("href")], [4, `<b>${FIVE[1]}</b>`, "#i-check"]);
+  assert.deepEqual([norm(hero[3].querySelector("p").innerHTML), hero[3].querySelector("use").getAttribute("href")], [`<b>${WELCOME}</b>`, "#i-check"]);
   assert.deepEqual([...doc.querySelectorAll("section.trust > ul.trust__more > li")].map((li) => norm(li.textContent)), FIVE);
   const text = outsideForm(doc);
-  for (const point of ["Low fares", "Pets welcome", "We help with extra luggage"]) assert.equal(count(text, point), 1, point);
-  assert.equal(count(text, FIVE[1]), 2, "the hero promise and the trust row");
+  for (const point of ["Low fares", "Pets welcome"]) assert.equal(count(text, point), 1, point);
+  for (const point of [FIVE[1], WELCOME]) assert.equal(count(text, point), 2, `${point}: the hero promise and the trust row`);
 });
 
-check(`index.html and the four airport pages: the description and og:description name ${LUGGAGE} once, within budget, and the airport Service JSON-LD description equals it`, () => {
+check(`index.html and the four airport pages: the description and og:description name ${WELCOME}. once, within budget, and the airport Service JSON-LD description equals it`, () => {
   const home = load("index.html");
   assert.deepEqual([content(home, 'meta[name="description"]'), content(home, 'meta[property="og:description"]')], [HOME_DESCRIPTION, HOME_DESCRIPTION]);
   assert.ok(HOME_DESCRIPTION.length <= 154);
   for (const [file, want] of Object.entries(AIRPORTS)) {
     const doc = load(file);
     assert.deepEqual([content(doc, 'meta[name="description"]'), content(doc, 'meta[property="og:description"]')], [want, want], file);
-    assert.ok(want.length <= 160 && count(want, LUGGAGE) === 1, file);
+    assert.ok(want.length <= 160 && count(want, `${WELCOME}.`) === 1, file);
     const service = graph(doc).find((n) => n["@type"] === "Service");
     if (file !== "locations/teterboro-airport.html") assert.equal(service.description, want, file);
-    else assert.ok(!service.description.includes(LUGGAGE), "the Teterboro Service text was never the description");
+    else assert.ok(!service.description.includes(WELCOME), "the Teterboro Service text was never the description");
     assert.ok(norm(doc.title).length <= 59, file);
   }
 });
@@ -147,7 +149,7 @@ check("faq.html: the extra luggage question closes the Fleet and amenities group
   const q = doc.getElementById("q-extra-luggage");
   assert.equal(q.previousElementSibling.id, "q-smoking");
   assert.equal(q.nextElementSibling, null, "it closes the Fleet and amenities group");
-  const want = "Yes. We help with extra luggage. Each class lists the bags it takes, and the SUVs and Sprinters take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.";
+  const want = "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs and Sprinters take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.";
   const ld = Object.fromEntries(graph(doc).filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).map((x) => [x.name, x.acceptedAnswer.text]));
   assert.deepEqual([norm(q.querySelector("summary").textContent), norm(q.querySelector(".acc__body").textContent), ld["Do you help with extra luggage?"]], ["Do you help with extra luggage?", want, want]);
   assert.equal(q.querySelector("a").getAttribute("href"), "#q-passengers-and-bags");
@@ -156,11 +158,11 @@ check("faq.html: the extra luggage question closes the Fleet and amenities group
   assert.equal(content(doc, 'meta[name="description"]'), "Answers on booking notice, cancellation, meet and greet, flight tracking, waiting time, vehicle capacity, tolls, tips and corporate accounts.");
 });
 
-check("rates.html: the Tip fact says 100% goes to the chauffeur, the Bags fact says bags are free and we help with extra luggage, the add-on lines say tip, and the JFK answer says the tip goes 100% to the chauffeur in the page and in JSON-LD", () => {
+check("rates.html: the Tip fact says 100% goes to the chauffeur, the Bags fact says bags are free and we accommodate and help with extra luggage, the add-on lines say tip, and the JFK answer says the tip goes 100% to the chauffeur in the page and in JSON-LD", () => {
   const doc = load("rates.html");
   const facts = Object.fromEntries([...doc.querySelectorAll("#add-ons dt")].map((dt) => [norm(dt.textContent), norm(dt.nextElementSibling.textContent)]));
   assert.equal(facts.Tip, `Optional, and ${TIP_SHARE.field}. Choose 10%, 15%, 20% or 25% of the fare, or your own amount, before you pay`);
-  assert.equal(facts.Bags, "Free. We help with extra luggage");
+  assert.equal(facts.Bags, "Free. We accommodate and help with extra luggage");
   assert.equal(facts.Gratuity, undefined);
   assert.equal(count(norm(doc.body.textContent), "pets and your tip are added when you book."), 3);
   const ld = graph(doc).filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).find((x) => x.name === "How much is a car from Manhattan to JFK?").acceptedAnswer.text;

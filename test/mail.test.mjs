@@ -11,7 +11,8 @@ import { JSDOM } from "jsdom";
 import { readInput, resolveTrip, priceTrip, readSettings, receipt, shownLines, money, fill, nycToUtc, bookingData } from "../api/_trip.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
 import { metadataFor } from "../api/_stripe.mjs";
-import { MAIL, CHECKOUT, NOTES, POLICY, SEATS as SEAT_COPY, SPRINTER_BUSY, SPRINTER_NOTE, FIRST_BUSY } from "../api/_copy.mjs";
+import { MAIL, CHECKOUT, NOTES, POLICY, SEATS as SEAT_COPY, SPRINTER_NOTES, FIRST_BUSY } from "../api/_copy.mjs";
+const OLD_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
 import { smtpSend, buildMessage, header, mailbox } from "../api/_smtp.mjs";
 import { bookingLetters as lettersAt, mailSettings, bookingText, bookingEvents, refundChanges, reminderLetter } from "../api/_mail.mjs";
 import { dueLegs } from "../api/_remind.mjs";
@@ -336,11 +337,11 @@ const sessionBodyOf = (session) => {
   const fields = { ...Object.fromEntries(keep.map((k) => [k, d[k]])), trip_type: d.service === "hourly" ? "hour" : "one", ...(d.return_date && d.return_time && { return: "1" }), ...(d.from_place && { from_id: d.from_place }), ...(d.to_place && { to_id: d.to_place }), ...(d.rider === "other" && { rider: "other" }) };
   const name = { suv: "Business SUV", premium: "Business Premium SUV", first: "First Class", sedan: "Executive Sedan", electric: "Electric Class" }[d.class];
   const model = { suv: "Chevrolet Suburban or similar", premium: "Cadillac Escalade ESV", first: "", sedan: "Mercedes-Benz E-Class or similar", electric: "Cadillac Lyriq or similar" };
-  const van = { "sprinter-executive": "Executive Sprinter", "sprinter-luxury-jet": "Luxury Jet Sprinter", "sprinter-presidential": "Presidential Sprinter", "sprinter-limo": "Limo Sprinter", "sprinter-white-limo": "White Luxury Limo Sprinter" }[d.vehicle];
+  const van = { "sprinter-luxury-jet": "Jet Sprinter", "sprinter-limo-10": "Limo Sprinter, 10 passengers", "sprinter-presidential": "Presidential Sprinter", "sprinter-executive": "Executive Luxury Sprinter", "sprinter-limo": "Limo Sprinter, 14 passengers", "sprinter-white-limo": "White Limo Sprinter" }[d.vehicle];
   const hourlyModel = { "suv-suburban": "Chevrolet Suburban or similar", "suv-denali": "GMC Denali", "suv-navigator": "Lincoln Navigator" }[d.vehicle];
   const cn = d.class === "sprinter" ? [van || "Luxury Sprinter", van ? "Luxury Sprinter" : ""] : [name, hourlyModel || model[d.class]];
   const trip = { fields, stops: ["stop1_text", "stop2_text"].filter((k) => d[k]).length, fl: [d.flight || "", d.return_flight || ""], cn, zf: d.from_zone || "", zt: d.to_zone || "", ...(d.legs === "1" && /^\d{1,4}$/.test(d.minutes || "") && { dm: Number(d.minutes) }) };
-  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }) };
+  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }), ...(d.class === "sprinter" && { sprinter_note: SPRINTER_NOTES[["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-white-limo"].includes(d.vehicle) ? 2 : 3] }) };
 };
 
 function signature(body, { secret = SECRET, at = Math.floor(Date.now() / 1000) } = {}) {
@@ -618,61 +619,66 @@ await test("round trip with meet and greet, the sign name, notes and someone els
   assert.deepEqual(tripTable(odoc).find(([heading]) => heading === MAIL.ownerTrip)[1][1], ["Trip", "Round trip"]);
 });
 
-await test("a Sprinter booked under SPRINTER_BUSY_HOURS before its pickup tells the rider, and the owner in the copy of the customer email, that two SUVs come if no Sprinter is free, right after the paid and confirmed steps, while a Sprinter booked earlier and an SUV booked late do not", async () => {
+await test("a Sprinter booked at any time before its pickup, 5, 23.9, 24 or 30 hours ahead, carries no old two SUVs short-notice line in either email, its swap note being its only such line, in the customer email only, and an SUV booked late carries neither", async () => {
   setEnv();
   const van = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "8", class: "sprinter", sprinter: "sprinter-executive", tip: "0", rider: "me", ...ME, reach: "phone" });
   const suv = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "2", class: "suv", tip: "0", rider: "me", ...ME, reach: "phone" });
   const pickup = Date.parse(van.metadata.pickup_at);
   assert.equal(van.metadata.pickup_at, "2026-11-12T12:30:00.000Z");
   const at = (fix, hours) => ({ ...paid(fix), created: Math.floor((pickup - hours * 3600000) / 1000) });
-  const steps = MAIL.steps.map(([label, value]) => `${label}: ${value}`).join("\n");
-  for (const [session, busy, name] of [[at(van, 5), true, "a Sprinter booked 5 hours ahead"], [at(van, 23.9), true, "23.9 hours ahead"], [at(van, 24), false, "exactly 24 hours ahead"], [at(van, 30), false, "30 hours ahead"], [paid(van), false, "no booking time"], [at(suv, 5), false, "an SUV booked 5 hours ahead"]]) {
+  for (const [session, sprinter, name] of [[at(van, 5), true, "a Sprinter booked 5 hours ahead"], [at(van, 23.9), true, "23.9 hours ahead"], [at(van, 24), true, "exactly 24 hours ahead"], [at(van, 30), true, "30 hours ahead"], [paid(van), true, "no booking time"], [at(suv, 5), false, "an SUV booked 5 hours ahead"]]) {
     const [customer, owner] = bookingLetters(session, SETTINGS);
     for (const letter of [customer, owner]) {
-      assert.equal(letter.text.includes(`${steps}\n\n${SPRINTER_BUSY}\n`), busy, `${name} ${letter.kind}`);
-      assert.equal(letter.text.split(SPRINTER_BUSY).length - 1, busy ? 1 : 0, `${name} ${letter.kind}`);
-      assert.equal(letter.html.includes(`>${SPRINTER_BUSY}</p>`), busy, `${name} ${letter.kind}`);
+      assert.equal(letter.text.includes(OLD_BUSY) || letter.html.includes(OLD_BUSY), false, `${name} ${letter.kind}`);
       checkHtml(letter, letter.kind === "owner" ? { stripeLink: `https://dashboard.stripe.com/test/payments/${session.payment_intent}` } : undefined);
     }
+    assert.equal(customer.text.split(SPRINTER_NOTES[3]).length - 1, sprinter ? 1 : 0, name);
+    assert.equal(owner.text.includes("SUVs"), false, name);
   }
 });
 
-await test("a Sprinter booking tells the rider once, right under the trip details, that two SUVs come if a Sprinter is not available, in the text and the HTML, for each of the five Sprinters one way, round trip and by the hour, also when the pickup is soon, while the owner email and every other car carry no such line", async () => {
+await test("a Sprinter booking tells the rider once, right under the trip details, the swap note of its size, two SUVs for the 8 and 10 seat Sprinters and three SUVs for the 14 seat ones, in the text and the HTML, for each of the six Sprinters one way, round trip and by the hour, also from the form without JavaScript and when the pickup is soon, and three SUVs for a Sprinter booking with no vehicle in its record, while the owner email and every other car carry no such line", async () => {
   setEnv();
-  assert.equal(SPRINTER_NOTE, "If a Sprinter is not available, we will send two SUVs.");
+  assert.deepEqual(SPRINTER_NOTES, { 2: "If a Sprinter is not available, we will send two SUVs.", 3: "If a Sprinter is not available, we will send three SUVs." });
   const { VEHICLES } = await import("../api/_rates.mjs");
   const vans = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
-  assert.equal(vans.length, 5);
+  assert.equal(vans.length, 6);
+  const noteOf = (key) => SPRINTER_NOTES[VEHICLES[key].seats <= 10 ? 2 : 3];
+  assert.deepEqual(vans.map((key) => [key, noteOf(key) === SPRINTER_NOTES[2]]), [["sprinter-luxury-jet", true], ["sprinter-limo-10", true], ["sprinter-presidential", false], ["sprinter-executive", false], ["sprinter-limo", false], ["sprinter-white-limo", true]]);
   const one = { trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "2", tip: "0", rider: "me", ...ME, reach: "phone" };
   const round = { ...one, return: "1", return_date: "2026-11-15", return_time: "18:00" };
   const hour = { trip_type: "hour", from_text: "1 Main Street, Brooklyn, NY 11201", date: "2026-12-01", time: "14:00", passengers: "2", hours: "4", tip: "15", rider: "me", ...ME, reach: "phone" };
   const cases = [];
-  for (const key of vans) for (const [shape, fields] of [["one way", one], ["round trip", round], ["by the hour", hour]]) cases.push([`${VEHICLES[key].name} ${shape}`, await booked({ ...fields, class: "sprinter", sprinter: key }), true, VEHICLES[key].name]);
-  for (const cls of ["suv", "premium", "first", "sedan", "electric"]) for (const [shape, fields] of [["one way", one], ["by the hour", hour]]) cases.push([`${cls} ${shape}`, await booked({ ...fields, class: cls }), false, ""]);
+  for (const key of vans) for (const [shape, fields] of [["one way", one], ["round trip", round], ["by the hour", hour]]) cases.push([`${VEHICLES[key].name} ${shape}`, await booked({ ...fields, class: "sprinter", sprinter: key }), noteOf(key), VEHICLES[key].name]);
+  for (const key of vans) cases.push([`${VEHICLES[key].name} one way from the form without JavaScript`, await booked({ ...one, class: key }), noteOf(key), VEHICLES[key].name]);
+  for (const cls of ["suv", "premium", "first", "sedan", "electric"]) for (const [shape, fields] of [["one way", one], ["by the hour", hour]]) cases.push([`${cls} ${shape}`, await booked({ ...fields, class: cls }), "", ""]);
   const soon = cases[0][1];
   const pickup = Date.parse(soon.metadata.pickup_at);
-  cases.push(["a Sprinter booked 5 hours ahead", { ...soon, created: Math.floor((pickup - 5 * 3600000) / 1000) }, true, VEHICLES[vans[0]].name]);
-  for (const [name, fix, van, vehicle] of cases) {
+  cases.push(["a Sprinter booked 5 hours ahead", { ...soon, created: Math.floor((pickup - 5 * 3600000) / 1000) }, noteOf(vans[0]), VEHICLES[vans[0]].name]);
+  cases.push(["a Sprinter booking with no vehicle in its record", { ...soon, metadata: { ...soon.metadata, vehicle: "" } }, SPRINTER_NOTES[3], "Luxury Sprinter"]);
+  for (const [name, fix, note, vehicle] of cases) {
     const session = fix.created ? { ...paid(fix), created: fix.created } : paid(fix);
     const [customer, owner] = bookingLetters(session, SETTINGS);
     assert.deepEqual([customer.kind, owner.kind], ["customer", "owner"], name);
-    assert.equal(customer.text.split(SPRINTER_NOTE).length - 1, van ? 1 : 0, `${name} customer text`);
-    assert.equal(customer.html.split(SPRINTER_NOTE).length - 1, van ? 1 : 0, `${name} customer html`);
-    assert.equal(owner.text.includes(SPRINTER_NOTE) || owner.html.includes(SPRINTER_NOTE), false, `${name} owner`);
+    for (const each of Object.values(SPRINTER_NOTES)) {
+      assert.equal(customer.text.split(each).length - 1, each === note ? 1 : 0, `${name} customer text`);
+      assert.equal(customer.html.split(each).length - 1, each === note ? 1 : 0, `${name} customer html`);
+      assert.equal(owner.text.includes(each) || owner.html.includes(each), false, `${name} owner`);
+    }
     const doc = checkHtml(customer);
     const table = [...doc.querySelectorAll("h2")].find((h) => h.textContent === MAIL.trip).nextElementSibling;
     assert.equal(table.tagName, "TABLE", name);
-    if (!van) {
+    if (!note) {
       assert.equal(table.nextElementSibling.textContent, MAIL.payment, name);
       continue;
     }
-    assert.ok(customer.text.includes(`\n\n${SPRINTER_NOTE}\n\n${MAIL.payment}\n`), `${name}: the text line sits between the trip rows and the payment`);
-    assert.ok(customer.text.indexOf(`${MAIL.labels.vehicle}: ${vehicle}`) < customer.text.indexOf(SPRINTER_NOTE), name);
-    assert.deepEqual([table.nextElementSibling.tagName, table.nextElementSibling.textContent, table.nextElementSibling.nextElementSibling.textContent], ["P", SPRINTER_NOTE, MAIL.payment], `${name}: the HTML paragraph follows the trip table`);
-    assert.doesNotMatch(SPRINTER_NOTE, /[\u2013\u2014;]/);
+    assert.ok(customer.text.includes(`\n\n${note}\n\n${MAIL.payment}\n`), `${name}: the text line sits between the trip rows and the payment`);
+    assert.ok(customer.text.indexOf(`${MAIL.labels.vehicle}: ${vehicle}`) < customer.text.indexOf(note), name);
+    assert.deepEqual([table.nextElementSibling.tagName, table.nextElementSibling.textContent, table.nextElementSibling.nextElementSibling.textContent], ["P", note, MAIL.payment], `${name}: the HTML paragraph follows the trip table`);
+    assert.doesNotMatch(note, /[\u2013\u2014;]/);
   }
   const late = bookingLetters(paid(soon), SETTINGS, pickup + 3600000)[0];
-  assert.equal(late.text.split(SPRINTER_NOTE).length - 1, 1, "a confirmation sent after the pickup time still names the swap once");
+  assert.equal(late.text.split(noteOf(vans[0])).length - 1, 1, "a confirmation sent after the pickup time still names the swap once");
 });
 
 await test("First Class booked under FIRST_BUSY_HOURS before its pickup tells the rider, and the owner, that a Cadillac Escalade comes if no S-Class or BMW 7 Series is free, right after the paid and confirmed steps, in both emails and on the confirmation page, while First Class booked 2 hours or more ahead and a Sprinter or SUV booked late get no Escalade line", async () => {
@@ -689,7 +695,7 @@ await test("First Class booked under FIRST_BUSY_HOURS before its pickup tells th
       assert.equal(letter.text.includes(`${steps}\n\n${FIRST_BUSY}\n`), busy, `${name} ${letter.kind}`);
       assert.equal(letter.text.split(FIRST_BUSY).length - 1, busy ? 1 : 0, `${name} ${letter.kind}`);
       assert.equal(letter.html.includes(`>${FIRST_BUSY}</p>`), busy, `${name} ${letter.kind}`);
-      assert.ok(!letter.text.includes(SPRINTER_BUSY), `${name} ${letter.kind}`);
+      assert.ok(!letter.text.includes(OLD_BUSY), `${name} ${letter.kind}`);
     }
     const body = await (await lookup(session)).json();
     assert.equal(body.notes[0] === FIRST_BUSY, busy, name);
@@ -699,18 +705,18 @@ await test("First Class booked under FIRST_BUSY_HOURS before its pickup tells th
   assert.equal(FIRST_BUSY, "If no S-Class or BMW 7 Series is free, we send a Cadillac Escalade.");
 });
 
-await test("the two SUVs line follows what the Stripe page showed: a Sprinter paid under SPRINTER_BUSY_HOURS ahead on a page with no two SUVs line, as before this release, gets none in either email or on the confirmation page, and one whose page showed it gets it in both", async () => {
+await test("the old two SUVs short-notice line never comes back from a Stripe page that showed it before this release: a Sprinter paid 5 hours ahead gets its swap note once in the customer email and as sprinter_note on the confirmation page, whatever the page said, and no busy line", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY, STRIPE_WEBHOOK_SECRET: SECRET });
   const van = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "8", class: "sprinter", sprinter: "sprinter-executive", tip: "0", rider: "me", ...ME, reach: "phone" });
   const created = Math.floor((Date.parse(van.metadata.pickup_at) - 5 * 3600000) / 1000);
   const submit = CHECKOUT.submit;
-  for (const [message, busy, name] of [[submit, false, "a page with no two SUVs line"], [`${submit} ${SPRINTER_BUSY}`, true, "a page with the two SUVs line"]]) {
+  for (const [message, name] of [[submit, "a page with no two SUVs line"], [`${submit} ${OLD_BUSY}`, "a page with the old two SUVs line"], [`${submit} ${SPRINTER_NOTES[3]}`, "a page with the swap note"]]) {
     const session = paid(van);
     Object.assign(session, { created, custom_text: { submit: { message } } });
-    for (const letter of bookingLetters(session, SETTINGS)) assert.equal(letter.text.split(SPRINTER_BUSY).length - 1, busy ? 1 : 0, `${name} ${letter.kind}`);
+    const [customer, owner] = bookingLetters(session, SETTINGS);
+    assert.deepEqual([customer.text.split(OLD_BUSY).length - 1, owner.text.split(OLD_BUSY).length - 1, customer.text.split(SPRINTER_NOTES[3]).length - 1, owner.text.includes("SUVs")], [0, 0, 1, false], name);
     const body = await (await lookup(session)).json();
-    assert.equal(body.notes[0] === SPRINTER_BUSY, busy, name);
-    assert.equal(body.notes.filter((n) => n === SPRINTER_BUSY).length, busy ? 1 : 0, name);
+    assert.deepEqual([body.notes.some((n) => /SUVs/.test(n)), body.busy, body.sprinter_note], [false, undefined, SPRINTER_NOTES[3]], name);
   }
 });
 
@@ -1303,9 +1309,9 @@ await test("a booking paid before the metadata was packed, with from_zone, from_
     assert.ok(letter.text.includes("\nChild seats (12 x $20.00): $240.00\n"), letter.kind);
   }
   for (const key of ["zones", "seats"]) assert.notDeepEqual(rebuilt({ ...packed, metadata: { ...WORST.metadata, [key]: "" } }), now, key);
-  assert.match(owner.subject, /^\[TEST\] New booking 83558982: Thu Nov 12, 7:30 AM, Executive Sprinter, JFK to 1 Old Country Rd, return Sun Nov 15, 6:00 PM$/);
+  assert.match(owner.subject, /^\[TEST\] New booking 83558982: Thu Nov 12, 7:30 AM, Executive Luxury Sprinter, JFK to 1 Old Country Rd, return Sun Nov 15, 6:00 PM$/);
   assert.equal(now.receipt.lines.reduce((sum, line) => sum + line.cents, 0), WORST.total);
-  assert.deepEqual(now.events.map((event) => event.summary), ["[TEST] 83558982 Executive Sprinter: JFK to 1 Old Country Rd", "[TEST] Return: 83558982 Executive Sprinter: 1 Old Country Rd to JFK"]);
+  assert.deepEqual(now.events.map((event) => event.summary), ["[TEST] 83558982 Executive Luxury Sprinter: JFK to 1 Old Country Rd", "[TEST] Return: 83558982 Executive Luxury Sprinter: 1 Old Country Rd to JFK"]);
   const { vehicle, ...unnamed } = LEGACY_WORST;
   const old = rebuilt({ ...legacy, metadata: unnamed });
   assert.equal(vehicle, "sprinter-executive");

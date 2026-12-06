@@ -247,3 +247,4 @@ body:has(.rd-bar) .rd-toast,body:has(.rd-bar) .rd-toast-out{inset-block-end:calc
 .rd-btn:active,.rd-go__btn:active,.rd-bar__call:active,.rd-btn.is-pressed,.rd-go__btn.is-pressed,.rd-bar__call.is-pressed{transform:none}
 }
 @media (min-width:768px){.rd-ride{padding-block-start:28px}}
+.rd-ride,.rd-bar{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}

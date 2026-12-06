@@ -915,9 +915,9 @@ await check("M27 a New Jersey address to JFK: the caption reads 25.0 miles, abou
   const n = await p.evaluate(() => ({ text: document.getElementById("bk-route-n").textContent, attr: getComputedStyle(document.querySelector("#bk-route-n .bk-attr")).visibility }));
   assert.deepEqual([n.text, n.attr], ["25.0 miles, about 45 min by car. Google Maps", "hidden"]);
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-  assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(AIN(c) ? tnAt(rateKey(c), 250, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total)), "every card shows its airport fare or its distance and time fare");
-  assert.deepEqual(cards, ["$234.00", "$269.75", "$348.50", "$202.50", "$280.01", "$437.24", "$562.24", "$637.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
-  assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), ["", "", "Book 90 minutes ahead", "", "", ...Array(5).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 90 minutes away, so First Class shows Book 90 minutes ahead and each Sprinter Book 3 hours ahead under its price");
+  assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(AIN(c) ? tnAt(rateKey(c), 250, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total)), "every card shows its airport fare or its distance and time fare");
+  assert.deepEqual(cards, ["$234.00", "$269.75", "$348.50", "$202.50", "$280.01", "$562.24", "$562.24", "$637.24", "$437.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
+  assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), ["", "", "Book 90 minutes ahead", "", "", ...Array(6).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 90 minutes away, so First Class shows Book 90 minutes ahead and each Sprinter Book 3 hours ahead under its price");
   assert.ok(!(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls"))));
   const [value, shifts] = await cls(p);
   assert.equal(value, 0, shifts.join(" | "));
@@ -1471,9 +1471,9 @@ for (const phone of [true, false]) {
     assert.deepEqual([...readRoute(body.route, Date.now()).values()].map((x) => [x.tenths, x.minutes]), [[4000, 420], [4000, 420]]);
     assert.equal(routes(ctx).length, 1, "no second route request");
     const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-    assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) ? tnAt(rateKey(c), 4000, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 4000, minutes: 420 }, []).total))), "every car and every Sprinter is priced by distance and time");
-    assert.deepEqual(cards.slice(5), ["$4,376.29", "$5,373.86", "$6,127.74", "$6,628.76", "$6,876.92"], "the Sprinters on the long-distance card scaled by their hourly rates");
-    assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")).then((a) => a.slice(5)), Array(5).fill("Book 3 hours ahead"), "the pickup that filled in by itself is under 3 hours away, so each Sprinter shows Book 3 hours ahead under its price");
+    assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) ? tnAt(rateKey(c), 4000, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 4000, minutes: 420 }, []).total))), "every car and every Sprinter is priced by distance and time");
+    assert.deepEqual(cards.slice(5), ["$5,373.86", "$5,373.86", "$6,127.74", "$4,376.29", "$6,628.76", "$6,876.92"], "the Sprinters on the long-distance card scaled by their hourly rates");
+    assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")).then((a) => a.slice(5)), Array(6).fill("Book 3 hours ahead"), "the pickup that filled in by itself is under 3 hours away, so each Sprinter shows Book 3 hours ahead under its price");
     assert.deepEqual(cards.slice(0, 5), ["$1,989.00", "$2,298.50", "$2,756.00", "$1,860.00", "Too far for this car"], "New Jersey to Niagara Falls is True North minus $10 in the all-in classes and Electric Class is off at 400 miles");
     assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
     await p.waitForTimeout(300);
@@ -1500,7 +1500,7 @@ for (const phone of [true, false]) {
       await view(p);
       await settle(p);
       const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-      assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) ? tnAt(rateKey(c), ride.tenths, ["NY"]) : priceRide(rateKey(c), ride, []).total + (ride.tenths === 27906 ? 4185 : 6842)))), to);
+      assert.deepEqual(cards, ["suv", "premium", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) ? tnAt(rateKey(c), ride.tenths, ["NY"]) : priceRide(rateKey(c), ride, []).total + (ride.tenths === 27906 ? 4185 : 6842)))), to);
       assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
       assert.deepEqual(p.errors, []);
       await p.close();

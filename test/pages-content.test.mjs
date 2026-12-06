@@ -44,7 +44,7 @@ const PHOTO = {
   "locations/jfk-airport.html": "/fleet/page-jfk-airport-900.webp",
   "locations/laguardia-airport.html": "/fleet/page-laguardia-airport-900.webp",
   "locations/newark-airport.html": "/fleet/page-jfk-airport-900.webp",
-  "locations/teterboro-airport.html": "/fleet/page-laguardia-airport-900.webp",
+  "locations/teterboro-airport.html": "/fleet/page-teterboro-airport-900.webp",
   "locations/westchester-airport.html": "/fleet/page-jfk-airport-900.webp",
   "locations/hoboken.html": "/fleet/page-staten-island-900.webp",
   "long-distance-car-service.html": "/fleet/page-schedule-900.webp",
@@ -733,7 +733,7 @@ for (const [file, prefix, classes] of [["chauffeur-service-nyc.html", "/book?tri
 {
   const { document } = read("fleet.html");
   check("fleet.html: the Mercedes-Benz S-Class row header keeps S-Class in one nowrap span, so it does not split at its hyphen", () => {
-    const th = [...document.querySelectorAll('th[scope="row"]')].find((t) => norm(t.textContent) === "Mercedes-Benz S-Class");
+    const th = [...document.querySelectorAll('th[scope="row"]')].find((t) => norm([...t.childNodes].filter((n) => !n.matches?.(".rate-table__class")).map((n) => n.textContent).join("")) === "Mercedes-Benz S-Class");
     assert.ok(th, "no Mercedes-Benz S-Class row header");
     assert.deepEqual([...th.querySelectorAll("span.nowrap")].map((n) => n.textContent), ["S-Class"]);
   });
@@ -874,7 +874,7 @@ check("corporate-car-service-nyc.html: the busy times answer keeps the no surge 
 check("about.html: the vehicle count in At a glance equals the vehicles listed on fleet.html", () => {
   const fleet = read("fleet.html").document.querySelectorAll("h3.fleet-card__name").length;
   const dt = [...read("about.html").document.querySelectorAll("dt")].find((d) => d.textContent.trim() === "Vehicles");
-  assert.deepEqual([fleet, dt.nextElementSibling.textContent.trim()], [13, "13"]);
+  assert.deepEqual([fleet, dt.nextElementSibling.textContent.trim()], [14, "14"]);
 });
 
 const SUV_SEATS = CLASSES.suv.seats;

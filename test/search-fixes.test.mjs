@@ -49,9 +49,9 @@ for (const [file, [title, description]] of Object.entries(PAGES)) {
 
 check("limousine-service-nyc.html: the lede and the Service description say luxury limo service and name the two limo Sprinters, the lede says luxury once in its first clause, the title and description leave weddings to the wedding page, the H1 keeps its gold span", () => {
   const doc = load("limousine-service-nyc.html");
-  assert.ok(norm(doc.querySelector("main .lede").textContent).startsWith("Our luxury limo service in New York City uses five kinds of Sprinter, including the Limo Sprinter and the White Luxury Limo Sprinter, with up to 14 seats"));
+  assert.ok(norm(doc.querySelector("main .lede").textContent).startsWith("Our luxury limo service in New York City uses six kinds of Sprinter, including the Limo Sprinters and the White Limo Sprinter, with up to 14 seats"));
   assert.doesNotMatch([norm(doc.title), content(doc, 'meta[name="description"]')].join(" "), /wedding/i);
-  assert.match(graph(doc).find((n) => n["@type"] === "Service").description, /^Chauffeured luxury limo service in New York City in five kinds of Luxury Sprinter, including the Limo Sprinter and White Luxury Limo Sprinter,/);
+  assert.match(graph(doc).find((n) => n["@type"] === "Service").description, /^Chauffeured luxury limo service in New York City in six kinds of Luxury Sprinter, including the Limo Sprinters and the White Limo Sprinter,/);
   assert.equal(norm(doc.querySelector("h1 .h-gold").textContent), "weddings, prom and group travel");
 });
 

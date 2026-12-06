@@ -18,14 +18,14 @@ async function test(name, fn) {
 const codes = (book) => checkBook(book).map((p) => `${p.key} ${p.code}`);
 const with_ = (changes) => ({ ...factoryBook(), ...changes });
 
-await test("the book has 52 keys: 16 airport and Manhattan cells, 4 Electric Class and 20 Sprinter airport prices and 12 hourly rates, and no December 10 switch", () => {
-  assert.equal(KEYS.length, 52);
+await test("the book has 57 keys: 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, and no December 10 switch", () => {
+  assert.equal(KEYS.length, 57);
   const count = (group) => KEYS.filter((k) => k.group === group).length;
-  assert.deepEqual([count("air"), count("nyc"), count("hour")], [16, 24, 12]);
+  assert.deepEqual([count("air"), count("nyc"), count("hour")], [16, 28, 13]);
   assert.deepEqual([...new Set(KEYS.map((k) => k.group))], ["air", "nyc", "hour"]);
   assert.equal(KEYS.filter((k) => k.group === "nyc" && k.rate === "electric").length, 4);
   assert.deepEqual(KEYS.filter((k) => k.group === "hour").map((k) => k.vehicle), Object.keys(RATES.VEHICLES));
-  assert.deepEqual(new Set(KEY_NAMES).size, 52);
+  assert.deepEqual(new Set(KEY_NAMES).size, 57);
   assert.equal(KEY_NAMES.includes("owner_peak"), false);
   for (const spec of KEYS) assert.ok(Number.isInteger(spec.min) && Number.isInteger(spec.max) && spec.min < spec.max, spec.key);
 });

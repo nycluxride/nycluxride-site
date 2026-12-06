@@ -9,6 +9,8 @@ import { fill, money, CODE_CLASSES } from "./_trip.mjs";
 export const CODE_SHAPE = /^[A-Z0-9]{3,20}$/;
 export const CODE_MS = 3000;
 export const CHECKS_PER_MINUTE = 30;
+export const KEPT_CODE_MS = 30 * 60 * 1000;
+export const KEPT_CODE_LIMIT = 5000;
 export const CODE_TRIPS = ["airport", "city", "hourly"];
 const REASONS = ["invalid", "ended", "used-up", "held", "customer", "customer-open", "tries", "changed", "ref-taken"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

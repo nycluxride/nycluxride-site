@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkBook } from "../api/_prices.mjs";
+import { checkBook, fillBook } from "../api/_prices.mjs";
 
 export const ORIGIN = "https://www.nycluxride.com";
 export const SNAPSHOT_FILE = new URL("../api/_prices-snapshot.mjs", import.meta.url);
@@ -22,10 +22,11 @@ export async function pull({ origin = ORIGIN, file = SNAPSHOT_FILE } = {}) {
   } catch {
     return { ok: false, message: "prices snapshot not pulled: the answer is not JSON" };
   }
-  if (body && body.source === "defaults" && body.version === 0) return { ok: true, kept: true, message: "prices snapshot kept" };
+  if (body && ["defaults", "database"].includes(body.source) && body.version === 0) return { ok: true, kept: true, message: "prices snapshot kept" };
   if (!body || body.source !== "database") return { ok: false, message: `prices snapshot not pulled: the site served ${body && typeof body.source === "string" ? body.source : "no"} prices, not the database` };
-  if (!Number.isInteger(body.version) || body.version < 0 || checkBook(body.book).length) return { ok: false, message: "prices snapshot not pulled: the price book is not valid" };
-  writeFileSync(file, snapshotModule({ version: body.version, book: body.book }));
+  const book = fillBook(body.book);
+  if (!Number.isInteger(body.version) || body.version < 0 || checkBook(book).length) return { ok: false, message: "prices snapshot not pulled: the price book is not valid" };
+  writeFileSync(file, snapshotModule({ version: body.version, book }));
   return { ok: true, version: body.version, message: `prices snapshot written, version ${body.version}` };
 }
 

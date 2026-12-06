@@ -232,7 +232,7 @@ for (const file of CLOSES) {
     assert.equal(sentences(lines[0].textContent), file.startsWith("locations") ? 2 : 1);
     const links = [...close.querySelectorAll("a[href]")].filter((a) => !a.href.startsWith("tel:"));
     const reviews = file === "rates.html" || file === "about.html" ? ["Read the reviews on Google Maps (opens in a new tab)"] : [];
-    assert.deepEqual(links.map((a) => norm(a.textContent)), ["Book a car", "Book on WhatsApp", ...reviews]);
+    assert.deepEqual(links.map((a) => norm(a.textContent)), ["Book a car", "WhatsApp us", ...reviews]);
     assert.ok(isBook(links[0]), `first link is ${links[0].getAttribute("href")}`);
     assert.match(links[1].href, WHATSAPP);
     assert.equal(close.querySelectorAll("dl").length, 0, "facts list in the close");

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-24T23:42:40.900Z",
+  "generatedAt": "2026-12-05T04:12:00.237Z",
   "generator": "scripts/images.mjs",
   "targetWidths": [
     300,
@@ -16,16 +16,13 @@
     ],
     "masters": [
       "bmw-7-series",
-      "cadillac-ct5-ct6",
       "cadillac-escalade",
       "cadillac-escalade-esv",
       "cadillac-lyriq",
-      "cadillac-xt6",
       "chevrolet-suburban",
       "gmc-denali",
       "home-hero-phone-v3",
       "home-hero-v3",
-      "lincoln-continental",
       "lincoln-navigator",
       "mercedes-s-class",
       "page-404",
@@ -50,6 +47,7 @@
       "page-services",
       "page-soho",
       "page-staten-island",
+      "page-teterboro-airport",
       "page-upper-east-side",
       "page-upper-west-side",
       "sprinter-jet"
@@ -135,6 +133,30 @@
       400
     ],
     "sprinter-white-limo-studio-card": [
+      300,
+      400
+    ],
+    "sprinter-executive-sunset-card": [
+      300,
+      400
+    ],
+    "sprinter-luxury-jet-street-card": [
+      300,
+      400
+    ],
+    "sprinter-presidential-night-card": [
+      300,
+      400
+    ],
+    "sprinter-limo-black-front-card": [
+      300,
+      400
+    ],
+    "sprinter-white-limo-castle-card": [
+      300,
+      400
+    ],
+    "coach-bus-card": [
       300,
       400
     ]
@@ -241,6 +263,9 @@
     "page-staten-island": {
       "-q": "40"
     },
+    "page-teterboro-airport": {
+      "-q": "40"
+    },
     "page-upper-east-side": {
       "-q": "40"
     },
@@ -254,10 +279,10 @@
     "webp": "cwebp -q 80 -m 6 -sharp_yuv -af -pass 10 -quiet {tmp.png} -o {out.webp}"
   },
   "totals": {
-    "masters": 69,
-    "masterBytes": 23363358,
-    "variantCount": 765,
-    "variantBytes": 52924636,
+    "masters": 82,
+    "masterBytes": 26947086,
+    "variantCount": 869,
+    "variantBytes": 57609174,
     "cropCount": 0,
     "cropBytes": 0
   },
@@ -1311,6 +1336,55 @@
       "srcset": {
         "avif": "/fleet/chevrolet-suburban-300.avif 300w, /fleet/chevrolet-suburban-400.avif 400w, /fleet/chevrolet-suburban-600.avif 600w, /fleet/chevrolet-suburban-900.avif 900w, /fleet/chevrolet-suburban-1100.avif 1100w, /fleet/chevrolet-suburban-1400.avif 1400w",
         "webp": "/fleet/chevrolet-suburban-300.webp 300w, /fleet/chevrolet-suburban-400.webp 400w, /fleet/chevrolet-suburban-600.webp 600w, /fleet/chevrolet-suburban-900.webp 900w, /fleet/chevrolet-suburban-1100.webp 1100w, /fleet/chevrolet-suburban-1400.webp 1400w"
+      }
+    },
+    {
+      "slug": "coach-bus-card",
+      "master": {
+        "path": "fleet/coach-bus-card.webp",
+        "url": "/fleet/coach-bus-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 80702,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/coach-bus-card-300.avif",
+          "url": "/fleet/coach-bus-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 8444
+        },
+        {
+          "path": "fleet/coach-bus-card-300.webp",
+          "url": "/fleet/coach-bus-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 10552
+        },
+        {
+          "path": "fleet/coach-bus-card-400.avif",
+          "url": "/fleet/coach-bus-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 12657
+        },
+        {
+          "path": "fleet/coach-bus-card-400.webp",
+          "url": "/fleet/coach-bus-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 15366
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/coach-bus-card-300.avif 300w, /fleet/coach-bus-card-400.avif 400w",
+        "webp": "/fleet/coach-bus-card-300.webp 300w, /fleet/coach-bus-card-400.webp 400w"
       }
     },
     {
@@ -5660,6 +5734,119 @@
       }
     },
     {
+      "slug": "page-teterboro-airport",
+      "master": {
+        "path": "fleet/page-teterboro-airport.webp",
+        "url": "/fleet/page-teterboro-airport.webp",
+        "width": 1386,
+        "height": 924,
+        "bytes": 266004,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/page-teterboro-airport-300.avif",
+          "url": "/fleet/page-teterboro-airport-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 2337
+        },
+        {
+          "path": "fleet/page-teterboro-airport-300.webp",
+          "url": "/fleet/page-teterboro-airport-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 7092
+        },
+        {
+          "path": "fleet/page-teterboro-airport-400.avif",
+          "url": "/fleet/page-teterboro-airport-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 3805
+        },
+        {
+          "path": "fleet/page-teterboro-airport-400.webp",
+          "url": "/fleet/page-teterboro-airport-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 12214
+        },
+        {
+          "path": "fleet/page-teterboro-airport-600.avif",
+          "url": "/fleet/page-teterboro-airport-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 6825
+        },
+        {
+          "path": "fleet/page-teterboro-airport-600.webp",
+          "url": "/fleet/page-teterboro-airport-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 27550
+        },
+        {
+          "path": "fleet/page-teterboro-airport-900.avif",
+          "url": "/fleet/page-teterboro-airport-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 14707
+        },
+        {
+          "path": "fleet/page-teterboro-airport-900.webp",
+          "url": "/fleet/page-teterboro-airport-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 64508
+        },
+        {
+          "path": "fleet/page-teterboro-airport-1100.avif",
+          "url": "/fleet/page-teterboro-airport-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 22239
+        },
+        {
+          "path": "fleet/page-teterboro-airport-1100.webp",
+          "url": "/fleet/page-teterboro-airport-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 93654
+        },
+        {
+          "path": "fleet/page-teterboro-airport-1386.avif",
+          "url": "/fleet/page-teterboro-airport-1386.avif",
+          "format": "avif",
+          "width": 1386,
+          "height": 924,
+          "bytes": 37650
+        },
+        {
+          "path": "fleet/page-teterboro-airport-1386.webp",
+          "url": "/fleet/page-teterboro-airport-1386.webp",
+          "format": "webp",
+          "width": 1386,
+          "height": 924,
+          "bytes": 141746
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/page-teterboro-airport-300.avif 300w, /fleet/page-teterboro-airport-400.avif 400w, /fleet/page-teterboro-airport-600.avif 600w, /fleet/page-teterboro-airport-900.avif 900w, /fleet/page-teterboro-airport-1100.avif 1100w, /fleet/page-teterboro-airport-1386.avif 1386w",
+        "webp": "/fleet/page-teterboro-airport-300.webp 300w, /fleet/page-teterboro-airport-400.webp 400w, /fleet/page-teterboro-airport-600.webp 600w, /fleet/page-teterboro-airport-900.webp 900w, /fleet/page-teterboro-airport-1100.webp 1100w, /fleet/page-teterboro-airport-1386.webp 1386w"
+      }
+    },
+    {
       "slug": "page-upper-east-side",
       "master": {
         "path": "fleet/page-upper-east-side.webp",
@@ -5934,6 +6121,119 @@
       }
     },
     {
+      "slug": "sprinter-executive-lawn",
+      "master": {
+        "path": "fleet/sprinter-executive-lawn.webp",
+        "url": "/fleet/sprinter-executive-lawn.webp",
+        "width": 1800,
+        "height": 1200,
+        "bytes": 634538,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-executive-lawn-300.avif",
+          "url": "/fleet/sprinter-executive-lawn-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 10872
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-300.webp",
+          "url": "/fleet/sprinter-executive-lawn-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 16626
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-400.avif",
+          "url": "/fleet/sprinter-executive-lawn-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 17681
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-400.webp",
+          "url": "/fleet/sprinter-executive-lawn-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 27566
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-600.avif",
+          "url": "/fleet/sprinter-executive-lawn-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 35472
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-600.webp",
+          "url": "/fleet/sprinter-executive-lawn-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 55620
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-900.avif",
+          "url": "/fleet/sprinter-executive-lawn-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 73334
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-900.webp",
+          "url": "/fleet/sprinter-executive-lawn-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 114876
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-1100.avif",
+          "url": "/fleet/sprinter-executive-lawn-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 103420
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-1100.webp",
+          "url": "/fleet/sprinter-executive-lawn-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 159916
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-1400.avif",
+          "url": "/fleet/sprinter-executive-lawn-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 933,
+          "bytes": 152306
+        },
+        {
+          "path": "fleet/sprinter-executive-lawn-1400.webp",
+          "url": "/fleet/sprinter-executive-lawn-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 933,
+          "bytes": 238166
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-executive-lawn-300.avif 300w, /fleet/sprinter-executive-lawn-400.avif 400w, /fleet/sprinter-executive-lawn-600.avif 600w, /fleet/sprinter-executive-lawn-900.avif 900w, /fleet/sprinter-executive-lawn-1100.avif 1100w, /fleet/sprinter-executive-lawn-1400.avif 1400w",
+        "webp": "/fleet/sprinter-executive-lawn-300.webp 300w, /fleet/sprinter-executive-lawn-400.webp 400w, /fleet/sprinter-executive-lawn-600.webp 600w, /fleet/sprinter-executive-lawn-900.webp 900w, /fleet/sprinter-executive-lawn-1100.webp 1100w, /fleet/sprinter-executive-lawn-1400.webp 1400w"
+      }
+    },
+    {
       "slug": "sprinter-executive-studio-card",
       "master": {
         "path": "fleet/sprinter-executive-studio-card.webp",
@@ -6093,6 +6393,55 @@
       "srcset": {
         "avif": "/fleet/sprinter-executive-studio-300.avif 300w, /fleet/sprinter-executive-studio-400.avif 400w, /fleet/sprinter-executive-studio-600.avif 600w, /fleet/sprinter-executive-studio-900.avif 900w, /fleet/sprinter-executive-studio-1100.avif 1100w, /fleet/sprinter-executive-studio-1400.avif 1400w",
         "webp": "/fleet/sprinter-executive-studio-300.webp 300w, /fleet/sprinter-executive-studio-400.webp 400w, /fleet/sprinter-executive-studio-600.webp 600w, /fleet/sprinter-executive-studio-900.webp 900w, /fleet/sprinter-executive-studio-1100.webp 1100w, /fleet/sprinter-executive-studio-1400.webp 1400w"
+      }
+    },
+    {
+      "slug": "sprinter-executive-sunset-card",
+      "master": {
+        "path": "fleet/sprinter-executive-sunset-card.webp",
+        "url": "/fleet/sprinter-executive-sunset-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 243168,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-executive-sunset-card-300.avif",
+          "url": "/fleet/sprinter-executive-sunset-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 12990
+        },
+        {
+          "path": "fleet/sprinter-executive-sunset-card-300.webp",
+          "url": "/fleet/sprinter-executive-sunset-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 18356
+        },
+        {
+          "path": "fleet/sprinter-executive-sunset-card-400.avif",
+          "url": "/fleet/sprinter-executive-sunset-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 21261
+        },
+        {
+          "path": "fleet/sprinter-executive-sunset-card-400.webp",
+          "url": "/fleet/sprinter-executive-sunset-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 29732
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-executive-sunset-card-300.avif 300w, /fleet/sprinter-executive-sunset-card-400.avif 400w",
+        "webp": "/fleet/sprinter-executive-sunset-card-300.webp 300w, /fleet/sprinter-executive-sunset-card-400.webp 400w"
       }
     },
     {
@@ -6271,6 +6620,168 @@
       "srcset": {
         "avif": "/fleet/sprinter-limo-black-door-300.avif 300w, /fleet/sprinter-limo-black-door-400.avif 400w, /fleet/sprinter-limo-black-door-450.avif 450w",
         "webp": "/fleet/sprinter-limo-black-door-300.webp 300w, /fleet/sprinter-limo-black-door-400.webp 400w, /fleet/sprinter-limo-black-door-450.webp 450w"
+      }
+    },
+    {
+      "slug": "sprinter-limo-black-front-card",
+      "master": {
+        "path": "fleet/sprinter-limo-black-front-card.webp",
+        "url": "/fleet/sprinter-limo-black-front-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 150934,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-limo-black-front-card-300.avif",
+          "url": "/fleet/sprinter-limo-black-front-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 7489
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-card-300.webp",
+          "url": "/fleet/sprinter-limo-black-front-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 9658
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-card-400.avif",
+          "url": "/fleet/sprinter-limo-black-front-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 12221
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-card-400.webp",
+          "url": "/fleet/sprinter-limo-black-front-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 15696
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-limo-black-front-card-300.avif 300w, /fleet/sprinter-limo-black-front-card-400.avif 400w",
+        "webp": "/fleet/sprinter-limo-black-front-card-300.webp 300w, /fleet/sprinter-limo-black-front-card-400.webp 400w"
+      }
+    },
+    {
+      "slug": "sprinter-limo-black-front",
+      "master": {
+        "path": "fleet/sprinter-limo-black-front.webp",
+        "url": "/fleet/sprinter-limo-black-front.webp",
+        "width": 1800,
+        "height": 1200,
+        "bytes": 328756,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-limo-black-front-300.avif",
+          "url": "/fleet/sprinter-limo-black-front-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 5682
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-300.webp",
+          "url": "/fleet/sprinter-limo-black-front-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 7432
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-400.avif",
+          "url": "/fleet/sprinter-limo-black-front-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 9006
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-400.webp",
+          "url": "/fleet/sprinter-limo-black-front-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 11754
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-600.avif",
+          "url": "/fleet/sprinter-limo-black-front-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 17652
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-600.webp",
+          "url": "/fleet/sprinter-limo-black-front-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 23206
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-900.avif",
+          "url": "/fleet/sprinter-limo-black-front-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 35601
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-900.webp",
+          "url": "/fleet/sprinter-limo-black-front-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 48112
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-1100.avif",
+          "url": "/fleet/sprinter-limo-black-front-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 50598
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-1100.webp",
+          "url": "/fleet/sprinter-limo-black-front-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 68096
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-1400.avif",
+          "url": "/fleet/sprinter-limo-black-front-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 933,
+          "bytes": 77309
+        },
+        {
+          "path": "fleet/sprinter-limo-black-front-1400.webp",
+          "url": "/fleet/sprinter-limo-black-front-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 933,
+          "bytes": 102782
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-limo-black-front-300.avif 300w, /fleet/sprinter-limo-black-front-400.avif 400w, /fleet/sprinter-limo-black-front-600.avif 600w, /fleet/sprinter-limo-black-front-900.avif 900w, /fleet/sprinter-limo-black-front-1100.avif 1100w, /fleet/sprinter-limo-black-front-1400.avif 1400w",
+        "webp": "/fleet/sprinter-limo-black-front-300.webp 300w, /fleet/sprinter-limo-black-front-400.webp 400w, /fleet/sprinter-limo-black-front-600.webp 600w, /fleet/sprinter-limo-black-front-900.webp 900w, /fleet/sprinter-limo-black-front-1100.webp 1100w, /fleet/sprinter-limo-black-front-1400.webp 1400w"
       }
     },
     {
@@ -6875,6 +7386,168 @@
       }
     },
     {
+      "slug": "sprinter-luxury-jet-street-card",
+      "master": {
+        "path": "fleet/sprinter-luxury-jet-street-card.webp",
+        "url": "/fleet/sprinter-luxury-jet-street-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 179948,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-luxury-jet-street-card-300.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 12330
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-card-300.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 19338
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-card-400.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 18296
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-card-400.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 29086
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-luxury-jet-street-card-300.avif 300w, /fleet/sprinter-luxury-jet-street-card-400.avif 400w",
+        "webp": "/fleet/sprinter-luxury-jet-street-card-300.webp 300w, /fleet/sprinter-luxury-jet-street-card-400.webp 400w"
+      }
+    },
+    {
+      "slug": "sprinter-luxury-jet-street",
+      "master": {
+        "path": "fleet/sprinter-luxury-jet-street.webp",
+        "url": "/fleet/sprinter-luxury-jet-street.webp",
+        "width": 1600,
+        "height": 1067,
+        "bytes": 272952,
+        "aspectRatio": 1.4995
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-luxury-jet-street-300.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 8574
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-300.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 13848
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-400.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 13584
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-400.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 21652
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-600.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 25405
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-600.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 40488
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-900.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 45973
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-900.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 71502
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-1100.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 734,
+          "bytes": 61797
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-1100.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 734,
+          "bytes": 92774
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-1400.avif",
+          "url": "/fleet/sprinter-luxury-jet-street-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 934,
+          "bytes": 87012
+        },
+        {
+          "path": "fleet/sprinter-luxury-jet-street-1400.webp",
+          "url": "/fleet/sprinter-luxury-jet-street-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 934,
+          "bytes": 126708
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-luxury-jet-street-300.avif 300w, /fleet/sprinter-luxury-jet-street-400.avif 400w, /fleet/sprinter-luxury-jet-street-600.avif 600w, /fleet/sprinter-luxury-jet-street-900.avif 900w, /fleet/sprinter-luxury-jet-street-1100.avif 1100w, /fleet/sprinter-luxury-jet-street-1400.avif 1400w",
+        "webp": "/fleet/sprinter-luxury-jet-street-300.webp 300w, /fleet/sprinter-luxury-jet-street-400.webp 400w, /fleet/sprinter-luxury-jet-street-600.webp 600w, /fleet/sprinter-luxury-jet-street-900.webp 900w, /fleet/sprinter-luxury-jet-street-1100.webp 1100w, /fleet/sprinter-luxury-jet-street-1400.webp 1400w"
+      }
+    },
+    {
       "slug": "sprinter-luxury-jet-studio-card",
       "master": {
         "path": "fleet/sprinter-luxury-jet-studio-card.webp",
@@ -7034,6 +7707,233 @@
       "srcset": {
         "avif": "/fleet/sprinter-luxury-jet-studio-300.avif 300w, /fleet/sprinter-luxury-jet-studio-400.avif 400w, /fleet/sprinter-luxury-jet-studio-600.avif 600w, /fleet/sprinter-luxury-jet-studio-900.avif 900w, /fleet/sprinter-luxury-jet-studio-1100.avif 1100w, /fleet/sprinter-luxury-jet-studio-1400.avif 1400w",
         "webp": "/fleet/sprinter-luxury-jet-studio-300.webp 300w, /fleet/sprinter-luxury-jet-studio-400.webp 400w, /fleet/sprinter-luxury-jet-studio-600.webp 600w, /fleet/sprinter-luxury-jet-studio-900.webp 900w, /fleet/sprinter-luxury-jet-studio-1100.webp 1100w, /fleet/sprinter-luxury-jet-studio-1400.webp 1400w"
+      }
+    },
+    {
+      "slug": "sprinter-presidential-lounge",
+      "master": {
+        "path": "fleet/sprinter-presidential-lounge.webp",
+        "url": "/fleet/sprinter-presidential-lounge.webp",
+        "width": 600,
+        "height": 400,
+        "bytes": 49544,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-presidential-lounge-300.avif",
+          "url": "/fleet/sprinter-presidential-lounge-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 6150
+        },
+        {
+          "path": "fleet/sprinter-presidential-lounge-300.webp",
+          "url": "/fleet/sprinter-presidential-lounge-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 8330
+        },
+        {
+          "path": "fleet/sprinter-presidential-lounge-400.avif",
+          "url": "/fleet/sprinter-presidential-lounge-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 9255
+        },
+        {
+          "path": "fleet/sprinter-presidential-lounge-400.webp",
+          "url": "/fleet/sprinter-presidential-lounge-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 12346
+        },
+        {
+          "path": "fleet/sprinter-presidential-lounge-600.avif",
+          "url": "/fleet/sprinter-presidential-lounge-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 16624
+        },
+        {
+          "path": "fleet/sprinter-presidential-lounge-600.webp",
+          "url": "/fleet/sprinter-presidential-lounge-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 20460
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-presidential-lounge-300.avif 300w, /fleet/sprinter-presidential-lounge-400.avif 400w, /fleet/sprinter-presidential-lounge-600.avif 600w",
+        "webp": "/fleet/sprinter-presidential-lounge-300.webp 300w, /fleet/sprinter-presidential-lounge-400.webp 400w, /fleet/sprinter-presidential-lounge-600.webp 600w"
+      }
+    },
+    {
+      "slug": "sprinter-presidential-night-card",
+      "master": {
+        "path": "fleet/sprinter-presidential-night-card.webp",
+        "url": "/fleet/sprinter-presidential-night-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 171072,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-presidential-night-card-300.avif",
+          "url": "/fleet/sprinter-presidential-night-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 10224
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-card-300.webp",
+          "url": "/fleet/sprinter-presidential-night-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 12046
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-card-400.avif",
+          "url": "/fleet/sprinter-presidential-night-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 16427
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-card-400.webp",
+          "url": "/fleet/sprinter-presidential-night-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 19330
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-presidential-night-card-300.avif 300w, /fleet/sprinter-presidential-night-card-400.avif 400w",
+        "webp": "/fleet/sprinter-presidential-night-card-300.webp 300w, /fleet/sprinter-presidential-night-card-400.webp 400w"
+      }
+    },
+    {
+      "slug": "sprinter-presidential-night",
+      "master": {
+        "path": "fleet/sprinter-presidential-night.webp",
+        "url": "/fleet/sprinter-presidential-night.webp",
+        "width": 1200,
+        "height": 800,
+        "bytes": 142132,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-presidential-night-300.avif",
+          "url": "/fleet/sprinter-presidential-night-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 6943
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-300.webp",
+          "url": "/fleet/sprinter-presidential-night-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 8876
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-400.avif",
+          "url": "/fleet/sprinter-presidential-night-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 11058
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-400.webp",
+          "url": "/fleet/sprinter-presidential-night-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 14298
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-600.avif",
+          "url": "/fleet/sprinter-presidential-night-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 21343
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-600.webp",
+          "url": "/fleet/sprinter-presidential-night-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 26910
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-900.avif",
+          "url": "/fleet/sprinter-presidential-night-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 39733
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-900.webp",
+          "url": "/fleet/sprinter-presidential-night-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 48060
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-1100.avif",
+          "url": "/fleet/sprinter-presidential-night-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 53105
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-1100.webp",
+          "url": "/fleet/sprinter-presidential-night-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 62844
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-1200.avif",
+          "url": "/fleet/sprinter-presidential-night-1200.avif",
+          "format": "avif",
+          "width": 1200,
+          "height": 800,
+          "bytes": 64013
+        },
+        {
+          "path": "fleet/sprinter-presidential-night-1200.webp",
+          "url": "/fleet/sprinter-presidential-night-1200.webp",
+          "format": "webp",
+          "width": 1200,
+          "height": 800,
+          "bytes": 69886
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-presidential-night-300.avif 300w, /fleet/sprinter-presidential-night-400.avif 400w, /fleet/sprinter-presidential-night-600.avif 600w, /fleet/sprinter-presidential-night-900.avif 900w, /fleet/sprinter-presidential-night-1100.avif 1100w, /fleet/sprinter-presidential-night-1200.avif 1200w",
+        "webp": "/fleet/sprinter-presidential-night-300.webp 300w, /fleet/sprinter-presidential-night-400.webp 400w, /fleet/sprinter-presidential-night-600.webp 600w, /fleet/sprinter-presidential-night-900.webp 900w, /fleet/sprinter-presidential-night-1100.webp 1100w, /fleet/sprinter-presidential-night-1200.webp 1200w"
       }
     },
     {
@@ -7391,6 +8291,168 @@
       "srcset": {
         "avif": "/fleet/sprinter-shuttle-side-300.avif 300w, /fleet/sprinter-shuttle-side-400.avif 400w, /fleet/sprinter-shuttle-side-600.avif 600w",
         "webp": "/fleet/sprinter-shuttle-side-300.webp 300w, /fleet/sprinter-shuttle-side-400.webp 400w, /fleet/sprinter-shuttle-side-600.webp 600w"
+      }
+    },
+    {
+      "slug": "sprinter-white-limo-castle-card",
+      "master": {
+        "path": "fleet/sprinter-white-limo-castle-card.webp",
+        "url": "/fleet/sprinter-white-limo-castle-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 393068,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-white-limo-castle-card-300.avif",
+          "url": "/fleet/sprinter-white-limo-castle-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 16209
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-card-300.webp",
+          "url": "/fleet/sprinter-white-limo-castle-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 27024
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-card-400.avif",
+          "url": "/fleet/sprinter-white-limo-castle-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 28180
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-card-400.webp",
+          "url": "/fleet/sprinter-white-limo-castle-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 46186
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-white-limo-castle-card-300.avif 300w, /fleet/sprinter-white-limo-castle-card-400.avif 400w",
+        "webp": "/fleet/sprinter-white-limo-castle-card-300.webp 300w, /fleet/sprinter-white-limo-castle-card-400.webp 400w"
+      }
+    },
+    {
+      "slug": "sprinter-white-limo-castle",
+      "master": {
+        "path": "fleet/sprinter-white-limo-castle.webp",
+        "url": "/fleet/sprinter-white-limo-castle.webp",
+        "width": 1800,
+        "height": 1200,
+        "bytes": 670910,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-white-limo-castle-300.avif",
+          "url": "/fleet/sprinter-white-limo-castle-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 9560
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-300.webp",
+          "url": "/fleet/sprinter-white-limo-castle-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 16686
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-400.avif",
+          "url": "/fleet/sprinter-white-limo-castle-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 17010
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-400.webp",
+          "url": "/fleet/sprinter-white-limo-castle-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 28106
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-600.avif",
+          "url": "/fleet/sprinter-white-limo-castle-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 37263
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-600.webp",
+          "url": "/fleet/sprinter-white-limo-castle-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 61102
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-900.avif",
+          "url": "/fleet/sprinter-white-limo-castle-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 80782
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-900.webp",
+          "url": "/fleet/sprinter-white-limo-castle-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 131442
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-1100.avif",
+          "url": "/fleet/sprinter-white-limo-castle-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 115350
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-1100.webp",
+          "url": "/fleet/sprinter-white-limo-castle-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 187814
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-1400.avif",
+          "url": "/fleet/sprinter-white-limo-castle-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 933,
+          "bytes": 166797
+        },
+        {
+          "path": "fleet/sprinter-white-limo-castle-1400.webp",
+          "url": "/fleet/sprinter-white-limo-castle-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 933,
+          "bytes": 276712
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-white-limo-castle-300.avif 300w, /fleet/sprinter-white-limo-castle-400.avif 400w, /fleet/sprinter-white-limo-castle-600.avif 600w, /fleet/sprinter-white-limo-castle-900.avif 900w, /fleet/sprinter-white-limo-castle-1100.avif 1100w, /fleet/sprinter-white-limo-castle-1400.avif 1400w",
+        "webp": "/fleet/sprinter-white-limo-castle-300.webp 300w, /fleet/sprinter-white-limo-castle-400.webp 400w, /fleet/sprinter-white-limo-castle-600.webp 600w, /fleet/sprinter-white-limo-castle-900.webp 900w, /fleet/sprinter-white-limo-castle-1100.webp 1100w, /fleet/sprinter-white-limo-castle-1400.webp 1400w"
       }
     },
     {

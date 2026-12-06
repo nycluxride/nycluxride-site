@@ -143,11 +143,17 @@ export function checkBook(book) {
 export const diffBooks = (a, b) => KEY_NAMES.filter((key) => a[key] !== b[key]).map((key) => ({ key, old: a[key], new: b[key] }));
 
 export const FACTORY_BOOK = Object.freeze(factoryBook());
+const ADDED_VEHICLES = ["sprinter-limo-10"];
+export const ADDED_KEYS = Object.freeze(KEYS.filter((spec) => ADDED_VEHICLES.includes(spec.vehicle || spec.rate)).map((spec) => spec.key));
+export function fillBook(book) {
+  if (!book || typeof book !== "object" || Array.isArray(book) || ADDED_KEYS.some((key) => has(book, key))) return book;
+  return { ...book, ...Object.fromEntries(ADDED_KEYS.map((key) => [key, FACTORY_BOOK[key]])) };
+}
 const FACTORY_STATE = Object.freeze({ version: 0, source: "defaults", book: FACTORY_BOOK, tables: FACTORY });
 
 function readSnapshot(data) {
   try {
-    const book = data && data.version === 0 && data.book === null ? FACTORY_BOOK : data && data.book;
+    const book = data && data.version === 0 && data.book === null ? FACTORY_BOOK : fillBook(data && data.book);
     if (!data || typeof data !== "object" || !Number.isInteger(data.version) || data.version < 0 || checkBook(book).length) return null;
     return Object.freeze({ version: data.version, source: "snapshot", book, tables: data.version === 0 ? FACTORY : tablesOf(book) });
   } catch {
@@ -191,7 +197,7 @@ export function priceLoader({ env = () => process.env, clock = () => Date.now(),
     const result = await rpc(settings, "price_book", {}, null, CALL_MS);
     const body = result.ok ? result.body : null;
     const version = body && body.version;
-    const book = version === 0 && body.book === null ? FACTORY_BOOK : body && body.book;
+    const book = version === 0 && body.book === null ? FACTORY_BOOK : fillBook(body && body.book);
     if (!body || !Number.isInteger(version) || version < 0) {
       if (body) log("prices-invalid", version);
       failedAt = clock();
@@ -243,9 +249,10 @@ export function keyLabel(key) {
 
 export const valueText = (value) => (value === null ? "Automatic" : `$${(value / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const shortText = (cents) => valueText(cents).replace(/\.00$/, "");
+export const hourRate = (figure) => Math.round(figure.fare / figure.hours);
 export function autoText(key, figures) {
   const spec = keySpec(key);
-  if (spec.group === "hour") return `Automatic, ${shortText(figures.hour[spec.vehicle].rate)} an hour`;
+  if (spec.group === "hour") return `Automatic, ${shortText(hourRate(figures.hour[spec.vehicle]))} an hour`;
   return `Automatic, ${shortText(spec.group === "air" ? figures.air[spec.cls][spec.airport] : figures.nyc[spec.rate][spec.airport])} from Times Square`;
 }
 export const shownValue = (key, value, figures) => (value === null ? autoText(key, figures) : valueText(value));

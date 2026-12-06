@@ -1,13 +1,13 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, meetCents, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
 import { withTables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
-import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE } from "./_codes.mjs";
+import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE, KEPT_CODE_MS, KEPT_CODE_LIMIT } from "./_codes.mjs";
 
 const MAX_BODY = 12288;
 const MOCK_LIMIT = 100;
@@ -161,13 +161,22 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
   };
 }
 
+const keptCodes = new Map();
+
 async function codeFor(trip, request, store) {
   if (!store || !trip.code) return null;
   if (!CODE_SHAPE.test(trip.code)) return { code: trip.code, reason: "invalid" };
-  if (!clientBudget(request, "code", CHECKS_PER_MINUTE)) return { code: trip.code, reason: "tries" };
-  const customer = customerOf(trip.details);
   const client = clientHash(request);
-  return { code: trip.code, customer, client, ...(await store.check(trip.code, { client, live: liveKey(), ...customer })) };
+  const kept = `${client} ${trip.code}`;
+  if (!(keptCodes.get(kept) > Date.now()) && !clientBudget(request, "code", CHECKS_PER_MINUTE)) return { code: trip.code, reason: "wait" };
+  const customer = customerOf(trip.details);
+  const answer = await store.check(trip.code, { client, live: liveKey(), ...customer });
+  keptCodes.delete(kept);
+  if (answer.rule) {
+    keptCodes.set(kept, Date.now() + KEPT_CODE_MS);
+    if (keptCodes.size > KEPT_CODE_LIMIT) keptCodes.delete(keptCodes.keys().next().value);
+  }
+  return { code: trip.code, customer, client, ...answer };
 }
 
 async function closeSession(id, key) {
@@ -273,6 +282,7 @@ function sessionBody(session) {
   const { summary, lines, value, notes } = receipt(metadata, readSettings(process.env), stripeTax);
   if (lines.length && lines.reduce((sum, item) => sum + item.cents, 0) !== session.amount_total) console.error("receipt-mismatch", metadata.ref || "");
   const busy = sessionNote(session, metadata.class, metadata.pickup_at);
+  const swap = busy ? "" : sprinterNote(metadata.class, metadata.vehicle);
   return {
     kind: "session",
     status,
@@ -285,6 +295,7 @@ function sessionBody(session) {
     currency: session.currency || "usd",
     notes: [busy, ...notes].filter(Boolean),
     ...(busy && { busy: true }),
+    ...(swap && { sprinter_note: swap }),
     ...(metadata.short_notice === "1" && { short_notice: true }),
     ...(tripView(metadata) && { trip: tripView(metadata) }),
   };

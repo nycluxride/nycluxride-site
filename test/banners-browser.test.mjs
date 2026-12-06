@@ -28,6 +28,7 @@ const CARS = {
   "page-services": [0.39, 0.81, 0.38, 0.97],
   "page-soho": [0.16, 0.91, 0.04, 0.91],
   "page-staten-island": [0.15, 0.91, 0.01, 0.97],
+  "page-teterboro-airport": [0.3, 0.63, 0.01, 0.9],
   "page-upper-east-side": [0.35, 0.95, 0.27, 0.94],
   "page-upper-west-side": [0.41, 0.93, 0.36, 0.93],
 };

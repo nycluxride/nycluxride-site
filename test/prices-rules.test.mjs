@@ -116,11 +116,11 @@ function newValue(spec) {
   return Math.min(spec.max, Math.max(spec.min, Math.round((from * 0.9) / 100) * 100 + 37));
 }
 
-await test("P4: for each of the 52 prices, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
+await test("P4: for each of the 57 prices, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
   assert.ok(BASE.size > 7500, String(BASE.size));
   assert.ok(sameOnEveryDate(BASE, "factory") > 1500);
   assert.ok(sameOnEveryDate(BASE_HOURS, "factory hourly") > 40);
-  assert.equal(P.KEYS.length, 52);
+  assert.equal(P.KEYS.length, 57);
   for (const spec of P.KEYS) {
     const value = newValue(spec);
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
@@ -289,8 +289,9 @@ await test("P6: Automatic on each of today's six numbered cells equals an oracle
       const check = old.T.checkTrip(resolved, NOW, ON);
       for (const car of CARS) {
         const id = `${row.ap}|${row.text}|${row.date}|${row.dir}|${row.miles}|${row.stop}|${car.key}`;
-        const reason = check.kind !== "price" ? `${check.kind}:${check.reason}` : old.T.classReason({ ...resolved, class: car.cls, vehicle: car.vehicle }, car.cls);
-        const total = reason ? reason : old.T.priceTrip({ ...resolved, class: car.cls, vehicle: car.vehicle }, ON).total;
+        const vehicle = car.vehicle === "sprinter-limo-10" ? "sprinter-luxury-jet" : car.vehicle;
+        const reason = check.kind !== "price" ? `${check.kind}:${check.reason}` : old.T.classReason({ ...resolved, class: car.cls, vehicle }, car.cls);
+        const total = reason ? reason : old.T.priceTrip({ ...resolved, class: car.cls, vehicle }, ON).total;
         assert.equal(mine.get(id).total, total, `${spec.key} ${id}`);
         n++;
       }
@@ -348,7 +349,7 @@ await test("P8: every vehicle by the hour from its minimum to 12 hours is rate t
       }
     }
   }
-  assert.equal(booked, 12 * 3 * DATES.length * 2);
+  assert.equal(booked, 13 * 3 * DATES.length * 2);
   const auto = hourly(P.tablesOf({ ...factory(), "hour.first": null }));
   const base = hourly(FACTORY);
   for (const [id, entry] of auto) if (entry.vehicle === "first") assert.equal(entry.total, base.get(id).total, `Automatic First Class keeps its own rule ${id}`);

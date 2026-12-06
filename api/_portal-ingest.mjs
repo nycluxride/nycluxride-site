@@ -101,6 +101,8 @@ export function bookingRecord(session, refundedCents = 0) {
   };
   const money = { currency: text(session.currency, 3) || "usd", payment_intent: intentOf(session) };
   for (const name of CENTS) money[`${name}_cents`] = cents(data[`${name}_cents`]);
+  money.tip_cents = money.tip_cents ?? cents(data.gratuity_cents);
+  money.service_fee = !Object.hasOwn(data, "bcf_cents") && !Object.hasOwn(data, "gratuity_cents");
   const bcf = cents(data.bcf_cents);
   if (bcf) money.tax_cents = (money.tax_cents || 0) + bcf;
   money.dogs_cents = dogs.length ? dogs.reduce((sum, dog) => sum + dog.cents, 0) : null;

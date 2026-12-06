@@ -32,6 +32,7 @@ const TEXT = {
   ended: "This code has ended.",
   "used-up": "This code has been used up.",
   held: "This code is in use right now. Try again in 30 minutes.",
+  "held-early": "This code is in use right now. If you started paying with it, enter your email and phone first.",
   customer: "You have already used this code.",
   "customer-open": "You have a payment open with this code. Finish it or try again in 30 minutes.",
   car: "This code is for First Class and Executive Sedan only. Change the car to use it.",
@@ -237,7 +238,7 @@ for (const [engine, b] of ENGINES) {
       const { ctx, page } = await open(b, ON, width);
       await stepTwo(page);
       const regular = await total(page);
-      for (const [code, reason] of [["WINTR10", "invalid"], ["ENDED1", "ended"], ["USEDUP", "used-up"], ["HELDUP", "held"], ["SEDANONLY", "car"], ["CITYONLY", "trip"], ["BIGRIDE", "minimum"], ["A!", "invalid"]]) {
+      for (const [code, reason] of [["WINTR10", "invalid"], ["ENDED1", "ended"], ["USEDUP", "used-up"], ["HELDUP", "held-early"], ["SEDANONLY", "car"], ["CITYONLY", "trip"], ["BIGRIDE", "minimum"], ["A!", "invalid"]]) {
         await apply(page, code);
         const s = await state(page);
         assert.equal(s.message, TEXT[reason], code);

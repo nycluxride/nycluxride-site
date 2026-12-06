@@ -260,10 +260,12 @@ test("every api route answers no-store through the /api rule", () => {
   }
 });
 
-test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 21:00 UTC every day, 4 PM in New York in winter and 5 PM in summer, the portal sweep at minute 15 of every hour, and their routes exist", () => {
+test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 20:00, 21:00 and 22:00 UTC every day, so the 4 PM New York run has a 5 PM catch-up in winter and in summer, the portal sweep at minute 15 of every hour, and their routes exist", () => {
   assert.deepEqual(config.crons, [
     { path: "/api/seo-weekly", schedule: "0 13 * * 1" },
+    { path: "/api/ride-reminders", schedule: "0 20 * * *" },
     { path: "/api/ride-reminders", schedule: "0 21 * * *" },
+    { path: "/api/ride-reminders", schedule: "0 22 * * *" },
     { path: "/api/portal-sweep", schedule: "15 * * * *" },
   ]);
   for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);

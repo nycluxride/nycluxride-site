@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DESCRIPTOR_CODES, TLC_BASE_LICENSE, STRIPE_VERSION, PAID_NOTICE_MINUTES } from "./_rates.mjs";
 import { CHECKOUT, LABELS, POLICY, CODE_COPY } from "./_copy.mjs";
-import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote } from "./_trip.mjs";
+import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote } from "./_trip.mjs";
 import { production, clean } from "./_http.mjs";
 
 const API = "https://api.stripe.com/v1";
@@ -217,7 +217,7 @@ export function sessionParams(input, price, ref, settings, now, origin) {
     consent_collection: { terms_of_service: "required", payment_method_reuse_agreement: { position: "auto" } },
     custom_text: {
       terms_of_service_acceptance: { message: CHECKOUT.terms },
-      submit: { message: [submitText(trip, hourly), busyNote(trip.class, pickup, now) || canadaNote(trip, trip.class)].filter(Boolean).join(" ") },
+      submit: { message: [submitText(trip, hourly), busyNote(trip.class, pickup, now) || canadaNote(trip, trip.class) || sprinterNote(trip.class, trip.vehicle)].filter(Boolean).join(" ") },
       after_submit: { message: afterSubmit },
     },
     line_items: lineItems,

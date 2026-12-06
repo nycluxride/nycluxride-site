@@ -292,7 +292,7 @@ await test("hourly in every vehicle at every length from its minimum to 12 hours
       assert.ok(totals.every((each) => each[0] === totals[0][0] && each[1] === totals[0][1]), `${vehicle} ${hours} hours`);
     }
   }
-  assert.equal(checked, (7 * 10 + 5 * 9) * DATES.length);
+  assert.equal(checked, (7 * 10 + 6 * 9) * DATES.length);
   assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium", "first"].map((vehicle) => hourlyWant(vehicle, 3)), [28560, 31920, 33600, 33600, 35280, 53000]);
 });
 
@@ -634,7 +634,7 @@ await test("by the hour, every vehicle at 3, 5 and 8 hours on December 9, 10, 23
       }
     }
   }
-  assert.equal(checked, (7 * 3 + 5 * 2) * DATES.length);
+  assert.equal(checked, (7 * 3 + 6 * 2) * DATES.length);
   assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium"].map((vehicle) => hourlyWant(vehicle, 3)), [28560, 31920, 33600, 33600, 35280], "production charged $325.00, $385.00, $385.00, $385.00 and $445.00 from December 10");
 });
 

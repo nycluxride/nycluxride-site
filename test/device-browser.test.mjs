@@ -434,7 +434,7 @@ if (want(["webkit"]).length) {
 
 const running = (p, sel) => p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.getAnimations().filter((a) => a.playState === "running").map((a) => a.transitionProperty || a.animationName).sort().join("+")), sel);
 for (const name of want(["chromium", "webkit", "firefox"])) for (const rm of ["no-preference", "reduce"]) {
-  await check(`DV-E3/E4/E7 ${name} with motion ${rm}: Price details rows fade in with a stagger, the four more Sprinters rise in and take a click at once, and the chosen car's check settles${rm === "reduce" ? ", all instant with reduced motion" : ""}`, async () => {
+  await check(`DV-E3/E4/E7 ${name} with motion ${rm}: Price details rows fade in with a stagger, all six Sprinters show at once with no 4 more Sprinters row and take a click at once, and the chosen car's check settles${rm === "reduce" ? ", all instant with reduced motion" : ""}`, async () => {
     const ctx = await context(name, G, { viewport: { width: 1440, height: 900 }, reducedMotion: rm });
     const p = await open(ctx, G, "/book");
     await airportTrip(p);
@@ -452,13 +452,12 @@ for (const name of want(["chromium", "webkit", "firefox"])) for (const rm of ["n
       assert.deepEqual(delays, ["0s", "0.03s", "0.06s", "0.09s"].slice(0, delays.length));
     }
     assert.ok(rest.every((o) => o === "1"), rest.join());
-    await p.click("#bk-sx");
-    const vans = '[for=bk-c-sprinter-luxury-jet],[for=bk-c-sprinter-presidential],[for=bk-c-sprinter-limo],[for=bk-c-sprinter-white-limo]';
-    const moving = await running(p, vans);
+    assert.equal(await p.locator("#bk-sx").count(), 0, "no 4 more Sprinters row");
+    const vans = '[for=bk-c-sprinter-luxury-jet],[for=bk-c-sprinter-limo-10],[for=bk-c-sprinter-presidential],[for=bk-c-sprinter-executive],[for=bk-c-sprinter-limo],[for=bk-c-sprinter-white-limo]';
+    assert.deepEqual(await p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => e.checkVisibility()), vans), Array(6).fill(true), "all six Sprinters show");
+    await p.locator("[for=bk-c-sprinter-luxury-jet]").scrollIntoViewIfNeeded();
     const first = await p.evaluate(() => { const l = document.querySelector("[for=bk-c-sprinter-luxury-jet]"), r = l.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return l.contains(t); });
-    if (rm === "reduce") assert.ok(moving.every((x) => x === ""), moving.join("|"));
-    else assert.deepEqual(moving, Array(4).fill("opacity+translate"));
-    assert.equal(first, true, "clickable from the first frame");
+    assert.equal(first, true, "the Jet Sprinter takes a click at once");
     await p.click('label[for="bk-c-premium"]');
     const check7 = await p.evaluate(() => { const c = document.querySelector('label[for="bk-c-premium"] .bk-card__check'); return c.getAnimations().map((a) => a.transitionProperty).sort().join("+"); });
     await p.waitForTimeout(500);

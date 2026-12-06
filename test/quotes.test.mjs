@@ -114,9 +114,9 @@ await test("the public pages say long-distance trips, Sprinters and airports wit
   const rates = [...new JSDOM(readFileSync(join(ROOT, "rates.html"), "utf8")).window.document.querySelectorAll("#quotes dt")].find((dt) => dt.textContent === "Canada").nextElementSibling;
   assert.deepEqual([...rates.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), [["/long-distance-car-service#canada", "We drive to Canada"]], "the rates page links the Canada section of the long-distance page");
   const longDay = (file) => new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document.querySelector("main").innerHTML;
-  assert.ok(longDay("roadshow-transportation-nyc.html").includes('For more than 12 hours, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
-  assert.ok(longDay("blog/roadshow-day-manhattan-planning-november-19.html").includes('For more than 12 hours or a second car, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us to book.'));
-  assert.ok(text("schedule.html").includes("Use this form to book a day longer than 12 hours or a day with many stops."));
+  assert.ok(longDay("roadshow-transportation-nyc.html").includes('For more than 12 hours, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us.'));
+  assert.ok(longDay("blog/roadshow-day-manhattan-planning-november-19.html").includes('For more than 12 hours or a second car, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us.'));
+  assert.ok(text("schedule.html").includes("Use this form to ask for a day longer than 12 hours or a day with many stops."));
   assert.equal(REASONS["hours-range"].text, "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us.");
   assert.ok(text("rates.html").includes(`For ${LONG_MILES} miles or more, the price shows when you book and you can pay online`));
   assert.ok(text("rates.html").includes("For other one-way trips at any distance, you see the total before you pay"));
@@ -416,7 +416,7 @@ await test("ROUTE_CAPS.boston: anywhere in New York City to Boston and back in a
   assert.deepEqual([boston.state, boston.towns, boston.miles], ["MA", ["Boston"], 260]);
   const card = (key) => LONG_RATES[key].base + 215 * LONG_RATES[key].mile + 230 * LONG_RATES[key].minute;
   for (const key of Object.keys(boston.totals)) assert.equal(boston.totals[key], Math.round((78000 * card(key)) / card("sedan")), key);
-  assert.deepEqual(boston.totals, { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 });
+  assert.deepEqual(boston.totals, { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-executive": 198323, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 });
   await withEnv({ GOOGLE_MOCK: "true" }, async () => {
     for (const [from, to] of [[MANHATTAN, BOSTON], [BOSTON, MANHATTAN]]) {
       const trip = await resolveTrip(readInput({ ...BASE, from_text: from, to_text: to, class: "sedan" }), { now: NOW });
@@ -456,7 +456,7 @@ await test("ROUTE_CAPS.boston: anywhere in New York City to Boston and back in a
 });
 
 await test("ROUTE_CAPS.boston: Manhattan to Boston and back in the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinter pays each one's capped total, in the ratio of its long-distance card to the Executive Sedan", async () => {
-  const want = { "sprinter-luxury-jet": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 };
+  const want = { "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-limo": 300399, "sprinter-white-limo": 311644 };
   await withEnv({ GOOGLE_MOCK: "true" }, async () => {
     for (const [from, to] of [[MANHATTAN, BOSTON], [BOSTON, MANHATTAN]]) {
       const trip = await resolveTrip(readInput({ ...BASE, from_text: from, to_text: to, class: "sprinter" }), { now: NOW });

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, distanceFare, classReason, laterNotes, nycToUtc } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
 import { CANADA_PROVINCES, CANADA_SWAP_CLASSES, LONG_MILES, VEHICLES, FIRST_BUSY_HOURS, ALL_IN_RATES, ELECTRIC_RANGE_MILES } from "../api/_rates.mjs";
-import { REASONS, CANADA_SWAP, FIRST_BUSY } from "../api/_copy.mjs";
+import { REASONS, CANADA_SWAP, FIRST_BUSY, SPRINTER_NOTES } from "../api/_copy.mjs";
+import { bookingLetters } from "../api/_mail.mjs";
 import { classifyText, textRegion, placeRegion, classifyPlace, placeFits } from "../api/_places.mjs";
 import { routeKey, signRoute, verifyTicket, placeProof } from "../api/_ticket.mjs";
 import { POST as BOOK, GET as BOOKED } from "../api/book.mjs";
@@ -124,7 +125,7 @@ await test("Midtown to the CN Tower, 491.3 miles and 526 minutes with $8.75 of t
     assert.deepEqual(totals(options), TN_CARDS(4913, 538025));
     assert.ok(allPriced(options), JSON.stringify(options.classes));
     assert.deepEqual(lines(options), FAR_LINES);
-    assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), [["sprinter-executive", 538025], ["sprinter-luxury-jet", 660465], ["sprinter-presidential", 753002], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
+    assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), [["sprinter-luxury-jet", 660465], ["sprinter-limo-10", 660465], ["sprinter-presidential", 753002], ["sprinter-executive", 538025], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
     const split = { fare: 214525, fee: 25743 };
     assert.deepEqual(options.price.lines, [{ label: "Fare", cents: split.fare }, { label: "Service fee", cents: split.fee }]);
     assert.equal(options.price.total_cents, 240268);
@@ -205,8 +206,8 @@ await test("the short-notice line wins over the Canada line: First Class from JF
 });
 
 for (const [name, from, tenths, minutes, drive, tolls, normal, sprinters] of [
-  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, "9 h 11 min", 1925, [["suv", 250148], ["premium", 289505], ["first", 346465], ["sedan", 234445], ["electric", null], ["sprinter", 561873]], [561873, 689511, 785977, 850081, 881825]],
-  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, "8 h 49 min", 875, [["suv", 244733], ["premium", 283235], ["first", 339055], ["sedan", 229315], ["electric", null], ["sprinter", 547101]], [547101, 671612, 765711, 828245, 859216]],
+  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, "9 h 11 min", 1925, [["suv", 250148], ["premium", 289505], ["first", 346465], ["sedan", 234445], ["electric", null], ["sprinter", 561873]], [689511, 689511, 785977, 561873, 850081, 881825]],
+  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, "8 h 49 min", 875, [["suv", 244733], ["premium", 283235], ["first", 339055], ["sedan", 229315], ["electric", null], ["sprinter", 547101]], [671612, 671612, 765711, 547101, 828245, 859216]],
 ]) {
   await test(`${name} to the CN Tower, ${tenths / 10} miles and ${minutes} minutes, over the old 500 mile limit, typed or picked, is priced and payable in 9 cards, the four True North classes at True North minus $10 with the tolls inside and the Sprinters on the long-distance card, Electric Class off past 400 miles, with the Canada line on First Class and the five Sprinters and not on the Executive Sedan, Business SUV or Business Premium SUV`, async () => {
     mocked();
@@ -217,7 +218,7 @@ for (const [name, from, tenths, minutes, drive, tolls, normal, sprinters] of [
       const options = await json({ ...fields, action: "options" });
       assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, tenths / 10, minutes], to.to_text);
       assert.deepEqual(totals(options), cars);
-      assert.deepEqual(totals(options), TN_CARDS(tenths, sprinters[0]));
+      assert.deepEqual(totals(options), TN_CARDS(tenths, sprinters[SPRINTERS.indexOf("sprinter-executive")]));
       assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key, i) => [key, sprinters[i]]));
       assert.ok(allPriced(options));
       assert.deepEqual(lines(options), FAR_LINES);
@@ -390,6 +391,33 @@ await test("tolls come from the route where Google gives them: a route to Toront
     const vanLine = van.price.lines.find((l) => l.label.startsWith("Tolls"));
     assert.deepEqual(vanLine ? vanLine.cents : null, tolls, `${price.currencyCode} Sprinter tolls line`);
   }
+});
+
+await test("a Sprinter to the CN Tower shows one swap line, the Canada line, on the Stripe page, in the options answer, on the confirmation and in the customer email, with no Sprinter swap note beside it, while the same Sprinter to JFK keeps only its swap note", async () => {
+  mocked();
+  const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO, class: "sprinter" };
+  const options = await json({ ...fields, sprinter: "sprinter-executive", action: "options" });
+  assert.equal(options.classes.find((c) => c.class === "sprinter").busy, CANADA_SWAP);
+  for (const key of SPRINTERS) {
+    const { trip, price } = await priced({ ...fields, sprinter: key }, "sprinter");
+    const message = sessionParams(trip, price, "48213592", ON, Date.now(), SITE).get("custom_text[submit][message]");
+    assert.deepEqual([message.split(CANADA_SWAP).length - 1, /SUVs/.test(message), message.endsWith(` ${CANADA_SWAP}`)], [1, false, true], `${key}: ${message}`);
+    const paid = await json({ ...fields, sprinter: key, route: options.route });
+    assert.equal(paid.kind, "pay", key);
+    const done = await confirmed(paid.url);
+    assert.deepEqual([done.notes[0], "sprinter_note" in done, JSON.stringify(done).includes("SUVs")], [CANADA_SWAP, false, false], key);
+    const metadata = Object.fromEntries([...sessionParams(trip, price, "48213592", ON, Date.now(), SITE)].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
+    const session = { id: "cs_test_CanadaSprinter0001", object: "checkout.session", livemode: false, status: "complete", payment_status: "paid", amount_total: price.total, currency: "usd", client_reference_id: metadata.ref, payment_intent: null, created: Math.floor(Date.now() / 1000), customer_details: { email: ME.email, name: ME.name, phone: "+12125550100" }, custom_text: { submit: { message } }, metadata };
+    const [customer] = bookingLetters(session, { owners: [], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } });
+    assert.equal(customer.kind, "customer", key);
+    for (const body of [customer.text, customer.html]) assert.deepEqual([body.split(CANADA_SWAP.replace("'", "&#39;")).length - 1 + body.split(CANADA_SWAP).length - 1, /SUVs/.test(body)], [1, false], `${key} email`);
+  }
+  const home = { ...BASE, from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", class: "sprinter", sprinter: "sprinter-white-limo" };
+  const { trip, price } = await priced(home, "sprinter");
+  const message = sessionParams(trip, price, "48213592", ON, Date.now(), SITE).get("custom_text[submit][message]");
+  assert.deepEqual([message.includes(CANADA_SWAP), message.endsWith(` ${SPRINTER_NOTES[2]}`)], [false, true], message);
+  const done = await confirmed((await json(home)).url);
+  assert.deepEqual([done.sprinter_note, done.notes.includes(CANADA_SWAP)], [SPRINTER_NOTES[2], false]);
 });
 
 if (failures) {

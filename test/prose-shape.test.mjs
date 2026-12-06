@@ -29,7 +29,8 @@ const A = [
   "Airport prices from NYC LUX RIDE include tolls and airport fees, so the route does not change the price.",
 ];
 const RATES_LEDE = "Airport transfers to or from anywhere in New York City are one flat price, with tolls, airport fees and the service fee included. Hourly bookings have a 3-hour minimum. There's no meter and no surge pricing.";
-const EXEMPT = [...A, COPY.POLICY.cancel, RATES_LEDE, ...Object.values(COPY.CHECKOUT)].sort((a, b) => b.length - a.length);
+const OWNER_LUGGAGE = "We accommodate and help with extra luggage";
+const EXEMPT = [...A, COPY.POLICY.cancel, RATES_LEDE, OWNER_LUGGAGE, ...Object.values(COPY.CHECKOUT)].sort((a, b) => b.length - a.length);
 const LEGAL = new Set(["privacy-policy.html", "terms-of-service.html"]);
 const MAP_CAPTION = "Lines mark destinations, not road routes.";
 
@@ -448,13 +449,13 @@ for (const p of pages) {
     }
     assert.deepEqual([...seen].filter(([, n]) => n > 1).map(([t, n]) => `${n}x ${t}`), []);
   });
-  check(`${p.file}: a static WhatsApp button that carries the booking message reads Book on WhatsApp, the closing card ends with Book a car and Book on WhatsApp`, () => {
+  check(`${p.file}: a static WhatsApp button that carries the booking message reads WhatsApp us, the closing card ends with Book a car and WhatsApp us`, () => {
     const main = p.body.querySelector("main");
     if (!main) return;
     const wa = [...main.querySelectorAll('a.btn[href^="https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book"]')].filter((a) => !a.closest("#book-form")).map((a) => squash(a.textContent));
-    assert.deepEqual(wa.filter((t) => t !== "Book on WhatsApp"), []);
+    assert.deepEqual(wa.filter((t) => t !== "WhatsApp us"), []);
     const close = main.querySelector(".section--close .btn-row");
-    if (close) assert.deepEqual([...close.querySelectorAll("a.btn")].map((a) => squash(a.textContent)), ["Book a car", "Book on WhatsApp"]);
+    if (close) assert.deepEqual([...close.querySelectorAll("a.btn")].map((a) => squash(a.textContent)), ["Book a car", "WhatsApp us"]);
   });
   shapes[p.file] = shapeOf(p);
 }

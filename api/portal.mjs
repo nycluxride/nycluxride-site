@@ -5,10 +5,11 @@ import {
 } from "./_portal.mjs";
 import { CLASSES, CODE_AMOUNT, CODE_MINIMUM } from "./_rates.mjs";
 import { FACTORY } from "./_book.mjs";
-import { KEYS, KEY_NAMES, FACTORY_BOOK, pricingDay, checkBook, diffBooks, tablesOf, timesSquare, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook } from "./_prices.mjs";
+import { KEYS, KEY_NAMES, FACTORY_BOOK, fillBook, pricingDay, checkBook, diffBooks, tablesOf, timesSquare, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate } from "./_prices.mjs";
 import { mailOwners } from "./_mail.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES } from "./_trip.mjs";
+import { RESUME, STOP_WORD, stopSettings, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -18,7 +19,7 @@ const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
-const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded"];
+const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced"];
 const BAN = "876000h";
 const WHEN = ["upcoming", "today", "soon", "week", "past", "all"];
 const FILTERS = ["any", "unassigned", "assigned", "live", "completed", "refunded"];
@@ -46,7 +47,7 @@ function respond(status, body, cookies = []) {
 }
 
 const fail = (status, code, cookies, extra = {}) => respond(status, { kind: "error", code, ...extra }, cookies);
-const str = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const str = (value, max) => (typeof value === "string" ? value.replace(/\u0000/g, "").trim().slice(0, max) : "");
 const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
 const whole = (value, low, high, fallback) => (Number.isInteger(value) && value >= low && value <= high ? value : fallback);
 
@@ -73,8 +74,8 @@ export function phoneE164(value) {
   return `+${digits}`;
 }
 
-const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"] };
-const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad"];
+const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
+const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -85,6 +86,7 @@ async function data(settings, fn, args, token) {
   if (result.status === 401) throw new Refusal(401, "signed-out");
   if (ended(body)) throw new Refusal(401, ended(body));
   if (body.code === "42501" && body.message === "set-password") throw new Refusal(403, "set-password");
+  if (body.code === "22023" && body.hint === "leg-changed") throw new Refusal(409, "leg-changed");
   if (body.code === "22023" && KNOWN.includes(body.message)) throw new Refusal(409, body.message);
   const mapped = DB_CODES[body.code];
   if (mapped) throw new Refusal(mapped[0], mapped[1]);
@@ -95,6 +97,8 @@ async function data(settings, fn, args, token) {
 
 const user = (ctx, fn, args) => data(ctx.settings, fn, args, ctx.token);
 const service = (ctx, fn, args) => data(ctx.settings, fn, args, null);
+const unknown = (cookies) => fail(404, "unknown", cookies);
+const stopFlag = (me) => (me && me.set_password === false && mayStop(stopSettings(), me.id, me.role) ? { site_stop: true } : {});
 
 async function revokeFrom(ctx, result, reason) {
   const ids = Array.isArray(result && result.revoke) ? result.revoke : [];
@@ -232,7 +236,7 @@ async function changePassword(ctx, d) {
     throw new Refusal(401, me && me.ok ? "signed-out" : (me && ended(me.body)) || "password-saved");
   }
   ctx.cookies = sessionCookies(session, STAFF_DAYS * 86400);
-  return { ...me.body, wave: ctx.wave };
+  return { ...me.body, wave: ctx.wave, ...stopFlag(me.body) };
 }
 
 const LADDER = ["sedan", "suv", "premium", "first"];
@@ -252,7 +256,7 @@ async function priceRows(book) {
   const figures = await figuresOf(book);
   return KEYS.map((spec) => {
     const row = { key: spec.key, group: spec.group, label: keyLabel(spec.key), value: book[spec.key] };
-    const hours = spec.group === "hour" ? { hours: figures.hour[spec.vehicle].hours, rate: figures.hour[spec.vehicle].rate, fare: figures.hour[spec.vehicle].fare } : {};
+    const hours = spec.group === "hour" ? { hours: figures.hour[spec.vehicle].hours, rate: hourRate(figures.hour[spec.vehicle]), fare: figures.hour[spec.vehicle].fare } : {};
     return { ...row, min: spec.min, max: spec.max, nullable: spec.nullable, figure: figureOf(figures, spec), ...hours, ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport }), ...(spec.group === "hour" && { vehicle: spec.vehicle }) };
   });
 }
@@ -262,9 +266,14 @@ async function historyOf(list) {
   return list.map((entry) => ({ ...entry, lines: entry.changes.map((change) => changeLine(change, autos)) }));
 }
 
+const pricesNow = async (ctx, limit) => {
+  const data = await user(ctx, "get_prices", { p_limit: limit });
+  return { ...data, book: fillBook(data.book) };
+};
+
 async function loadPrices(ctx) {
   const live = pricesLive();
-  const data = live ? await user(ctx, "get_prices", { p_limit: 50 }) : { version: 0, book: FACTORY_BOOK, history: [] };
+  const data = live ? await pricesNow(ctx, 50) : { version: 0, book: FACTORY_BOOK, history: [] };
   return { live, version: data.version, rows: await priceRows(data.book), history: await historyOf(data.history), factory: FACTORY_BOOK };
 }
 
@@ -279,7 +288,7 @@ async function staged(ctx, kind, d) {
   if (!pricesLive()) throw new Refusal(409, "prices-off");
   if (!PRICE_KINDS.includes(kind)) throw new Refusal(400, "prices-bad");
   const typed = kind === "edit" ? bookFrom(d.book) : null;
-  const now = await user(ctx, "get_prices", { p_limit: kind === "undo" ? 100 : 1 });
+  const now = await pricesNow(ctx, kind === "undo" ? 100 : 1);
   if (kind === "edit") return { now, book: typed };
   if (kind === "reset") return { now, book: { ...FACTORY_BOOK } };
   const entry = now.history.find((item) => item.id === d.id);
@@ -292,8 +301,9 @@ async function staged(ctx, kind, d) {
 function warningsOf(change, spec, was, will) {
   if (change.new === null) return [];
   const out = [];
-  const reference = change.old === null ? (spec.group === "hour" ? FACTORY.VEHICLES[spec.vehicle].hourly : figureOf(was, spec)) : change.old;
-  const moved = (change.new - reference) / reference;
+  const totals = change.old === null && spec.group === "hour";
+  const reference = change.old === null ? figureOf(was, spec) : change.old;
+  const moved = ((totals ? figureOf(will, spec) : change.new) - reference) / reference;
   if (Math.abs(moved) > 0.2) out.push(`This is ${Math.round(Math.abs(moved) * 100)}% ${moved < 0 ? "lower" : "higher"} than now.`);
   if (spec.group === "air") {
     const at = (cls) => will.air[cls][spec.airport];
@@ -319,6 +329,7 @@ async function reviewOf({ now, book, entry }) {
     return {
       key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: shownValue(change.key, change.old, was), new_text: shownValue(change.key, change.new, will),
       figure: [figureOf(was, spec), figureOf(will, spec)],
+      ...(spec.group === "hour" && { hours: will.hour[spec.vehicle].hours }),
       ...(again && { again: `Changed again on ${DAY.format(new Date(again.at))}` }),
       warnings: warningsOf(change, spec, was, will),
     };
@@ -393,7 +404,7 @@ function codeInput(d, id) {
     classes: set(f.classes, CODE_CLASSES),
     trips: set(f.trips, CODE_TRIPS),
     min_cents: int(f.min_cents, CODE_MINIMUM.min, CODE_MINIMUM.max),
-    note: typeof f.note === "string" ? f.note.trim() : "",
+    note: typeof f.note === "string" ? f.note.replace(/\u0000/g, "").trim() : "",
   };
   const problems = [];
   if (!CODE_SHAPE.test(fields.code)) problems.push("code");
@@ -453,11 +464,17 @@ const OPS = {
   "prices-preview": { roles: ["owner"], run: async (ctx, d) => reviewOf(await staged(ctx, oneOf(d.kind, PRICE_KINDS, "edit"), d)) },
   "prices-save": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, d.kind === "reset" ? "reset" : "edit") },
   "prices-undo": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, "undo") },
-  me: { roles: ALL, run: async (ctx) => ({ ...(await user(ctx, "me")), wave: ctx.wave }) },
+  me: {
+    roles: ALL,
+    run: async (ctx) => {
+      const me = await user(ctx, "me");
+      return { ...me, wave: ctx.wave, ...(roleOf(ctx.claims) === "owner" && me.id === ctx.claims.sub && stopFlag(me)) };
+    },
+  },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
   bookings: {
     roles: STAFF,
-    run: (ctx, d) => user(ctx, "list_bookings", { p_q: str(d.q, 80), p_when: oneOf(d.when, WHEN, "upcoming"), p_status: oneOf(d.status, FILTERS, "any"), p_limit: 50, p_offset: whole(d.offset, 0, 100000, 0) }),
+    run: (ctx, d) => user(ctx, "list_bookings", { p_q: str(d.q, 80), p_when: oneOf(d.when, WHEN, "upcoming"), p_status: oneOf(d.status, FILTERS, "any"), p_limit: whole(d.limit, 1, 200, 50), p_offset: whole(d.offset, 0, 100000, 0) }),
   },
   calendar: {
     roles: STAFF,
@@ -484,7 +501,10 @@ const OPS = {
   },
   assign: {
     roles: STAFF,
-    run: async (ctx, d) => revokeFrom(ctx, await user(ctx, "assign_driver", { p_booking: needId(d.booking), p_leg: whole(d.leg, 1, 2, 0), p_driver: needId(d.driver) }), "reassigned"),
+    run: async (ctx, d) => {
+      const expected = Object.hasOwn(d, "expected") ? { p_expected: d.expected === null ? null : needId(d.expected) } : {};
+      return revokeFrom(ctx, await user(ctx, "assign_driver", { p_booking: needId(d.booking), p_leg: whole(d.leg, 1, 2, 0), p_driver: needId(d.driver), ...expected }), "reassigned");
+    },
   },
   unassign: { roles: STAFF, run: async (ctx, d) => revokeFrom(ctx, await user(ctx, "unassign", { p_assignment: needId(d.assignment) }), "unassigned") },
   link: { roles: STAFF, run: (ctx, d) => issueLink(ctx, d) },
@@ -558,7 +578,8 @@ async function staffSignin(request, settings, d) {
     const off = me && !me.ok && ended(me.body) === "access-off";
     return off ? fail(401, "access-off", clearCookies()) : fail(403, "not-staff", clearCookies());
   }
-  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave() } }, sessionCookies(session, STAFF_DAYS * 86400));
+  const flag = roleOf(claims) === "owner" && me.body.id === claims.sub ? stopFlag(me.body) : {};
+  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flag } }, sessionCookies(session, STAFF_DAYS * 86400));
 }
 
 async function driverSignin(request, settings, d) {
@@ -607,9 +628,66 @@ async function linkState(request, settings, d) {
   return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }) } });
 }
 
+async function passwordAgain(ctx, email, password) {
+  if (!email || !password) throw new Refusal(400, "wrong-password");
+  const gate = await rpc(ctx.settings, "signin_gate", { p_email: email });
+  if (!gate.ok || !gate.body) throw new Refusal(502, "database");
+  if (!gate.body.ok) throw new Refusal(429, "locked-out");
+  const result = await authCall(ctx.settings, "token?grant_type=password", { email, password });
+  if (result.status === 429) {
+    await rpc(ctx.settings, "signin_result", { p_email: email, p_ok: null });
+    throw new Refusal(429, "slow-down");
+  }
+  if (result.status === 0 || result.status >= 500) throw new Refusal(502, "auth");
+  const session = result.ok ? sessionShape(result.body) : null;
+  if (!session) throw new Refusal(400, "wrong-password");
+  const claims = await verifyAccess(session.access_token, ctx.settings);
+  await signOut(ctx.settings, session.access_token);
+  if (!claims || claims.sub !== ctx.claims.sub) throw new Refusal(400, "wrong-password");
+  await rpc(ctx.settings, "signin_result", { p_email: email, p_ok: true });
+}
+
+async function stopNow(ctx, stop, me, d) {
+  const who = ctx.claims.sub;
+  const email = typeof ctx.claims.email === "string" ? ctx.claims.email.toLowerCase() : "";
+  try {
+    if (!stopTry(who)) throw new Refusal(429, "stop-wait");
+    if (str(d.confirm, 20) !== STOP_WORD) throw new Refusal(400, "type-stop");
+    await passwordAgain(ctx, email, typeof d.password === "string" ? d.password.slice(0, 200) : "");
+  } catch (error) {
+    if (error instanceof Refusal) console.log("site-stop", who, error.code);
+    throw error;
+  }
+  const at = new Date().toISOString();
+  console.log("site-stop", who, "pressed");
+  const mailing = mailStop(email, me.name || email, at);
+  const result = await pauseSite(stop);
+  const mailed = await mailing;
+  console.log("site-stop", who, result, `mail-${mailed}`);
+  if (result !== "paused") throw new Refusal(502, "stop-failed", { resume: RESUME });
+  return { at, resume: RESUME, mailed };
+}
+
+async function siteStop(request, settings, d) {
+  const stop = stopSettings();
+  if (!stop) return unknown();
+  const session = await resolveSession(request, settings);
+  if (session && session.transient) return fail(503, "auth", session.cookies);
+  if (!session || !mayStop(stop, session.claims.sub, roleOf(session.claims))) return unknown(session ? session.cookies : []);
+  const ctx = { request, settings, guest: null, wave: portalWave(), token: session.token, claims: session.claims, cookies: [...session.cookies] };
+  try {
+    const me = await user(ctx, "me");
+    if (!me || me.id !== ctx.claims.sub || !stopFlag(me).site_stop) return unknown(ctx.cookies);
+    return respond(200, { kind: "ok", data: await stopNow(ctx, stop, me, d) }, ctx.cookies);
+  } catch (error) {
+    if (error instanceof Refusal) return fail(error.status, error.code, error.status === 401 ? clearCookies() : ctx.cookies, error.extra);
+    throw error;
+  }
+}
+
 async function signout(request, settings) {
   const session = await resolveSession(request, settings);
-  if (session) await signOut(settings, session.token);
+  if (session && session.token) await signOut(settings, session.token);
   return respond(200, { kind: "ok" }, clearCookies());
 }
 
@@ -630,11 +708,13 @@ async function handle(request) {
   if (op === "driver-signin") return driverSignin(request, settings, d);
   if (op === "link-state") return linkState(request, settings, d);
   if (op === "signout") return signout(request, settings);
+  if (op === "site-stop") return siteStop(request, settings, d);
   const spec = Object.hasOwn(OPS, op) ? OPS[op] : null;
-  if (!spec) return fail(400, "unknown");
+  if (!spec) return unknown();
   const guest = DRIVER_OPS.includes(op) ? (isUuid(d.guest) ? d.guest : "") : null;
   if (guest === "") return fail(400, "bad-id");
   const session = await resolveSession(request, settings, guest);
+  if (session && session.transient) return fail(503, "auth", session.cookies);
   if (!session) return fail(401, !guest && (await staffOff(request, settings)) ? "access-off" : "signed-out", clearCookies(guest));
   const ctx = { request, settings, guest, wave, token: session.token, claims: session.claims, cookies: [...session.cookies] };
   const role = roleOf(session.claims);

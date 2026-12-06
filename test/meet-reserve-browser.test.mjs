@@ -106,15 +106,15 @@ for (const [engine, browser] of ENGINES) {
   for (const width of [390, 1440]) {
     const viewport = { width, height: width === 390 ? 844 : 900 };
 
-    await check(`M1 ${engine} ${width}: from JFK the Inside pickup row reads ${VAN} for each of the five Sprinters and ${CAR} for every other car, and follows each switch of car`, async () => {
+    await check(`M1 ${engine} ${width}: from JFK the Inside pickup row reads ${VAN} for each of the six Sprinters and ${CAR} for every other car, and follows each switch of car`, async () => {
       const p = await open(browser, ONE_URL, viewport);
       await view(p);
       assert.deepEqual(await meetPrice(p, CAR), [true, CAR], "the Business SUV first");
       for (const v of SPRINTERS) {
         await pick(p, v);
         assert.deepEqual(await meetPrice(p, VAN), [true, VAN], v);
-        await pick(p, OTHERS[SPRINTERS.indexOf(v)]);
-        assert.deepEqual(await meetPrice(p, CAR), [true, CAR], `${OTHERS[SPRINTERS.indexOf(v)]} after ${v}`);
+        await pick(p, OTHERS[SPRINTERS.indexOf(v) % OTHERS.length]);
+        assert.deepEqual(await meetPrice(p, CAR), [true, CAR], `${OTHERS[SPRINTERS.indexOf(v) % OTHERS.length]} after ${v}`);
       }
       assert.equal(await sideways(p), 0);
       assert.deepEqual(p.errors, []);

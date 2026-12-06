@@ -11,10 +11,11 @@ const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
 const DATE = nyDate(5);
 const SLUGS = ["chevrolet-suburban", "cadillac-escalade", "mercedes-s-class", "cadillac-lyriq", "sprinter-limo"];
-const CARD_KEYS = ["suv", "premium", "first", "sedan", "electric", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"];
+const CARD_KEYS = ["suv", "premium", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"];
 const STUDIO = ["mercedes-e-class", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo-black", "sprinter-white-limo"];
-const CARD_PHOTOS = [...SLUGS.slice(0, 3).map((s) => `${s}-card`), `${STUDIO[0]}-studio-card`, `${SLUGS[3]}-card`, ...STUDIO.slice(1).map((s) => `${s}-studio-card`)];
-const CARD_MASTERS = [...SLUGS.map((s) => `${s}-card`), ...STUDIO.map((s) => `${s}-studio-card`)];
+const OWNER_CARDS = ["sprinter-luxury-jet-street-card", "sprinter-limo-card", "sprinter-presidential-night-card", "sprinter-executive-sunset-card", "sprinter-limo-black-front-card", "sprinter-white-limo-castle-card"];
+const CARD_PHOTOS = [...SLUGS.slice(0, 3).map((s) => `${s}-card`), `${STUDIO[0]}-studio-card`, `${SLUGS[3]}-card`, ...OWNER_CARDS];
+const CARD_MASTERS = [...SLUGS.slice(0, 4).map((s) => `${s}-card`), `${STUDIO[0]}-studio-card`, ...OWNER_CARDS, "coach-bus-card"];
 const RATIO = 960 / 1192;
 const GOLD = "rgb(168, 133, 28)";
 const LINE = "rgb(230, 223, 210)";
@@ -25,21 +26,21 @@ const INK = "rgb(15, 19, 25)";
 const ring = (color, px) => `${color} 0px 0px 0px ${px}px inset`;
 
 const ONE_WAY = [
-  [320, 640, 68, [152, 156, 128, 152, 132, 132, 132, 132, 132, 156]],
-  [375, 812, 92, [108, 132, 128, 128, 108, 132, 132, 132, 108, 132]],
-  [390, 844, 92, [108, 132, 128, 128, 108, 108, 132, 132, 108, 132]],
-  [430, 932, 92, [108, 108, 128, 108, 108, 108, 108, 108, 108, 132]],
-  [768, 1024, 124, [88, 88, 88, 88, 88, 88, 88, 88, 88, 88]],
-  [1024, 768, 124, [78, 78, 78, 78, 78, 78, 78, 78, 78, 78]],
-  [1280, 800, 124, [78, 78, 78, 78, 78, 78, 78, 78, 78, 78]],
-  [1366, 768, 124, [78, 78, 78, 78, 78, 78, 78, 78, 78, 78]],
-  [1440, 900, 124, [96, 96, 96, 96, 96, 96, 96, 96, 96, 96]],
-  [1920, 1080, 124, [96, 96, 96, 96, 96, 96, 96, 96, 96, 96]],
+  [320, 640, 68, [152, 156, 128, 152, 132, 108, 156, 132, 156, 156, 132]],
+  [375, 812, 92, [108, 132, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
+  [390, 844, 92, [108, 132, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
+  [430, 932, 92, [108, 108, 128, 108, 108, 108, 132, 108, 132, 132, 108]],
+  [768, 1024, 124, Array(11).fill(88)],
+  [1024, 768, 124, Array(11).fill(78)],
+  [1280, 800, 124, Array(11).fill(78)],
+  [1366, 768, 124, Array(11).fill(78)],
+  [1440, 900, 124, Array(11).fill(96)],
+  [1920, 1080, 124, Array(11).fill(96)],
 ];
 const BY_THE_HOUR = [
-  [390, 844, 92, [108, 132, 128, 128, 108, 108, 108, 108, 108, 108]],
-  [768, 1024, 124, [108, 108, 108, 108, 108, 108, 108, 108, 108, 108]],
-  [1440, 900, 124, [96, 96, 96, 96, 96, 96, 96, 96, 96, 96]],
+  [390, 844, 92, [108, 132, 128, 128, 108, 108, 132, 108, 108, 132, 108]],
+  [768, 1024, 124, Array(11).fill(108)],
+  [1440, 900, 124, Array(11).fill(96)],
 ];
 const FIRST_SCREEN = [1280, 1366, 1440, 1920];
 
@@ -166,8 +167,9 @@ const rows = (page) =>
   page.evaluate((keys) => {
     const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; };
     return [...document.querySelectorAll("label.bk-card")].map((c, i) => {
-      const a = c.getBoundingClientRect(), t = c.querySelector("picture, .bk-ph").getBoundingClientRect(), img = c.querySelector("picture img"), price = document.getElementById(`bk-p-${keys[i]}`).getBoundingClientRect();
-      return { row: Math.round(a.height), tile: [Math.round(t.width), Math.round(t.height)], left: Math.round(t.left - a.left), top: Math.round(t.top - a.top), bottom: Math.round(a.bottom - t.bottom), name: lines(c.querySelector(".bk-card__name")), model: lines(c.querySelector(".bk-card__model")), src: img ? img.currentSrc.replace(/^.*\/fleet\//, "") : "", ratio: img ? img.naturalWidth / img.naturalHeight : 0, price: price.bottom };
+      const a = c.getBoundingClientRect(), t = c.querySelector("picture, .bk-ph").getBoundingClientRect(), img = c.querySelector("picture img"), price = document.getElementById(`bk-p-${keys[i]}`).getBoundingClientRect(), n = c.querySelector(".bk-card__note");
+      const note = n ? Math.round(n.getBoundingClientRect().height + parseFloat(getComputedStyle(n).marginTop)) : 0;
+      return { row: Math.round(a.height) - note, note, tile: [Math.round(t.width), Math.round(t.height)], left: Math.round(t.left - a.left), top: Math.round(t.top - a.top), bottom: Math.round(a.bottom - t.bottom), name: lines(c.querySelector(".bk-card__name")), model: lines(c.querySelector(".bk-card__model")), src: img ? img.currentSrc.replace(/^.*\/fleet\//, "") : "", ratio: img ? img.naturalWidth / img.naturalHeight : 0, price: price.bottom };
     });
   }, CARD_KEYS);
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -176,16 +178,17 @@ for (const [engine, type] of ENGINES) {
   const browser = await type.launch();
   for (const [width, height, tile, heights] of ONE_WAY) {
     const ctx = await context(browser, { viewport: { width, height } });
-    await check(`P1 ${engine} one way at ${width}x${height}: the photo tiles are ${tile} px wide${width < 600 ? ", 80 px tall, 4 px in from the card's left and centred in the row" : " and 4 px inside the card"}, the rows keep their heights ${heights.join(", ")}${width >= 600 ? ", every name and model line is one line" : ""}${FIRST_SCREEN.includes(width) ? `, under the passengers and luggage card ${width >= 1920 ? "every class price up to the Executive Sprinter" : "the first four class prices"} are in the first screen` : ""}, each class photo is the 960x1192 studio photo or, for the Executive Sedan, the 400x300 Mercedes-Benz E-Class photo, each Sprinter its own 400x300 photo or the Presidential's plain tile, and nothing scrolls sideways`, async () => {
+    await check(`P1 ${engine} one way at ${width}x${height}: the photo tiles are ${tile} px wide${width < 600 ? ", 80 px tall, 4 px in from the card's left and centred in the row" : " and 4 px inside the card"}, the rows keep their heights ${heights.join(", ")} above the two SUVs line that only the Sprinter cards carry${width >= 600 ? ", every name and model line is one line" : ""}${FIRST_SCREEN.includes(width) ? `, under the passengers and luggage card ${width >= 1920 ? "every class price up to the Executive Sprinter" : "the first four class prices"} are in the first screen` : ""}, each class photo is the 960x1192 studio photo or, for the Executive Sedan, the 400x300 Mercedes-Benz E-Class photo, each Sprinter its own 400x300 photo or the Presidential's plain tile, and nothing scrolls sideways`, async () => {
       const p = await open(ctx, "/book");
       await options(p);
       const r = await rows(p);
       assert.deepEqual(r.map((x) => x.row), heights, "row heights");
-      assert.deepEqual(r.map((x) => x.tile[0]), Array(10).fill(tile), "tile widths");
-      assert.deepEqual(r.map((x) => x.left), Array(10).fill(4), "tile left insets");
-      if (width < 600) assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h) => [80, (h - 80) / 2, (h - 80) / 2]), "80 px tiles centred in the row");
-      else assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h) => [h - 8, 4, 4]), "tile heights and insets");
-      if (width >= 600) assert.deepEqual(r.map((x) => [x.name, x.model]), Array(10).fill([1, 1]), "name and model lines");
+      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map((k) => k.startsWith("sprinter")), "only the Sprinter cards have the two SUVs line");
+      assert.deepEqual(r.map((x) => x.tile[0]), Array(11).fill(tile), "tile widths");
+      assert.deepEqual(r.map((x) => x.left), Array(11).fill(4), "tile left insets");
+      if (width < 600) assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h, i) => [80, (h - 80) / 2, (h - 80) / 2 + r[i].note]), "80 px tiles centred in the row");
+      else assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h, i) => [h - 8, 4, 4 + r[i].note]), "tile heights and insets");
+      if (width >= 600) assert.deepEqual(r.map((x) => [x.name, x.model]), Array(11).fill([1, 1]), "name and model lines");
       if (FIRST_SCREEN.includes(width)) assert.ok(r.slice(0, width >= 1920 ? 6 : 4).every((x) => x.price <= height) && r.every((x, i) => !i || x.price > r[i - 1].price), `price ends ${r.map((x) => Math.round(x.price))}`);
       assert.deepEqual(r.map((x) => x.src.replace(/-(300|400)\.(avif|webp)$/, "")), CARD_PHOTOS, r.map((x) => x.src).join(", "));
       assert.ok(r.every((x) => Math.abs(x.ratio - RATIO) / RATIO < 0.005), `natural ratios ${r.map((x) => x.ratio.toFixed(4))}`);
@@ -197,12 +200,13 @@ for (const [engine, type] of ENGINES) {
   }
   for (const [width, height, tile, heights] of BY_THE_HOUR) {
     const ctx = await context(browser, { viewport: { width, height } });
-    await check(`P1 ${engine} by the hour from The New York EDITION at ${width}x${height}: the rows keep their heights ${heights.join(", ")}, the tiles are ${tile} px wide and ${width < 600 ? "80 px tall, 4 px in from the left and centred in the row" : "4 px inside the card"}, and nothing scrolls sideways`, async () => {
+    await check(`P1 ${engine} by the hour from The New York EDITION at ${width}x${height}: the rows keep their heights ${heights.join(", ")} above the two SUVs line that only the Sprinter cards carry, the tiles are ${tile} px wide and ${width < 600 ? "80 px tall, 4 px in from the left and centred in the row" : "4 px inside the card"}, and nothing scrolls sideways`, async () => {
       const p = await open(ctx, "/book");
       await options(p, true);
       const r = await rows(p);
       assert.deepEqual(r.map((x) => x.row), heights, "row heights");
-      assert.deepEqual(r.map((x) => [x.tile[0], x.tile[1], x.left, x.top, x.bottom]), heights.map((h) => (width < 600 ? [tile, 80, 4, (h - 80) / 2, (h - 80) / 2] : [tile, h - 8, 4, 4, 4])), "tiles");
+      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map((k) => k.startsWith("sprinter")), "only the Sprinter cards have the two SUVs line");
+      assert.deepEqual(r.map((x) => [x.tile[0], x.tile[1], x.left, x.top, x.bottom]), heights.map((h, i) => (width < 600 ? [tile, 80, 4, (h - 80) / 2, (h - 80) / 2 + r[i].note] : [tile, h - 8, 4, 4, 4 + r[i].note])), "tiles");
       assert.ok((await sideways(p)) <= 0, "the page scrolls sideways");
       assert.deepEqual(p.errors, []);
       await p.close();
@@ -215,8 +219,8 @@ for (const [engine, type] of ENGINES) {
       for (const path of ["/", "/locations/jfk-airport", "/book"]) {
         const p = await open(ctx, path);
         const tiles = await p.evaluate(() => [...document.querySelectorAll("label.bk-card")].filter((c) => c.checkVisibility()).map((c) => Math.round(c.querySelector("picture").getBoundingClientRect().width)));
-        assert.deepEqual(tiles, Array(6).fill(92), path);
-        assert.deepEqual(await p.$$eval("label.bk-card", (l) => l.filter((c) => !c.checkVisibility()).map((c) => c.getAttribute("for"))), CARD_KEYS.slice(5).map((k) => `bk-c-${k}`), `${path}: without javascript the Sprinter rows stay hidden behind the Luxury Sprinter row`);
+        assert.deepEqual(tiles, Array(11).fill(92), path);
+        assert.deepEqual(await p.$$eval("label.bk-card", (l) => l.filter((c) => c.checkVisibility()).map((c) => c.getAttribute("for"))), CARD_KEYS.map((k) => `bk-c-${k}`), `${path}: without javascript every Sprinter row shows`);
         assert.ok((await sideways(p)) <= 0, `${path} scrolls sideways`);
         await p.close();
       }
@@ -235,8 +239,9 @@ const look = (page) =>
     probe.remove();
     const radius = (s) => [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(" ");
     return { shadow, cards: [...document.querySelectorAll("label.bk-card")].map((c) => {
-      const s = getComputedStyle(c), t = c.querySelector("picture, .bk-ph"), ts = getComputedStyle(t), a = c.getBoundingClientRect(), b = t.getBoundingClientRect();
-      return { on: c.querySelector("input").checked, radius: radius(s), shadow: s.boxShadow, ring: getComputedStyle(c, "::after").boxShadow, tile: [radius(ts), ts.backgroundColor, Math.round(b.left - a.left), Math.round(b.top - a.top), Math.round(a.bottom - b.bottom), Math.round(b.height)], h: Math.round(a.height), badge: getComputedStyle(c.querySelector(".bk-card__check")).opacity };
+      const s = getComputedStyle(c), t = c.querySelector("picture, .bk-ph"), ts = getComputedStyle(t), a = c.getBoundingClientRect(), b = t.getBoundingClientRect(), n = c.querySelector(".bk-card__note");
+      const note = n ? Math.round(n.getBoundingClientRect().height + parseFloat(getComputedStyle(n).marginTop)) : 0;
+      return { on: c.querySelector("input").checked, radius: radius(s), shadow: s.boxShadow, ring: getComputedStyle(c, "::after").boxShadow, tile: [radius(ts), ts.backgroundColor, Math.round(b.left - a.left), Math.round(b.top - a.top), Math.round(a.bottom - b.bottom), Math.round(b.height)], h: Math.round(a.height) - note, note, badge: getComputedStyle(c.querySelector(".bk-card__check")).opacity };
     }) };
   });
 const meet = (page) => page.evaluate(() => [...document.querySelectorAll("#bk-meet-f label.bk-mrow")].filter((m) => m.getClientRects().length).map((m) => { const s = getComputedStyle(m); return { on: m.querySelector("input").checked, radius: [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(" "), ring: s.boxShadow }; }));
@@ -247,7 +252,8 @@ function cardLook(l, chosen, phone) {
     assert.equal(c.radius, "16px 16px 16px 16px", k);
     assert.equal(c.shadow, l.shadow, `${k}: the card shadow is --shadow-card`);
     assert.equal(c.ring, ring(c.on ? GOLD : LINE, c.on ? 3 : 1), k);
-    assert.deepEqual(c.tile, ["12px 12px 12px 12px", TILE, 4, ...(phone ? [(c.h - 80) / 2, (c.h - 80) / 2, 80] : [4, 4, c.h - 8])], k);
+    assert.equal(c.note > 0, k.startsWith("sprinter"), `${k}: only the Sprinter cards have the two SUVs line`);
+    assert.deepEqual(c.tile, ["12px 12px 12px 12px", TILE, 4, ...(phone ? [(c.h - 80) / 2, (c.h - 80) / 2 + c.note, 80] : [4, 4 + c.note, c.h - 8])], k);
     assert.equal(c.badge, c.on ? "1" : "0", `${k}: the check badge`);
   }
 }
@@ -256,7 +262,7 @@ for (const [engine, type] of ENGINES) {
   const browser = await type.launch();
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     const ctx = await context(browser, { viewport: { width, height } });
-    await check(`P2 ${engine} at ${width}: the class rows and the Sprinter rows are white cards with radius 16 and the card shadow, a 3 px gold ring and the check badge on the chosen card, a 1 px line on the others, the photo on a light grey tile with radius 12 ${width < 600 ? "80 px tall, 4 px in from the left and centred in the row" : "set 4 px inside"}, and on step 1 the Where we meet rows have radius 16 with a 2 px gold edge on Curbside pickup, chosen by default`, async () => {
+    await check(`P2 ${engine} at ${width}: the class rows and the Sprinter rows are white cards with radius 16 and the card shadow, a 3 px gold ring and the check badge on the chosen card, a 1 px line on the others, the photo on a light grey tile with radius 12 ${width < 600 ? "80 px tall, 4 px in from the left and centred in the row" : "set 4 px inside"} above the two SUVs line of a Sprinter card, and on step 1 the Where we meet rows have radius 16 with a 2 px gold edge on Curbside pickup, chosen by default`, async () => {
       const p = await open(ctx, "/book");
       await options(p);
       await p.mouse.move(0, 0);

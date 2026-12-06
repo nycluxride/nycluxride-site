@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
-const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL, SPRINTER_NOTE } = await load("_copy.mjs");
+const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL, SPRINTER_NOTES } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
@@ -62,7 +62,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(PAY, /BF=\$\("bk-bags"\),BS=\(\)=>\[\.\.\.BF\.elements\]\.filter\(x=>x\.name\),bn2=\(\)=>BS\(\)\.filter\(x=>\+x\.value\),bl=\(\)=>bn2\(\)\.map\(x=>x\.labels\[0\]\.textContent\+": "\+x\.value\),bg=\(\)=>bn2\(\)\.map\(x=>x\.value\+" "\+x\.name\.split\("_"\)\[0\]\)\.join\(", "\),/);
   assert.match(PAY, /DX=DS\(\)\.map\(s=>mS\(s,s\.name\.replace\("_"," "\)\)\);BX=BS\(\)\.map\(s=>mS\(s,s\.name\.replace\("_bags"," suitcases"\)\)\);/);
   assert.match(PAY, /KX=\[\],DX=\[\],BX=\[\],/);
-  assert.match(PAY, /x\.lastChild\.ariaDisabled=i>=s\.length-1\}\);let c=kc\(\),g=c\?c\.parentNode\.dataset:\{\},h=N\("bagfit"\),u=BT\|\|\(BT=h\.textContent\),K=\[\.\.\.F\.querySelectorAll\("\.bk-card\[data-fits\]"\)\]\.map\(x=>x\.dataset\),f=x=>LF\(x\.fits\),y=!!c&&!\(g\.fits\?f\(g\):K\.every\(f\)\),t=K\.some\(f\)\?u:BN,k=BC&&BC!=c;BC=c;y\?\(h\.hidden\|\|h\.textContent!=t\)&&\(k&&h\.hidden&&!cs\(h,"keep"\)&&c\.parentNode\.after\(h\),h\.textContent=t,h\.hidden=!1,IL\|\|SU\(t\)\):h\.hidden\|\|\(tg\(h,"keep",!!k\),h\.hidden=!0,IL\|\|N\("status"\)\.textContent!=h\.textContent\|\|SU\(""\)\);XU\(\)\}/, "the note shows when no row of the card's luggage chart takes the bags, says so when no car fits, sits after a newly chosen card and keeps its space when a car change hides it so the clicked card stays put, speaks only on a change after load and clears its words from the status line when it hides");
+  assert.match(PAY, /x\.lastChild\.ariaDisabled=i>=s\.length-1\}\);let c=kc\(\),g=c\?c\.parentNode\.dataset:\{\},h=N\("bagfit"\),u=BT\|\|\(BT=h\.textContent\),K=\[\.\.\.F\.querySelectorAll\("\.bk-card\[data-fits\]"\)\]\.map\(x=>x\.dataset\),f=x=>LF\(x\.fits\),y=!!c&&!\(g\.fits\?f\(g\):K\.every\(f\)\),t=K\.some\(f\)\?u:BN,k=BC&&BC!=c;BC=c;y\?\(h\.hidden\|\|h\.textContent!=t\)&&\(k&&h\.hidden&&!cs\(h,"keep"\)&&c\.parentNode\.after\(h\),h\.textContent=t,h\.hidden=!1,IL\|\|SU\(t\)\):h\.hidden\|\|\(\(\(a,t\)=>\{tg\(h,"keep",0\);h\.hidden=!0;a&&scrollBy\(0,a\.getBoundingClientRect\(\)\.top-t\)\}\)\(c&&c\.parentNode,c\?c\.parentNode\.getBoundingClientRect\(\)\.top:0\),IL\|\|N\("status"\)\.textContent!=h\.textContent\|\|SU\(""\)\);CD&&tg\(CD,"is-big",YB\(\)\);XU\(\)\}/, "the note shows when no row of the card's luggage chart takes the bags, says so when no car fits, sits after a newly chosen card and gives its space back when a car change hides it while the page scrolls so the clicked card stays put, the Sprinters lead the list once the passengers pass every other car, speaks only on a change after load and clears its words from the status line when it hides");
   assert.ok(PAY.includes('/_bags$/.test(n)&&(tg(N("bagfit"),"keep",0),su(),uk($("e-bags")),y&&(ps(),pz(),sp(),CT(qt),qt=TO(()=>pQ("options"),300)));ch();'), "a bag change marks the cards at once and asks for fresh options once the taps stop");
   assert.ok(PAY.includes('XW=(a,n)=>{let p=a.filter(s=>+s.value).map(s=>[+s.value,s.labels[0].firstChild.data.split(" ")[0].toLowerCase()]);return p.length>1?p.map(x=>x.join(" ")).join(", "):p.length?p[0].join(" ")+" "+n+(p[0][0]>1?"s":""):"None"}') && PAY.includes('s:[BS,KS,DS][j],n:["bag","seat","dog"][j]'), "each row says None, 2 large bags, 1 child seat or 1 small, 1 large");
   assert.match(PAY, /KX=\[\],DX=\[\],BX=\[\],BC=0,BT="",/);
@@ -71,7 +71,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(PAY, /GO\|\|l\.push\("Passengers: "\+PA\.value,\.\.\.bl\(\)\);/);
   assert.match(PAY, /a=SV\?SV\[0\]\.split\("\\n"\)\.filter\(l=>!\/\^\(Flight\|\(Large\|Medium\|Small\) suitcase\[\^:\]\*\): \/\.test\(l\)\):wl\(\)/);
   assert.match(PAY, /SV&&\(i=a\.findIndex\(l=>\/\^Passengers: \/\.test\(l\)\)\)>=0&&a\.splice\(i\+1,0,\.\.\.bl\(\)\);/);
-  assert.match(PAY, /rw\("Passengers",PA\.value,"pax"\)\+\(bg\(\)&&rw\("Bags",bg\(\),"bags"\)\)\+rw\("Car"/);
+  assert.match(PAY, /rw\("Passengers",PA\.value,"pax"\)\+\(bg\(\)&&rw\("Bags",bg\(\),"bags"\)\)\+\(SN\(\)\?rw\("Child seats",XW\(KS\(\),"seat"\),"child_seats"\):""\)\+\(DS\(\)\.some\(x=>\+x\.value\)\?rw\("Dogs",XW\(DS\(\),"dog"\),"dogs"\):""\)\+rw\("Car"/, "Your trip lists the bags, then any child seats and dogs in the words of their rows, before the car");
   assert.match(PAY, /pax:"passengers",bags:"bags",car:"car",gratuity:"tip"\}/);
   assert.match(PAY, /BV=="pax"\?SX\.firstChild:XM\[BV\]\?\(XV\(XM\[BV\],1\),XE&&\(iv\(XE\),XE=0\),qs\(XM\[BV\]\.d,"\.bk-stepper button"\)\):/, "Change on the Bags row of Your trip goes back to step 1, opens the bags sheet and focuses Fewer large suitcases");
   assert.match(PAY, /\|return\(_date\|_time\|_flight\)\?\|passengers\|\(large\|medium\|small\)_bags\)\$\/\.test\(k\)/);
@@ -80,7 +80,7 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.match(DONE, /\+rw\("Car",cn\[0\]&&ES\(cn\[0\]\)\+sm\(ES\(cn\[1\]\|\|""\)\)\)\+rw\("Bags",\["large","medium","small"\]\.filter\(k=>\+f\[k\+"_bags"\]\)\.map\(k=>f\[k\+"_bags"\]\+" "\+k\)\.join\(", "\)\)/);
   assert.equal(book.html.split('id="bk-bags"').length, 2);
   assert.equal($("e-bags").textContent, ERRORS.bags.text);
-  assert.equal($("bk-bagfit").textContent, "Too many bags for this car. We help with extra luggage. Choose a bigger car.");
+  assert.equal($("bk-bagfit").textContent, "Too many bags for this car. We accommodate and help with extra luggage. Choose a bigger car.");
   assert.ok($("bk-bagfit").hidden && $("bk-bagfit").matches(".bk-mrow__x.bk-js-only"));
   assert.doesNotMatch(SRC, /bag_cents|bags_cents/);
 });
@@ -140,16 +140,14 @@ check("booking-confirmed.html is noindex with no canonical", () => {
   assert.equal(cf.querySelector('link[rel="canonical"]'), null);
 });
 
-check("booking-confirmed.html keeps the two SUVs line for a Sprinter in the trip card under the trip rows, hidden until done.js shows it for a Sprinter booking only, from the saved form or the server's car line", () => {
+check("booking-confirmed.html keeps an empty line for the Sprinter swap note at the end of the trip card, hidden until done.js writes the note the price box showed or the paid answer's sprinter_note, so a Sprinter booking shows the note of its size and every other car none", () => {
   const line = $("cf-spn", cf);
   assert.ok(line && line.matches("#cf-trip > p.bk-mrow__x[hidden]:last-child") && line.previousElementSibling === $("cf-rows", cf), "the line closes the trip card, right after the rows");
-  assert.equal(line.textContent, SPRINTER_NOTE);
-  assert.equal(SPRINTER_NOTE, "If a Sprinter is not available, we will send two SUVs.");
-  assert.equal(confirmed.html.split(SPRINTER_NOTE).length - 1, 1, "the page holds the line once");
-  assert.doesNotMatch(SPRINTER_NOTE, /[\u2013\u2014;]/);
-  assert.equal(DONE.split('hd("spn"').length - 1, 1, "done.js toggles the line in one place");
-  assert.ok(DONE.includes('hd("trip day acts",0);hd("spn",f.class!="sprinter"&&!/Sprinter/.test(cn[1]));'), "the line shows with the trip card when the booking is a Sprinter, by its class or its Luxury Sprinter car line");
-  assert.ok(!DONE.includes("two SUVs"), "the copy lives in the page, not the script");
+  assert.equal(line.textContent, "");
+  for (const note of Object.values(SPRINTER_NOTES)) assert.ok(!confirmed.html.includes(note) && !DONE.includes(note), note);
+  assert.ok(DONE.includes('hd("trip day acts",0);b.sn&&T("spn",b.sn);hd("spn",!C("spn").textContent);'), "the first frame shows the note the price box showed when the trip was saved");
+  assert.ok(DONE.includes('nl(s.notes,s.busy);T("spn",s.sprinter_note||"");hd("spn",!s.sprinter_note);'), "the paid answer writes the note of the booked Sprinter or hides the line");
+  assert.equal(DONE.split('hd("spn"').length - 1, 2);
 });
 
 check("booking-confirmed.html static copy works without javascript: seal, H1, the fallback reference line, next steps, P1, help line, home link, every scripted part hidden", () => {
@@ -332,7 +330,7 @@ check("the price box and the confirmation receipt (owner change 2) hold the Serv
   assert.ok(PAY.includes('"Book First Class at least 90 minutes ahead."'));
   assert.ok(PAY.includes('CL[k]=S9(k)||F9(k)?c:') && PAY.includes('if(c&&c.reason&&(c.total_cents==null||c.reason=="first-notice")){qb(c.reason)') && PAY.includes('r=QK||HO||(c.total_cents===null||c.reason=="first-notice")&&c.reason||""'), "the chosen First Class card shows its request block while its price stays on the card");
   assert.equal(SPRINTER_NOTICE_HOURS * 36e5, 108e5);
-  assert.equal(SPRINTER_BUSY_HOURS * 36e5, 864e5);
+  assert.equal(SPRINTER_BUSY_HOURS, undefined, "the old Sprinter short-notice window is gone");
   assert.ok(PAY.includes('S9=y=>y=="sprinter"&&ED.value+" "+ET.value<(SF||ny(Date.now()+AO+108e5+59999))'), "the cards use the server's first Sprinter minute, or SPRINTER_NOTICE_HOURS from the corrected clock before the first answer");
   assert.ok(PAY.includes(`ih(p,z?v?h.replace(/scope">[^<]*/,'scope">'+z):'<span class="bk-fig">'+z+"</span>":`));
   assert.ok(PAY.includes(`"sprinter-notice":["Book a Sprinter ${SPRINTER_NOTICE_HOURS} hours ahead","Change the date"]`));
@@ -349,13 +347,13 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('KQ=()=>{let c=kc(),d=c&&c.parentNode.dataset;return d&&d.kidsp?kl(d):99}'));
   assert.ok(PAY.includes('KG=()=>{let e=$("e-child_seats"),n=SN(),m=KQ();KE=KE||e.textContent;tc(e,n<PA.value&&n>=m?"A "+N("n-"+kk()).textContent+" with "+PA.value+" passengers takes "+(m?"up to "+m+" child seat"+(m>1?"s":""):"no child seats")+".":KE)}'), "More pressed at the SUV limit says how many child seats the car takes with that many passengers");
   assert.ok(PAY.includes('Kx=(k,l)=>k=="too-many-bags"?"Too many bags for this car":k=="electric-range"?"Too far for this car":k=="adult"?"Needs an adult":(k=="one-adult"?"Fits "+l.dataset.kids1+" with 1 adult":(k=kl(l.dataset))?"Fits "+k+" child seat"+(k>1?"s":""):"No room for child seats")'));
-  assert.ok(PAY.includes('fc=n=>[...F.querySelectorAll("[name=class]")].find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!F9(i.value)&&!KR(i.parentNode))'));
+  assert.ok(PAY.includes('ol=(l=[...F.querySelectorAll("[name=class]")],d=([...E.sprinter.options].find(o=>o.defaultSelected)||0).value)=>[...l.filter(i=>!i.dataset.v),...l.filter(i=>i.dataset.v==d),...l.filter(i=>i.dataset.v&&i.dataset.v!=d)],fc=n=>ol().find(i=>+i.parentNode.dataset.seats>=n&&!S9(i.value)&&!F9(i.value)&&!KR(i.parentNode))'), "a fix tries the cars in page order, then the Sprinter that opens by default, then the other Sprinters");
   assert.ok(PAY.includes('y?{total_cents:null,reason:y}:c.reason?{}:c}'));
-  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. We help with extra luggage. Send us the trip.",BQ="Too many bags for any of our cars. Send us the trip.",'));
+  assert.ok(PAY.includes('CF=/^(seats|child-seats|adult|one-adult|too-many-bags|electric-range)$/,') && PAY.includes('BN="Too many bags for any of our cars. We accommodate and help with extra luggage. Send us the trip.",BQ="Too many bags for any of our cars. Send us the trip.",'));
   assert.ok(PAY.includes('qh=(c,l)=>CF.test(c.reason)?null:'));
   assert.ok(PAY.includes('seats:["Too small for N passengers","Show cars for N"],"too-many-bags":["Too many bags for this car","Choose a bigger car"],'));
   assert.ok(PAY.includes('"child-seats":["Too many child seats for this car","Show cars that fit"],adult:["Every car needs an adult"],"one-adult":["Too many child seats for 1 adult","Show cars that fit"]'));
-  assert.ok(PAY.includes('else if(CF.test(r)){let x=fc(+PA.value);x&&(x.checked=!0,dc(x))}'));
+  assert.ok(PAY.includes('else if(CF.test(r)){let x=fc(+PA.value);x&&(x.checked=!0,dc(x),x.parentNode.scrollIntoView({block:"center",behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"instant":"smooth"}))}'), "the fix picks the first car that fits and scrolls it to the middle of the screen");
   assert.ok(PAY.includes('y=CF.test(r)&&fc(+n),g=!!(f&&y),k=N("fix")') && PAY.includes('tg(N("bar"),"is-f",g);k.hidden=!g;[k,N("bar-fix")].map(b=>(tc(b,g?f:""),b.dataset.r=r));tg($("q-mail"),"btn--ghost",g||!BG.hidden);'), "a car that cannot take the trip, with a car that can, gets its fix as the gold button by the price and in the bar, Email and WhatsApp as the outline buttons");
   assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BQ:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
   assert.ok(PAY.includes('[$("q-fix"),N("fix"),N("bar-fix")].map(b=>b.onclick=()=>fx(b.dataset.r));') && PAY.includes('[cs(N("bar"),"is-q")?cs(N("bar"),"is-f")?"bk-fix":"q-mail":'));
@@ -374,7 +372,7 @@ check("an all-in note stays in view and Electric Class never invites a request p
   assert.ok($("bk-go").querySelector(".bk-alt #q-mail") && !$("bk-go").querySelector(".bk-alt__h"));
 });
 
-check("the busy line: the price box shows the server's busy line of the chosen class, the two SUVs line for a Sprinter under SPRINTER_BUSY_HOURS and the Escalade line for First Class under FIRST_BUSY_HOURS, from an empty hidden #price-busy on every booking form, and no Sprinter is a request", () => {
+check("the busy line: the price box shows the server's busy line of the chosen class, no line for a Sprinter, whose swap note is its own line, and the Escalade line for First Class under FIRST_BUSY_HOURS, from an empty hidden #price-busy on every booking form, and no Sprinter is a request", () => {
   assert.ok(PAY.includes('pz=()=>{let n=+PA.value;T("fit"'));
   assert.ok(PAY.includes('sp=ax(()=>{let c=CL[E.class.value],q=HO;if(QK)return cz();'), "a class change on a request still names the chosen car in the summary and the bar");
   assert.ok(PAY.includes('pb();cz();dq();rq()}),pb=()=>{let c=CL[E.class.value],b=$("price-busy");b&&(b.hidden=!(c&&c.busy),tc(b,c&&c.busy||""))}'), "a class change shows or hides the chosen class's busy line");
@@ -437,8 +435,8 @@ check("child seats: pay.js reprices on a change of any seat count, keys the pric
   assert.match(PAY, /KF=\$\("bk-kids"\),KS=\(\)=>\[\.\.\.KF\.elements\]\.filter\(x=>x\.name\),SN=\(\)=>KS\(\)\.reduce\(\(a,x\)=>a\+ \+x\.value,0\),pq=\(\)=>\[E\.class\.value,E\.vehicle\.value,E\.sprinter\.value,E\.hours\.value,\$\("bk-meet"\)\.checked,te\(\),PA\.value,KS\(\)\.map\(x=>x\.value\),/);
   assert.match(PAY, /let E=F\.elements,PA=E\.passengers,/);
   assert.doesNotMatch(PAY, /E\.passengers\.value/);
-  assert.match(PAY, /su=\(\)=>\{let v=PA\.value,n=SN\(\),m=KQ\(\);SX\.children\[1\]\.textContent=v\+\(v>1\?" passengers":" passenger"\);SX\.firstChild\.ariaDisabled=v<2\|\|v<=n;SX\.lastChild\.ariaDisabled=v>=PA\.length;KX\.map\(\(x,i\)=>\{i=KS\(\)\[i\]\.value;x\.children\[1\]\.textContent!=i&&\(x\.children\[1\]\.textContent=i\);x\.firstChild\.ariaDisabled=i<1;x\.lastChild\.ariaDisabled=n>=v\|\|n>=m\}\);\[\.\.\.DX,\.\.\.BX\]\.map/, "a seat count is written only when it changes, so its live region speaks only then, and More turns off at one seat per passenger or at the chosen SUV's limit");
-  assert.match(PAY, /b&&\(b\.ariaDisabled!="true"\?\(s\.value=\+s\.value\+\(u\|\|-1\),dc\(s\)\):u&&s!=PA&&\(u=s\.closest\("fieldset"\)\.name,u=="child_seats"&&KG\(\),iv\(\{code:u,field:u\}\)\)\)/, "More pressed at the limit shows the message named by the fieldset of the count, child_seats or dogs");
+  assert.match(PAY, /su=\(\)=>\{let v=PA\.value,n=SN\(\),m=KQ\(\);SX\.children\[1\]\.textContent=v\+\(v>1\?" passengers":" passenger"\);SX\.firstChild\.ariaDisabled=v<2\|\|v<=n;SX\.lastChild\.ariaDisabled=v>=PA\.length;N\("pax-x"\)\.hidden=v<PA\.length;KX\.map\(\(x,i\)=>\{i=KS\(\)\[i\]\.value;x\.children\[1\]\.textContent!=i&&\(x\.children\[1\]\.textContent=i\);x\.firstChild\.ariaDisabled=i<1;x\.lastChild\.ariaDisabled=n>=v\|\|n>=m\}\);\[\.\.\.DX,\.\.\.BX\]\.map/, "a seat count is written only when it changes, so its live region speaks only then, and More turns off at one seat per passenger or at the chosen SUV's limit, and the coach hint shows only at the passenger limit");
+  assert.match(PAY, /b&&\(b\.ariaDisabled!="true"\?\(s\.value=\+s\.value\+\(u\|\|-1\),dc\(s\)\):u&&\(s==PA\?SU\(N\("pax-x"\)\.textContent\):\(u=s\.closest\("fieldset"\)\.name,u=="child_seats"&&KG\(\),iv\(\{code:u,field:u\}\)\)\)\)/, "More pressed at the limit shows the message named by the fieldset of the count, child_seats or dogs, and on the passenger count reads the coach hint");
   assert.match(PAY, /SX=mS\(PA,"passengers"\);KX=KS\(\)\.map\(s=>mS\(s,s\.labels\[0\]\.firstChild\.data\.trim\(\)\.toLowerCase\(\)\+"s"\)\);/);
   assert.match(PAY, /x\.setAttribute\("aria-labelledby",\(s\.labels\[0\]\.id=s\.id\+"-l"\)\+\(s==PA\?" bk-pax-h":""\)\);s==PA\|\|x\.setAttribute\(D,s\.getAttribute\(D\)\);s\.before\(x\);/, "a seat count's stepper keeps the hint of its select as its description");
   assert.match(PAY, /WM2="";V\(\);BK&&sv\(\);uk\(\$\("e-dogs"\)\);uk\(\$\("e-child_seats"\)\);su\(\);\(n=="passengers"\|\|\/_seats\$\/\.test\(n\)\)&&\(n=="passengers"&&fs\(\),ps\(\),pz\(\),V\(\),su\(\)\);/, "a change of the passengers or of any seat count marks the cards again at once");

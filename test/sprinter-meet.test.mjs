@@ -74,7 +74,7 @@ await test("MEET_AND_GREET_SPRINTER is $80 beside the $25 MEET_AND_GREET, and me
   assert.deepEqual(Object.keys(CLASSES).map((cls) => [cls, meetCents(cls)]), Object.keys(CLASSES).map((cls) => [cls, cls === "sprinter" ? 8000 : 2500]));
 });
 
-await test("inside pickup costs $80 in each of the five Sprinters and $25 in every other car, one way, round trip and by the hour from an airport: the options answer, the price lines, the Stripe line items and metadata, the receipt and both emails, with one Meet and greet line as before", async () => {
+await test("inside pickup costs $80 in each of the six Sprinters and $25 in every other car, one way, round trip and by the hour from an airport: the options answer, the price lines, the Stripe line items and metadata, the receipt and both emails, with one Meet and greet line as before", async () => {
   let checked = 0;
   for (const name of Object.keys(SHAPES)) {
     for (const choice of CHOICES) {
@@ -104,7 +104,7 @@ await test("inside pickup costs $80 in each of the five Sprinters and $25 in eve
       checked++;
     }
   }
-  assert.equal(checked, 3 * 10);
+  assert.equal(checked, 3 * 11);
 });
 
 await test("a pickup away from an airport offers no inside pickup in any car, so no Sprinter pays the $80 there", async () => {

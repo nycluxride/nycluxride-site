@@ -7,12 +7,15 @@ import { chromium, webkit } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const { VEHICLES, CLASSES } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
-const { SPRINTER_NOTE } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const { SPRINTER_NOTES, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const NOTE = (v) => SPRINTER_NOTES[VEHICLES[v].seats <= 10 ? 2 : 3];
+const SUVS = /If a Sprinter is not available/;
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "SMTP_USER", "SMTP_PASS"];
 const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 const OTHERS = Object.keys(CLASSES).filter((cls) => cls !== "sprinter");
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
 const ONE_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const CANADA_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9")}&date=${DATE}&time=10:00`;
 const HOURLY_URL = `/book?trip-type=hour&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&hours=4&date=${DATE}&time=12:40`;
 
 function freePort() {
@@ -102,7 +105,7 @@ const cardNotes = (page) => page.evaluate(() => [...document.querySelectorAll("#
 }));
 const priceNote = (page) => page.evaluate(() => {
   const e = document.getElementById("price-spn");
-  return [e.checkVisibility(), e.textContent, e.closest("#price") !== null, document.documentElement.scrollWidth - document.documentElement.clientWidth];
+  return [e.checkVisibility(), e.checkVisibility() ? e.innerText.trim() : "", e.closest("#price") !== null, document.documentElement.scrollWidth - document.documentElement.clientWidth];
 });
 const confirmNote = (page) => page.evaluate(() => {
   const e = document.getElementById("cf-spn");
@@ -122,17 +125,15 @@ for (const [engine, browser] of ENGINES) {
   for (const width of [390, 1440]) {
     const viewport = { width, height: width === 390 ? 844 : 900 };
 
-    await check(`N1 ${engine} ${width}: each of the five Sprinter cards shows "${SPRINTER_NOTE}" in its own row inside the card, the Executive Sprinter before the 4 more Sprinters list opens and the other four once it does, and no other car shows it`, async () => {
+    await check(`N1 ${engine} ${width}: each of the six Sprinter cards shows the swap note of its size in its own row inside the card, two SUVs for 8 and 10 seats and three SUVs for 14, all six shown at once, and no other car or coach shows one`, async () => {
       const p = await open(browser, ONE_URL, viewport);
       await view(p);
-      let notes = await cardNotes(p);
+      const notes = await cardNotes(p);
       assert.deepEqual(notes.map((n) => n.v), [...OTHERS, ...SPRINTERS]);
-      for (const n of notes.slice(0, OTHERS.length)) assert.deepEqual([n.note, n.text.includes(SPRINTER_NOTE)], [null, false], n.v);
-      assert.deepEqual(notes.slice(OTHERS.length).map((n) => [n.v, n.shown, n.seen]), SPRINTERS.map((v, i) => [v, i === 0, i === 0]), "before the list opens only the Executive Sprinter card and its line show");
-      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
-      await p.waitForFunction(() => document.getElementById("bk-cards").classList.contains("is-sx"));
-      notes = await cardNotes(p);
-      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.shown, n.note, n.seen, n.inside, n.clear, n.size >= 14], [true, SPRINTER_NOTE, true, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
+      for (const n of notes.slice(0, OTHERS.length)) assert.deepEqual([n.note, SUVS.test(n.text)], [null, false], n.v);
+      assert.equal(await p.locator("#bk-sx").count(), 0, "no 4 more Sprinters row");
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll(".bk-coach")].filter((c) => /SUVs/.test(c.innerText)).length), 0, "the coach cards have no such line");
+      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.shown, n.note, n.seen, n.inside, n.clear, n.size >= 14], [true, NOTE(n.v), true, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
       for (const n of notes.slice(0, OTHERS.length)) assert.equal(n.note, null, n.v);
       assert.equal((await priceNote(p))[3], 0, "no sideways scroll");
       assert.deepEqual(p.errors, []);
@@ -142,23 +143,20 @@ for (const [engine, browser] of ENGINES) {
     await check(`N2 ${engine} ${width}: by the hour, the line sits under the 4 hours minimum and the bags without touching them on every Sprinter card`, async () => {
       const p = await open(browser, HOURLY_URL, viewport);
       await view(p);
-      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
-      await p.waitForFunction(() => document.getElementById("bk-cards").classList.contains("is-sx"));
       const notes = await cardNotes(p);
-      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.note, n.seen, n.inside, n.clear], [SPRINTER_NOTE, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
+      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.note, n.seen, n.inside, n.clear], [NOTE(n.v), true, true, true], `${n.v}: ${JSON.stringify(n)}`);
       for (const n of notes.slice(0, OTHERS.length)) assert.equal(n.note, null, n.v);
       assert.deepEqual(p.errors, []);
       await p.context().close();
     });
 
-    await check(`N3 ${engine} ${width}: the price box shows the line while any Sprinter is chosen, on the vehicle step and on the details step next to Book and pay online, and drops it for every other car`, async () => {
+    await check(`N3 ${engine} ${width}: the price box shows the one swap note of the chosen Sprinter's size, on the vehicle step and on the details step next to Book and pay online, and drops it for every other car`, async () => {
       const p = await open(browser, ONE_URL, viewport);
       await view(p);
-      assert.deepEqual((await priceNote(p)).slice(0, 3), [false, SPRINTER_NOTE, true], "the Business SUV has no line");
-      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      assert.deepEqual((await priceNote(p)).slice(0, 3), [false, "", true], "the Business SUV has no line");
       for (const v of SPRINTERS) {
         await pick(p, v);
-        assert.deepEqual(await priceNote(p), [true, SPRINTER_NOTE, true, 0], v);
+        assert.deepEqual(await priceNote(p), [true, NOTE(v), true, 0], v);
         for (const cls of OTHERS) {
           await pick(p, cls);
           assert.equal((await priceNote(p))[0], false, `${cls} after ${v}`);
@@ -169,35 +167,79 @@ for (const [engine, browser] of ENGINES) {
       assert.ok(box, "the line sits above Continue");
       await p.click("#bk-next");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
-      assert.deepEqual([...(await priceNote(p)).slice(0, 2), await p.isVisible("#bk-submit")], [true, SPRINTER_NOTE, true], "the details step keeps the line beside Book and pay online");
+      assert.deepEqual([...(await priceNote(p)).slice(0, 2), await p.isVisible("#bk-submit")], [true, NOTE("sprinter-white-limo"), true], "the details step keeps the line beside Book and pay online");
       assert.deepEqual(p.errors, []);
       await p.context().close();
     });
 
-    await check(`N4 ${engine} ${width}: the confirmation page shows the line in the trip card for a paid Sprinter, also in a new tab that only has the server's booking, and not for a paid Business SUV`, async () => {
+    await check(`N4 ${engine} ${width}: the confirmation page shows the swap note of the paid Sprinter's size in the trip card, three SUVs for the Presidential and two for the White Limo, also in a new tab that only has the server's booking, and none for a paid Business SUV`, async () => {
       const p = await open(browser, ONE_URL, viewport);
       await view(p);
-      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
       await pick(p, "sprinter-presidential");
       await payAndConfirm(p);
-      assert.deepEqual(await confirmNote(p), [true, SPRINTER_NOTE, "cf-trip", "cf-rows", 0]);
+      assert.deepEqual(await confirmNote(p), [true, NOTE("sprinter-presidential"), "cf-trip", "cf-rows", 0]);
       const id = await p.evaluate(() => JSON.parse(sessionStorage.getItem("nlr-cf")).id);
       assert.match(id, /^cs_mock_\d{8}$/);
       assert.deepEqual(p.errors, []);
       await p.context().close();
       const fresh = await open(browser, `/booking-confirmed?session_id=${id}`, viewport);
       await fresh.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && !document.getElementById("cf-trip").hidden && document.querySelectorAll("#cf-rows dt").length > 1, null, { timeout: 15000 });
-      assert.deepEqual(await confirmNote(fresh), [true, SPRINTER_NOTE, "cf-trip", "cf-rows", 0], "a tab without the saved form reads the Sprinter from the server's car line");
+      assert.deepEqual(await confirmNote(fresh), [true, NOTE("sprinter-presidential"), "cf-trip", "cf-rows", 0], "a tab without the saved form reads the note from the server's answer");
       assert.deepEqual(fresh.errors, []);
       await fresh.context().close();
+      const w = await open(browser, ONE_URL, viewport);
+      await view(w);
+      await pick(w, "sprinter-white-limo");
+      await payAndConfirm(w);
+      assert.deepEqual(await confirmNote(w), [true, NOTE("sprinter-white-limo"), "cf-trip", "cf-rows", 0]);
+      assert.deepEqual(w.errors, []);
+      await w.context().close();
       const q = await open(browser, ONE_URL, viewport);
       await view(q);
       await pick(q, "suv");
       await payAndConfirm(q);
-      assert.deepEqual((await confirmNote(q)).slice(0, 2), [false, SPRINTER_NOTE]);
-      assert.equal(await q.evaluate(() => document.body.innerText.includes("two SUVs")), false, "a Business SUV booking never shows the line");
+      assert.deepEqual((await confirmNote(q)).slice(0, 2), [false, ""]);
+      assert.equal(await q.evaluate(() => /SUVs/.test(document.body.innerText)), false, "a Business SUV booking never shows a swap note");
       assert.deepEqual(q.errors, []);
       await q.context().close();
+    });
+
+    await check(`N6 ${engine} ${width}: on a Canada trip a Sprinter shows only the Canada line, in the price box with no swap note beside it and on the confirmation with no swap note in the trip card, also in a new tab, while its card keeps the size note`, async () => {
+      const p = await open(browser, CANADA_URL, viewport);
+      await view(p);
+      for (const v of ["sprinter-executive", "sprinter-white-limo"]) {
+        await pick(p, v);
+        await p.waitForFunction(() => !document.getElementById("price-busy").hidden);
+        assert.deepEqual([await p.textContent("#price-busy"), (await priceNote(p)).slice(0, 2)], [CANADA_SWAP, [false, ""]], v);
+        assert.equal(await p.evaluate(() => [...document.querySelectorAll("#price p")].filter((e) => e.checkVisibility() && /SUVs|similar vehicle/.test(e.innerText)).length), 1, v);
+      }
+      assert.equal((await cardNotes(p)).find((n) => n.v === "sprinter-white-limo").note, NOTE("sprinter-white-limo"));
+      await payAndConfirm(p);
+      await p.waitForFunction(() => document.querySelectorAll("#cf-notes li").length > 0);
+      const seen = () => p.evaluate(() => ({ spn: document.getElementById("cf-spn").checkVisibility(), notes: [...document.querySelectorAll("#cf-notes li")].map((l) => l.textContent), suvs: /SUVs/.test(document.body.innerText) }));
+      assert.deepEqual(await seen(), { spn: false, notes: [CANADA_SWAP, ...(await seen()).notes.slice(1)], suvs: false });
+      const id = await p.evaluate(() => JSON.parse(sessionStorage.getItem("nlr-cf")).id);
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+      const fresh = await open(browser, `/booking-confirmed?session_id=${id}`, viewport);
+      await fresh.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length > 0, null, { timeout: 15000 });
+      assert.deepEqual(await fresh.evaluate(() => [document.getElementById("cf-spn").checkVisibility(), document.querySelector("#cf-notes li").textContent, /SUVs/.test(document.body.innerText)]), [false, CANADA_SWAP, false]);
+      assert.deepEqual(fresh.errors, []);
+      await fresh.context().close();
+    });
+
+    await check(`N5 ${engine} ${width}: without JavaScript the six Sprinter cards show, each with the swap note of its size in its own row inside the card, and no other car or coach has one`, async () => {
+      const ctx = await browser.newContext({ viewport, reducedMotion: "reduce", javaScriptEnabled: false });
+      await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+      const p = await ctx.newPage();
+      await p.goto(`${G.base}/book`, { waitUntil: "load" });
+      const notes = await cardNotes(p);
+      assert.deepEqual(notes.map((n) => n.v), [...OTHERS, ...SPRINTERS]);
+      for (const n of notes.slice(0, OTHERS.length)) assert.deepEqual([n.note, SUVS.test(n.text)], [null, false], n.v);
+      for (const n of notes.slice(OTHERS.length)) assert.deepEqual([n.shown, n.note, n.seen, n.inside, n.clear, n.size >= 14], [true, NOTE(n.v), true, true, true, true], `${n.v}: ${JSON.stringify(n)}`);
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll(".bk-coach")].filter((c) => /SUVs/.test(c.innerText)).length), 0, "the coach cards have no such line");
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, "no sideways scroll");
+      await ctx.close();
     });
   }
 }

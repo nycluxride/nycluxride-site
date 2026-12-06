@@ -10,7 +10,7 @@ const { VEHICLES, AIRPORT_TOTALS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOU
 const { allInTotal } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
 const keptJfk = (cls) => (cls === "suv" ? AIRPORT_TOTALS.suv.jfk : Object.hasOwn(OWNER_FLATS, cls) && Object.hasOwn(OWNER_FLATS[cls], "jfk") ? OWNER_FLATS[cls].jfk : null);
 const jfkTotal = (cls) => (!Object.hasOwn(ALL_IN_RATES, cls) ? AIRPORT_TOTALS[cls].jfk : keptJfk(cls) !== null ? keptJfk(cls) : allInTotal(cls, 168, ["NY"]));
-const { HEADINGS, REASONS, SPRINTER_SWAP, SPRINTER_BUSY, FIRST_BUSY, NOTES, POLICY, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const { HEADINGS, REASONS, SPRINTER_NOTES, FIRST_BUSY, NOTES, POLICY, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
@@ -146,7 +146,7 @@ await check("S1 by the hour the hours start at 3 for the other cars, each Sprint
   assert.deepEqual(await vans(page), SPRINTERS.map((key) => cash(total(key, 4))));
   assert.deepEqual(await scopes(page), SPRINTERS.map(() => "for 4 hours"));
   assert.deepEqual([await picked(page), await page.inputValue("#bk-sprinter")], [["sprinter", "sprinter-executive"], "sprinter-executive"]);
-  assert.deepEqual(await choice(page), ["Executive Sprinter", "Luxury Sprinter"]);
+  assert.deepEqual(await choice(page), ["Executive Luxury Sprinter", "Luxury Sprinter"]);
   assert.equal(await page.$('[name="event"], #bk-event-f, #e-event'), null);
   assert.equal(await page.isVisible("#q-error"), false);
   assert.deepEqual(page.errors, []);
@@ -174,7 +174,7 @@ await check("S3 the Sprinter cards work from the keyboard and read well to a scr
   await page.keyboard.press("ArrowUp");
   assert.deepEqual([await page.evaluate(() => document.activeElement.id), await picked(page)], ["bk-c-sprinter-limo", ["sprinter", "sprinter-limo"]]);
   await totalIs(page, total("sprinter-limo", 4));
-  for (const key of ["sprinter-presidential", "sprinter-luxury-jet", "sprinter-executive"]) {
+  for (const key of [...SPRINTERS].reverse().slice(2)) {
     await page.keyboard.press("ArrowUp");
     assert.equal(await page.evaluate(() => document.activeElement.id), `bk-c-${key}`);
     await totalIs(page, total(key, 4));
@@ -186,8 +186,8 @@ await check("S3 the Sprinter cards work from the keyboard and read well to a scr
   await page.keyboard.press("ArrowDown");
   assert.deepEqual([await page.evaluate(() => document.activeElement.id), await picked(page)], ["bk-c-electric", ["electric", ""]]);
   await page.keyboard.press("ArrowDown");
-  assert.deepEqual([await page.evaluate(() => document.activeElement.id), await picked(page)], ["bk-c-sprinter-executive", ["sprinter", "sprinter-executive"]]);
-  await totalIs(page, total("sprinter-executive", 4));
+  assert.deepEqual([await page.evaluate(() => document.activeElement.id), await picked(page)], [`bk-c-${SPRINTERS[0]}`, ["sprinter", SPRINTERS[0]]]);
+  await totalIs(page, total(SPRINTERS[0], 4));
   for (const key of SPRINTERS) {
     const radio = page.getByRole("radio", { name: new RegExp(`^${VEHICLES[key].name} ${cash(total(key, 4)).replace(/[$.]/g, "\\$&")} ?for 4 hours$`) });
     assert.equal(await radio.count(), 1, key);
@@ -201,8 +201,9 @@ await check("S3 the Sprinter cards work from the keyboard and read well to a scr
   assert.deepEqual(page.errors, []);
 });
 
-await check("S4 passengers follow each Sprinter card: above 8 the Luxury Jet, above 10 the White Luxury Limo and above 12 the Presidential read Seats N and dim like a class card, a chosen one moves to the Executive Sprinter with a status line, a too small card picked anyway asks to show cars for the group, and each comes back when the group fits", async () => {
-  for (const [key, seats] of [["sprinter-luxury-jet", 8], ["sprinter-white-limo", 10], ["sprinter-presidential", 12]]) {
+await check("S4 passengers follow each Sprinter card: above 8 the Jet, above 10 the 10 passenger Limo and the White Limo read Seats N and dim like a class card, a chosen one moves to the Executive Luxury Sprinter with a status line, a too small card picked anyway asks to show cars for the group, and each comes back when the group fits", async () => {
+  for (const [key, seats] of [["sprinter-luxury-jet", 8], ["sprinter-limo-10", 10], ["sprinter-white-limo", 10]]) {
+    const to = "sprinter-executive";
     await pax(page, 1);
     await page.click(`label[for="bk-c-${key}"]`);
     await totalIs(page, total(key, 4));
@@ -210,24 +211,25 @@ await check("S4 passengers follow each Sprinter card: above 8 the Luxury Jet, ab
     await totalIs(page, total(key, 4));
     assert.deepEqual(await picked(page), ["sprinter", key]);
     await pax(page, seats + 1);
-    assert.deepEqual([await picked(page), await page.inputValue("#bk-sprinter")], [["sprinter", "sprinter-executive"], "sprinter-executive"], key);
-    assert.match(await page.textContent("#bk-wait"), new RegExp(`^Changed to Executive Sprinter for ${seats + 1} passengers\\.`), key);
-    await totalIs(page, total("sprinter-executive", 4));
+    assert.deepEqual([await picked(page), await page.inputValue("#bk-sprinter")], [["sprinter", to], to], key);
+    assert.match(await page.textContent("#bk-wait"), new RegExp(`^Changed to ${VEHICLES[to].name} for ${seats + 1} passengers\\.`), key);
+    await totalIs(page, total(to, 4));
     await page.waitForFunction(() => !document.querySelector(".bk-card__price .bk-sk"));
     assert.deepEqual(await vans(page), SPRINTERS.map((k) => (VEHICLES[k].seats < seats + 1 ? `Seats ${VEHICLES[k].seats}` : cash(total(k, 4)))), key);
     assert.deepEqual(await page.$$eval(".bk-card", (l) => l.slice(5).map((x) => x.classList.contains("is-small"))), SPRINTERS.map((k) => VEHICLES[k].seats < seats + 1), key);
     assert.equal(await page.getAttribute(`#bk-c-${key}`, "aria-describedby"), `bk-fit bk-m-${key} bk-s-${key} bk-b-${key}`, key);
   }
+  const fit = "sprinter-executive";
   await pax(page, 14);
-  await totalIs(page, total("sprinter-executive", 4));
+  await totalIs(page, total(fit, 4));
   await page.waitForFunction(() => !document.querySelector(".bk-card__price .bk-sk"));
-  assert.deepEqual(await cards(page), ["Seats 6", "Seats 6", "Seats 3", "Seats 3", "Seats 3", cash(total("sprinter-executive", 4)), "Seats 8", "Seats 12", cash(total("sprinter-limo", 4)), "Seats 10"]);
+  assert.deepEqual(await cards(page), ["Seats 6", "Seats 6", "Seats 3", "Seats 3", "Seats 3", "Seats 8", "Seats 10", cash(total("sprinter-presidential", 4)), cash(total("sprinter-executive", 4)), cash(total("sprinter-limo", 4)), "Seats 10"]);
   await page.click('label[for="bk-c-sprinter-white-limo"]');
   await page.waitForFunction(() => document.getElementById("bk-bar-q").textContent === "Too small for 14 passengers");
   assert.deepEqual([await page.isVisible("#price"), await page.textContent("#q-fix")], [false, "Show cars for 14"]);
   await page.click("#q-fix");
-  await totalIs(page, total("sprinter-executive", 4));
-  assert.deepEqual(await picked(page), ["sprinter", "sprinter-executive"]);
+  await totalIs(page, total(fit, 4));
+  assert.deepEqual(await picked(page), ["sprinter", fit]);
   await page.click('label[for="bk-c-sprinter-limo"]');
   await totalIs(page, total("sprinter-limo", 4));
   await pax(page, 1);
@@ -304,7 +306,7 @@ await check("S7 one way every Sprinter card shows its own JFK total, the Limo an
   await p.context().close();
 });
 
-await check("S14 the White Luxury Limo Sprinter to LaGuardia shows $707.14 on its card like the other Sprinter cards show their LaGuardia totals, the price box has the same total with Continue, and another Sprinter card moves the price", async () => {
+await check("S14 the White Limo Sprinter to LaGuardia shows $707.14 on its card like the other Sprinter cards show their LaGuardia totals, the price box has the same total with Continue, and another Sprinter card moves the price", async () => {
   const p = await open(`/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter&sprinter=sprinter-white-limo`);
   await view(p);
   await priceShown(p);
@@ -320,11 +322,11 @@ await check("S14 the White Luxury Limo Sprinter to LaGuardia shows $707.14 on it
   await p.context().close();
 });
 
-await check("S15 a one way trip priced by distance prices every Sprinter card, the Executive Sprinter at today's Sprinter rate and the other four at the Executive Sprinter's cards scaled by their hourly rates, and picking one shows its total with Continue", async () => {
+await check("S15 a one way trip priced by distance prices every Sprinter card, the Executive Luxury Sprinter at today's Sprinter rate and the other four at the Executive Luxury Sprinter's cards scaled by their hourly rates, and picking one shows its total with Continue", async () => {
   const p = await open(`/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&date=${DATE}&time=12:40&class=sprinter`);
   await view(p);
   await p.waitForFunction(() => /\$/.test(document.getElementById("bk-p-sprinter-white-limo").textContent));
-  assert.deepEqual([await picked(p), await vans(p)], [["sprinter", "sprinter-executive"], ["$392.00", "$481.60", "$548.80", "$593.60", "$616.00"]]);
+  assert.deepEqual([await picked(p), await vans(p)], [["sprinter", "sprinter-executive"], ["$481.60", "$481.60", "$548.80", "$392.00", "$593.60", "$616.00"]]);
   await p.click('label[for="bk-c-sprinter-luxury-jet"]');
   await totalIs(p, 48160);
   assert.deepEqual([await p.isVisible("#price"), await p.isVisible("#bk-next")], [true, true]);
@@ -334,7 +336,7 @@ await check("S15 a one way trip priced by distance prices every Sprinter card, t
   await p.context().close();
 });
 
-await check("S10 a Sprinter Book link checks that Sprinter's card: the White Luxury Limo by the hour with a pickup lands on it at its 4-hour total, the Luxury Jet one way at its JFK total, a link that names only the Sprinter class opens the Executive Sprinter, and a link with a retired Sprinter key opens the Executive Sprinter", async () => {
+await check("S10 a Sprinter Book link checks that Sprinter's card: the White Luxury Limo by the hour with a pickup lands on it at its 4-hour total, the Luxury Jet one way at its JFK total, a link that names only the Sprinter class opens the Executive Luxury Sprinter, and a link with a retired Sprinter key opens the Executive Luxury Sprinter", async () => {
   const limo = await open(`/book?trip-type=hour&hours=4&class=sprinter&sprinter=sprinter-white-limo&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&date=${DATE}&time=12:40`);
   assert.equal(await limo.inputValue("#bk-sprinter"), "sprinter-white-limo");
   assert.equal(await limo.evaluate(() => location.search), "");
@@ -342,14 +344,14 @@ await check("S10 a Sprinter Book link checks that Sprinter's card: the White Lux
   assert.deepEqual(await picked(limo), ["sprinter", "sprinter-white-limo"]);
   await totalIs(limo, total("sprinter-white-limo", 4));
   assert.deepEqual([await limo.inputValue("#bk-sprinter"), await limo.inputValue("#bk-hours")], ["sprinter-white-limo", "4"]);
-  assert.deepEqual(await choice(limo), ["White Luxury Limo Sprinter", "Luxury Sprinter"]);
+  assert.deepEqual(await choice(limo), ["White Limo Sprinter", "Luxury Sprinter"]);
   assert.deepEqual(await shown(limo), [false, false]);
   assert.deepEqual(limo.errors, []);
   await limo.context().close();
   const jet = await open(`${ONE_URL}&class=sprinter&sprinter=sprinter-luxury-jet`);
   await view(jet);
   await totalIs(jet, AIRPORT_TOTALS["sprinter-luxury-jet"].jfk);
-  assert.deepEqual([await jet.inputValue("#bk-sprinter"), await picked(jet), ...(await choice(jet))], ["sprinter-luxury-jet", ["sprinter", "sprinter-luxury-jet"], "Luxury Jet Sprinter", "Luxury Sprinter"]);
+  assert.deepEqual([await jet.inputValue("#bk-sprinter"), await picked(jet), ...(await choice(jet))], ["sprinter-luxury-jet", ["sprinter", "sprinter-luxury-jet"], "Jet Sprinter", "Luxury Sprinter"]);
   assert.deepEqual(jet.errors, []);
   await jet.context().close();
   for (const old of ["", "&sprinter=sprinter-shuttle", "&sprinter=sprinter-jet"]) {
@@ -365,7 +367,7 @@ await check("S10 a Sprinter Book link checks that Sprinter's card: the White Lux
 const EXEC_URL = (key) => `/book?trip-type=hour&hours=4&class=sprinter&sprinter=${key}&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&date=${DATE}&time=12:40`;
 const stepIs = (p, step) => p.waitForFunction((s) => document.getElementById("book-form").dataset.step === s, step);
 
-await check("S13 a saved trip keeps its Sprinter card: a reload on Check your trip keeps the Luxury Jet and its total, Back to vehicles shows its card checked, and a trip saved before this change with a retired Sprinter and an event answer opens on the Executive Sprinter card at its own price, with no error", async () => {
+await check("S13 a saved trip keeps its Sprinter card: a reload on Check your trip keeps the Luxury Jet and its total, Back to vehicles shows its card checked, and a trip saved before this change with a retired Sprinter and an event answer opens on the Executive Luxury Sprinter card at its own price, with no error", async () => {
   const p = await open(EXEC_URL("sprinter-luxury-jet"));
   await view(p);
   await totalIs(p, total("sprinter-luxury-jet", 4));
@@ -375,7 +377,7 @@ await check("S13 a saved trip keeps its Sprinter card: a reload on Check your tr
   await stepIs(p, "details");
   await totalIs(p, total("sprinter-luxury-jet", 4));
   assert.deepEqual([await p.inputValue("#bk-sprinter"), await picked(p)], ["sprinter-luxury-jet", ["sprinter", "sprinter-luxury-jet"]]);
-  assert.match(await p.textContent("#bk-check-rows"), /Luxury Jet SprinterLuxury Sprinter/);
+  assert.match(await p.textContent("#bk-check-rows"), /Jet SprinterLuxury Sprinter/);
   await p.click("#bk-back");
   await stepIs(p, "options");
   assert.deepEqual(await p.$$eval("[name=class]:checked", (r) => r.map((x) => x.id)), ["bk-c-sprinter-luxury-jet"]);
@@ -419,7 +421,7 @@ await check("S16 at 320 each Sprinter card shows the whole Sprinter name and, cl
   }
 });
 
-await check("S12 the Sprinter cards keep the step steady and light: every card has the same photo tile, no card moves while the prices load, the five Sprinter studio photos load lazily from their 300 or 400 files, and the step shifts no layout", async () => {
+await check("S12 the Sprinter cards keep the step steady and light: every card has the same photo tile, no card moves while the prices load, the six Sprinter photos load lazily from their 300 or 400 files, and the step shifts no layout", async () => {
   for (const width of [320, 390, 768, 1440]) {
     const p = await open(ONE_URL, { width, height: width < 1024 ? 844 : 900 });
     await p.evaluate(() => { window.__cls = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => e.hadRecentInput || (window.__cls += e.value))).observe({ type: "layout-shift", buffered: true }); });
@@ -431,15 +433,15 @@ await check("S12 the Sprinter cards keep the step steady and light: every card h
     const late = await box();
     assert.deepEqual(late, early, `${width}: the cards keep their size when the prices arrive`);
     assert.equal(new Set(late.map(([w, h]) => `${w}x${h}`)).size, 1, `${width}: ${JSON.stringify(late)}`);
-    assert.equal(late.length, 6, `${width}: the cars and the Executive Sprinter show before the four more Sprinters open`);
+    assert.equal(late.length, 11, `${width}: the five cars and all six Sprinters show at once, with no extra step`);
     assert.deepEqual([await p.locator(".bk-ph").count(), await p.$eval('label[for="bk-c-sprinter-presidential"] picture', (x) => getComputedStyle(x).backgroundColor)], [0, await p.$eval('label[for="bk-c-suv"] picture', (x) => getComputedStyle(x).backgroundColor)]);
     await allVans(p);
     assert.equal(new Set((await box()).map(([w, h]) => `${w}x${h}`)).size, 1, `${width}: the four more Sprinters have the same tile`);
     await p.evaluate(() => document.querySelector('label[for="bk-c-sprinter-white-limo"]').scrollIntoView({ block: "center", behavior: "instant" }));
     await p.waitForFunction(() => [...document.querySelectorAll("[data-v] ~ picture img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
     const files = await p.$$eval("[data-v] ~ picture img", (imgs) => imgs.map((i) => [i.loading, new URL(i.currentSrc).pathname.split("/").pop()]));
-    assert.deepEqual(files.map(([l]) => l), ["lazy", "lazy", "lazy", "lazy", "lazy"]);
-    files.forEach(([, f], i) => assert.match(f, new RegExp(`^${["sprinter-executive-studio-card", "sprinter-luxury-jet-studio-card", "sprinter-presidential-studio-card", "sprinter-limo-black-studio-card", "sprinter-white-limo-studio-card"][i]}-(300|400)\\.(avif|webp)$`), `${width} ${f}`));
+    assert.deepEqual(files.map(([l]) => l), SPRINTERS.map(() => "lazy"));
+    files.forEach(([, f], i) => assert.match(f, new RegExp(`^${["sprinter-luxury-jet-street-card", "sprinter-limo-card", "sprinter-presidential-night-card", "sprinter-executive-sunset-card", "sprinter-limo-black-front-card", "sprinter-white-limo-castle-card"][i]}-(300|400)\\.(avif|webp)$`), `${width} ${f}`));
     assert.ok((await p.evaluate(() => window.__cls)) < 0.01, `${width}: layout shift ${await p.evaluate(() => window.__cls)}`);
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}`);
     assert.deepEqual(p.errors, []);
@@ -455,15 +457,15 @@ await check("S11 at 320 on a 2x phone the fleet photo row keeps two columns, so 
   for (const img of await p.$$(".fleet-photos img")) await img.scrollIntoViewIfNeeded();
   await p.waitForFunction(() => [...document.querySelectorAll(".fleet-photos img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   const boxes = await p.$$eval(".fleet-photos img", (imgs) => imgs.map((i) => { const r = i.getBoundingClientRect(); return [Math.round(r.top + scrollY), r.width, +new URL(i.currentSrc).pathname.match(/-(\d+)\.(avif|webp)$/)[1]]; }));
-  assert.equal(boxes.length, 8);
-  assert.equal(new Set(boxes.map(([top]) => top)).size, 4, JSON.stringify(boxes));
+  assert.equal(boxes.length, 6);
+  assert.equal(new Set(boxes.map(([top]) => top)).size, 3, JSON.stringify(boxes));
   assert.ok(boxes.every(([, w, file]) => w < 150 && file >= 2 * w), JSON.stringify(boxes));
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await ctx.close();
 });
 
 for (const width of [390, 1440]) {
-  await check(`S8 at ${width} the rates page shows the five Sprinters with their seats, hourly rate and the cost of 4 hours, the Sprinter airport table with each Sprinter's totals, and Who is traveling? marks the Sprinters too small for 11 to 14`, async () => {
+  await check(`S8 at ${width} the rates page shows the six Sprinters with their seats, hourly rate and the cost of 4 hours, the Sprinter airport table with each Sprinter's totals, and Who is traveling? marks the Sprinters too small for 11 to 14`, async () => {
     const p = await open("/rates", { width, height: 900 });
     await p.locator("#luxury-sprinter").scrollIntoViewIfNeeded();
     assert.ok(await p.isVisible("#luxury-sprinter"));
@@ -480,7 +482,7 @@ for (const width of [390, 1440]) {
     const for14 = SPRINTERS.map((key) => (VEHICLES[key].seats === 14 ? [true, false] : [false, true]));
     assert.deepEqual(await fits("#luxury-sprinter tbody tr"), for14);
     assert.deepEqual(await fits("#sprinter-airport tbody tr"), for14);
-    assert.deepEqual(await p.$eval("#airport-sprinter", (tr) => [tr.querySelector(".fits-yes").checkVisibility(), tr.querySelector("small").textContent]), [true, "Five kinds of Sprinter, lowest prices shown"]);
+    assert.deepEqual(await p.$eval("#airport-sprinter", (tr) => [tr.querySelector(".fits-yes").checkVisibility(), tr.querySelector("small").textContent]), [true, "Six kinds of Sprinter, lowest prices shown"]);
     await p.click('.fits label:has(input[value="10"])');
     assert.deepEqual(await p.$$eval("#luxury-sprinter tbody tr", (r) => r.map((tr) => tr.querySelector(".fits-yes").checkVisibility())), SPRINTERS.map((key) => VEHICLES[key].seats >= 10));
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -488,21 +490,21 @@ for (const width of [390, 1440]) {
     await p.context().close();
   });
 
-  await check(`S9 at ${width} the fleet page shows the five Sprinters with their seats and studio photos, the gallery of the owner's photos loads lazily below the fold, and none of them is in the first screen`, async () => {
+  await check(`S9 at ${width} the fleet page shows the six Sprinters with their seats and the owner's photos, the gallery of the owner's photos loads lazily below the fold, and none of them is in the first screen`, async () => {
     const p = await open("/fleet", { width, height: 900 });
     const before = await p.$$eval("#luxury-sprinter img", (imgs) => imgs.map((i) => [i.getAttribute("loading"), i.getBoundingClientRect().top > innerHeight]));
-    assert.ok(before.length === 13 && before.every(([loading, below]) => loading === "lazy" && below), JSON.stringify(before));
+    assert.ok(before.length === 12 && before.every(([loading, below]) => loading === "lazy" && below), JSON.stringify(before));
     const lcp = await p.evaluate(() => new Promise((ok) => new PerformanceObserver((l) => ok(l.getEntries().at(-1).url || "")).observe({ type: "largest-contentful-paint", buffered: true })));
     assert.match(lcp, /page-fleet/);
     await p.locator("#luxury-sprinter").scrollIntoViewIfNeeded();
     const cardsIn = await p.$$eval("#luxury-sprinter .fleet-card", (c) => c.map((x) => [x.querySelector("h3").textContent, x.dataset.seats, x.querySelector(".fleet-card__specs li").textContent]));
     assert.deepEqual(cardsIn, SPRINTERS.map((key) => [VEHICLES[key].name, String(VEHICLES[key].seats), `Up to ${VEHICLES[key].seats} passengers`]));
-    assert.deepEqual([await p.locator("#luxury-sprinter .plate__none").count(), await p.locator("#luxury-sprinter .fleet-card").evaluateAll((c) => c.map((x) => x.querySelectorAll(".plate__img img").length))], [0, [1, 1, 1, 1, 1]]);
+    assert.deepEqual([await p.locator("#luxury-sprinter .plate__none").count(), await p.locator("#luxury-sprinter .fleet-card").evaluateAll((c) => c.map((x) => x.querySelectorAll(".plate__img img").length))], [0, [1, 1, 1, 1, 1, 1]]);
     for (const img of await p.$$("#luxury-sprinter img")) await img.scrollIntoViewIfNeeded();
     await p.waitForFunction(() => [...document.querySelectorAll("#luxury-sprinter img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
     const srcs = await p.$$eval("#luxury-sprinter img", (imgs) => imgs.map((i) => new URL(i.currentSrc).pathname.replace(/-\d+\.(avif|webp)$/, "")));
-    assert.deepEqual(srcs, ["/fleet/sprinter-executive-studio", "/fleet/sprinter-luxury-jet-studio", "/fleet/sprinter-presidential-studio", "/fleet/sprinter-limo-black-studio", "/fleet/sprinter-white-limo-studio", "/fleet/sprinter-shuttle-luggage", "/fleet/sprinter-shuttle-seats", "/fleet/sprinter-luxury-jet-front", "/fleet/sprinter-luxury-jet-render", "/fleet/sprinter-limo-black-lot", "/fleet/sprinter-limo-black-door", "/fleet/sprinter-limo-white", "/fleet/sprinter-limo-castle"]);
-    assert.deepEqual(await p.$$eval(".fleet-photos figcaption", (f) => f.map((x) => x.textContent)), ["Executive Sprinter", "Executive Sprinter", "Luxury Jet Sprinter", "Luxury Jet Sprinter", "Limo Sprinter", "Limo Sprinter", "White Luxury Limo Sprinter", "White Luxury Limo Sprinter"]);
+    assert.deepEqual(srcs, ["/fleet/sprinter-luxury-jet-street", "/fleet/sprinter-limo-card", "/fleet/sprinter-presidential-night", "/fleet/sprinter-executive-lawn", "/fleet/sprinter-limo-black-front", "/fleet/sprinter-white-limo-castle", "/fleet/sprinter-shuttle-luggage", "/fleet/sprinter-shuttle-seats", "/fleet/sprinter-luxury-jet-front", "/fleet/sprinter-presidential-lounge", "/fleet/sprinter-limo-black-door", "/fleet/sprinter-limo-white"]);
+    assert.deepEqual(await p.$$eval(".fleet-photos figcaption", (f) => f.map((x) => x.textContent)), ["Executive Luxury Sprinter", "Executive Luxury Sprinter", "Jet Sprinter", "Presidential Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
     assert.ok(await p.$$eval("#luxury-sprinter img", (imgs) => imgs.every((i) => i.alt.length > 20 && Math.abs(i.getBoundingClientRect().width / i.getBoundingClientRect().height - 1.5) < 0.02)), "every photo has alt text and shows at 3:2");
     await p.click('.fits label:has(input[value="14"])');
     assert.deepEqual(await p.$$eval("#luxury-sprinter .fleet-card", (c) => c.map((x) => x.querySelector(".fits-no").checkVisibility())), SPRINTERS.map((key) => VEHICLES[key].seats < 14));
@@ -521,7 +523,7 @@ for (const width of [390, 1440]) {
     assert.deepEqual(await picked(p), ["suv", ""]);
     assert.deepEqual(await shown(p), [true, false]);
     const gap = await p.evaluate(() => document.getElementById("bk-vehicle-f").getBoundingClientRect().top - document.getElementById("bk-c-suv").parentNode.getBoundingClientRect().bottom);
-    assert.ok(gap >= 0 && gap <= 16, `gap ${gap}`);
+    assert.ok(gap >= -16 && gap <= 0, `the picker panel tucks under the card, gap ${gap}`);
     await p.focus("#bk-c-suv");
     await p.keyboard.press("Tab");
     assert.equal(await p.evaluate(() => document.activeElement.id), "bk-vehicle");
@@ -533,22 +535,22 @@ for (const width of [390, 1440]) {
   });
 }
 
-await check("S18 at 1440 by 800, where the page scrolls the cards above the header, the Luxury Sprinter pill names the Sprinter its price belongs to: the Executive Sprinter at first, then the White Luxury Limo Sprinter at its own total after the rider picks it and goes back to the Business SUV, and the pill picks that Sprinter", async () => {
+await check("S18 at 1440 by 800, where the page scrolls the cards above the header, the Luxury Sprinter pill names the Sprinter its price belongs to: the Executive Luxury Sprinter at first, then the White Limo Sprinter at its own total after the rider picks it and goes back to the Business SUV, and the pill picks that Sprinter", async () => {
   const p = await open(ONE_URL, { width: 1440, height: 800 });
   await view(p);
   await totalIs(p, jfkTotal("suv"));
   const pill = () => p.$eval(".bk-pill[data-c=sprinter]", (b) => [b.firstElementChild.textContent, b.lastElementChild.textContent]);
-  assert.deepEqual(await pill(), ["Executive Sprinter", cash(AIRPORT_TOTALS["sprinter-executive"].jfk)]);
+  assert.deepEqual(await pill(), ["Executive Luxury Sprinter", cash(AIRPORT_TOTALS["sprinter-executive"].jfk)]);
   await p.click('label[for="bk-c-sprinter-white-limo"]');
   await totalIs(p, AIRPORT_TOTALS["sprinter-white-limo"].jfk);
   await p.click('label[for="bk-c-suv"]');
   await totalIs(p, jfkTotal("suv"));
   await p.evaluate(() => scrollTo(0, document.getElementById("bk-cards").getBoundingClientRect().bottom + scrollY + 20));
   await p.waitForFunction(() => document.getElementById("bk-pills").classList.contains("is-on"));
-  assert.deepEqual(await pill(), ["White Luxury Limo Sprinter", cash(AIRPORT_TOTALS["sprinter-white-limo"].jfk)]);
+  assert.deepEqual(await pill(), ["White Limo Sprinter", cash(AIRPORT_TOTALS["sprinter-white-limo"].jfk)]);
   await p.click(".bk-pill[data-c=sprinter]");
   await totalIs(p, AIRPORT_TOTALS["sprinter-white-limo"].jfk);
-  assert.deepEqual([await picked(p), ...(await choice(p))], [["sprinter", "sprinter-white-limo"], "White Luxury Limo Sprinter", "Luxury Sprinter"]);
+  assert.deepEqual([await picked(p), ...(await choice(p))], [["sprinter", "sprinter-white-limo"], "White Limo Sprinter", "Luxury Sprinter"]);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -561,12 +563,12 @@ const slotAt = (ms) => {
 const NOTICE_MS = SPRINTER_NOTICE_HOURS * 36e5;
 const CLASS_KEYS = ["suv", "premium", "first", "sedan", "electric"];
 const SOON_MS = 2 * 36e5;
-const paidNotes = async (p) => {
+const paidNotes = async (p, count = 3) => {
   await p.click("#bk-next");
   await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
   for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
   await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
-  await p.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length > 2, null, { timeout: 15000 });
+  await p.waitForFunction((n) => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length >= n, count, { timeout: 15000 });
   return p.$$eval("#cf-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.textContent]));
 };
 const soonUrl = (at, extra = "&class=sprinter&sprinter=sprinter-limo") => `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${at.date}&time=${at.time}${extra}`;
@@ -586,7 +588,7 @@ const NOTICE_BLOCK = [["q-sprinter-notice", HEADINGS.sprinter, REASONS["sprinter
 const QUIET = [false, false, true, true, true, true, true];
 
 for (const width of [390, 1440]) {
-  await check(`S19 at ${width} a pickup under 3 hours away turns the five Sprinter cards off like a seat limit, dimmed with each Sprinter's price and Book 3 hours ahead under it, keeps a chosen Sprinter on the vehicle step with Book a Sprinter 3 hours ahead, Change the date and no price or pay button, keeps Email and WhatsApp to reserve, and another car brings the price back`, async () => {
+  await check(`S19 at ${width} a pickup under 3 hours away turns the six Sprinter cards off like a seat limit, dimmed with each Sprinter's price and Book 3 hours ahead under it, keeps a chosen Sprinter on the vehicle step with Book a Sprinter 3 hours ahead, Change the date and no price or pay button, keeps Email and WhatsApp to reserve, and another car brings the price back`, async () => {
     const p = await open(soonUrl(slotAt(Date.now() + SOON_MS)), { width, height: 900 });
     await view(p);
     await settled(p);
@@ -594,8 +596,8 @@ for (const width of [390, 1440]) {
     assert.deepEqual(s.cards, [...CLASS_KEYS.map((cls) => [cls, false, cash(jfkTotal(cls))]), ...OFF]);
     assert.deepEqual(s.ahead, [...CLASS_KEYS.map(() => ""), ...AHEAD]);
     assert.deepEqual([await picked(p), s.blocks, s.shown, s.fix, s.bar, s.wide], [["sprinter", "sprinter-limo"], NOTICE_BLOCK, QUIET, "Change the date", "Book a Sprinter 3 hours ahead", 0]);
-    assert.equal(await p.getByRole("radio", { name: `Limo Sprinter ${cash(AIRPORT_TOTALS["sprinter-limo"].jfk)} Book 3 hours ahead`, exact: true }).count(), 1);
-    assert.deepEqual(await p.$$eval(".bk-card.is-small picture", (x) => x.map((e) => getComputedStyle(e).opacity)), ["0.6", "0.6", "0.6", "0.6", "0.6"], "the five Sprinter photos dim like a card that is too small");
+    assert.equal(await p.getByRole("radio", { name: `Limo Sprinter, 14 passengers ${cash(AIRPORT_TOTALS["sprinter-limo"].jfk)} Book 3 hours ahead`, exact: true }).count(), 1);
+    assert.deepEqual(await p.$$eval(".bk-card.is-small picture", (x) => x.map((e) => getComputedStyle(e).opacity)), SPRINTERS.map(() => "0.6"), "the six Sprinter photos dim like a card that is too small");
     await p.click('label[for="bk-c-suv"]');
     await priceShown(p);
     await totalIs(p, jfkTotal("suv"));
@@ -612,7 +614,7 @@ for (const width of [390, 1440]) {
 }
 
 for (const width of [390, 1440]) {
-  await check(`S40 at ${width} the owner's same-day trip under 3 hours away, The Plaza Hotel to 14 Wainscott Main St: every Sprinter card shows its Hamptons price with Book 3 hours ahead under it, dimmed like a car that is too small, the cars keep their prices with $620.10 in the Business SUV, and choosing the Executive Sprinter keeps the notice with no price box or Continue while its card keeps the price`, async () => {
+  await check(`S40 at ${width} the owner's same-day trip under 3 hours away, The Plaza Hotel to 14 Wainscott Main St: every Sprinter card shows its Hamptons price with Book 3 hours ahead under it, dimmed like a car that is too small, the cars keep their prices with $620.10 in the Business SUV, and choosing the Executive Luxury Sprinter keeps the notice with no price box or Continue while its card keeps the price`, async () => {
     const { HAMPTONS_FACTOR } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
     const { distanceFare, feeOf, rateKey } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
     const hamptons = (key) => { if (Object.hasOwn(ALL_IN_RATES, key)) return cash(allInTotal(key, 987, ["NY"], ALL_IN_HAMPTONS_FACTOR)); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
@@ -633,7 +635,7 @@ for (const width of [390, 1440]) {
       return apart && [fig, scope].every((e) => r(e).left >= r(card).left - 1 && r(e).right <= r(card).right + 1 && r(e).width > 0);
     }));
     assert.deepEqual(fit, SPRINTERS.map(() => true), "the price and Book 3 hours ahead sit apart inside each Sprinter card");
-    assert.equal(await p.getByRole("radio", { name: `Executive Sprinter ${hamptons("sprinter-executive")} Book 3 hours ahead`, exact: true }).count(), 1);
+    assert.equal(await p.getByRole("radio", { name: `Executive Luxury Sprinter ${hamptons("sprinter-executive")} Book 3 hours ahead`, exact: true }).count(), 1);
     await p.click('label[for="bk-c-sprinter-executive"]');
     await p.waitForSelector("#q-sprinter-notice", { state: "visible" });
     await settled(p);
@@ -667,7 +669,7 @@ await check("S20 with the pickup under 3 hours away, more passengers than a car 
   assert.deepEqual([await p.isVisible("#q-seats"), seven.blocks, seven.shown, seven.fix, seven.bar, seven.cards.slice(5)], [false, NOTICE_BLOCK, QUIET, "Change the date", "Book a Sprinter 3 hours ahead", OFF], "no car seats 7 under 3 hours, so the rider is told to book a Sprinter 3 hours ahead");
   await p.click("#q-fix");
   await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && !document.getElementById("bk-cal").hidden);
-  assert.deepEqual(await picked(p), ["sprinter", "sprinter-executive"], "Change the date moves the 7 passengers into the first Sprinter that seats them");
+  assert.deepEqual(await picked(p), ["sprinter", "sprinter-executive"], "Change the date moves the 7 passengers into the Executive Luxury Sprinter, the Sprinter that opens by default");
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -878,23 +880,27 @@ await check("S27 at 320 and 390 the bar under the cards keeps Email us with the 
 });
 
 for (const width of [390, 1440]) {
-  await check(`S28 at ${width} a Sprinter pickup under 24 hours away shows the two SUVs line in the price box of a chosen Sprinter, which stays priced and pays online with the line first on the confirmation under a clock icon, the line goes with another car and comes back with any Sprinter, and it shows neither 25 hours away nor under the 3 hour notice`, async () => {
+  await check(`S28 at ${width} a Sprinter pickup under 24 hours away shows no short-notice line in the price box, only the swap note of the chosen Sprinter's size, stays priced and pays online, and the confirmation lists what is included and the after-ride line with the swap note in the trip card, and 25 hours away or under the 3 hour notice there is no busy line either`, async () => {
     const busy = (p) => p.evaluate(() => { const e = document.getElementById("price-busy"); return [e.checkVisibility(), e.textContent, document.getElementById("bk-busy"), document.documentElement.scrollWidth - document.documentElement.clientWidth, e.closest("#price") !== null]; });
+    const swap = (p) => p.evaluate(() => { const e = document.getElementById("price-spn"); return [e.checkVisibility(), e.checkVisibility() ? e.innerText.trim() : ""]; });
+    const note = (key) => SPRINTER_NOTES[VEHICLES[key].seats <= 10 ? 2 : 3];
     const p = await open(soonUrl(slotAt(Date.now() + 5 * 36e5)), { width, height: 900 });
     await view(p);
     await totalIs(p, AIRPORT_TOTALS["sprinter-limo"].jfk);
     await settled(p);
-    assert.deepEqual(await busy(p), [true, SPRINTER_SWAP, null, 0, true]);
-    assert.equal(SPRINTER_SWAP, "If no Sprinter is free, we send two SUVs.");
+    assert.deepEqual(await busy(p), [false, "", null, 0, true]);
+    assert.deepEqual(await swap(p), [true, note("sprinter-limo")]);
     assert.deepEqual((await notice(p)).cards.slice(5), SPRINTERS.map((key) => [key, false, cash(AIRPORT_TOTALS[key].jfk)]), "the Sprinters 5 hours away are priced");
     assert.equal(await p.isVisible("#bk-next"), true, "the Sprinter goes on to payment");
     await p.click('label[for="bk-c-suv"]');
     await totalIs(p, jfkTotal("suv"));
-    assert.deepEqual((await busy(p)).slice(0, 2), [false, ""], "an SUV drops the line from the price box");
+    assert.deepEqual([(await busy(p)).slice(0, 2), await swap(p)], [[false, ""], [false, ""]], "an SUV has no line in the price box");
     await p.click('label[for="bk-c-sprinter-white-limo"]');
     await totalIs(p, AIRPORT_TOTALS["sprinter-white-limo"].jfk);
-    assert.deepEqual((await busy(p)).slice(0, 2), [true, SPRINTER_SWAP]);
-    assert.deepEqual(await paidNotes(p), [["#i-clock", SPRINTER_BUSY], ["#i-check", NOTES.included], ["#i-clock", POLICY.later.airport]], "the confirmation gives the two SUVs line the clock of the after-ride line, not the check of what is included");
+    assert.deepEqual([(await busy(p)).slice(0, 2), await swap(p)], [[false, ""], [true, note("sprinter-white-limo")]]);
+    assert.deepEqual(await paidNotes(p, 2), [["#i-check", NOTES.included], ["#i-clock", POLICY.later.airport]], "the confirmation carries no short-notice line");
+    await p.waitForFunction(() => document.getElementById("cf-spn").checkVisibility());
+    assert.equal(await p.textContent("#cf-spn"), note("sprinter-white-limo"));
     assert.deepEqual(p.errors, []);
     await p.context().close();
     for (const [hours, why] of [[25, "25 hours away"], [2, "under the 3 hour notice"]]) {
@@ -951,8 +957,7 @@ await check("S24 without javascript a Sprinter under 3 hours away posts to the s
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", at.date);
     await p.selectOption("#bk-time", at.time);
-    await p.check(cls === "sprinter" ? "#bk-c-sprinter" : "#bk-c-suv");
-    if (cls === "sprinter") await p.selectOption("#bk-sprinter", "sprinter-limo");
+    await p.check(cls === "sprinter" ? "#bk-c-sprinter-limo" : "#bk-c-suv");
     await p.fill("#bk-name", "Ana Lopez");
     await p.fill("#bk-email", "ana.lopez@example.com");
     await p.fill("#bk-phone", "212 555 0100");

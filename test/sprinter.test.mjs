@@ -6,7 +6,9 @@ import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters, bookingText, bookingEvents, reminderLetter } from "../api/_mail.mjs";
 import { POST as bookPost, GET as bookGet } from "../api/book.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
-import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY } from "../api/_copy.mjs";
+import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_NOTES } from "../api/_copy.mjs";
+const SPRINTER_SWAP = "If no Sprinter is free, we send two SUVs.";
+const SPRINTER_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
 import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, HOURLY_CREDIT_CENTS, TRUE_NORTH_HOURLY, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES, NOTICE_MINUTES } from "../api/_rates.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
@@ -20,7 +22,7 @@ const HOURLY = { trip_type: "hour", from_text: MANHATTAN, date: "2026-10-14", ti
 const AIRPORT = { trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-10-14", time: "07:30", passengers: "8", class: "sprinter", tip: "", action: "pay", ...ME };
 const AIRPORTS = [["jfk", "John F. Kennedy (JFK)", "JFK"], ["lga", "LaGuardia (LGA)", "LaGuardia (LGA)"], ["ewr", "Newark Liberty (EWR)", "Newark Liberty (EWR)"], ["teb", "Teterboro (TEB)", "Teterboro (TEB)"]];
 const PLACES_SHOWN = { jfk: "JFK", lga: "LaGuardia (LGA)", ewr: "Newark Liberty (EWR)", teb: "Teterboro (TEB)" };
-const UNRATED = ["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"];
+const UNRATED = ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"];
 const BACK = { return: "1", return_date: "2026-10-18", return_time: "18:00" };
 const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 const ENV_KEYS = ["GOOGLE_MOCK", "GOOGLE_MAPS_SERVER_KEY", "PLACE_TICKET_SECRET", "PAYMENTS_ENABLED", "BOOK_MOCK", "STRIPE_SECRET_KEY", "VERCEL_ENV"];
@@ -86,17 +88,18 @@ const post = (fields, { form = false } = {}) =>
 const mockEnv = () => Object.assign(process.env, { BOOK_MOCK: "true", PAYMENTS_ENABLED: "true" });
 const soon = { date: nyDate(5), time: "18:00" };
 const letters = (s) => bookingLetters(s, { owners: ["info@nycluxride.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } }, NOW.getTime());
-const OLD = {"executiveEvent": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-executive", "event": "1", "hours": "5", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "20", "legs": "0", "fare_cents": "117500", "tax_cents": "10428", "bcf_cents": "2644", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "23500", "total_cents": "154072", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Executive Sprinter for a wedding, prom or event, 5 hours.", "lines": [["Fare, 5 hours", 117500], ["NYC sales tax", 10428], ["Black Car Fund", 2644], ["Gratuity for your chauffeur (20%)", 23500]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Executive Sprinter for a wedding, prom or event, 5 hours from 350 5th Ave", "rows": ["Vehicle: Executive Sprinter", "Occasion: Wedding, prom or event"], "text": ["Executive Sprinter for a wedding, prom or event"], "events": [["[TEST] 48213590 Executive Sprinter for a wedding, prom or event: 5 hours from 350 5th Ave", ["Vehicle: Executive Sprinter", "Occasion: Wedding, prom or event"]]], "reminder": ["Vehicle: Executive Sprinter"]}, "limoEvent": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-limo", "event": "1", "hours": "4", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "0", "legs": "0", "fare_cents": "104000", "tax_cents": "9230", "bcf_cents": "2340", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "0", "total_cents": "115570", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Limo Sprinter for a wedding, prom or event, 4 hours.", "lines": [["Fare, 4 hours", 104000], ["NYC sales tax", 9230], ["Black Car Fund", 2340]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Limo Sprinter for a wedding, prom or event, 4 hours from 350 5th Ave", "rows": ["Vehicle: Limo Sprinter", "Occasion: Wedding, prom or event"], "text": ["Limo Sprinter for a wedding, prom or event"], "events": [["[TEST] 48213590 Limo Sprinter for a wedding, prom or event: 4 hours from 350 5th Ave", ["Vehicle: Limo Sprinter", "Occasion: Wedding, prom or event"]]], "reminder": ["Vehicle: Limo Sprinter"]}, "shuttle": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-shuttle", "hours": "4", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "0", "legs": "0", "fare_cents": "54000", "tax_cents": "4793", "bcf_cents": "1215", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "0", "total_cents": "60008", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Shuttle Sprinter, 4 hours.", "lines": [["Fare, 4 hours", 54000], ["NYC sales tax", 4793], ["Black Car Fund", 1215]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Shuttle Sprinter, 4 hours from 350 5th Ave", "rows": ["Vehicle: Shuttle Sprinter"], "text": ["Shuttle Sprinter"], "events": [["[TEST] 48213590 Shuttle Sprinter: 4 hours from 350 5th Ave", ["Vehicle: Shuttle Sprinter"]]], "reminder": ["Vehicle: Shuttle Sprinter"]}, "jetRound": {"metadata": {"ref": "48213590", "service": "airport", "direction": "to-airport", "airport": "jfk", "class": "sprinter", "vehicle": "sprinter-jet", "from_text": "350 5th Ave, New York, NY 10118", "to_text": "John F. Kennedy (JFK)", "zones": "from manhattan, to jfk", "places": "to jfk", "date": "2026-10-14", "time": "07:30", "pickup_at": "2026-10-14T11:30:00.000Z", "return_date": "2026-10-18", "return_time": "18:00", "return_at": "2026-10-18T22:00:00.000Z", "passengers": "12", "meet": "0", "tip_percent": "0", "legs": "2", "fare_cents": "87694", "tax_cents": "7782", "bcf_cents": "1974", "tolls_cents": "2550", "meet_cents": "0", "tip_cents": "0", "total_cents": "100000", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. Jet Sprinter, 2 airport transfers.", "lines": [["Fare", 87694], ["NYC sales tax", 7782], ["Black Car Fund", 1974], ["Tolls and airport fees", 2550]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 7:30 AM, Jet Sprinter, 350 5th Ave to JFK, return Sun Oct 18, 6:00 PM", "rows": ["Vehicle: Jet Sprinter"], "text": ["Jet Sprinter"], "events": [["[TEST] 48213590 Jet Sprinter: 350 5th Ave to JFK", ["Vehicle: Jet Sprinter"]], ["[TEST] Return: 48213590 Jet Sprinter: JFK to 350 5th Ave", ["Vehicle: Jet Sprinter"]]], "reminder": ["Vehicle: Jet Sprinter"]}};
+const OLD = {"executiveEvent": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-executive", "event": "1", "hours": "5", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "20", "legs": "0", "fare_cents": "117500", "tax_cents": "10428", "bcf_cents": "2644", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "23500", "total_cents": "154072", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Executive Luxury Sprinter for a wedding, prom or event, 5 hours.", "lines": [["Fare, 5 hours", 117500], ["NYC sales tax", 10428], ["Black Car Fund", 2644], ["Gratuity for your chauffeur (20%)", 23500]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Executive Luxury Sprinter for a wedding, prom or event, 5 hours from 350 5th Ave", "rows": ["Vehicle: Executive Luxury Sprinter", "Occasion: Wedding, prom or event"], "text": ["Executive Luxury Sprinter for a wedding, prom or event"], "events": [["[TEST] 48213590 Executive Luxury Sprinter for a wedding, prom or event: 5 hours from 350 5th Ave", ["Vehicle: Executive Luxury Sprinter", "Occasion: Wedding, prom or event"]]], "reminder": ["Vehicle: Executive Luxury Sprinter"]}, "limoEvent": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-limo", "event": "1", "hours": "4", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "0", "legs": "0", "fare_cents": "104000", "tax_cents": "9230", "bcf_cents": "2340", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "0", "total_cents": "115570", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Limo Sprinter, 14 passengers for a wedding, prom or event, 4 hours.", "lines": [["Fare, 4 hours", 104000], ["NYC sales tax", 9230], ["Black Car Fund", 2340]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Limo Sprinter, 14 passengers for a wedding, prom or event, 4 hours from 350 5th Ave", "rows": ["Vehicle: Limo Sprinter, 14 passengers", "Occasion: Wedding, prom or event"], "text": ["Limo Sprinter, 14 passengers for a wedding, prom or event"], "events": [["[TEST] 48213590 Limo Sprinter, 14 passengers for a wedding, prom or event: 4 hours from 350 5th Ave", ["Vehicle: Limo Sprinter, 14 passengers", "Occasion: Wedding, prom or event"]]], "reminder": ["Vehicle: Limo Sprinter, 14 passengers"]}, "shuttle": {"metadata": {"ref": "48213590", "service": "hourly", "class": "sprinter", "vehicle": "sprinter-shuttle", "hours": "4", "from_text": "350 5th Ave, New York, NY 10118", "zones": "from manhattan", "date": "2026-10-14", "time": "18:00", "pickup_at": "2026-10-14T22:00:00.000Z", "passengers": "10", "meet": "0", "tip_percent": "0", "legs": "0", "fare_cents": "54000", "tax_cents": "4793", "bcf_cents": "1215", "tolls_cents": "0", "meet_cents": "0", "tip_cents": "0", "total_cents": "60008", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 6:00 PM. By the hour, Shuttle Sprinter, 4 hours.", "lines": [["Fare, 4 hours", 54000], ["NYC sales tax", 4793], ["Black Car Fund", 1215]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 6:00 PM, Shuttle Sprinter, 4 hours from 350 5th Ave", "rows": ["Vehicle: Shuttle Sprinter"], "text": ["Shuttle Sprinter"], "events": [["[TEST] 48213590 Shuttle Sprinter: 4 hours from 350 5th Ave", ["Vehicle: Shuttle Sprinter"]]], "reminder": ["Vehicle: Shuttle Sprinter"]}, "jetRound": {"metadata": {"ref": "48213590", "service": "airport", "direction": "to-airport", "airport": "jfk", "class": "sprinter", "vehicle": "sprinter-jet", "from_text": "350 5th Ave, New York, NY 10118", "to_text": "John F. Kennedy (JFK)", "zones": "from manhattan, to jfk", "places": "to jfk", "date": "2026-10-14", "time": "07:30", "pickup_at": "2026-10-14T11:30:00.000Z", "return_date": "2026-10-18", "return_time": "18:00", "return_at": "2026-10-18T22:00:00.000Z", "passengers": "12", "meet": "0", "tip_percent": "0", "legs": "2", "fare_cents": "87694", "tax_cents": "7782", "bcf_cents": "1974", "tolls_cents": "2550", "meet_cents": "0", "tip_cents": "0", "total_cents": "100000", "rider": "me", "name": "Ana Lopez", "email": "ana.lopez@example.com", "phone": "+1 212 555 0100", "reach": "phone"}, "summary": "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. Jet Sprinter, 2 airport transfers.", "lines": [["Fare", 87694], ["NYC sales tax", 7782], ["Black Car Fund", 1974], ["Tolls and airport fees", 2550]], "subject": "[TEST] New booking 48213590: Wed Oct 14, 7:30 AM, Jet Sprinter, 350 5th Ave to JFK, return Sun Oct 18, 6:00 PM", "rows": ["Vehicle: Jet Sprinter"], "text": ["Jet Sprinter"], "events": [["[TEST] 48213590 Jet Sprinter: 350 5th Ave to JFK", ["Vehicle: Jet Sprinter"]], ["[TEST] Return: 48213590 Jet Sprinter: JFK to 350 5th Ave", ["Vehicle: Jet Sprinter"]]], "reminder": ["Vehicle: Jet Sprinter"]}};
 
 
 await test("the owner's Sprinter fleet: Executive $175, Luxury Jet $215, Presidential $245, Limo $265 and White Luxury Limo $275 an hour, for 14, 8, 12, 14 and 10 passengers, each with a 4-hour minimum, no event rate and no hourly-only Sprinter", () => {
-  assert.deepEqual(SPRINTERS, ["sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]);
+  assert.deepEqual(SPRINTERS, ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"]);
   assert.deepEqual(SPRINTERS.map((key) => [VEHICLES[key].name, VEHICLES[key].hourly, VEHICLES[key].seats, VEHICLES[key].minHours]), [
-    ["Executive Sprinter", 17500, 14, 4],
-    ["Luxury Jet Sprinter", 21500, 8, 4],
-    ["Presidential Sprinter", 24500, 12, 4],
-    ["Limo Sprinter", 26500, 14, 4],
-    ["White Luxury Limo Sprinter", 27500, 10, 4],
+    ["Jet Sprinter", 21500, 8, 4],
+    ["Limo Sprinter, 10 passengers", 21500, 10, 4],
+    ["Presidential Sprinter", 24500, 14, 4],
+    ["Executive Luxury Sprinter", 17500, 14, 4],
+    ["Limo Sprinter, 14 passengers", 26500, 14, 4],
+    ["White Limo Sprinter", 27500, 10, 4],
   ]);
   assert.ok(Object.values(VEHICLES).every((v) => v.event === undefined && v.hourlyOnly === undefined));
   assert.deepEqual([CLASSES.sprinter.name, CLASSES.sprinter.seats, CLASSES.sprinter.bags, CLASS_DEFAULT_VEHICLE.sprinter, PASSENGERS.max, HOURS.min, HOURS.max], ["Luxury Sprinter", 14, "10 large plus 2 small bags", "sprinter-executive", 14, 3, 12]);
@@ -110,6 +113,7 @@ await test("4 hours of each Sprinter: the fare, the 12% service fee and the tota
   const WANT = {
     "sprinter-executive": [70000, 8400, 78400],
     "sprinter-luxury-jet": [86000, 10320, 96320],
+    "sprinter-limo-10": [86000, 10320, 96320],
     "sprinter-presidential": [98000, 11760, 109760],
     "sprinter-limo": [106000, 12720, 118720],
     "sprinter-white-limo": [110000, 13200, 123200],
@@ -177,16 +181,17 @@ await test("every Sprinter is booked for airport transfers at its own total: to 
     assert.equal((await priced({ ...AIRPORT, ...BACK, sprinter: key })).price.total, 2 * AIRPORT_TOTALS[key].jfk, key);
   }
   assert.deepEqual(SPRINTERS.map((key) => [AIRPORT_TOTALS[key].jfk, AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb, AIRPORT_TOTALS[key].lga]), [
-    [45000, 48500, 47500, 45000],
+    [57500, 60500, 59500, 55000],
     [57500, 60500, 59500, 55000],
     [65000, 68500, 67500, 62500],
+    [45000, 48500, 47500, 45000],
     [70000, 73500, 72500, 67500],
     [75000, 78500, 77500, 70714],
   ]);
   assert.equal((await priced({ ...AIRPORT, class: "suv", passengers: "2", sprinter: "sprinter-white-limo" })).price.total, AIRPORT_TOTALS.suv.jfk);
 });
 
-await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the Executive Sprinter's $450 there scaled by their hourly rates, split into its fare, the 12% service fee and the same $12.76 of tolls and airport fees, one way, from the airport and round trip, and the other Sprinters keep their LaGuardia totals", async () => {
+await test("the White Limo Sprinter to or from LaGuardia is $707.14, the Executive Luxury Sprinter's $450 there scaled by their hourly rates, split into its fare, the 12% service fee and the same $12.76 of tolls and airport fees, one way, from the airport and round trip, and the other Sprinters keep their LaGuardia totals", async () => {
   const LGA = { ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga" };
   assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((AIRPORT_TOTALS["sprinter-executive"].lga * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
   for (const [fields, legs] of [[LGA, 1], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "" }, 1], [{ ...LGA, ...BACK }, 2], [{ ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", to_text: MANHATTAN, to_id: "", ...BACK }, 2]]) {
@@ -201,7 +206,7 @@ await test("the White Luxury Limo Sprinter to or from LaGuardia is $707.14, the 
   assert.equal("sprinter-price" in REASONS, false);
 });
 
-await test("trips priced by distance and time: the Executive Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Luxury Limo Sprinters pay the Executive Sprinter's short and long cards and minimum scaled by their hourly rates, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
+await test("trips priced by distance and time: the Executive Luxury Sprinter keeps today's Sprinter distance rates and prices, and the Luxury Jet, Presidential, Limo and White Limo Sprinters pay the Executive Luxury Sprinter's short and long cards and minimum scaled by their hourly rates, one way, with stops, to an airport outside the city and on a round trip with a ride priced by distance", async () => {
   process.env.GOOGLE_MOCK = "true";
   assert.deepEqual(DISTANCE_RATES["sprinter-executive"], { base: 8000, mile: 900, minute: 145, minimum: 35000 });
   assert.equal(rateKey("sprinter", "sprinter-executive"), "sprinter-executive");
@@ -210,10 +215,10 @@ await test("trips priced by distance and time: the Executive Sprinter keeps toda
     assert.deepEqual([DISTANCE_RATES[key], LONG_RATES[key]], [scale(DISTANCE_RATES["sprinter-executive"]), scale(LONG_RATES["sprinter-executive"])], key);
   }
   const TRIPS = [
-    ["one way by distance", { ...AIRPORT, to_text: BROOKLYN, to_id: "" }, [39200, 48160, 54880, 59360, 61600]],
-    ["one way by distance, round trip", { ...AIRPORT, to_text: BROOKLYN, to_id: "", ...BACK }, [78400, 96320, 109760, 118720, 123200]],
-    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, [47000, 57000, 64500, 69500, 72714]],
-    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, [43724, 56224, 63724, 68724, 73724]],
+    ["one way by distance", { ...AIRPORT, to_text: BROOKLYN, to_id: "" }, [48160, 48160, 54880, 39200, 59360, 61600]],
+    ["one way by distance, round trip", { ...AIRPORT, to_text: BROOKLYN, to_id: "", ...BACK }, [96320, 96320, 109760, 78400, 118720, 123200]],
+    ["a stop", { ...AIRPORT, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "" }, [57000, 57000, 64500, 47000, 69500, 72714]],
+    ["New Jersey to JFK", { ...AIRPORT, from_text: "Secaucus, NJ 07094", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, [56224, 56224, 63724, 43724, 68724, 73724]],
     ["JFK to Connecticut", { ...AIRPORT, from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: "1 Greenwich Ave, Greenwich, CT 06830", to_id: "" }, null],
   ];
   for (const [name, fields, totals] of TRIPS) {
@@ -222,16 +227,16 @@ await test("trips priced by distance and time: the Executive Sprinter keeps toda
       const { trip, check, price } = await run({ ...fields, sprinter: key });
       assert.deepEqual(check, { kind: "price", reason: "", hold: "" }, `${name} ${key}`);
       if (totals) assert.deepEqual([price.total, classTotal(trip, "sprinter")], [totals[i], totals[i]], `${name} ${key}`);
-      assert.ok(price.total >= executive.price.total, `${name} ${key}: never below the Executive Sprinter`);
+      assert.ok(price.total >= executive.price.total, `${name} ${key}: never below the Executive Luxury Sprinter`);
       assert.equal(classTotal(trip, "suv"), classTotal(executive.trip, "suv"), `${name} ${key}: the other classes keep their prices`);
     }
   }
   const ride = await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", sprinter: "sprinter-executive" });
   assert.deepEqual(pairs(ride.price.lines), [["Fare", 35000], ["Service fee", 4200]]);
-  assert.equal(ride.price.fare, DISTANCE_RATES["sprinter-executive"].minimum, "a short ride in the Executive Sprinter costs the $350 minimum fare before the service fee");
-  assert.deepEqual([ride.price.service, serviceLabel(ride.trip)], ["distance", "Executive Sprinter, 4.6 miles and 27 min"]);
-  assert.equal((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "" })).price.total, 39200, "the class default is the Executive Sprinter");
-  assert.deepEqual(pairs((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", sprinter: "sprinter-luxury-jet" })).price.lines), [["Fare", DISTANCE_RATES["sprinter-luxury-jet"].minimum], ["Service fee", 5160]], "a short ride in the Luxury Jet Sprinter costs its scaled $430 minimum fare before the service fee");
+  assert.equal(ride.price.fare, DISTANCE_RATES["sprinter-executive"].minimum, "a short ride in the Executive Luxury Sprinter costs the $350 minimum fare before the service fee");
+  assert.deepEqual([ride.price.service, serviceLabel(ride.trip)], ["distance", "Executive Luxury Sprinter, 4.6 miles and 27 min"]);
+  assert.equal((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "" })).price.total, 39200, "the class default is the Executive Luxury Sprinter");
+  assert.deepEqual(pairs((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", sprinter: "sprinter-luxury-jet" })).price.lines), [["Fare", DISTANCE_RATES["sprinter-luxury-jet"].minimum], ["Service fee", 5160]], "a short ride in the Jet Sprinter costs its scaled $430 minimum fare before the service fee");
 });
 
 await test("the wedding, prom or event question is gone: any answer, or none, never refuses or changes the price of any Sprinter, car class or transfer, and the server never reads it", async () => {
@@ -264,8 +269,8 @@ await test("the booking handler books every Sprinter by the hour with no event a
   assert.deepEqual([yes.kind, yes.price.total_cents, "event" in yes.selected], ["options", expected("sprinter-limo", 4).total, false]);
 });
 
-await test("passengers follow the vehicle: up to 14 in the Executive and Limo, 8 in the Luxury Jet, 12 in the Presidential and 10 in the White Luxury Limo, by the hour and on transfers, and 15 is refused for every class", async () => {
-  for (const [key, seats] of [["sprinter-executive", 14], ["sprinter-luxury-jet", 8], ["sprinter-presidential", 12], ["sprinter-limo", 14], ["sprinter-white-limo", 10]]) {
+await test("passengers follow the vehicle: up to 14 in the Presidential, the Executive Luxury and the 14 passenger Limo, 10 in the 10 passenger Limo and the White Limo, 8 in the Jet, by the hour and on transfers, and 15 is refused for every class", async () => {
+  for (const [key, seats] of [["sprinter-luxury-jet", 8], ["sprinter-limo-10", 10], ["sprinter-presidential", 14], ["sprinter-executive", 14], ["sprinter-limo", 14], ["sprinter-white-limo", 10]]) {
     for (const fields of [HOURLY, AIRPORT]) {
       assert.equal((await run({ ...fields, sprinter: key, passengers: String(seats) })).check.reason, "", `${key} ${seats}`);
       if (seats < 14) assert.deepEqual((await run({ ...fields, sprinter: key, passengers: String(seats + 1) })).check, { kind: "price", reason: "seats", hold: "" }, `${key} ${seats + 1}`);
@@ -296,7 +301,7 @@ await test("tampering: an unknown or retired vehicle key, an SUV key sent for a 
   const at = nycToUtc(AIRPORT.date, AIRPORT.time).toISOString();
   const route = signRoute([[routeKey({ address: "350 5th Ave, New York, NY 10118" }, { address: BROOKLYN }, at), 46, 27]], NOW);
   const executive = await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route });
-  assert.deepEqual(await Promise.all(UNRATED.map(async (key) => (await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route, sprinter: key })).price.total)), [48160, 54880, 59360, 61600]);
+  assert.deepEqual(await Promise.all(UNRATED.map(async (key) => (await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route, sprinter: key })).price.total)), [48160, 48160, 54880, 59360, 61600]);
   await invalid({ ...HOURLY, route, hours: "3" }, "sprinter-hours");
   assert.equal((await priced({ ...AIRPORT, to_text: BROOKLYN, to_id: "", route: route.slice(0, -2) + (route.endsWith("A") ? "BB" : "AA"), sprinter: "sprinter-executive" })).price.total, executive.price.total);
   assert.equal((await priced({ ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo", ...loud })).price.total, AIRPORT_TOTALS["sprinter-white-limo"].lga);
@@ -342,10 +347,10 @@ await test("metadata stays within budget: the worst Sprinter shapes, hourly with
 
 await test("the receipt and the confirmation page rebuild the same lines, total and summary from the metadata, and a changed vehicle in the metadata never changes the amount", async () => {
   for (const [fields, summary] of [
-    [{ ...HOURLY, sprinter: "sprinter-white-limo", tip: "20" }, "Wed, Oct 14, 2026, 6:00 PM. By the hour, White Luxury Limo Sprinter, 4 hours."],
-    [{ ...HOURLY, sprinter: "sprinter-luxury-jet", tip: "20" }, "Wed, Oct 14, 2026, 6:00 PM. By the hour, Luxury Jet Sprinter, 4 hours."],
-    [{ ...AIRPORT, sprinter: "sprinter-limo" }, "Wed, Oct 14, 2026, 7:30 AM. To JFK, Limo Sprinter."],
-    [{ ...AIRPORT, to_text: "Teterboro (TEB)", to_id: "teb", sprinter: "sprinter-white-limo", ...BACK }, "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. White Luxury Limo Sprinter, 2 airport transfers."],
+    [{ ...HOURLY, sprinter: "sprinter-white-limo", tip: "20" }, "Wed, Oct 14, 2026, 6:00 PM. By the hour, White Limo Sprinter, 4 hours."],
+    [{ ...HOURLY, sprinter: "sprinter-luxury-jet", tip: "20" }, "Wed, Oct 14, 2026, 6:00 PM. By the hour, Jet Sprinter, 4 hours."],
+    [{ ...AIRPORT, sprinter: "sprinter-limo" }, "Wed, Oct 14, 2026, 7:30 AM. To JFK, Limo Sprinter, 14 passengers."],
+    [{ ...AIRPORT, to_text: "Teterboro (TEB)", to_id: "teb", sprinter: "sprinter-white-limo", ...BACK }, "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. White Limo Sprinter, 2 airport transfers."],
   ]) {
     const { trip, price } = await priced(fields);
     const b = built(trip, price);
@@ -361,7 +366,7 @@ await test("the receipt and the confirmation page rebuild the same lines, total 
   assert.equal(paid.kind, "pay");
   const id = new URL(paid.url, SITE).searchParams.get("session_id");
   const page = await (await bookGet(new Request(`${SITE}/api/book?session_id=${id}`))).json();
-  assert.match(page.summary, /\. By the hour, Limo Sprinter, 4 hours\.$/);
+  assert.match(page.summary, /\. By the hour, Limo Sprinter, 14 passengers, 4 hours\.$/);
   assert.deepEqual(page.lines.map((l) => [l.label, l.cents]), [["Fare, 4 hours", 106000], ["Service fee", 12720]]);
   assert.equal(page.total_cents, 118720);
 });
@@ -395,33 +400,33 @@ await test("both emails, the text message and the calendar name the Sprinter of 
   const s = session(built(trip, price).metadata);
   const [customer, owner] = letters(s);
   for (const letter of [customer, owner]) {
-    assert.ok(letter.text.includes("\nVehicle: White Luxury Limo Sprinter\n"), letter.text);
+    assert.ok(letter.text.includes("\nVehicle: White Limo Sprinter\n"), letter.text);
     assert.ok(!letter.text.includes("Occasion") && !letter.html.includes(">Occasion</th>"), letter.kind);
     assert.equal(letter.text.split(POLICY.cancel).length, 2, letter.kind);
     assert.ok(letter.text.includes(`\n${POLICY.link}: https://www.nycluxride.com/rates#policies\n`), letter.kind);
   }
-  assert.equal(owner.subject, `[TEST] New booking ${REF}: Wed Oct 14, 6:00 PM, White Luxury Limo Sprinter, 5 hours from 350 5th Ave`);
+  assert.equal(owner.subject, `[TEST] New booking ${REF}: Wed Oct 14, 6:00 PM, White Limo Sprinter, 5 hours from 350 5th Ave`);
   assert.equal(ownerSubject(bookingData(s.metadata), REF), owner.subject.replace("[TEST] ", ""));
-  assert.ok(bookingText(s).includes("\nWhite Luxury Limo Sprinter\n"), bookingText(s));
+  assert.ok(bookingText(s).includes("\nWhite Limo Sprinter\n"), bookingText(s));
   const [event] = bookingEvents(s);
-  assert.equal(event.summary, `[TEST] ${REF} White Luxury Limo Sprinter: 5 hours from 350 5th Ave`);
+  assert.equal(event.summary, `[TEST] ${REF} White Limo Sprinter: 5 hours from 350 5th Ave`);
   assert.equal(new Date(event.end.dateTime) - new Date(event.start.dateTime), 5 * 3600000);
-  assert.ok(event.description.includes("\nVehicle: White Luxury Limo Sprinter\n") && !event.description.includes("Occasion"), event.description);
-  assert.ok(reminderLetter(s, ["a"]).text.includes("Vehicle: White Luxury Limo Sprinter"));
+  assert.ok(event.description.includes("\nVehicle: White Limo Sprinter\n") && !event.description.includes("Occasion"), event.description);
+  assert.ok(reminderLetter(s, ["a"]).text.includes("Vehicle: White Limo Sprinter"));
   const transfer = await priced({ ...AIRPORT, sprinter: "sprinter-luxury-jet", ...BACK });
   const round = session(built(transfer.trip, transfer.price).metadata);
-  assert.ok(letters(round)[1].text.includes("\nVehicle: Luxury Jet Sprinter\n"));
-  assert.deepEqual(bookingEvents(round).map((e) => e.summary), [`[TEST] ${REF} Luxury Jet Sprinter: 350 5th Ave to JFK`, `[TEST] Return: ${REF} Luxury Jet Sprinter: JFK to 350 5th Ave`]);
+  assert.ok(letters(round)[1].text.includes("\nVehicle: Jet Sprinter\n"));
+  assert.deepEqual(bookingEvents(round).map((e) => e.summary), [`[TEST] ${REF} Jet Sprinter: 350 5th Ave to JFK`, `[TEST] Return: ${REF} Jet Sprinter: JFK to 350 5th Ave`]);
   assert.deepEqual([MAIL.labels.occasion, LABELS.event, LABELS.forEvent], ["Occasion", "Wedding, prom or event", "{vehicle} for a wedding, prom or event"]);
 });
 
-await test("the reserve by email and WhatsApp message names the Sprinter like the Vehicle line of every booking, also for the White Luxury Limo Sprinter at LaGuardia", async () => {
+await test("the reserve by email and WhatsApp message names the Sprinter like the Vehicle line of every booking, also for the White Limo Sprinter at LaGuardia", async () => {
   const { trip, price } = await priced({ ...HOURLY, sprinter: "sprinter-presidential" });
   assert.ok(composeMessage(trip, REF, price.total).includes("\nTrip: By the hour, 4 hours\n") && composeMessage(trip, REF, price.total).includes("\nVehicle: Presidential Sprinter\n"));
   const one = await priced({ ...AIRPORT, sprinter: "sprinter-limo" });
-  assert.ok(composeMessage(one.trip, REF, one.price.total).includes("\nVehicle: Limo Sprinter\n"));
+  assert.ok(composeMessage(one.trip, REF, one.price.total).includes("\nVehicle: Limo Sprinter, 14 passengers\n"));
   const lga = await run({ ...AIRPORT, to_text: "LaGuardia (LGA)", to_id: "lga", sprinter: "sprinter-white-limo" });
-  assert.ok(composeMessage(lga.trip, REF).split("\n").includes("Vehicle: White Luxury Limo Sprinter"));
+  assert.ok(composeMessage(lga.trip, REF).split("\n").includes("Vehicle: White Limo Sprinter"));
   const suv = await priced({ ...HOURLY, class: "suv", passengers: "2", vehicle: "suv-denali", sprinter: "sprinter-limo" });
   assert.ok(composeMessage(suv.trip, REF).split("\n").includes("Vehicle: GMC Denali (Business SUV)"));
 });
@@ -431,11 +436,12 @@ await test("the booking handler: options list each Sprinter with its total and s
   const hourly = await (await post({ ...HOURLY, ...soon, sprinter: "sprinter-white-limo", action: "options", nonce: "nonce-sprinter-options-1" })).json();
   assert.equal(hourly.kind, "options");
   assert.deepEqual(hourly.vehicles.filter((v) => v.vehicle.startsWith("sprinter-")).map((v) => [v.vehicle, v.label, v.seats, v.total_cents]), [
-    ["sprinter-executive", "Executive Sprinter", 14, 78400],
-    ["sprinter-luxury-jet", "Luxury Jet Sprinter", 8, 96320],
-    ["sprinter-presidential", "Presidential Sprinter", 12, 109760],
-    ["sprinter-limo", "Limo Sprinter", 14, 118720],
-    ["sprinter-white-limo", "White Luxury Limo Sprinter", 10, 123200],
+    ["sprinter-luxury-jet", "Jet Sprinter", 8, 96320],
+    ["sprinter-limo-10", "Limo Sprinter, 10 passengers", 10, 96320],
+    ["sprinter-presidential", "Presidential Sprinter", 14, 109760],
+    ["sprinter-executive", "Executive Luxury Sprinter", 14, 78400],
+    ["sprinter-limo", "Limo Sprinter, 14 passengers", 14, 118720],
+    ["sprinter-white-limo", "White Limo Sprinter", 10, 123200],
   ]);
   assert.deepEqual([hourly.selected.vehicle, hourly.price.total_cents, hourly.classes.at(-1).total_cents, "event" in hourly.selected], ["sprinter-white-limo", 123200, 123200, false]);
   const one = await (await post({ ...AIRPORT, ...soon, time: "07:30", action: "options", nonce: "nonce-sprinter-options-2" })).json();
@@ -464,7 +470,7 @@ await test("the booking handler: options list each Sprinter with its total and s
   assert.deepEqual([lgaForm.status, /^\/booking-confirmed\?session_id=cs_mock_/.test(lgaForm.headers.get("location"))], [303, true]);
   process.env.GOOGLE_MOCK = "true";
   const ride = await (await post({ ...AIRPORT, ...soon, time: "07:30", to_text: BROOKLYN, to_id: "", action: "options", nonce: "nonce-sprinter-options-6" })).json();
-  assert.deepEqual(ride.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key, i) => [key, [39200, 48160, 54880, 59360, 61600][i]]));
+  assert.deepEqual(ride.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key, i) => [key, [48160, 48160, 54880, 39200, 59360, 61600][i]]));
   const pay = await (await post({ ...HOURLY, ...soon, sprinter: "sprinter-luxury-jet", hours: "6", nonce: "nonce-sprinter-pay-000001" })).json();
   assert.equal(pay.kind, "pay");
   const id = new URL(pay.url, SITE).searchParams.get("session_id");
@@ -507,35 +513,35 @@ await test("every sentence that gives any class, any car or every hourly booking
   assert.ok([...faq.querySelectorAll('script[type="application/ld+json"]')].some((x) => x.textContent.includes(`"text":"${hourly}"`)));
 });
 
-await test("the prom, wedding and comparison posts give the Sprinter its 4 hours wherever they give the 3-hour minimum, and say five kinds of Sprinter, not a count of vans", async () => {
+await test("the prom, wedding and comparison posts give the Sprinter its 4 hours wherever they give the 3-hour minimum, and say six kinds of Sprinter, not a count of vans", async () => {
   for (const file of ["blog/nyc-prom-limo-booking-guide-march-13.html", "blog/wedding-event-limo-nyc-march-27.html", "blog/nyc-limo-service-comparison-guide-april-29.html", "limousine-service-nyc.html"]) {
     const said = sentences(dom(file));
     const three = said.filter((t) => /3-hour minimum/.test(t));
     assert.ok(three.length > 0, file);
     assert.deepEqual(three.filter((t) => !t.includes("4 hours in a Sprinter")), [], file);
     assert.deepEqual(said.filter((t) => /\b(\d+|four|five) (Luxury )?Sprinters\b/.test(t)), [], file);
-    assert.deepEqual(said.filter((t) => /four kinds|Shuttle Sprinter|\bJet Sprinter|starlight|captain's chairs facing a screen/.test(t.replace(/Luxury Jet Sprinter/g, ""))), [], file);
+    assert.deepEqual(said.filter((t) => /four kinds|five kinds|Shuttle Sprinter|Luxury Jet Sprinter|White Luxury Limo|Executive Sprinter|starlight|captain's chairs facing a screen/.test(t)), [], file);
   }
   assert.ok(sentences(dom("blog/nyc-limo-service-comparison-guide-april-29.html")).includes("Hourly bookings have a 3-hour minimum, or 4 hours in a Sprinter."));
-  for (const file of ["blog/nyc-prom-limo-booking-guide-march-13.html", "blog/wedding-event-limo-nyc-march-27.html"]) assert.ok(sentences(dom(file)).includes("We have five kinds of Sprinter."), file);
+  for (const file of ["blog/nyc-prom-limo-booking-guide-march-13.html", "blog/wedding-event-limo-nyc-march-27.html"]) assert.ok(sentences(dom(file)).includes("We have six kinds of Sprinter."), file);
   const van = sentences(dom("sprinter-van-service-nyc.html"));
-  assert.ok(van.includes("There are five kinds of Sprinter.") && van.includes("The fleet page shows all five."), van.join("\n"));
-  assert.deepEqual(van.filter((t) => /all four|four kinds|\b(\d+|four|five) (Luxury )?Sprinters\b|Shuttle Sprinter|\bJet Sprinter/.test(t.replace(/Luxury Jet Sprinter/g, ""))), []);
+  assert.ok(van.includes("There are six kinds of Sprinter.") && van.includes("The fleet page shows all six."), van.join("\n"));
+  assert.deepEqual(van.filter((t) => /all four|four kinds|five kinds|\b(\d+|four|five) (Luxury )?Sprinters\b|Shuttle Sprinter|Luxury Jet Sprinter|White Luxury Limo|Executive Sprinter/.test(t)), []);
   const wedding = sentences(dom("blog/wedding-event-limo-nyc-march-27.html"));
-  for (const t of ["The Presidential Sprinter seats 12, the White Luxury Limo Sprinter 10 and the Luxury Jet Sprinter 8.", "See Sprinter limousine service for weddings and groups for the event terms.", "For a guest shuttle, the Executive and Limo Sprinters carry up to 14 guests per trip between a hotel and the venue."]) assert.ok(wedding.includes(t), t);
+  for (const t of ["The Jet Sprinter seats 8, the 10 passenger Limo Sprinter and the White Limo Sprinter seat 10, and the rest seat 14.", "See Sprinter limousine service for weddings and groups for the event terms.", "For a guest shuttle, the Presidential, Executive Luxury and 14 passenger Limo Sprinters carry up to 14 guests per trip between a hotel and the venue."]) assert.ok(wedding.includes(t), t);
   assert.deepEqual(wedding.filter((t) => /each Sprinter carries|can choose between them|for each cabin/.test(t)), []);
   const limo = sentences(dom("limousine-service-nyc.html"));
-  assert.ok(limo.includes("You choose the Sprinter when you book.") && limo.includes("The Executive and Limo Sprinters seat 14, the Presidential Sprinter 12, the White Luxury Limo Sprinter 10 and the Luxury Jet Sprinter 8."), limo.join("\n"));
+  assert.ok(limo.includes("You choose the Sprinter when you book, with 8 to 14 seats.") && limo.includes("The Jet Sprinter seats 8, and the 10 passenger Limo Sprinter and the White Limo Sprinter seat 10."), limo.join("\n"));
 });
 
 await test("the seats of each Sprinter on every page follow VEHICLES, and no page names a retired Sprinter, the event rate or a Sprinter booked by the hour only", async () => {
-  const seatsOf = Object.fromEntries(SPRINTERS.map((key) => [VEHICLES[key].name, VEHICLES[key].seats]));
+  const seatsOf = { ...Object.fromEntries(SPRINTERS.map((key) => [VEHICLES[key].name, VEHICLES[key].seats])), "10 passenger Limo Sprinter": 10, "14 passenger Limo Sprinter": 14 };
   const wrong = [];
   for (const file of pages()) {
     const html = readFileSync(SITE_ROOT + file, "utf8");
-    if (/Shuttle Sprinter|(?<!Luxury )Jet Sprinter|sprinter=sprinter-(shuttle|jet)\b|"sprinter-(shuttle|jet)"|starlight|booked by the hour only|Weddings, proms and events|wedding, prom or event\?/.test(html)) wrong.push(`${file}: retired Sprinter copy`);
+    if (/Shuttle Sprinter|Luxury Jet Sprinter|White Luxury Limo|Executive Sprinter|sprinter=sprinter-(shuttle|jet)\b|"sprinter-(shuttle|jet)"|starlight|booked by the hour only|Weddings, proms and events|wedding, prom or event\?/.test(html)) wrong.push(`${file}: retired Sprinter copy`);
     for (const t of sentences(dom(file))) {
-      for (const m of t.matchAll(/(?:the |an? )((?:White Luxury Limo|Luxury Jet|Presidential|Executive|Limo) Sprinter) (?:seats|takes) (?:up to )?(\d+)/g)) if (seatsOf[m[1]] !== Number(m[2])) wrong.push(`${file}: ${t}`);
+      for (const m of t.matchAll(/(?:the |an? )((?:White Limo|Jet|Presidential|Executive Luxury|1[04] passenger Limo) Sprinter) (?:seats|takes) (?:up to )?(\d+)/g)) if (seatsOf[m[1]] !== Number(m[2])) wrong.push(`${file}: ${t}`);
     }
   }
   assert.deepEqual(wrong, []);
@@ -557,31 +563,30 @@ await test("every Sprinter Book link on the fleet, rates and limousine pages car
     }
   }
   const all = (file, kind) => SPRINTERS.map((k) => `${file} ${VEHICLES[k].name} ${kind}`);
-  assert.deepEqual(found, [...all("fleet.html", "one"), ...all("rates.html", "one"), ...all("rates.html", "hour"), "limousine-service-nyc.html White Luxury Limo Sprinter hour"]);
+  assert.deepEqual(found, [...all("fleet.html", "one"), ...all("rates.html", "one"), ...all("rates.html", "hour"), "limousine-service-nyc.html White Limo Sprinter hour"]);
 });
 
-await test("each Sprinter photo shows the Sprinter its caption and alt name, as in PHOTOS.md after the owner's captions: every Sprinter, the Presidential included, has its studio photo on its booking and fleet card, the forward seats and the luggage space are the Executive, the garage front and the render the Luxury Jet, the black van with purple lights and the black van in a lot the Limo and the white van the White Luxury Limo, the earlier card photos and the earlier Luxury Jet photos are gone and the older Jet photo is captioned only as a Luxury Sprinter", async () => {
+await test("each Sprinter photo shows the Sprinter its caption and alt name, as in PHOTOS.md after the owner's captions: every Sprinter, the Presidential included, has the owner's photo of it on its booking and fleet card, the forward seats and the luggage space are the Executive, the garage front and the render the Luxury Jet, the black van with purple lights and the black van in a lot the Limo and the white van the White Luxury Limo, the earlier card photos and the earlier Luxury Jet photos are gone and the older Jet photo is captioned only as a Luxury Sprinter", async () => {
   const PHOTOS = {
-    "sprinter-shuttle-seats": "Executive Sprinter",
-    "sprinter-shuttle-side": "Executive Sprinter",
-    "sprinter-shuttle-luggage": "Executive Sprinter",
-    "sprinter-executive-studio": "Executive Sprinter",
-    "sprinter-executive-studio-card": "Executive Sprinter",
-    "sprinter-luxury-jet-studio": "Luxury Jet Sprinter",
-    "sprinter-luxury-jet-studio-card": "Luxury Jet Sprinter",
-    "sprinter-presidential-studio": "Presidential Sprinter",
-    "sprinter-presidential-studio-card": "Presidential Sprinter",
-    "sprinter-luxury-jet-front": "Luxury Jet Sprinter",
-    "sprinter-luxury-jet-render": "Luxury Jet Sprinter",
-    "sprinter-limo-black-studio": "Limo Sprinter",
-    "sprinter-limo-black-studio-card": "Limo Sprinter",
+    "sprinter-shuttle-seats": "Executive Luxury Sprinter",
+    "sprinter-shuttle-side": "Executive Luxury Sprinter",
+    "sprinter-shuttle-luggage": "Executive Luxury Sprinter",
+    "sprinter-executive-lawn": "Executive Luxury Sprinter",
+    "sprinter-executive-sunset-card": "Executive Luxury Sprinter",
+    "sprinter-luxury-jet-street": "Jet Sprinter",
+    "sprinter-luxury-jet-street-card": "Jet Sprinter",
+    "sprinter-presidential-night": "Presidential Sprinter",
+    "sprinter-presidential-night-card": "Presidential Sprinter",
+    "sprinter-presidential-lounge": "Presidential Sprinter",
+    "sprinter-luxury-jet-front": "Jet Sprinter",
+    "sprinter-limo-black-front": "Limo Sprinter",
+    "sprinter-limo-black-front-card": "Limo Sprinter",
     "sprinter-limo-black-door": "Limo Sprinter",
-    "sprinter-limo-black-lot": "Limo Sprinter",
-    "sprinter-limo-lounge": "White Luxury Limo Sprinter",
-    "sprinter-limo-white": "White Luxury Limo Sprinter",
-    "sprinter-limo-castle": "White Luxury Limo Sprinter",
-    "sprinter-white-limo-studio": "White Luxury Limo Sprinter",
-    "sprinter-white-limo-studio-card": "White Luxury Limo Sprinter",
+    "sprinter-limo-lounge": "White Limo Sprinter",
+    "sprinter-limo-white": "White Limo Sprinter",
+    "sprinter-limo-castle": "White Limo Sprinter",
+    "sprinter-white-limo-castle": "White Limo Sprinter",
+    "sprinter-white-limo-castle-card": "White Limo Sprinter",
   };
   const seen = new Set();
   for (const file of pages()) {
@@ -607,13 +612,13 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.deepEqual([...seen].sort(), Object.keys(PHOTOS).sort());
   const fleet = dom("fleet.html");
   const presidential = [...fleet.querySelectorAll("#luxury-sprinter article.fleet-card")].find((c) => flat(c.querySelector("h3").textContent) === "Presidential Sprinter");
-  assert.deepEqual([presidential.querySelector("img").getAttribute("src"), presidential.querySelector("img").alt, fleet.querySelector(".plate__none")], ["/fleet/sprinter-presidential-studio-600.webp", "The black Presidential Sprinter with chrome wheels, in a white studio", null]);
+  assert.deepEqual([presidential.querySelector("img").getAttribute("src"), presidential.querySelector("img").alt, fleet.querySelector(".plate__none")], ["/fleet/sprinter-presidential-night-600.webp", "The black Presidential Sprinter at a city curb at night", null]);
   assert.doesNotMatch(fleet.querySelector("main").textContent, /No photo/);
   for (const [file, sel, slug, alt, cap] of [
     ["locations/brooklyn.html", "figure.svc__plate", "sprinter-jet", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen", "Mercedes-Benz Sprinter"],
-    ["services.html", "#weddings figure", "sprinter-limo-castle", "The White Luxury Limo Sprinter with its door open in front of a stone castle", "White Luxury Limo Sprinter"],
+    ["services.html", "#weddings figure", "sprinter-limo-castle", "The White Limo Sprinter with its door open in front of a stone castle", "White Limo Sprinter"],
     ["services.html", "#prom figure", "sprinter-jet", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen", "Mercedes-Benz Sprinter"],
-    ["services.html", "#sprinter figure", "sprinter-shuttle-side", "The black Executive Sprinter parked at a curb at sunset", "Executive Sprinter"],
+    ["services.html", "#sprinter figure", "sprinter-shuttle-side", "The black Executive Luxury Sprinter parked at a curb at sunset", "Executive Luxury Sprinter"],
   ]) {
     const fig = dom(file).querySelector(sel);
     assert.deepEqual([fig.querySelector("img").getAttribute("src").replace(/-\d+\.webp$/, ""), fig.querySelector("img").alt, flat(fig.querySelector("figcaption b").textContent)], [`/fleet/${slug}`, alt, cap], `${file} ${sel}`);
@@ -624,12 +629,12 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.deepEqual([si.querySelector('meta[property="og:image"]').content, si.querySelector('meta[property="og:image:alt"]').content], ["https://www.nycluxride.com/fleet/sprinter-jet.webp", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen"]);
   const row = fleet.querySelector(".fleet-photos");
   assert.deepEqual([row.getAttribute("role"), row.getAttribute("aria-labelledby"), flat(row.querySelector("#h-sprinter-photos").textContent)], ["group", "h-sprinter-photos", "Photos of our Sprinters"]);
-  assert.deepEqual([...row.querySelectorAll("figcaption b")].map((b) => flat(b.textContent)), ["Executive Sprinter", "Executive Sprinter", "Luxury Jet Sprinter", "Luxury Jet Sprinter", "Limo Sprinter", "Limo Sprinter", "White Luxury Limo Sprinter", "White Luxury Limo Sprinter"]);
+  assert.deepEqual([...row.querySelectorAll("figcaption b")].map((b) => flat(b.textContent)), ["Executive Luxury Sprinter", "Executive Luxury Sprinter", "Jet Sprinter", "Presidential Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
   const frames = [...fleet.querySelectorAll("#luxury-sprinter img")].map((i) => i.getAttribute("src").replace(/^\/fleet\/|-\d+\.webp$/g, ""));
-  assert.deepEqual(frames.filter((f) => f.startsWith("sprinter-limo-black")), ["sprinter-limo-black-studio", "sprinter-limo-black-lot", "sprinter-limo-black-door"]);
-  assert.deepEqual([...fleet.querySelectorAll("#luxury-sprinter article.fleet-card")].map((c) => [flat(c.querySelector("h3").textContent), c.querySelector("img") ? c.querySelector("img").getAttribute("src") : ""]), [["Executive Sprinter", "/fleet/sprinter-executive-studio-600.webp"], ["Luxury Jet Sprinter", "/fleet/sprinter-luxury-jet-studio-600.webp"], ["Presidential Sprinter", "/fleet/sprinter-presidential-studio-600.webp"], ["Limo Sprinter", "/fleet/sprinter-limo-black-studio-600.webp"], ["White Luxury Limo Sprinter", "/fleet/sprinter-white-limo-studio-600.webp"]]);
+  assert.deepEqual(frames.filter((f) => f.startsWith("sprinter-limo-black")), ["sprinter-limo-black-front", "sprinter-limo-black-door"]);
+  assert.deepEqual([...fleet.querySelectorAll("#luxury-sprinter article.fleet-card")].map((c) => [flat(c.querySelector("h3").textContent), c.querySelector("img") ? c.querySelector("img").getAttribute("src") : ""]), [["Jet Sprinter", "/fleet/sprinter-luxury-jet-street-600.webp"], ["Limo Sprinter, 10 passengers", "/fleet/sprinter-limo-card-400.webp"], ["Presidential Sprinter", "/fleet/sprinter-presidential-night-600.webp"], ["Executive Luxury Sprinter", "/fleet/sprinter-executive-lawn-600.webp"], ["Limo Sprinter, 14 passengers", "/fleet/sprinter-limo-black-front-600.webp"], ["White Limo Sprinter", "/fleet/sprinter-white-limo-castle-600.webp"]]);
   const book = dom("book.html");
-  assert.deepEqual(Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter").map((k) => { const i = book.querySelector(`label[for="bk-c-${k}"] img`); return [k, i ? i.getAttribute("src").replace(/^\/fleet\/|-300\.webp$/g, "") : ""]; }), [["sprinter-executive", "sprinter-executive-studio-card"], ["sprinter-luxury-jet", "sprinter-luxury-jet-studio-card"], ["sprinter-presidential", "sprinter-presidential-studio-card"], ["sprinter-limo", "sprinter-limo-black-studio-card"], ["sprinter-white-limo", "sprinter-white-limo-studio-card"]]);
+  assert.deepEqual(Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter").map((k) => { const i = book.querySelector(`label[for="bk-c-${k}"] img`); return [k, i ? i.getAttribute("src").replace(/^\/fleet\/|-300\.webp$/g, "") : ""]; }), [["sprinter-luxury-jet", "sprinter-luxury-jet-street-card"], ["sprinter-limo-10", "sprinter-limo-card"], ["sprinter-presidential", "sprinter-presidential-night-card"], ["sprinter-executive", "sprinter-executive-sunset-card"], ["sprinter-limo", "sprinter-limo-black-front-card"], ["sprinter-white-limo", "sprinter-white-limo-castle-card"]]);
   const files = readdirSync(SITE_ROOT + "fleet");
   assert.deepEqual(files.filter((f) => /^sprinter-executive-(lounge|night|cabin)|^sprinter-luxury-jet-cab/.test(f)), [], "the earlier Luxury Jet photos and the unused cab photo are not deployed");
   assert.deepEqual(files.filter((f) => /^(sprinter-executive-card|sprinter-luxury-jet-card|sprinter-limo-black-card|sprinter-white-limo-card|sprinter-executive-rear|sprinter-luxury-jet-door|sprinter-limo-black-seats)[-.]/.test(f)), [], "the card photos the studio photos replaced are not deployed");
@@ -637,8 +642,8 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.equal(new Set(frames).size, frames.length);
 });
 
-await test("the owner's 3 hour Sprinter notice is said once where each page describes booking a Sprinter: both Sprinter tables on the rates page, the fleet page's Sprinter part, the Sprinter van page's booking fact, the FAQ answer on when to book, visible and in its JSON-LD, and in the booking facts of the limousine and wedding pages, once each, and no public page promises two SUVs, since every Sprinter is checked before you pay", async () => {
-  assert.deepEqual([SPRINTER_NOTICE_HOURS, SPRINTER_AHEAD, SPRINTER_SWAP], [3, "Book a Sprinter at least 3 hours ahead.", "If no Sprinter is free, we send two SUVs."]);
+await test("the owner's 3 hour Sprinter notice is said once where each page describes booking a Sprinter: both Sprinter tables on the rates page, the fleet page's Sprinter part, the Sprinter van page's booking fact, the FAQ answer on when to book, visible and in its JSON-LD, and in the booking facts of the limousine and wedding pages, once each, and no page's HTML carries the two SUVs lines meant for a pickup under 24 hours ahead, which only show for such a pickup", async () => {
+  assert.deepEqual([SPRINTER_NOTICE_HOURS, SPRINTER_AHEAD], [3, "Book a Sprinter at least 3 hours ahead."]);
   const text = (el) => flat(el.textContent);
   const rates = dom("rates.html");
   assert.ok(text(rates.getElementById("sprinter-airport-caption")).endsWith(`New York City address. ${SPRINTER_AHEAD}`));
@@ -675,7 +680,7 @@ await test("the owner's 3 hour Sprinter notice is said once where each page desc
     if (html.includes(SPRINTER_SWAP) || html.includes(SPRINTER_BUSY)) swaps.push(file);
   }
   assert.deepEqual(swaps, []);
-  for (const t of [SPRINTER_AHEAD, SPRINTER_SWAP, SPRINTER_BUSY, HEADINGS.sprinter, REASONS["sprinter-notice"].text, ERRORS["sprinter-notice"].text]) assert.doesNotMatch(t, /[\u2013\u2014;]/, t);
+  for (const t of [SPRINTER_AHEAD, ...Object.values(SPRINTER_NOTES), HEADINGS.sprinter, REASONS["sprinter-notice"].text, ERRORS["sprinter-notice"].text]) assert.doesNotMatch(t, /[\u2013\u2014;]/, t);
 });
 
 await test("every full booking form carries the Sprinter notice message and its request block with the texts of api/_copy.mjs, right after the vehicle class message and the one adult block, with no Sprinter price block left", async () => {

@@ -358,7 +358,7 @@ const LINES = () => {
   add("First Class", gold, gold);
   for (const li of tags.children) add("Professional, Luxury, Reliable", li, li);
   for (const li of svc.children) add("Airport Transfers, Hourly Service, Corporate Travel", li, li);
-  for (const b of document.querySelectorAll("main > section.hero > .hero__promise > li b")) add("the three promises", b, b);
+  for (const b of document.querySelectorAll("main > section.hero > .hero__promise > li b")) add("the four promises", b, b);
   if (matchMedia("(min-width: 1024px)").matches) {
     for (const a of document.querySelectorAll(".site-nav a")) add("the header links", a, a);
     for (const e of document.querySelectorAll(".site-header__bar :is(.site-header__name, .site-header__name > span, .site-header__tag)")) add("the brand name and tag", e, e);
@@ -449,14 +449,14 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       await settle(p);
       const m = await p.evaluate(PILLS, CARS);
       const size = `${width}x${height}`;
-      await check(`${engine} ${size}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking, Upfront fixed pricing. No surprises. and Tips optional, 100% to your chauffeur are three frosted pills on one line each, white at 72% with a 16px blur, a gold hairline and medium 14px ink text, at least 10px under the service line and 24px above the car, apart from each other, inside the hero and the screen, and starting where the service line starts`, () => {
-        assert.equal(m.pills.length, 3);
+      await check(`${engine} ${size}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking, Upfront fixed pricing. No surprises., Tips optional, 100% to your chauffeur and Extra luggage welcome are four frosted pills on one line each, white at 72% with a 16px blur, a gold hairline and medium 14px ink text, at least 10px under the service line and 24px above the car, apart from each other, inside the hero and the screen, and starting where the service line starts`, () => {
+        assert.equal(m.pills.length, 4);
         const q = m.pills.map((x) => x.q);
         for (const x of m.pills) assert.deepEqual(x.look, ["rgba(255, 255, 255, 0.72)", "blur(16px)", "999px", true, "500", "rgb(15, 19, 25)", "rgb(184, 146, 31)"]);
         assert.ok(m.pills.every((x) => x.line), "a pill wraps or shows its second line");
         for (const x of m.pills) assert.equal(x.fs, 14, `the pill text is ${x.fs}px`);
-        for (const [a, b] of [[q[0], q[1]], [q[1], q[2]]]) assert.ok(!meet(a, b) && (b.l - a.r >= 8 || b.t - a.b >= 8), `the pills touch: ${JSON.stringify(q)}`);
-        assert.ok(!meet(q[0], q[2]), `the pills touch: ${JSON.stringify(q)}`);
+        for (const [a, b] of [[q[0], q[1]], [q[1], q[2]], [q[2], q[3]]]) assert.ok(!meet(a, b) && (b.l - a.r >= 8 || b.t - a.b >= 8), `the pills touch: ${JSON.stringify(q)}`);
+        for (const [a, b] of [[q[0], q[2]], [q[0], q[3]], [q[1], q[3]]]) assert.ok(!meet(a, b), `the pills touch: ${JSON.stringify(q)}`);
         assert.ok(Math.min(...q.map((x) => x.t)) - m.svc.b >= 10, `the pills start ${Math.round(Math.min(...q.map((x) => x.t)) - m.svc.b)}px under the service line`);
         assert.ok(m.car.t - Math.max(...q.map((x) => x.b)) >= 24, `the pills end ${Math.round(m.car.t - Math.max(...q.map((x) => x.b)))}px above the car`);
         assert.ok(q.every((x) => !meet(x, m.car)), "a pill sits on the car");
@@ -493,17 +493,17 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       await p.goto(`${base}/`, { waitUntil: "load" });
       await settle(p);
       const m = await p.evaluate(LIST);
-      await check(`${engine} ${width}x${height}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking, Upfront fixed pricing. No surprises. and Tips optional, 100% to your chauffeur are a plain list on the cream under the headline, one line each and 8px apart, with no pill, blur, radius or shadow, medium 15px ink text after 18.75px gold-600 icons, under a 56px gold-500 rule that starts with the headline, at least 16px under the headline, at least 8px above the trip type tab and left of the photo`, () => {
-        assert.equal(m.rows.length, 3);
+      await check(`${engine} ${width}x${height}${fonts ? "" : ", with Geist and Castoro blocked"}: Instant booking, Upfront fixed pricing. No surprises., Tips optional, 100% to your chauffeur and Extra luggage welcome are a plain list on the cream under the headline, one line each and 8px apart, with no pill, blur, radius or shadow, medium 15px ink text after 18.75px gold-600 icons, under a 56px gold-500 rule that starts with the headline, at least 16px under the headline, at least 8px above the trip type tab and left of the photo`, () => {
+        assert.equal(m.rows.length, 4);
         for (const x of m.rows) assert.deepEqual(x.look, ["rgba(0, 0, 0, 0)", "none", "0px", "none", "500", "15px", "rgb(15, 19, 25)", "rgb(184, 146, 31)", 18.75]);
         assert.ok(m.rows.every((x) => x.line), "a promise wraps or shows its second line");
-        const [a, c, b] = m.rows.map((x) => x.q);
-        for (const [x, y] of [[a, c], [c, b]]) assert.ok(Math.abs(y.t - x.b - 8) < 0.5 && Math.abs(x.l - y.l) < 0.5, `the promises are not stacked 8px apart: ${JSON.stringify([x, y])}`);
+        const [a, c, d, b] = m.rows.map((x) => x.q);
+        for (const [x, y] of [[a, c], [c, d], [d, b]]) assert.ok(Math.abs(y.t - x.b - 8) < 0.5 && Math.abs(x.l - y.l) < 0.5, `the promises are not stacked 8px apart: ${JSON.stringify([x, y])}`);
         assert.deepEqual(m.rule, [true, "56px 1px", "0px", "0px", "0px"]);
         assert.ok(Math.abs(m.ul.l - m.h1.l) < 0.5, `the list starts at ${m.ul.l}, the headline at ${m.h1.l}`);
         assert.ok(m.ul.t - m.h1.b >= 16, `the rule is ${Math.round(m.ul.t - m.h1.b)}px under the headline`);
         assert.ok(m.tab - b.b >= 8, `the promises end ${Math.round(m.tab - b.b)}px above the tab`);
-        assert.ok(Math.max(a.r, c.r, b.r) <= m.photo - 32, `the promises end ${Math.round(m.photo - Math.max(a.r, c.r, b.r))}px from the photo`);
+        assert.ok(Math.max(a.r, c.r, d.r, b.r) <= m.photo - 32, `the promises end ${Math.round(m.photo - Math.max(a.r, c.r, d.r, b.r))}px from the photo`);
         assert.ok(m.flat, "the page scrolls sideways");
       });
       await ctx.close();
@@ -531,15 +531,15 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       worst[q.name] = Math.min(worst[q.name] ?? Infinity, Math.round(ratio * 100) / 100);
     }
     if (width >= 1024 && width / height >= 4 / 3) {
-      const want = [...(width >= 1200 ? ["Airport Transfers, Hourly Service, Corporate Travel"] : []), "First Class", "Travel in", "the brand name and tag", "the header links", "the three promises"];
-      await check(`${engine} ${width}x${height}: on the cream, with the text hidden, the darkest 1% behind every line keeps Travel in, First Class, ${width >= 1200 ? "the gold service line, " : ""}the three promises, the header links and the brand at 4.5:1`, () => {
-        assert.deepEqual(Object.keys(worst).sort(), want);
+      const want = [...(width >= 1200 ? ["Airport Transfers, Hourly Service, Corporate Travel"] : []), "First Class", "Travel in", "the brand name and tag", "the header links", "the four promises"];
+      await check(`${engine} ${width}x${height}: on the cream, with the text hidden, the darkest 1% behind every line keeps Travel in, First Class, ${width >= 1200 ? "the gold service line, " : ""}the four promises, the header links and the brand at 4.5:1`, () => {
+        assert.deepEqual(Object.keys(worst).sort(), [...want].sort());
         assert.deepEqual(Object.entries(worst).filter(([, r]) => r < 4.5), []);
       });
     } else {
-      const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Professional, Luxury, Reliable", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the three promises"];
-      await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the two lines${width >= 1024 ? ", the header links and the brand" : ""} and the three promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
-        assert.deepEqual(Object.keys(worst).sort(), want);
+      const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Professional, Luxury, Reliable", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the four promises"];
+      await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the two lines${width >= 1024 ? ", the header links and the brand" : ""} and the four promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
+        assert.deepEqual(Object.keys(worst).sort(), [...want].sort());
         assert.deepEqual(Object.entries(worst).filter(([n, r]) => r < (n === "Travel in" || n === "First Class" ? 3 : 4.5)), []);
       });
     }

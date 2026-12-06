@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { CONTACT, SITE_ORIGIN, CHILD_SEATS, BAG_SIZES, CANCEL_TIERS } from "./_rates.mjs";
-import { MAIL, CALENDAR, LABELS, POLICY, SEATS, SPRINTER_NOTE } from "./_copy.mjs";
-import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, pickupDay, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote } from "./_trip.mjs";
+import { MAIL, CALENDAR, LABELS, POLICY, SEATS } from "./_copy.mjs";
+import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, sprinterNote, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, pickupDay, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote } from "./_trip.mjs";
 import { instanceBudget } from "./_http.mjs";
 import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
@@ -295,7 +295,7 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const night = overnight(f("date"), f("time"));
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, ...(f("class") === "sprinter" ? [{ p: SPRINTER_NOTE }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {

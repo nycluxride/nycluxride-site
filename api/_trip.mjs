@@ -63,14 +63,14 @@ import {
   MIN_NOTICE_MINUTES,
   NOTICE_MINUTES,
   SPRINTER_NOTICE_HOURS,
-  SPRINTER_BUSY_HOURS,
+  SPRINTER_SWAP_SUVS,
   FIRST_BUSY_HOURS,
   AUTO_LEAD_MINUTES,
   MAX_ADVANCE_DAYS,
   CONTACT,
   CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
-import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY } from "./_copy.mjs";
+import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY, SPRINTER_NOTES } from "./_copy.mjs";
 import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
@@ -196,11 +196,12 @@ export function readInput(fields) {
   const back = one && raw.return === "1";
   const route = value("route", MAX_TICKET + 1);
   const code = value("code", MAX_CODE).toUpperCase().replace(/[\s-]+/g, "");
-  let cls = has(CLASSES, raw.class) ? raw.class : "";
-  if (!cls && action === "options") cls = "suv";
   const pick = (key, kind) => (has(VEHICLES, key) && VEHICLES[key].cls === kind ? key : "");
+  const sprinterCard = pick(raw.class, "sprinter");
+  let cls = has(CLASSES, raw.class) ? raw.class : sprinterCard ? "sprinter" : "";
+  if (!cls && action === "options") cls = "suv";
   const suvVehicle = pick(raw.vehicle, "suv") || CLASS_DEFAULT_VEHICLE.suv;
-  const sprinterVehicle = pick(raw.sprinter, "sprinter") || pick(raw.vehicle, "sprinter") || CLASS_DEFAULT_VEHICLE.sprinter;
+  const sprinterVehicle = sprinterCard || pick(raw.sprinter, "sprinter") || pick(raw.vehicle, "sprinter") || CLASS_DEFAULT_VEHICLE.sprinter;
   const tips = TIP_PERCENTS.map(String);
   const rider = value("rider", 8) || "me";
   const other = rider === "other";
@@ -298,9 +299,8 @@ export function sprinterFrom(now) {
   }
 }
 
-const BUSY_HOURS = { sprinter: SPRINTER_BUSY_HOURS, first: FIRST_BUSY_HOURS };
+const BUSY_HOURS = { first: FIRST_BUSY_HOURS };
 const busyFor = (cls, pickup, now) => has(BUSY_HOURS, cls) && Number.isFinite(pickup) && pickup < Number(now) + BUSY_HOURS[cls] * HOUR_MS;
-export const sprinterBusy = (cls, pickup, now) => cls === "sprinter" && busyFor(cls, pickup, now);
 export const busyNote = (cls, pickup, now) => (busyFor(cls, pickup, now) ? BUSY_LINES[cls] : "");
 export const canadaNote = (trip, cls) => (CANADA_SWAP_CLASSES.includes(cls) && canadaTrip(trip) ? CANADA_SWAP : "");
 
@@ -573,7 +573,7 @@ const areaFlat = (trip, key) => trip.trip_type === "one" && allIn(key) && ["from
 const longestTenths = (trip) => (trip.trip_type === "one" && Array.isArray(trip.legs) ? Math.max(0, ...trip.legs.filter((item) => item.ride).map((item) => pricedTenths(item.ride))) : 0);
 
 export function bagsFit(trip, cls) {
-  const rows = LUGGAGE_FITS[cls];
+  const rows = LUGGAGE_FITS[vehicleFor(trip, cls)] || LUGGAGE_FITS[cls];
   const { large, medium, small } = bagCounts(trip);
   return !rows || rows.some((row) => large <= row.large && large + medium <= row.large + row.medium && large + medium + small <= row.large + row.medium + row.small);
 }
@@ -1089,6 +1089,14 @@ export function shownLines(lines) {
 
 export const knownVehicle = (key) => has(VEHICLES, key) || has(RETIRED_VEHICLES, key);
 
+export const swapSuvs = (seats) => (SPRINTER_SWAP_SUVS.find((size) => seats <= size.seats) || {}).suvs;
+export function sprinterNote(cls, vehicle) {
+  if (cls !== "sprinter") return "";
+  const found = knownVehicle(vehicle) ? VEHICLES[vehicle] || RETIRED_VEHICLES[vehicle] : null;
+  return SPRINTER_NOTES[swapSuvs(found && found.cls === "sprinter" && found.seats ? found.seats : CLASSES.sprinter.seats)];
+}
+if (Object.values(VEHICLES).some((vehicle) => vehicle.cls === "sprinter" && !SPRINTER_NOTES[swapSuvs(vehicle.seats)]) || !SPRINTER_NOTES[swapSuvs(CLASSES.sprinter.seats)]) throw new Error("sprinter-config");
+
 export function vehicleLabel(key, event) {
   const { cls, model, name } = has(VEHICLES, key) ? VEHICLES[key] : RETIRED_VEHICLES[key];
   const label = name || (model ? `${model} (${CLASSES[cls].name})` : CLASSES[cls].name);
@@ -1259,6 +1267,8 @@ export function receipt(metadata, settings, taxCents) {
   const ride = distance && MILES.test(data.miles || "") && INTEGER.test(data.minutes || "") ? { tenths: Math.round(Number(data.miles) * 10), minutes: Number(data.minutes) } : null;
   const count = INTEGER.test(data.legs || "") ? Number(data.legs) : 1;
   const tolled = distance && INTEGER.test(data.tolls_est_cents || "");
+  const pair = [data.from_zone, data.to_zone].sort().join("-");
+  const paired = distance && !data.stop1_text && !data.stop2_text && has(AIRPORT_PAIRS, pair) && has(AIRPORT_PAIRS[pair], rateKey(data.class, data.vehicle));
   const flat = distance && cents("tolls_cents") > cents("tolls_est_cents") ? (count === 2 ? "return" : "out") : "";
   const dogs = dogParts(data.dogs);
   const seated = cents("child_seats") || (dogs.length ? CHILD_SEATS.reduce((sum, k) => sum + cents(`${k}_seats`), 0) : 0);
@@ -1297,7 +1307,7 @@ export function receipt(metadata, settings, taxCents) {
     summary: !known ? "" : validDate(data.return_date || "") && TIME.test(data.return_time || "") ? fill(LABELS.summaryReturn, { date: formatDate(data.date), time: formatTime(data.time), rdate: formatDate(data.return_date), rtime: formatTime(data.return_time), service }) : fill(LABELS.summary, { date: formatDate(data.date), time: formatTime(data.time), service }),
     lines,
     value: cents("fare_cents") + cents("stops_cents") + cents("meet_cents") + cents("seats_cents") + dogCents,
-    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, tolled && allIn(data.class))],
+    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, (tolled && allIn(data.class)) || paired)],
     ...(coded && known && { discount: { code: coded[1], cents: Number(coded[2]) } }),
   };
 }

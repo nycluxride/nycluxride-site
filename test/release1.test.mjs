@@ -44,7 +44,7 @@ check("index.html: the title, description and H1 all say airport transfers and c
   const desc = doc.querySelector('meta[name="description"]').getAttribute("content");
   const h1 = norm(doc.querySelector("main h1").textContent);
   assert.equal(title, "NYC Luxury Airport and Chauffeur Service | NYC LUX RIDE");
-  assert.equal(desc, "Luxury airport transfers and chauffeur service in NYC. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and hourly rides. We help with extra luggage.");
+  assert.equal(desc, "Luxury airport transfers and chauffeur service in NYC. Fixed prices to JFK, LaGuardia, Newark and Teterboro, and hourly rides. Extra luggage welcome.");
   assert.equal(h1, "NYC luxury airport transfers and chauffeur service. Travel in First Class");
   assert.deepEqual([doc.querySelector('meta[property="og:title"]').getAttribute("content"), doc.querySelector('meta[property="og:description"]').getAttribute("content")], [title, desc]);
   assert.ok(title.length <= 59 && desc.length <= 154, `${title.length} ${desc.length}`);
@@ -175,8 +175,8 @@ check("the toll close line says parking is charged after the ride on every trip,
   assert.deepEqual(files.filter((f) => pages.get(f).querySelector("section.trust") && !main(f).includes("Every chauffeur is background checked.")), []);
 });
 
-check("groups can book several Sprinters at once by email or WhatsApp", () => {
-  assert.match(main("sprinter-van-service-nyc.html"), /For a bigger group, we can send several Sprinters at the same time\. Book them by email or WhatsApp\./);
+check("groups can ask for several Sprinters at once by email or WhatsApp", () => {
+  assert.match(main("sprinter-van-service-nyc.html"), /For a bigger group, we can send several Sprinters at the same time\. Email or WhatsApp us for those\./);
 });
 
 check("weddings: decorations by special arrangement booked several days ahead, and one drinks answer that says we don't provide alcohol", () => {

@@ -301,8 +301,9 @@ await test("hourly reasons: outside-hourly for typed text outside the city with 
   assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-white-limo", hours: "4", passengers: "10" })).fare, 110000);
   await isClass({ ...HOURLY, class: "sprinter", sprinter: "sprinter-luxury-jet", hours: "4", passengers: "9" }, "seats");
   assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-luxury-jet", hours: "4", passengers: "8" })).fare, 86000);
-  await isClass({ ...HOURLY, class: "sprinter", sprinter: "sprinter-presidential", hours: "4", passengers: "13" }, "seats");
-  assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-presidential", hours: "4", passengers: "12" })).fare, 98000);
+  for (const passengers of ["12", "13", "14"]) assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-presidential", hours: "4", passengers })).fare, 98000, passengers);
+  await isClass({ ...HOURLY, class: "sprinter", sprinter: "sprinter-limo-10", hours: "4", passengers: "11" }, "seats");
+  assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-limo-10", hours: "4", passengers: "10" })).fare, 86000);
   assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-limo", hours: "4", passengers: "14" })).fare, 106000);
   assert.equal((await priced({ ...HOURLY, class: "sprinter", sprinter: "sprinter-executive", hours: "4", passengers: "14" })).fare, 70000);
   await isClass({ ...HOURLY, class: "premium", passengers: "7" }, "seats");
@@ -461,25 +462,28 @@ await test("the Sprinter notice is the first pickup of a round trip, by the hour
   assert.deepEqual(sprinterFrom(at("2026-10-01T16:00:00.001Z")), { date: "2026-10-01", time: "15:01" }, "the first whole minute at least 3 hours away");
 });
 
-await test("SPRINTER_BUSY_HOURS, 24 hours: a Sprinter pickup under 24 hours away is busy, exactly 24 hours or more is not, and the other classes never are", async () => {
-  const { sprinterBusy } = await import("../api/_trip.mjs");
-  assert.equal(RATES.SPRINTER_BUSY_HOURS, 24);
+await test("the old Sprinter short-notice line is merged into the swap note: SPRINTER_BUSY_HOURS is gone, no Sprinter pickup is busy at any lead time, and First Class keeps its FIRST_BUSY_HOURS line", async () => {
+  const { busyNote } = await import("../api/_trip.mjs");
+  const { BUSY_LINES, BUSY_NOTES, FIRST_BUSY } = await import("../api/_copy.mjs");
+  assert.equal("SPRINTER_BUSY_HOURS" in RATES, false);
+  assert.deepEqual([BUSY_LINES, BUSY_NOTES], [{ first: FIRST_BUSY }, { first: FIRST_BUSY }]);
   const H = 3600000;
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
-  assert.deepEqual([24 * H - 1, 24 * H - 60000, 3 * H, 0].map((ahead) => sprinterBusy("sprinter", pickup, pickup - ahead)), [true, true, true, true]);
-  assert.deepEqual([24 * H, 24 * H + 60000, 5 * 24 * H].map((ahead) => sprinterBusy("sprinter", pickup, pickup - ahead)), [false, false, false]);
-  assert.deepEqual(Object.keys(CLASSES).filter((cls) => cls !== "sprinter").map((cls) => sprinterBusy(cls, pickup, pickup - H)), [false, false, false, false, false]);
-  assert.deepEqual([sprinterBusy("sprinter", NaN, pickup), sprinterBusy("sprinter", pickup, NaN)], [false, false]);
+  assert.deepEqual([24 * H - 1, 24 * H - 60000, 3 * H, 0, 24 * H, 5 * 24 * H].map((ahead) => busyNote("sprinter", pickup, pickup - ahead)), ["", "", "", "", "", ""]);
+  assert.deepEqual([2 * H - 1, 2 * H].map((ahead) => busyNote("first", pickup, pickup - ahead)), [FIRST_BUSY, ""]);
+  assert.deepEqual(Object.keys(CLASSES).filter((cls) => cls !== "first").map((cls) => busyNote(cls, pickup, pickup - H)), ["", "", "", "", ""]);
 });
 
-await test("a paid session has the two SUVs line when its Stripe page showed it, and a session from before this release whose page did not has none, also under SPRINTER_BUSY_HOURS, with the session's creation time deciding only when Stripe sends no page text", async () => {
-  const { sessionBusy } = await import("../api/_trip.mjs");
-  const { SPRINTER_BUSY } = await import("../api/_copy.mjs");
+await test("a paid Sprinter session never carries the old two SUVs short-notice line, also when its Stripe page from before this release showed it, while First Class keeps its line when its page showed it, with the session's creation time deciding only when Stripe sends no page text", async () => {
+  const { sessionBusy, sessionNote } = await import("../api/_trip.mjs");
+  const { FIRST_BUSY } = await import("../api/_copy.mjs");
+  const OLD = "Due to high demand, if no Sprinter is free, we send two SUVs.";
   const pickup = "2026-10-14T11:30:00.000Z";
   const created = Math.floor((Date.parse(pickup) - 5 * 3600000) / 1000);
   const page = (message) => ({ created, custom_text: { submit: { message } } });
-  assert.deepEqual([sessionBusy(page(`You pay the total shown today. ${SPRINTER_BUSY}`), "sprinter", pickup), sessionBusy(page("You pay the total shown today."), "sprinter", pickup), sessionBusy(page(`You pay the total shown today. ${SPRINTER_BUSY}`), "suv", pickup)], [true, false, false]);
-  assert.deepEqual([sessionBusy({ created }, "sprinter", pickup), sessionBusy({ created, custom_text: { submit: null } }, "sprinter", pickup), sessionBusy({ created: created - 86400 }, "sprinter", pickup), sessionBusy({}, "sprinter", pickup)], [true, true, false, false]);
+  assert.deepEqual([sessionBusy(page(`You pay the total shown today. ${OLD}`), "sprinter", pickup), sessionBusy({ created }, "sprinter", pickup), sessionBusy({ created: created + 4 * 3600 }, "sprinter", pickup), sessionNote(page(`You pay the total shown today. ${OLD}`), "sprinter", pickup)], [false, false, false, ""]);
+  assert.deepEqual([sessionBusy(page(`You pay the total shown today. ${FIRST_BUSY}`), "first", pickup), sessionBusy(page("You pay the total shown today."), "first", pickup), sessionBusy(page(`You pay the total shown today. ${FIRST_BUSY}`), "suv", pickup)], [true, false, false]);
+  assert.deepEqual([sessionBusy({ created }, "first", pickup), sessionBusy({ created: created + 4 * 3600 }, "first", pickup), sessionBusy({ created: created + 4 * 3600, custom_text: { submit: null } }, "first", pickup), sessionBusy({}, "first", pickup)], [false, true, true, false]);
 });
 
 await test("the first Sprinter slot skips the repeated hour when the clocks go back, so the slot the server sends can be booked", async () => {
@@ -612,7 +616,7 @@ const MESSAGE = [
   "Flight: DL 401",
   "Return: Sun, Oct 18, 2026, 6:00 PM",
   "Passengers: 2",
-  "Vehicle: Executive Sprinter",
+  "Vehicle: Executive Luxury Sprinter",
   "Meet and greet: Yes",
   "Total shown: $1,234.50",
 ].join("\n");
@@ -904,6 +908,7 @@ await test("the owner's distance and time rates and limits are in api/_rates.mjs
     electric: { base: 10621, mile: 442, minute: 74, minimum: 10621 },
     "sprinter-executive": { base: 8000, mile: 900, minute: 145, minimum: 35000 },
     "sprinter-luxury-jet": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
+    "sprinter-limo-10": { base: 9829, mile: 1106, minute: 178, minimum: 43000 },
     "sprinter-presidential": { base: 11200, mile: 1260, minute: 203, minimum: 49000 },
     "sprinter-limo": { base: 12114, mile: 1363, minute: 220, minimum: 53000 },
     "sprinter-white-limo": { base: 12571, mile: 1414, minute: 228, minimum: 55000 },
@@ -916,15 +921,16 @@ await test("the owner's distance and time rates and limits are in api/_rates.mjs
     electric: { base: 0, mile: 514, minute: 28 },
     "sprinter-executive": { base: 7300, mile: 820, minute: 132 },
     "sprinter-luxury-jet": { base: 8969, mile: 1007, minute: 162 },
+    "sprinter-limo-10": { base: 8969, mile: 1007, minute: 162 },
     "sprinter-presidential": { base: 10220, mile: 1148, minute: 185 },
     "sprinter-limo": { base: 11054, mile: 1242, minute: 200 },
     "sprinter-white-limo": { base: 11471, mile: 1289, minute: 207 },
   });
   assert.deepEqual([RATES.SHORT_MILES, RATES.LONG_MILES, RATES.FEE_PERCENT, RATES.TIME_CAP_PER_MILE, RATES.TIME_CAP_BASE], [50, 75, "12", 2.5, 10]);
   for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, VEHICLES[key] && VEHICLES[key].cls === "sprinter" ? Math.round((35000 * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly) : key === "first" ? 17000 : rate.base, key);
-  assert.deepEqual(Object.keys(DISTANCE_RATES), [...Object.keys(CLASSES).map((cls) => rateKey(cls)), "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]);
+  assert.deepEqual(Object.keys(DISTANCE_RATES), [...Object.keys(CLASSES).filter((cls) => cls !== "sprinter").map((cls) => rateKey(cls)), ...Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter")]);
   assert.equal(rateKey("sprinter"), "sprinter-executive");
-  for (const key of ["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) for (const card of [DISTANCE_RATES, RATES.LONG_RATES]) for (const part of Object.keys(card[key])) assert.equal(card[key][part], Math.round((card["sprinter-executive"][part] * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly), `${key} ${part}`);
+  for (const key of ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) for (const card of [DISTANCE_RATES, RATES.LONG_RATES]) for (const part of Object.keys(card[key])) assert.equal(card[key][part], Math.round((card["sprinter-executive"][part] * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly), `${key} ${part}`);
   assert.ok(!("DISTANCE_AREAS" in RATES), "a ride needs no end in New York City");
   assert.ok(!("DISTANCE_LIMITS" in RATES), "a ride has no distance or time limit");
   assert.deepEqual(DISTANCE_SKIP_ZIPS, ["11430", "11371", "07114", "07608"]);
@@ -3405,8 +3411,9 @@ await test("bags: BAG_SIZES is large, medium and small and MAX_BAGS is 14 in api
   const row = (large, medium, small) => ({ large, medium, small });
   const SEDAN = [row(2, 0, 1), row(1, 1, 1), row(0, 2, 2), row(0, 0, 4)];
   const SUV = [row(3, 0, 2), row(2, 1, 2), row(2, 2, 0), row(1, 3, 1), row(0, 4, 2), row(0, 0, 6)];
-  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)] });
-  assert.deepEqual(Object.keys(RATES.LUGGAGE_FITS), Object.keys(CLASSES));
+  const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
+  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)], ...Object.fromEntries(VANS.map((k) => [k, [row(10, 0, 2), row(0, 0, VEHICLES[k].seats)]])) });
+  assert.deepEqual(Object.keys(RATES.LUGGAGE_FITS), [...Object.keys(CLASSES), ...VANS], "each Sprinter also takes one small bag per seat");
   assert.ok(!("BAG_CAPACITY" in RATES), "the chart rows replace the old large and small counts");
   assert.deepEqual(RATES.BAG_INCHES, { large: [30, 20, 12], medium: [26, 18, 10], small: [22, 14, 9] });
   assert.deepEqual(Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.bags])), { suv: "3 large plus 2 small bags", premium: "3 large plus 2 small bags", first: "2 large plus 1 small bag", sedan: "2 large plus 1 small bag", electric: "2 large plus 1 small bag", sprinter: "10 large plus 2 small bags" });
@@ -3428,7 +3435,7 @@ await test("the bag limit: 0 to 14 bags of each size, on one way, round trip and
 
 await test("bags are free and add no price line, and a class is off with too-many-bags unless some row of its LUGGAGE_FITS takes the bags, a larger space taking a smaller bag but never the other way, one way, round trip and hourly, and bags are not passengers", async () => {
   const most = { large_bags: "14", medium_bags: "14", small_bags: "14" };
-  const holds = (cls, large, medium, small) => RATES.LUGGAGE_FITS[cls].some((r) => large <= r.large && large + medium <= r.large + r.medium && large + medium + small <= r.large + r.medium + r.small);
+  const holds = (cls, large, medium, small) => RATES.LUGGAGE_FITS[cls === "sprinter" ? RATES.CLASS_DEFAULT_VEHICLE.sprinter : cls].some((r) => large <= r.large && large + medium <= r.large + r.medium && large + medium + small <= r.large + r.medium + r.small);
   for (const cls of Object.keys(CLASSES)) {
     const plain = await priced({ ...BASE, class: cls });
     const with_ = await priced({ ...BASE, class: cls, small_bags: "1" });
@@ -3446,7 +3453,7 @@ await test("bags are free and add no price line, and a class is off with too-man
     first: [[2, 0, 1, true], [2, 0, 2, false], [1, 1, 1, true], [1, 1, 2, false], [0, 1, 3, true], [0, 2, 2, true], [0, 3, 0, false], [0, 0, 4, true], [0, 0, 5, false], [3, 0, 0, false], [1, 2, 0, false], [1, 0, 3, false], [0, 2, 3, false]],
     sedan: [[2, 0, 1, true], [2, 0, 2, false], [1, 1, 1, true], [1, 1, 2, false], [0, 1, 3, true], [0, 2, 2, true], [0, 3, 0, false], [0, 0, 4, true], [0, 0, 5, false], [3, 0, 0, false], [1, 2, 0, false], [1, 0, 3, false], [0, 2, 3, false]],
     electric: [[2, 0, 1, true], [1, 1, 1, true], [0, 2, 2, true], [0, 0, 4, true], [2, 1, 0, false], [0, 0, 5, false]],
-    sprinter: [[10, 0, 2, true], [5, 5, 2, true], [11, 0, 0, false], [6, 5, 0, false], [0, 0, 12, true], [0, 0, 13, false], [2, 3, 3, true]],
+    sprinter: [[10, 0, 2, true], [5, 5, 2, true], [11, 0, 0, false], [6, 5, 0, false], [0, 0, 12, true], [0, 0, 13, true], [0, 0, 14, true], [1, 0, 12, false], [0, 1, 12, false], [2, 3, 3, true]],
   };
   for (const [cls, list] of Object.entries(edges)) {
     for (const [large, medium, small, fit] of list) {

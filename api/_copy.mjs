@@ -2,12 +2,15 @@ import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
 export const FIRST_AHEAD = `Book ${CLASSES.first.name} at least ${NOTICE_MINUTES.first} minutes ahead.`;
-export const SPRINTER_SWAP = "If no Sprinter is free, we send two SUVs.";
-export const SPRINTER_NOTE = "If a Sprinter is not available, we will send two SUVs.";
-export const SPRINTER_BUSY = `Due to high demand, ${SPRINTER_SWAP[0].toLowerCase()}${SPRINTER_SWAP.slice(1)}`;
+export const SPRINTER_NOTES = { 2: "If a Sprinter is not available, we will send two SUVs.", 3: "If a Sprinter is not available, we will send three SUVs." };
+export const COACHES = [
+  { id: "mini", name: "Mini coach, 24 to 35 passengers", ask: "mini coach" },
+  { id: "standard", name: "Standard coach bus, 47 to 56 passengers", ask: "standard coach bus" },
+  { id: "large", name: "Large coach bus, 55 to 60 passengers", ask: "large coach bus" },
+];
 export const FIRST_BUSY = "If no S-Class or BMW 7 Series is free, we send a Cadillac Escalade.";
-export const BUSY_NOTES = { sprinter: SPRINTER_SWAP, first: FIRST_BUSY };
-export const BUSY_LINES = { sprinter: SPRINTER_BUSY, first: FIRST_BUSY };
+export const BUSY_NOTES = { first: FIRST_BUSY };
+export const BUSY_LINES = { first: FIRST_BUSY };
 export const CANADA_SWAP = "On Canada trips, we may send a similar vehicle if this one isn't available.";
 const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
@@ -110,6 +113,7 @@ export const CODE_COPY = {
     trip: "This code is for {trips}.",
     minimum: "This code is for bookings of {amount} or more before the tip.",
     tries: "Too many codes tried. Try again in an hour.",
+    wait: "Wait a minute and try again.",
     down: "Codes cannot be checked right now. Try again soon or book without the code.",
     changed: "This code changed. Check your new price.",
     details: "Add your email and mobile number to use this code.",

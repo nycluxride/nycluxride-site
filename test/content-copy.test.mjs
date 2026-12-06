@@ -114,7 +114,7 @@ const RATES_FACTS = {
   "Extra stops": "$20 per stop, charged at booking, or more if the stop takes the car out of the way. A stop added during an airport ride is charged after the ride",
   "Child seats": "Child, infant and booster seats, $20 per seat, charged once at booking, even on a round trip",
   Pets: "$20 per small dog and $45 per large dog, charged once at booking, even on a round trip. Service animals ride free",
-  Bags: "Free. We help with extra luggage",
+  Bags: "Free. We accommodate and help with extra luggage",
 };
 const RATES_FOOTNOTE = "All prices in USD. Hourly prices do not include tolls or parking.";
 const RATES_CANCELLATION = "You pay the total at checkout when you book. After the ride, we only charge the same card for extra waiting, stops added during the ride, parking, and tolls not in your price. Each charge comes with an itemized receipt.";
@@ -132,7 +132,7 @@ const RATES_CLASSES = [
   ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "310", "304.52", "293", "257"],
   ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "175", "172", "143"],
   ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "250", "215"],
-  ["airport-sprinter", "Luxury Sprinter", "Five kinds of Sprinter, lowest prices shown", "450", "485", "475", "450"],
+  ["airport-sprinter", "Luxury Sprinter", "Six kinds of Sprinter, lowest prices shown", "450", "485", "475", "450"],
 ];
 const RATES_AIRPORT_OFFERS = RATES_CLASSES.filter(([id]) => id !== "airport-sprinter").flatMap(([id, name, , jfk, ewr, teb, lga]) => [
   [`Airport transfer, JFK, ${name}`, id, jfk, ["JFK"]],
@@ -141,11 +141,12 @@ const RATES_AIRPORT_OFFERS = RATES_CLASSES.filter(([id]) => id !== "airport-spri
   [`Airport transfer, LaGuardia, ${name}`, id, lga, ["LGA"]],
 ]);
 const RATES_SPRINTER_OFFERS = [
-  ["Executive Sprinter", "450", "485", ["JFK", "EWR", "TEB", "LGA"]],
-  ["Luxury Jet Sprinter", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
+  ["Jet Sprinter", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
+  ["Limo Sprinter, 10 passengers", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
   ["Presidential Sprinter", "625", "685", ["JFK", "EWR", "TEB", "LGA"]],
-  ["Limo Sprinter", "675", "735", ["JFK", "EWR", "TEB", "LGA"]],
-  ["White Luxury Limo Sprinter", "707.14", "785", ["JFK", "EWR", "TEB", "LGA"]],
+  ["Executive Luxury Sprinter", "450", "485", ["JFK", "EWR", "TEB", "LGA"]],
+  ["Limo Sprinter, 14 passengers", "675", "735", ["JFK", "EWR", "TEB", "LGA"]],
+  ["White Limo Sprinter", "707.14", "785", ["JFK", "EWR", "TEB", "LGA"]],
 ];
 
 function htmlFiles(dir) {
@@ -485,8 +486,8 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
     assert.deepEqual(o.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", price }, o.name);
     assert.deepEqual([].concat(o.areaServed).map((a) => [a["@type"], a.iataCode]), iata.map((c) => ["Airport", c]), o.name);
   });
-  assert.deepEqual(catalog.itemListElement.slice(0, 25), airport);
-  const hourly = catalog.itemListElement.slice(25);
+  assert.deepEqual(catalog.itemListElement.slice(0, 26), airport);
+  const hourly = catalog.itemListElement.slice(26);
   const ROUTE = "Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, ";
   assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"].map((c) => `Fixed-price route, Newark and JFK, ${c}`), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
   assert.deepEqual(hourly.slice(11, 17).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "377.36"], ["sedan", "218.54"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
@@ -495,7 +496,7 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));
   const dog = (name, price) => ({ "@type": "Offer", name, description: "Charged once per booking. Service animals ride free", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price, priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price } });
   assert.deepEqual(hourly.slice(-2), [dog("Small dog", "20"), dog("Large dog", "45")]);
-  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s["@type"], s.price, s.minPrice, s.maxPrice, s.unitCode]; }), [["UnitPriceSpecification", undefined, "95", "100", "HUR"], ["UnitPriceSpecification", "105", undefined, undefined, "HUR"], ["UnitPriceSpecification", "160.71", undefined, undefined, "HUR"], ["UnitPriceSpecification", "85", undefined, undefined, "HUR"], ["UnitPriceSpecification", "125", undefined, undefined, "HUR"]]);
+  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s["@type"], s.price, s.minPrice, s.maxPrice, s.unitCode]; }), [["UnitPriceSpecification", undefined, "95", "100", "HUR"], ["UnitPriceSpecification", "105", undefined, undefined, "HUR"], ["UnitPriceSpecification", "157.74", undefined, undefined, "HUR"], ["UnitPriceSpecification", "85", undefined, undefined, "HUR"], ["UnitPriceSpecification", "125", undefined, undefined, "HUR"]]);
   assert.deepEqual(hourly[0].priceSpecification.eligibleQuantity, { "@type": "QuantitativeValue", minValue: 3, unitCode: "HUR" });
   assert.deepEqual(hourly.slice(0, 5).map((o) => o.description), Array(5).fill("A 12% service fee is added at booking."));
   assert.deepEqual(hourly[3].priceSpecification.eligibleQuantity, hourly[4].priceSpecification.eligibleQuantity);

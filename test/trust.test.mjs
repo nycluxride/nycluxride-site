@@ -29,7 +29,7 @@ const ITEMS = {
   pricing: ["M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5zM9 8h6M9 11.5h6M9 15h3.5", "Transparent pricing", "You see the total before you pay."],
 };
 const FOUR = ["licensed", "chauffeurs", "payments", "pricing"];
-const OFFER = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", "We help with extra luggage"];
+const OFFER = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", "Extra luggage welcome"];
 const OFFER_PAGE = "index.html";
 const PAGES = {
   "index.html": FOUR,

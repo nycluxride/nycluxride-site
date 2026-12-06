@@ -64,10 +64,13 @@ const STATIC = [
   "rates-page",
   "codes-price",
   "codes-handler",
+  "frontend-b2",
+  "frontend-f2",
   "sprinter-meet",
   "no-reserve",
+  "sprinter-lineup",
 ];
-const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "sprinter-note-browser", "meet-reserve-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser", "owner-points-browser", "codes-browser"];
+const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "sprinter-note-browser", "meet-reserve-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser", "owner-points-browser", "codes-browser", "frontend-a-browser", "frontend-b-browser", "frontend-b2-browser", "frontend-f2-browser"];
 
 const files = process.argv.includes("--static") ? STATIC : [...STATIC, ...BROWSER];
 const failed = [];

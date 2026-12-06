@@ -6,16 +6,16 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { CLASSES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { CLASSES, VEHICLES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { ERRORS, REASONS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
 const START = AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
-const NOTE = "Too many bags for this car. We help with extra luggage. Choose a bigger car.";
-const NONE = "Too many bags for any of our cars. We help with extra luggage. Send us the trip.";
+const NOTE = "Too many bags for this car. We accommodate and help with extra luggage. Choose a bigger car.";
+const NONE = "Too many bags for any of our cars. We accommodate and help with extra luggage. Send us the trip.";
 const NONE_BLOCK = "Too many bags for any of our cars. Send us the trip.";
 const OFF = "Too many bags for this car";
-const HINT = "Bags are free. We help with extra luggage. See what fits in each car (opens in a new tab)";
+const HINT = "Bags are free. We accommodate and help with extra luggage. See what fits in each car (opens in a new tab)";
 const cash = (c) => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
 const ROOM = Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, (/^(\d+) large plus (\d+) small bags?$/.exec(c.bags) || []).slice(1).map(Number)]));
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
@@ -132,7 +132,7 @@ async function bags(page, large, small, medium = 0) {
 }
 const openBags = (page) => page.click("#bk-xr-bags-b").then(() => page.waitForFunction(() => document.getElementById("bk-xr-bags-d").open));
 const doneBags = (page) => page.click("#bk-xr-bags-d .bk-xr__done");
-const SPRINTER_CARDS = ["sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"];
+const SPRINTER_CARDS = ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"];
 const view = async (page, card) => {
   if (/^sprinter-(luxury-jet|presidential|limo|white-limo)$/.test(card) && (await page.isVisible("#bk-sx"))) await page.click("#bk-sx");
 };
@@ -231,19 +231,20 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       first: [[2, 1, false], [3, 0, true], [2, 2, true], [1, 1, false, 1], [1, 2, true, 1], [0, 2, false, 2], [0, 3, true, 2], [0, 4, false], [0, 5, true], [1, 0, false, 1], [2, 0, true, 1]],
       sedan: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 2, false, 2], [1, 1, true, 2], [14, 14, true]],
       electric: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 1, false, 2], [1, 1, true, 2]],
-      sprinter: [[10, 2, false], [11, 0, true], [10, 3, true], [0, 12, false], [8, 4, false], [0, 13, true], [8, 2, false, 2], [10, 0, true, 1], [0, 0, false, 10], [0, 2, false, 10], [0, 0, true, 11]],
+      sprinter: [[10, 2, false], [11, 0, true], [10, 3, true], [0, 12, false], [8, 4, false], [0, 13, (seats) => seats < 13], [0, 14, (seats) => seats < 14], [1, 12, true], [8, 2, false, 2], [10, 0, true, 1], [0, 0, false, 10], [0, 2, false, 10], [0, 0, true, 11]],
     };
     for (const [k, list] of Object.entries(cases)) for (const card of k === "sprinter" ? SPRINTER_CARDS : [k]) {
       await bags(page, 0, 0);
       await quiet(page);
       await pick(page, card);
       await quiet(page);
-      for (const [large, small, want, medium = 0] of list) {
+      for (const [large, small, rule, medium = 0] of list) {
+        const want = typeof rule === "function" ? rule(VEHICLES[card].seats) : rule;
         const before = ctx.api.length;
         await bags(page, large, small, medium);
         await quiet(page);
         asked += ctx.api.length - before;
-        assert.equal(want, !fits(k, large, small, medium), `${k} ${large} ${medium} ${small} follows LUGGAGE_FITS`);
+        assert.equal(want, !fits(k === "sprinter" ? card : k, large, small, medium), `${card} ${large} ${medium} ${small} follows LUGGAGE_FITS`);
         assert.equal(await noteShown(page), want, `${k} ${large} large ${medium} medium ${small} small`);
         assert.equal((await offCards(page)).includes(card), want, `${card} ${large} large ${medium} medium ${small} small is off`);
         if (want) assert.deepEqual([await page.textContent("#bk-bagfit"), await figOf(page, card), await page.isVisible("#price"), await page.isVisible("#bk-next")], [noteFor(large, small, medium), OFF, false, false], `${k} ${large} large ${medium} medium ${small} small`);
@@ -274,13 +275,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await bags(page, 4, 0);
     await quiet(page);
     assert.deepEqual(await offCards(page), ["suv", "premium", "first", "sedan", "electric"], "4 large bags fit only the Sprinters");
-    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)), [OFF, OFF, OFF, OFF, OFF, "$450.00", "$575.00", "$650.00", "$700.00", "$750.00"]);
+    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)), [OFF, OFF, OFF, OFF, OFF, "$575.00", "$575.00", "$650.00", "$450.00", "$700.00", "$750.00"]);
     assert.deepEqual([await page.isVisible("#price"), await page.isVisible("#bk-next"), await page.isVisible("#q-too-many-bags"), (await page.textContent("#q-too-many-bags p")).trim(), await page.textContent("#bk-bar-q"), await page.textContent("#q-fix")], [false, false, true, REASONS["too-many-bags"].text, OFF, "Choose a bigger car"]);
     assert.deepEqual([(await page.textContent("#q-too-many-bags h3")).trim(), await page.isVisible("#q-body"), await page.textContent("#bk-fix"), await page.isVisible("#bk-fix")], [OFF, false, "Choose a bigger car", true], "the block names the problem, no request steps while a bigger car takes the bags, and the fix is the button by the price");
     await page.click("#q-fix");
     await quiet(page);
     await boxed(page);
-    assert.deepEqual([await page.evaluate(() => document.querySelector("[name=class]:checked").dataset.v), (await page.evaluate(() => document.getElementById("price-total").firstChild.textContent)), await page.isVisible("#bk-next")], ["sprinter-executive", cash(AIRPORT_TOTALS["sprinter-executive"].jfk), true], "the fix picks the Executive Sprinter, which holds 10 large bags");
+    assert.deepEqual([await page.evaluate(() => document.querySelector("[name=class]:checked").dataset.v), (await page.evaluate(() => document.getElementById("price-total").firstChild.textContent)), await page.isVisible("#bk-next")], ["sprinter-executive", cash(AIRPORT_TOTALS["sprinter-executive"].jfk), true], "the fix picks the Executive Luxury Sprinter, which holds 10 large bags");
     await pick(page, "suv");
     await bags(page, 3, 0);
     await quiet(page);
@@ -303,7 +304,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.equal((await page.textContent("#bk-xr-bags-v")), "2 large, 2 small");
     await quiet(page);
   });
-  await check(`BG13 ${width}: with 3 large bags every clicked car card stays under the pointer, the note shows right after a newly chosen card that is too small, a larger car hides it but keeps its space, and the next bag change lets that space go`, async () => {
+  await check(`BG13 ${width}: with 3 large bags every clicked car card stays under the pointer, the note shows right after a newly chosen card that is too small, a larger car hides it and gives its space back while the clicked card stays under the pointer, and the next bag change keeps it hidden`, async () => {
     await pick(page, "suv");
     await priced(page);
     await bags(page, 3, 0);
@@ -318,7 +319,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.equal((await noteState(page)).shown, true, "the Electric Class holds no more than First Class");
     await pickStill(page, "sprinter-luxury-jet");
     const kept = await noteState(page);
-    assert.ok(!kept.shown && kept.keep && kept.h > 0, JSON.stringify(kept));
+    assert.ok(!kept.shown && !kept.keep && kept.h === 0, JSON.stringify(kept));
     await pickStill(page, "premium");
     assert.equal((await noteState(page)).shown, false);
     await pickStill(page, "first");
@@ -331,13 +332,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await noteIs(page, { shown: false, keep: false, h: 0 });
     assert.deepEqual(page.errors, []);
   });
-  await check(`BG14 ${width}: when no car holds the bags, as with ${ROOM.sprinter[0] + 1} large bags, or ${ROOM.sprinter[0] + 1} medium bags, or ${ROOM.sprinter[0] + ROOM.sprinter[1] + 1} small bags, or ${MAX_BAGS} of each, every card is off, the note and the block say so and the status line speaks it, the request steps show and Email to reserve is the gold button, and fewer bags take it back`, async () => {
+  await check(`BG14 ${width}: when no car holds the bags, as with ${ROOM.sprinter[0] + 1} large bags, or ${ROOM.sprinter[0] + 1} medium bags, or ${ROOM.sprinter[0] + ROOM.sprinter[1] + 1} small bags and a medium one, or ${MAX_BAGS} of each, every card is off, the note and the block say so and the status line speaks it, the request steps show and Email to reserve is the gold button, and fewer bags take it back`, async () => {
     await pick(page, "sprinter-presidential");
     await quiet(page);
-    for (const [large, small, medium] of [[ROOM.sprinter[0] + 1, 0, 0], [0, 0, ROOM.sprinter[0] + 1], [0, ROOM.sprinter[0] + ROOM.sprinter[1] + 1, 0], [MAX_BAGS, MAX_BAGS, MAX_BAGS]]) {
+    for (const [large, small, medium] of [[ROOM.sprinter[0] + 1, 0, 0], [0, 0, ROOM.sprinter[0] + 1], [0, ROOM.sprinter[0] + ROOM.sprinter[1] + 1, 1], [MAX_BAGS, MAX_BAGS, MAX_BAGS]]) {
       await bags(page, large, small, medium);
       await quiet(page);
-      assert.deepEqual([await noteShown(page), await page.textContent("#bk-bagfit"), await status(page), (await offCards(page)).length], [true, NONE, NONE, 10], `${large} ${medium} ${small}`);
+      assert.deepEqual([await noteShown(page), await page.textContent("#bk-bagfit"), await status(page), (await offCards(page)).length], [true, NONE, NONE, 11], `${large} ${medium} ${small}`);
       assert.deepEqual([await page.textContent("#q-too-many-bags p"), await page.isVisible("#q-body"), await page.isVisible("#bk-fix"), await page.evaluate(() => document.getElementById("q-mail").classList.contains("btn--ghost"))], [NONE_BLOCK, true, false, false], `${large} ${medium} ${small}: with no car for the bags the block asks for the trip with the request steps and Email to reserve is the gold button`);
     }
     await bags(page, ROOM.sprinter[0], 0, 0);
@@ -442,15 +443,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
 for (const [width, height] of [[1024, 768], [1280, 800], [1366, 768]]) {
   const ctx = await context({ width, height });
-  await check(`BG12 ${width} by ${height}: the Bags row sits in the passengers and luggage card above the cars and its popover keeps each size name on its stepper row with the steppers lined up, ${width >= 1280 ? "the first four class prices stay inside the first screen and " : ""}the other prices and the 4 more Sprinters row follow below, with CLS 0 and no horizontal scroll`, async () => {
+  await check(`BG12 ${width} by ${height}: the Bags row sits in the passengers and luggage card above the cars and its popover keeps each size name on its stepper row with the steppers lined up, ${width >= 1280 ? "the first four class prices stay inside the first screen and " : ""}the other prices and all five Sprinters follow below, with CLS 0 and no horizontal scroll`, async () => {
     const page = await options(ctx);
     await page.evaluate(() => scrollTo(0, 0));
     const r = await layout(page);
     sheetRows(r, 40);
     const prices = await page.$$eval(".bk-card__price", (o) => o.filter((x) => x.checkVisibility()).map((x) => Math.round(x.getBoundingClientRect().bottom)));
-    assert.ok(prices.length === 6 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
-    const more = await page.evaluate(() => { const b = document.getElementById("bk-sx"); return [b.checkVisibility(), /^4 more Sprinters, from \$[\d,]+\.\d\d$/.test(b.textContent), Math.round(b.getBoundingClientRect().top)]; });
-    assert.ok(more[0] && more[1] && more[2] >= prices[5], `the 6 visible rows end with the Executive Sprinter, then the 4 more Sprinters row: ${JSON.stringify(more)}`);
+    assert.ok(prices.length === 11 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
+    assert.equal(await page.$("#bk-sx"), null, "no 4 more Sprinters row, the ten rows end with the five Sprinters");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0, true);
     const [value, shifts] = await cls(page);
     assert.equal(value, 0, shifts.join(" | "));
@@ -557,10 +557,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await faq.waitForLoadState("load");
     assert.equal(new URL(faq.url()).pathname + new URL(faq.url()).hash, "/faq#q-passengers-and-bags");
     const answer = (await faq.textContent("#q-passengers-and-bags .acc__body")).replace(/\s+/g, " ").trim();
-    for (const part of ["with 2 large and 1 small bag, or 1 large, 1 medium and 1 small, or 2 medium and 2 small, or 4 small.", "with 3 large and 2 small bags, or 2 large, 1 medium and 2 small, or 2 large and 2 medium, or 1 large, 3 medium and 1 small, or 4 medium and 2 small, or 6 small.", "with 10 large and 2 small bags.", "30 x 20 x 12 inches", "26 x 18 x 10", "22 x 14 x 9"]) assert.ok(answer.includes(part), `${part} in ${answer}`);
+    for (const part of ["with 2 large and 1 small bag, or 1 large, 1 medium and 1 small, or 2 medium and 2 small, or 4 small.", "with 3 large and 2 small bags, or 2 large, 1 medium and 2 small, or 2 large and 2 medium, or 1 large, 3 medium and 1 small, or 4 medium and 2 small, or 6 small.", "with 10 large and 2 small bags, or one small bag per seat, so 14 small in a 14-seat Sprinter.", "30 x 20 x 12 inches", "26 x 18 x 10", "22 x 14 x 9"]) assert.ok(answer.includes(part), `${part} in ${answer}`);
     await faq.waitForFunction(() => document.getElementById("q-passengers-and-bags").open);
     const lines = await faq.evaluate(() => [...document.querySelectorAll("#q-passengers-and-bags .acc__body > ul")].map((ul) => [...ul.children].map((li) => [li.textContent, Math.round(li.getBoundingClientRect().top), li.getBoundingClientRect().width > 0])));
-    assert.deepEqual(lines.map((list) => list.map(([text]) => text)), [["2 large and 1 small bag, or", "1 large, 1 medium and 1 small, or", "2 medium and 2 small, or", "4 small."], ["3 large and 2 small bags, or", "2 large, 1 medium and 2 small, or", "2 large and 2 medium, or", "1 large, 3 medium and 1 small, or", "4 medium and 2 small, or", "6 small."]]);
+    assert.deepEqual(lines.map((list) => list.map(([text]) => text)), [["2 large and 1 small bag, or", "1 large, 1 medium and 1 small, or", "2 medium and 2 small, or", "4 small."], ["3 large and 2 small bags, or", "2 large, 1 medium and 2 small, or", "2 large and 2 medium, or", "1 large, 3 medium and 1 small, or", "4 medium and 2 small, or", "6 small."], ["10 large and 2 small bags, or", "one small bag per seat, so 14 small in a 14-seat Sprinter."]]);
     for (const list of lines) assert.ok(list.every(([, top, shown], i) => shown && (!i || top > list[i - 1][1])), `each row on its own line: ${JSON.stringify(list)}`);
     await faq.close();
     await page.click("#bk-xr-bags-d .bk-xr__done");
@@ -586,14 +586,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(page.errors, []);
     await page.close();
   });
-  await check(`BG19 ${width}: the owner's booking, 6 passengers with 1 child seat and 2 large, 3 medium and 3 small bags, leaves only the Sprinters bookable: the SUVs say Too many bags for this car, the cars say Seats 3, the fix picks the Executive Sprinter at its JFK total plus the seat, and it pays`, async () => {
+  await check(`BG19 ${width}: the owner's booking, 6 passengers with 1 child seat and 2 large, 3 medium and 3 small bags, leaves only the Sprinters bookable: the SUVs say Too many bags for this car, the cars say Seats 3, the fix picks the Executive Luxury Sprinter at its JFK total plus the seat, and it pays`, async () => {
     const page = await open(ctx, `/book?${new URLSearchParams({ ...TRIP, passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3" })}`);
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
     await quiet(page);
     await page.evaluate(() => { const s = document.getElementById("bk-k-infant"); s.value = "1"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     await quiet(page);
     assert.deepEqual([await page.inputValue("#bk-pax"), await page.inputValue("#bk-k-infant"), ...(await counts(page)).map(([v]) => v)], ["6", "1", "2", "3", "3"]);
-    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)).then((t) => t.slice(0, 6)), [OFF, OFF, "Seats 3", "Seats 3", "Seats 3", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)]);
+    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)).then((t) => t.filter((_, i) => i < 5 || i === 8)), [OFF, OFF, "Seats 3", "Seats 3", "Seats 3", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)]);
     assert.deepEqual([await page.isVisible("#price"), await page.isVisible("#q-too-many-bags"), await page.textContent("#bk-bagfit")], [false, true, NOTE]);
     await page.click("#q-fix");
     await quiet(page);
@@ -607,7 +607,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([sent.class, sent.passengers, sent.large_bags, sent.medium_bags, sent.small_bags], ["sprinter", "6", "2", "3", "3"]);
     assert.deepEqual(page.errors, []);
   });
-  await check(`BG20 ${width}: with too many bags for the chosen car and a bigger car that takes them, Choose a bigger car is the gold button ${width < 1024 ? "in the bar and " : ""}in the panel with no Email or WhatsApp buttons, the block says Too many bags for this car with no request steps, and the fix picks the car that takes them at its total with Continue: the owner's 6 passengers go to the Executive Sprinter, First Class with 1 large and 2 medium suitcases to the Business SUV`, async () => {
+  await check(`BG20 ${width}: with too many bags for the chosen car and a bigger car that takes them, Choose a bigger car is the gold button ${width < 1024 ? "in the bar and " : ""}in the panel with no Email or WhatsApp buttons, the block says Too many bags for this car with no request steps, and the fix picks the car that takes them at its total with Continue: the owner's 6 passengers go to the Executive Luxury Sprinter, First Class with 1 large and 2 medium suitcases to the Business SUV`, async () => {
     const state = (page) => page.evaluate(() => {
       const shown = (id) => { const e = document.getElementById(id); return e.checkVisibility() && e.getBoundingClientRect().height > 0; };
       const [fix, alt] = ["bk-fix", "q-mail"].map((id) => document.getElementById(id).getBoundingClientRect());

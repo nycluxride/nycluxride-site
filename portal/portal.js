@@ -4,6 +4,7 @@
 const TZ = "America/New_York";
 const SVG = "http://www.w3.org/2000/svg";
 const STAFF_ROLES = ["owner", "dispatcher"];
+const API_MS = 20000;
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const STATUS = {
@@ -17,7 +18,7 @@ const STATUS = {
 const STEP_LABEL = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Onboard", completed: "Completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
-const CONTACT = { whatsapp: "WhatsApp", text: "Text", call: "Call", email: "Email" };
+const CONTACT = { whatsapp: "WhatsApp", text: "Text", call: "Call", email: "Email", phone: "Phone" };
 const ENDED = {
   completed: "Driver link closed after Ride Completed",
   replaced: "Old driver link stopped",
@@ -52,6 +53,7 @@ const ERRORS = {
   "driver-unavailable": "That driver is turned off.",
   "leg-completed": "This ride is already completed.",
   "leg-closed": "This ride is closed.",
+  "leg-changed": "Someone else changed this ride just now. Check it and try again.",
   "bad-leg": "This booking has no return ride.",
   self: "You cannot turn off your own access.",
   auth: "The sign in service did not answer. Try again.",
@@ -81,6 +83,10 @@ const ERRORS = {
   "code-used": "This code has been used, so it cannot be deleted. Pause it instead.",
   "code-bad": "Check the code and try again.",
   "no-change": "Nothing changed.",
+  "type-stop": "Type STOP to take the site offline.",
+  "need-password": "Enter your password.",
+  "stop-wait": "Too many tries. Wait 10 minutes and try again.",
+  "stop-failed": "Vercel did not take the site offline. The site is still online. Try again in a minute.",
 };
 
 const formats = {
@@ -515,6 +521,7 @@ async function api(op, data = {}) {
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       credentials: "same-origin",
       cache: "no-store",
+      signal: AbortSignal.timeout(API_MS),
       body: JSON.stringify({ op, ...data }),
     });
   } catch {
@@ -579,6 +586,7 @@ const stamp = (value) => (dayKey(value) === todayKey() ? time(value) : `${shortW
 function alertFor(leg) {
   const state = legState(leg);
   const now = Date.now();
+  if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `Refunded. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
   if (state === "unclosed") return "Not marked completed";
   if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
   if (state !== "assigned") return "";
@@ -834,19 +842,11 @@ function signinView({ note = "", error = "" } = {}) {
     "password-saved": ["notice notice--ok", "check", "Password saved. Sign in with your new password."],
   };
   const shown = notes[note];
-  const problem = h("p", { class: "notice notice--error", role: "alert" }, icon("alert"), h("span", {}, error));
-  const box = revealBox(problem);
-  if (error) {
-    box.hidden = false;
-    box.classList.add("is-open");
-  }
+  const problem = h("p", { class: "gate__error", id: "signin-error", role: "alert" }, icon("alert"), h("span", {}, error));
+  const lead = h("div", { class: cls("gate__lead", error && "has-error") }, h("p", { class: "muted" }, "Bookings, drivers and rides in one place."), problem);
   const say = (message) => {
-    if (message) {
-      problem.lastChild.textContent = message;
-      reveal(box, true);
-    } else if (!box.hidden) reveal(box, false, () => {
-      problem.lastChild.textContent = "";
-    });
+    problem.lastChild.textContent = message;
+    lead.classList.toggle("has-error", Boolean(message));
   };
   const email = h("input", { class: "input", id: "email", type: "email", name: "email", autocomplete: "username", inputmode: "email", autocapitalize: "none", spellcheck: "false", required: true });
   const password = h("input", { class: "input", id: "password", type: "password", name: "password", autocomplete: "current-password", required: true });
@@ -899,19 +899,22 @@ function signinView({ note = "", error = "" } = {}) {
       } catch (err) {
         await release();
         button.removeAttribute("aria-label");
-        if (err.code === "wrong-login") mark(password, passLine, errorText(err));
-        else say(errorText(err));
+        say(errorText(err));
+        if (err.code === "wrong-login") {
+          password.setAttribute("aria-invalid", "true");
+          password.setAttribute("aria-describedby", problem.id);
+        }
         password.select();
       }
     },
   },
   h("div", { class: "field" }, h("label", { class: "field__label", for: "email" }, "Email"), email, emailLine),
   h("div", { class: "field" }, h("label", { class: "field__label", for: "password" }, "Password"), h("div", { class: "pass" }, password, toggle), passLine),
-  button, box);
+  button);
   gate(h("main", { class: "gate", id: "main", tabindex: "-1" },
     h("div", { class: "gate__card" }, brand("Dispatch"),
       h("h1", {}, "Sign in"),
-      h("p", { class: "muted" }, "Bookings, drivers and rides in one place."),
+      lead,
       shown ? h("p", { class: shown[0], role: "status" }, icon(shown[1]), h("span", {}, shown[2])) : null,
       form,
       h("p", { class: "gate__foot" }, icon("lock"), "Private portal for NYC LUX RIDE staff."))), email);
@@ -1044,9 +1047,79 @@ function changePasswordSheet(returnTo) {
   const s = sheet("Change password", [h("p", { class: "muted" }, "You stay signed in here. Every other device is signed out."), form], { returnTo });
 }
 
+const RESUME_STEPS = "To turn it back on, go to vercel.com, open nycluxride-site, then Settings, General, Resume Project.";
+
+function stoppedSheet(result, returnTo) {
+  const done = h("button", { class: "btn btn--quiet", type: "button", "data-autofocus": true }, "Close");
+  const s = sheet("The site is going offline", [
+    h("p", { class: "notice notice--error", role: "status" }, icon("alert"), h("span", {}, "The website, online booking and this portal stop within a few minutes.")),
+    h("p", {}, result.resume || RESUME_STEPS),
+    result.mailed === "sent" ? h("p", { class: "small muted" }, "These steps are in your email too.") : null,
+    h("div", { class: "btn-row" }, done),
+  ], { returnTo, once: true });
+  done.addEventListener("click", () => s.close());
+}
+
+function siteStopSheet(returnTo) {
+  const password = h("input", { class: "input", id: "stop-password", type: "password", autocomplete: "current-password", autocapitalize: "none", spellcheck: "false", maxlength: "200", required: true, "data-autofocus": true });
+  const word = h("input", { class: "input", id: "stop-word", type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "10", required: true, "aria-describedby": "stop-word-hint" });
+  const button = h("button", { class: "btn btn--stop btn--block", type: "submit", disabled: true }, "Take the site offline");
+  const error = h("p", { class: "error-text", id: "stop-error", role: "alert" });
+  const ready = () => word.value.trim() === "STOP";
+  word.addEventListener("input", () => {
+    button.disabled = !ready();
+  });
+  const flag = (el, code) => {
+    error.textContent = ERRORS[code] || errorText({ code });
+    if (!el) return button.focus();
+    el.setAttribute("aria-invalid", "true");
+    el.setAttribute("aria-describedby", el === word ? "stop-word-hint stop-error" : "stop-error");
+    el.focus();
+  };
+  const field = (text, el, hint) => h("div", { class: "field" }, h("label", { class: "field__label", for: el.id }, text), el, hint ? h("span", { class: "field__hint", id: `${el.id}-hint` }, hint) : null);
+  const form = h("form", {
+    class: "pw-form", novalidate: true,
+    onsubmit: async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      password.removeAttribute("aria-invalid");
+      password.removeAttribute("aria-describedby");
+      word.removeAttribute("aria-invalid");
+      word.setAttribute("aria-describedby", "stop-word-hint");
+      if (!ready()) return flag(word, "type-stop");
+      if (!password.value) return flag(password, "need-password");
+      const release = busy(button);
+      try {
+        const result = await api("site-stop", { password: password.value, confirm: "STOP" });
+        await release({ reset: false });
+        password.value = "";
+        s.close({ silent: true });
+        stoppedSheet(result, returnTo);
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        await release();
+        button.disabled = !ready();
+        password.value = "";
+        flag(err.code === "wrong-password" ? password : err.code === "type-stop" ? word : null, err.code);
+      }
+    },
+  },
+  field("Your password", password),
+  field("Type STOP", word, "In capital letters."),
+  button, error);
+  const s = sheet("Take the site offline", [
+    h("p", {}, "This stops the whole website, online booking and this portal within a few minutes. Riders cannot book until you turn it back on."),
+    h("p", { class: "muted" }, RESUME_STEPS),
+    form,
+  ], { returnTo });
+}
+
 function accountMenu(me) {
   const item = h("button", { class: "menu__item", type: "button", role: "menuitem", tabindex: "-1" }, icon("lock"), "Change password");
-  const menu = h("div", { class: "menu", id: "account-menu", role: "menu", "aria-label": "Account", hidden: true }, item);
+  const leave = h("button", { class: "menu__item", type: "button", role: "menuitem", tabindex: "-1" }, icon("out"), "Sign out");
+  const stop = me.site_stop === true ? h("button", { class: "menu__item menu__item--stop", type: "button", role: "menuitem", tabindex: "-1" }, icon("alert"), "Take the site offline") : null;
+  const items = [item, leave, stop].filter(Boolean);
+  const menu = h("div", { class: "menu", id: "account-menu", role: "menu", "aria-label": "Account", hidden: true }, items);
   const trigger = h("button", { class: "who__btn", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", "aria-controls": "account-menu", "aria-label": `Account menu for ${me.name || me.email}` },
     h("span", { class: "who__name" }, h("b", {}, me.name || me.email), h("span", {}, me.role)),
     h("span", { class: "avatar", title: me.name || me.email, "aria-hidden": "true" }, initials(me.name || me.email)));
@@ -1074,14 +1147,25 @@ function accountMenu(me) {
     }
   });
   menu.addEventListener("keydown", (event) => {
+    const at = items.indexOf(document.activeElement);
+    const step = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
     if (event.key === "Escape") {
       event.preventDefault();
       close(true);
     } else if (event.key === "Tab") close(false);
+    else if (step !== undefined) {
+      event.preventDefault();
+      items[(step + items.length) % items.length].focus();
+    }
   });
   item.addEventListener("click", () => {
     close(true);
     changePasswordSheet(() => document.querySelector(".who__btn"));
+  });
+  leave.addEventListener("click", () => signOut(leave));
+  if (stop) stop.addEventListener("click", () => {
+    close(true);
+    siteStopSheet(() => document.querySelector(".who__btn"));
   });
   return h("span", { class: "who__menu" }, trigger, menu);
 }
@@ -1100,7 +1184,7 @@ function badge() {
   return session.open ? h("span", { class: "badge", "aria-label": `${session.open} need a driver` }, session.open) : null;
 }
 
-const who = (me) => [me.email, me.name, me.role].join(":");
+const who = (me) => [me.email, me.name, me.role, me.site_stop === true].join(":");
 let shellOf = "";
 const shellReady = () => Boolean(session.me && document.querySelector("#app > .topbar")) && shellOf === who(session.me);
 
@@ -1175,11 +1259,17 @@ async function refreshBadge() {
 }
 
 async function signOut(button) {
-  stopPolling();
   const release = button ? busy(button) : null;
   try {
     await api("signout");
-  } catch {}
+  } catch (err) {
+    if (!(err instanceof SignedOut)) {
+      if (release) await release();
+      toast(err.code === "network" ? "No connection. You are still signed in. Try again when you are online." : "Sign out did not go through. Try again.", { warn: true });
+      return;
+    }
+  }
+  stopPolling();
   if (release) await release({ reset: false });
   session.me = null;
   session.open = null;
@@ -1289,7 +1379,7 @@ function dashboardBody(board) {
   const tiles = [
     stat("Rides today", c.today, { href: "#/bookings?when=today" }),
     stat("Need a driver, next 48 hours", c.unassigned, { href: "#/bookings?when=soon&status=unassigned", tone: c.unassigned ? "warn" : "clear", note: c.unassigned ? "Assign now" : "All rides covered" }),
-    stat("On the road", c.live, { href: "#/bookings?status=live" }),
+    stat("On the road", c.live, { href: "#/bookings?when=upcoming&status=live" }),
     stat("Next 7 days", c.week, { href: "#/bookings?when=week" }),
   ];
   const earnings = board.money ? h("div", { class: "stats stats--money", "aria-label": "Payments, owner only", role: "group", "data-key": "money" },
@@ -2387,24 +2477,6 @@ function calendar(filters, hooks) {
     return null;
   }
 
-  function quickHint(panel, b, leg, drivers) {
-    const pickerEl = panel.querySelector(".assign");
-    const chooser = pickerEl && pickerEl.querySelector("select");
-    if (!chooser || panel.querySelector(".quick__hint")) return;
-    const hint = h("p", { class: "quick__hint", "aria-live": "polite" });
-    pickerEl.after(hint);
-    const show = () => {
-      const d = drivers.find((x) => x.id === chooser.value);
-      if (!d) {
-        hint.textContent = "";
-        return;
-      }
-      const clash = busyWith(d, b, leg);
-      hint.textContent = [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at))].filter(Boolean).join(". ");
-    };
-    chooser.addEventListener("change", show);
-  }
-
   function quickRide(theLeg, needs) {
     return h("div", { class: "quick__ride", "data-key": "q-ride" },
       h("span", { class: "quick__time" }, h("b", {}, clock(theLeg.starts_at)), h("span", {}, keyRelative(dayKey(theLeg.starts_at)) || day(theLeg.starts_at))),
@@ -2417,6 +2489,7 @@ function calendar(filters, hooks) {
 
   async function openQuick(leg) {
     if (quick) return;
+    cache.drivers = null;
     const waitBar = h("span", { class: "busy-bar", "aria-hidden": "true" });
     const holder = h("div", { class: "quick is-loading", "aria-busy": "true" }, quickRide(leg, leg.needs_driver), h("div", { class: "quick__wait", "data-key": "q-wait" }, waitBar));
     const slow = pending(() => waitBar.classList.add("is-on"));
@@ -2479,7 +2552,6 @@ function calendar(filters, hooks) {
         }
         for (const node of out.added) node.classList.add("row-in");
       }
-      quickHint(holder, b, theLeg, drivers);
       const target = (focus && holder.querySelector(focus)) || null;
       if (target) target.focus();
       else if (first || swapIn) (holder.querySelector(".assign select") || holder.querySelector(".leg [data-focus]") || holder.querySelector(".quick__foot a"))?.focus();
@@ -2669,6 +2741,11 @@ function calendar(filters, hooks) {
     placeStripThumb();
     placeThumb(rangeSeg);
     paintNotes();
+    if (!scrolls.get(location.hash) && !filters.q && matchMedia("(max-height:700px) and (max-width:1023px)").matches) {
+      const top = document.querySelector(".topbar");
+      const y = stripWrap.getBoundingClientRect().top - (top && getComputedStyle(top).position === "sticky" ? top.offsetHeight : 0) - 8;
+      if (y > 0) window.scrollTo({ top: y + window.scrollY, behavior: "instant" });
+    }
     prefetch();
     session.refresh = () => quiet();
     clearInterval(poll);
@@ -2747,7 +2824,17 @@ async function bookingsView(ctx, { query }) {
     watchLive(list);
   };
   const failed = (err) => [empty("Could not load bookings", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") })];
-  const ask = (offset) => api("bookings", { q: filters.q, when: filters.when, status: filters.status, offset });
+  const ask = (offset, limit = 50) => api("bookings", { q: filters.q, when: filters.when, status: filters.status, offset, limit });
+  const again = async (shown) => {
+    const first = await ask(0, Math.min(shown, 200));
+    let got = first.rows;
+    while (got.length < Math.min(shown, first.total)) {
+      const next = await ask(got.length, Math.min(shown - got.length, 200));
+      if (!next.rows.length) break;
+      got = got.concat(next.rows);
+    }
+    return { ...first, rows: got };
+  };
   const load = async ({ append = false, button = null, quiet = false } = {}) => {
     const mine = ++ticket;
     const release = button ? busy(button) : null;
@@ -2758,7 +2845,7 @@ async function bookingsView(ctx, { query }) {
     });
     try {
       const shown = rows.length;
-      const page = await ask(append ? rows.length : 0);
+      const page = append ? await ask(rows.length) : quiet && shown > 50 ? await again(shown) : await ask(0);
       if (dim) await dim();
       if (release) await release({ reset: false });
       if (mine !== ticket || !alive() || filters.view !== "list") return;
@@ -3052,7 +3139,7 @@ function linkSheet(result, { returnTo } = {}) {
     step(2, "Then send the code on its own",
       result.whatsapp_code ? wa(result.whatsapp_code, "Send code on WhatsApp") : null,
       copyButton("Copy code", code, "Code copied", { cls: result.whatsapp_code ? "btn btn--ghost" : "btn" })),
-    h("p", { class: "small muted" }, "Two messages keep the link alone from opening the ride. The code is shown once. If it gets lost, make a new link and the old one stops."),
+    h("p", { class: "small muted" }, "Send the link and the code in two separate messages. The code is shown once. If it gets lost, make a new link and the old one stops."),
   ], { returnTo });
 }
 
@@ -3108,12 +3195,7 @@ function picker(b, leg, drivers, current, onPick, onPickLink) {
   for (const d of drivers) {
     if (d.id === current) continue;
     const busy = busyWith(d, b, leg);
-    const notes = [
-      busy ? `busy ${relativeDay(busy.starts_at).toLowerCase() || day(busy.starts_at)} ${time(busy.starts_at)}` : "",
-      tlcNote(d, rideDay),
-      driverLinks() && !d.whatsapp ? "no WhatsApp" : "",
-    ];
-    select.append(h("option", { value: d.id }, [d.name, ...notes].filter(Boolean).join(", ")));
+    select.append(h("option", { value: d.id }, [d.name, busy ? `busy ${time(busy.starts_at)}` : tlcNote(d, rideDay)].filter(Boolean).join(", ")));
   }
   const both = onPickLink && driverLinks();
   const button = h("button", { class: both ? "btn btn--ghost" : "btn", type: "button", "data-focus": `leg${leg.leg}-pick` }, current ? "Change" : "Assign");
@@ -3121,6 +3203,18 @@ function picker(b, leg, drivers, current, onPick, onPickLink) {
   const send = both ? h("button", { class: "btn assign__send", type: "button", "data-focus": `leg${leg.leg}-send` }, icon("link"), current ? "Change and send link" : "Assign and send link") : null;
   if (send) send.addEventListener("click", () => onPickLink(select, send));
   return h("div", { class: "assign" }, select, button, send);
+}
+
+function pickerHint(pick, b, leg, drivers) {
+  const chooser = pick.querySelector("select");
+  if (!chooser) return null;
+  const hint = h("p", { class: "quick__hint", "aria-live": "polite" });
+  chooser.addEventListener("change", () => {
+    const d = drivers.find((x) => x.id === chooser.value);
+    const clash = d && busyWith(d, b, leg);
+    hint.textContent = d ? [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at)), driverLinks() && !d.whatsapp ? "No WhatsApp" : ""].filter(Boolean).join(". ") : "";
+  });
+  return hint;
 }
 
 function askSheet(title, text, label, onYes) {
@@ -3136,11 +3230,34 @@ function legPanel(b, leg, drivers, refresh) {
   const label = leg.leg === 2 ? "Return" : b.service === "hourly" ? "Start" : "Pickup";
   const head = h("div", { class: "leg__head" }, h("div", {}, h("span", { class: "eyebrow" }, label), h("b", {}, when(leg.starts_at))), statusChip(leg));
   const box = h("div", { class: "leg", "data-leg": leg.leg, "data-key": `leg-${leg.leg}` }, head);
+  const links = driverLinks();
+  const changed = (err) => {
+    if (err.code !== "leg-changed") throw err;
+    cache.drivers = null;
+    return () => {
+      toast(errorText(err), { warn: true });
+      refresh();
+    };
+  };
+  const takeOff = () => h("button", { class: "link link--quiet small", type: "button", onclick: () => confirmSheet("Take this driver off?", links ? "Their link stops working. You can assign someone else after." : "You can assign someone else after.", async () => {
+    try {
+      await api("unassign", { assignment: leg.assignment_id });
+    } catch (err) {
+      return changed(err);
+    }
+    cache.drivers = null;
+    return () => {
+      toast("Driver taken off");
+      refreshBadge();
+      refresh();
+    };
+  }, "Take off", true, legFocus(leg.leg)) }, "Take driver off");
   if (b.state !== "confirmed") {
-    box.append(h("p", { class: "small muted" }, "This booking was refunded. No driver is needed."));
+    const held = leg.assignment_id && !["completed", "cancelled"].includes(leg.status);
+    box.append(h("p", { class: "small muted" }, held ? `This booking was refunded. Tell ${leg.driver || "the driver"} the ride is off, then take them off.` : "This booking was refunded. No driver is needed."));
+    if (held) box.append(h("div", { class: "leg__foot" }, takeOff()));
     return box;
   }
-  const links = driverLinks();
   const error = h("p", { class: "error-text", role: "alert" });
   const run = async (button, work) => {
     error.textContent = "";
@@ -3150,7 +3267,7 @@ function legPanel(b, leg, drivers, refresh) {
     } catch (err) {
       await release({ reset: false });
       if (err instanceof SignedOut) return expired(err);
-      if (err.code === "driver-unavailable") {
+      if (err.code === "driver-unavailable" || err.code === "leg-changed") {
         cache.drivers = null;
         toast(errorText(err), { warn: true });
         return refresh({ focus: `.leg[data-leg="${leg.leg}"] select, .leg[data-leg="${leg.leg}"] [data-focus]` });
@@ -3174,7 +3291,7 @@ function legPanel(b, leg, drivers, refresh) {
     go(select, button);
   };
   const assign = checked((select, button) => run(button, async (settle) => {
-    const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value });
+    const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value, expected: leg.assignment_id || null });
     await settle();
     cache.drivers = null;
     toast(result.unchanged ? "Same driver kept" : leg.assignment_id ? "Driver changed" : "Driver assigned");
@@ -3182,7 +3299,7 @@ function legPanel(b, leg, drivers, refresh) {
     await refresh({ focus: `[data-focus="leg${leg.leg}-${links ? "link" : "next"}"]` });
   }));
   const assignLink = checked((select, button) => run(button, async (settle) => {
-    const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value });
+    const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value, expected: leg.assignment_id || null });
     cache.drivers = null;
     refreshBadge();
     let made = null;
@@ -3199,7 +3316,8 @@ function legPanel(b, leg, drivers, refresh) {
     else toast(`Driver assigned. ${errorText(failed)}`, { warn: true });
   }));
   if (!leg.assignment_id) {
-    box.append(picker(b, leg, drivers, null, assign, assignLink), h("p", { class: "small muted" }, links ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), error);
+    const pick = picker(b, leg, drivers, null, assign, assignLink);
+    box.append(pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), error);
     return box;
   }
   const state = legState(leg);
@@ -3230,7 +3348,11 @@ function legPanel(b, leg, drivers, refresh) {
     await refresh({ focus: `[data-focus="leg${leg.leg}-next"]` });
   }));
   const finish = state === "driver-off" ? null : h("button", { class: next === "completed" || state === "unclosed" ? "btn" : "btn btn--quiet", type: "button", "data-focus": `leg${leg.leg}-finish`, onclick: () => confirmSheet("Complete this ride?", links && state !== "unclosed" ? "The driver link stops working right away. The trip stays in the history." : "The trip stays in the history.", async () => {
-    await api("status", { assignment: leg.assignment_id, status: "completed" });
+    try {
+      await api("status", { assignment: leg.assignment_id, status: "completed" });
+    } catch (err) {
+      return changed(err);
+    }
     return () => {
       toast("Ride completed");
       refresh();
@@ -3239,12 +3361,13 @@ function legPanel(b, leg, drivers, refresh) {
   const stateNote = {
     "driver-off": links ? "This driver is turned off and cannot open a link. Change the driver." : "This driver is turned off. Change the driver.",
     unclosed: links ? "The driver link has ended. Complete the ride to close it." : "This ride was not marked completed. Complete it to close it.",
-  }[state];
+  }[state] || (links && leg.link_locked ? "The link is locked after 5 wrong codes. Make a new link and send it." : "");
   const linkNote = leg.link_issued_at
     ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It stops at Ride Completed, or ${when(leg.access_ends_at)} at the latest. A new link stops the old one.`
     : "Make a link, then send it to the driver on WhatsApp. It works for this ride only.";
   const warning = blocked ? "" : alertFor(leg);
-  const changeBox = revealBox(h("div", { class: "change" }, picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink)));
+  const changePick = picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink);
+  const changeBox = revealBox(h("div", { class: "change" }, changePick, pickerHint(changePick, b, leg, drivers)));
   const changeToggle = h("button", { class: "link small", type: "button", "aria-expanded": "false" }, "Change driver");
   changeToggle.addEventListener("click", () => {
     const opening = changeBox.hidden || !changeBox.classList.contains("is-open");
@@ -3252,15 +3375,6 @@ function legPanel(b, leg, drivers, refresh) {
     changeToggle.setAttribute("aria-expanded", String(opening));
     if (opening) changeBox.querySelector("select, a")?.focus({ preventScroll: true });
   });
-  const takeOff = h("button", { class: "link link--quiet small", type: "button", onclick: () => confirmSheet("Take this driver off?", links ? "Their link stops working. You can assign someone else after." : "You can assign someone else after.", async () => {
-    await api("unassign", { assignment: leg.assignment_id });
-    cache.drivers = null;
-    return () => {
-      toast("Driver taken off");
-      refreshBadge();
-      refresh();
-    };
-  }, "Take off", true, legFocus(leg.leg)) }, "Take driver off");
   box.append(...[
     warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
     linkButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, nextButton, finish)) : null,
@@ -3270,7 +3384,7 @@ function legPanel(b, leg, drivers, refresh) {
         ? h("p", { class: "link-state" }, icon(leg.link_issued_at ? "link" : "whatsapp", leg.link_issued_at ? "" : "icon--fill"), h("span", {}, linkNote))
         : h("p", { class: "small muted" }, "Mark each step here as the driver reports it."),
     error,
-    h("div", { class: "leg__foot" }, changeToggle, takeOff),
+    h("div", { class: "leg__foot" }, changeToggle, takeOff()),
     changeBox].filter(Boolean));
   return box;
 }
@@ -3288,7 +3402,7 @@ function eventRow(e, roundTrip, legOf) {
 
 function paymentCard(m) {
   if (!m) return null;
-  const lines = [["Fare", m.fare_cents], ["Tax and fees", m.tax_cents], ["Tolls", m.tolls_cents], ["Stops", m.stops_cents], ["Meet and greet", m.meet_cents], ["Child seats", m.seats_cents], ["Pets", m.dogs_cents], ["Gratuity", m.tip_cents]].filter(([, cents]) => cents);
+  const lines = [["Fare", m.fare_cents], [m.service_fee === true ? "Service fee" : "Tax and fees", m.tax_cents], ["Tolls", m.tolls_cents], ["Stops", m.stops_cents], ["Meet and greet", m.meet_cents], ["Child seats", m.seats_cents], ["Pets", m.dogs_cents], ["Gratuity", m.tip_cents]].filter(([, cents]) => cents);
   return h("section", { class: "card", "aria-labelledby": "h-pay" },
     h("div", { class: "card__head" }, h("h2", { id: "h-pay" }, "Payment"), h("span", { class: "owner-only" }, icon("lock"), "Owner only")),
     h("div", { class: "card__pad money" },
@@ -3519,7 +3633,8 @@ async function driversView(ctx, { query }) {
 }
 
 function tripRow(t) {
-  const state = t.status === "cancelled" ? "cancelled" : t.state === "refunded" ? "refunded" : t.status;
+  const unclosed = !["completed", "cancelled"].includes(t.status) && t.state !== "refunded" && Boolean(t.ends_at) && Date.parse(t.ends_at) <= Date.now();
+  const state = t.status === "cancelled" ? "cancelled" : t.state === "refunded" ? "refunded" : unclosed ? "unclosed" : t.status;
   return h("a", { class: `ride${state === "completed" ? " ride--done" : LIVE.includes(state) ? " ride--live" : ""}`, href: `#/booking/${t.booking_id}` },
     h("span", { class: "ride__time" }, h("b", {}, clock(t.starts_at)), h("span", {}, shortWhen(t.starts_at))),
     h("span", { class: "ride__route" },
@@ -3527,8 +3642,9 @@ function tripRow(t) {
       h("span", { class: "ride__line" }, h("i", { class: "dot dot--to", "aria-hidden": "true" }), h("span", {}, place(t.to) || "By the hour")),
       h("span", { class: "ride__meta" }, h("span", {}, h("b", {}, t.rider)), t.vehicle ? h("span", {}, t.vehicle) : null, h("span", { class: "num" }, `#${t.ref}${t.leg === 2 ? " return" : ""}`))),
     h("span", { class: "ride__side" },
-      state === "cancelled" ? h("span", { class: "chip chip--cancelled" }, "Reassigned")
+      state === "cancelled" ? h("span", { class: "chip chip--cancelled" }, "Taken off")
         : state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded")
+          : state === "unclosed" ? h("span", { class: "chip chip--inactive" }, "Not completed")
           : h("span", { class: `chip chip--${state}${LIVE.includes(state) ? " chip--live" : ""}` }, STATUS[state] || state)));
 }
 
@@ -3558,7 +3674,7 @@ async function driverView(ctx, { id }) {
           h("div", { class: "chips" }, d.active ? h("span", { class: "chip chip--ok" }, "Active") : h("span", { class: "chip chip--inactive" }, "Turned off"), tlcChip(d), h("span", { class: "chip num" }, `TLC ${d.tlc_license}`)))),
       h("div", { class: "btn-row" }, contactButtons(d.phone, d.whatsapp, { size: "" }), h("a", { class: "btn btn--quiet", href: `#/driver/${d.id}/edit` }, icon("edit"), "Edit"))),
     reassign,
-    h("div", { class: "stats" }, stat("Trips done", d.stats.completed), stat("Booked now", d.stats.upcoming), stat("Reassigned", d.stats.reassigned)),
+    h("div", { class: "stats" }, stat("Trips done", d.stats.completed), stat("Booked now", d.stats.upcoming), stat("Taken off", d.stats.reassigned)),
     h("div", { class: "detail section" },
       h("section", { class: "stack stack--tight", "aria-labelledby": "h-trips" }, h("div", { class: "section__head" }, h("h2", { id: "h-trips" }, "Trip history")), trips),
       h("div", { class: "detail__side" }, h("section", { class: "card", "aria-labelledby": "h-profile" },
@@ -3804,7 +3920,7 @@ const PRICE_AIRPORTS = [["jfk", "JFK"], ["lga", "LaGuardia"], ["ewr", "Newark"],
 const PRICE_LIVE = "Prices are live. Quotes and the rates page update within a minute.";
 const shortMoney = (cents) => money(cents).replace(/\.00$/, "");
 const bookOf = (rows) => Object.fromEntries(rows.map((row) => [row.key, row.value]));
-const nameOf = (row) => (row.group === "hour" ? row.label.replace(/ by the hour$/, "") : row.label.split(", ")[0]);
+const nameOf = (row) => (row.group === "hour" ? row.label.replace(/ by the hour$/, "") : row.label.replace(/, [^,]+ and (Manhattan|New York City)$/, ""));
 
 function priceValue(row, value) {
   if (row.group === "hour") return value === null ? `Automatic, ${shortMoney(row.rate)} an hour` : `${shortMoney(value)} an hour`;
@@ -3868,6 +3984,7 @@ function reviewSheet(plan, publish, returnTo) {
   const rows = plan.rows.map((r) => h("li", { class: "review", "data-key": `review-${r.key}` },
     h("b", {}, r.label),
     h("span", {}, `Now ${r.old_text}. New ${r.new_text}.`),
+    r.hours ? h("span", { class: "small muted" }, `${r.hours} hours ${money(r.figure[0])} to ${money(r.figure[1])}.`) : null,
     r.again ? h("span", { class: "small muted" }, `${r.again}.`) : null,
     r.warnings.map((text) => h("span", { class: "review__warn" }, icon("alert"), text))));
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Publish prices");
@@ -3998,7 +4115,7 @@ async function pricesView(ctx) {
     const undo = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `undo-${item.id}` }, "Undo this change");
     undo.addEventListener("click", () => plan(undo, "undo", { id: item.id }, () => api("prices-undo", { base: data.version, id: item.id })));
     return h("li", { class: "history", "data-key": `history-${item.id}` },
-      h("div", { class: "history__head" }, h("b", {}, item.actor_name || "Owner"), h("span", { class: "small muted" }, when(item.at)), item.kind === "undo" ? h("span", { class: "chip" }, "Undo") : item.kind === "reset" ? h("span", { class: "chip" }, "Reset") : null),
+      h("div", { class: "history__head" }, h("b", {}, item.actor_name || "Owner"), h("span", { class: "small muted" }, when(item.at)), item.kind === "undo" ? h("span", { class: "chip" }, "Undone") : item.kind === "reset" ? h("span", { class: "chip" }, "Reset") : null),
       h("ul", { class: "history__lines", role: "list" }, item.lines.map((line) => h("li", {}, line))),
       data.live ? undo : null);
   };
@@ -4110,16 +4227,16 @@ function codeSheet(code, onSaved, returnTo) {
   codeInput.setAttribute("aria-describedby", "c-code-hint");
   const kinds = [["percent", "Percent"], ["amount", "Dollar amount"]].map(([value, name]) => h("label", { class: "check" }, h("input", { type: "radio", name: "c-kind", value, checked: c.kind === value }), name));
   const amount = text("c-amount", c.kind === "percent" ? c.percent : c.amount_cents === null ? "" : c.amount_cents / 100, { inputmode: "numeric", class: "input num" });
-  const unit = (kind) => (kind === "percent" ? "Discount in percent" : "Discount in dollars");
+  const unit = (kind) => (kind === "percent" ? "Percent off" : "Dollars off");
   fields.discount = codeField("c-amount", unit(c.kind), amount, "A code never takes more than half off the ride price.");
   const unitLabel = fields.discount.node.querySelector(".field__label");
+  fields.discount.node = h("fieldset", { class: "field code-kind" }, h("legend", { class: "field__label" }, "Discount"), h("div", { class: "pills-row" }, kinds), fields.discount.node);
   for (const radio of kinds.map((label) => label.querySelector("input"))) {
     radio.addEventListener("change", () => {
       unitLabel.textContent = unit(radio.value);
       amount.value = "";
     });
   }
-  fields.discount.node.insertBefore(h("div", { class: "pills-row", role: "radiogroup", "aria-label": "Kind of discount" }, kinds), amount);
   fields.ends_on = codeField("c-ends", "Last day to book", text("c-ends", c.ends_on, { type: "date" }), "Optional. Leave it empty for no last day. New York time.");
   fields.max_uses = codeField("c-uses", "Total uses", text("c-uses", c.max_uses, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
   fields.max_per_customer = codeField("c-each", "Uses per customer", text("c-each", c.max_per_customer, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
@@ -4273,7 +4390,7 @@ async function codesView(ctx) {
     });
     const edit = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": `edit-${c.code}` }, "Edit");
     edit.addEventListener("click", () => codeSheet(c, (saved) => after(`${saved.code} saved. It applies to new bookings.`, `edit-${saved.code}`), () => main.querySelector(`[data-focus="edit-${c.code}"]`)));
-    const remove = c.locked ? null : h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `delete-${c.code}` }, "Delete");
+    const remove = c.locked ? null : h("button", { class: "btn btn--quiet btn--sm code-card__delete", type: "button", "data-focus": `delete-${c.code}` }, "Delete");
     if (remove) remove.addEventListener("click", () => codeConfirm(`Delete ${c.code}?`, "Nobody has used it. Its history stays.", "Delete code", async () => {
       await api("code-delete", { id: c.id, version: c.version });
       after(`${c.code} deleted.`);
@@ -4283,7 +4400,7 @@ async function codesView(ctx) {
       h("p", { class: "code-card__line" }, [c.max_uses === null ? `Used ${c.used}` : `Used ${c.used} of ${c.max_uses}`, c.ends_on ? `Ends ${codeDay.format(new Date(`${c.ends_on}T12:00:00Z`))}` : ""].filter(Boolean).join(". ")),
       h("p", { class: "code-card__line muted" }, coverText(c)),
       c.note ? h("p", { class: "code-card__line small muted" }, c.note) : null,
-      h("div", { class: "btn-row" }, pause, edit, remove, h("a", { class: "btn btn--quiet btn--sm", href: `#/prices/codes/${c.id}` }, "Usage")));
+      h("div", { class: "btn-row" }, edit, h("a", { class: "btn btn--quiet btn--sm", href: `#/prices/codes/${c.id}` }, "Usage"), pause, remove));
   };
   const filterSeg = h("div", { class: "seg seg--range seg--codes", role: "group", "aria-label": "Show codes" },
     [["on", "On now"], ["all", "All codes"]].map(([value, text]) => h("button", { type: "button", "aria-pressed": String(filter === value), "data-value": value, onclick: () => {
@@ -4519,6 +4636,7 @@ function start(options = {}) {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && session.refresh) session.refresh();
     });
+    window.addEventListener("online", () => offline(false));
     start.bound = true;
   }
   render(options);

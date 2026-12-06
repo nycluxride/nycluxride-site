@@ -70,9 +70,9 @@ const allIn = (key, tenths) => {
   return rate.start + Math.round((rate.near * (Math.min(tenths, 400) - 20) + rate.far * Math.max(tenths - 400, 0)) / 10);
 };
 const TRIPS = [
-  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [853280, 1046227, 1192025, 1288941, 1336973]],
-  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [925063, 1135544, 1294577, 1400303, 1452721]],
-  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1332435], ["premium", 1542680], ["first", 1827490], ["sedan", 1259770], ["electric", null], ["sprinter", 2939674]], [2939674, 3608830, 4114421, 4450561, 4617251]],
+  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [1046227, 1046227, 1192025, 853280, 1288941, 1336973]],
+  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [1135544, 1135544, 1294577, 925063, 1400303, 1452721]],
+  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1332435], ["premium", 1542680], ["first", 1827490], ["sedan", 1259770], ["electric", null], ["sprinter", 2939674]], [3608830, 3608830, 4114421, 2939674, 4450561, 4617251]],
 ];
 
 await test("DISTANCE_LIMITS and CANADA_CLASSES are gone, the long-trip and canada-class requests are gone, CANADA_SWAP_CLASSES is First Class, Electric Class and the Sprinters, and DRIVE_HOURS_FROM is the 120 minutes from which a drive reads in hours", () => {

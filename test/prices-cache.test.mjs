@@ -319,7 +319,7 @@ await test("P10: a save on one instance shows there at once and on another insta
   db.mode = "ok";
 });
 
-await test("P11: prices-pull writes the snapshot only for source database with a valid book, keeps the file on 404 and while prices are off on the site, and stops with a message on any other failure", async () => {
+await test("P11: prices-pull writes the snapshot only for source database with a valid book after an owner save, keeps the file on 404, while prices are off on the site and at database version 0, and stops with a message on any other failure", async () => {
   const { pull } = await import("../scripts/prices-pull.mjs");
   globalThis.fetch = realFetch;
   const answers = [];
@@ -344,6 +344,9 @@ await test("P11: prices-pull writes the snapshot only for source database with a
     assert.equal(readFileSync(file, "utf8"), zero);
     answers.push(json({ version: 0, source: "defaults", book: P.FACTORY_BOOK }));
     assert.deepEqual(await pull({ origin, file: target }), { ok: true, kept: true, message: "prices snapshot kept" }, "with prices off on the site the pull keeps the snapshot");
+    assert.equal(readFileSync(file, "utf8"), zero);
+    answers.push(json({ version: 0, source: "database", book: P.FACTORY_BOOK }));
+    assert.deepEqual(await pull({ origin, file: target }), { ok: true, kept: true, message: "prices snapshot kept" }, "with no owner save yet the database answers version 0 and the pull keeps the snapshot");
     assert.equal(readFileSync(file, "utf8"), zero);
     const book = edited({ "air.sedan.ewr": 18000 });
     answers.push(json({ version: 12, source: "database", book }));

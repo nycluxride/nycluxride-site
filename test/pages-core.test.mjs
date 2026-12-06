@@ -33,7 +33,7 @@ function check(name, fn) {
 const CARDS = [
   ["/services#airport-transfers", "Airport transfers", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book. Tolls, airport fees and the service fee are included.", "gmc-denali", 1448, 1086, "Black GMC Denali in a stone lobby"],
   ["/chauffeur-service-nyc", "Chauffeur service", "The same car and chauffeur for meetings, events, shopping or a day of stops, with a 3-hour minimum, or 4 hours in a Sprinter.", "bmw-7-series", 1607, 979, "Dark gray BMW 7 Series outside a stone building at night"],
-  ["/limousine-service-nyc", "Limo service", "Five kinds of Sprinter for up to 14 passengers, with 10 large and 2 small bags.", "sprinter-jet", 1236, 650, "Inside a Luxury Sprinter: two leather captain's chairs facing a screen"],
+  ["/limousine-service-nyc", "Limo service", "Six kinds of Sprinter for up to 14 passengers, with 10 large and 2 small bags.", "sprinter-jet", 1236, 650, "Inside a Luxury Sprinter: two leather captain's chairs facing a screen"],
   ["/services#corporate", "Corporate accounts", "Monthly billing and priority scheduling for your company.", "lincoln-navigator", 1536, 1024, "Black Lincoln Navigator in a showroom"],
 ];
 const LUX = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((n) => /^lux\..+\.css$/.test(n))), "utf8");
@@ -163,13 +163,13 @@ const BY_HOUR = KEYS.filter((k) => k !== "sprinter");
 }
 
 const HERO_C = {
-  "rates.html": { img: "/fleet/page-rates-900.webp", gold: "rates", eyebrow: "Rates", btns: ["Book a car", "Call +1 (646) 775-0556", "Book on WhatsApp"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Rates</li></ol></nav>', preload: false },
+  "rates.html": { img: "/fleet/page-rates-900.webp", gold: "rates", eyebrow: "Rates", btns: ["Book a car", "Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Rates</li></ol></nav>', preload: false },
   "fleet.html": { img: "/fleet/page-fleet-900.webp", gold: "six classes", eyebrow: "Fleet", btns: null, after: ["You book a class. We confirm your car in writing before your ride.", `Child, infant and booster seats are $${CHILD_SEAT_CENTS / 100} per seat, charged at booking. Count children and infants as passengers when you choose a class.`], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Fleet</li></ol></nav>', preload: true },
   "about.html": { img: "/fleet/page-about-900.webp", gold: "NYC\u00a0LUX\u00a0RIDE", eyebrow: "Chauffeur and black car service in New York City", btns: null, crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">About</li></ol></nav>', preload: true },
-  "contact.html": { img: "/fleet/page-contact-900.webp", gold: "NYC\u00a0LUX\u00a0RIDE", eyebrow: "Reservations and inquiries", btns: ["Call +1 (646) 775-0556", "Book on WhatsApp"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Contact</li></ol></nav>', preload: true },
+  "contact.html": { img: "/fleet/page-contact-900.webp", gold: "NYC\u00a0LUX\u00a0RIDE", eyebrow: "Reservations and inquiries", btns: ["Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Contact</li></ol></nav>', preload: true },
   "faq.html": { img: "/fleet/page-faq-900.webp", gold: "questions", eyebrow: "Support", btns: null, crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">FAQ</li></ol></nav>', preload: true },
-  "schedule.html": { img: "/fleet/page-schedule-900.webp", gold: "chauffeur", eyebrow: "Reservations", btns: ["Book a car", "Call +1 (646) 775-0556", "Book on WhatsApp"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Schedule a chauffeur</li></ol></nav>', preload: true },
-  "corporate-car-service-nyc.html": { img: "/fleet/page-financial-district-900.webp", gold: "New\u00a0York City", eyebrow: "Corporate travel", btns: ["Book a car", "Call +1 (646) 775-0556", "Book on WhatsApp"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li aria-current="page">Corporate car service</li></ol></nav>', preload: true },
+  "schedule.html": { img: "/fleet/page-schedule-900.webp", gold: "chauffeur", eyebrow: "Reservations", btns: ["Book a car", "Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Schedule a chauffeur</li></ol></nav>', preload: true },
+  "corporate-car-service-nyc.html": { img: "/fleet/page-financial-district-900.webp", gold: "New\u00a0York City", eyebrow: "Corporate travel", btns: ["Book a car", "Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li><a href="/services">Services</a></li><li aria-current="page">Corporate car service</li></ol></nav>', preload: true },
 };
 
 for (const [file, want] of Object.entries(HERO_C)) {
@@ -247,7 +247,7 @@ check("fleet.html: the class jump list of #fleet-all is tabs, one per class in c
   const ul = doc.querySelector('#fleet-all nav[aria-label="Vehicle classes"] > ul');
   assert.equal(ul.className, "jumps jumps--tabs");
   assert.deepEqual([...ul.querySelectorAll("a")].map((a) => [a.getAttribute("href"), norm(a.textContent)]), [["#fleet-all", "All vehicles"], ["#business-suv", "Business SUV"], ["#business-premium-suv", "Business Premium SUV"], ["#first-class", "First Class"], ["#executive-sedan", "Executive Sedan"], ["#electric-class", "Electric Class"], ["#luxury-sprinter", "Luxury Sprinter"]]);
-  assert.deepEqual([...doc.querySelectorAll(".fleet-set")].map((set) => [set.id, set.querySelectorAll(".fleet-card").length]), [["business-suv", 3], ["business-premium-suv", 1], ["first-class", 2], ["executive-sedan", 1], ["electric-class", 1], ["luxury-sprinter", 5]]);
+  assert.deepEqual([...doc.querySelectorAll(".fleet-set")].map((set) => [set.id, set.querySelectorAll(".fleet-card").length]), [["business-suv", 3], ["business-premium-suv", 1], ["first-class", 2], ["executive-sedan", 1], ["electric-class", 1], ["luxury-sprinter", 6], ["coach-bus", 0]], "the quote-only Coach bus entry follows the Sprinters");
   assert.deepEqual([...doc.querySelectorAll("#executive-sedan .fleet-card__name, #electric-class .fleet-card__name")].map((h) => norm(h.textContent)), ["Mercedes-Benz E-Class or similar", "Cadillac Lyriq or similar"]);
   assert.deepEqual([...doc.querySelectorAll("#executive-sedan figcaption.slate, #electric-class figcaption.slate")].map((f) => norm(f.textContent)), ["E-Class Executive Sedan", "Lyriq Electric Class"]);
   for (const file of ["fleet.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html"]) {
@@ -309,7 +309,7 @@ for (const [file, fields] of Object.entries(FORMS)) {
     const ol = main.querySelector("ol.next");
     assert.equal(ol.getAttribute("role"), "list");
     assert.deepEqual([...ol.children].map((li) => [li.children[0].tagName, norm(li.children[0].textContent), li.children[1].tagName, norm(li.children[1].textContent)]), [
-      ["B", "Send the trip", "SPAN", "Book online, call or message us on WhatsApp."],
+      ["B", "Send the trip", "SPAN", "Send it with the form below, or WhatsApp or call us."],
       ["B", "We confirm in writing", "SPAN", "We confirm the car, the chauffeur and the fare in writing."],
       ["B", "Pay on Stripe", "SPAN", "Pay online when you book, or by a payment link we send you."],
       ["B", "On the day", "SPAN", "We track your flight and move the pickup if it lands early or late."],
@@ -561,11 +561,11 @@ check("sitemap.xml: no post's lastmod is before its dateModified, and every post
 {
   const doc = load("rates.html");
   const rows = (sel) => [...doc.querySelectorAll(sel)];
-  check("rates.html: each airport row ends with Book in its LaGuardia cell, the Luxury Sprinter too, each hourly row with Book by the hour in its Three hours or Four hours cell, never in the th (C-06, F42)", () => {
-    assert.deepEqual(rows("#airport-rates tbody tr").map((tr) => tr.lastElementChild.querySelector("a").outerHTML), KEYS.map((k) => `<a class="lnk lnk--row" href="/book?class=${k}">Book<span class="sr-only"> ${/^[AEIOU]/.test(CLASSES[k].name) ? "an" : "a"} ${CLASSES[k].name.replace("&", "&amp;")}${k === "electric" ? " car" : ""}</span></a>`));
+  check("rates.html: each airport row header ends with Book, the Luxury Sprinter too, each hourly row with Book by the hour in its Three hours or Four hours cell, other tables never in the th (C-06, F42)", () => {
+    assert.deepEqual(rows("#airport-rates tbody tr").map((tr) => tr.querySelector("th").lastElementChild.outerHTML), KEYS.map((k) => `<a class="lnk lnk--row" href="/book?class=${k}">Book<span class="sr-only"> ${/^[AEIOU]/.test(CLASSES[k].name) ? "an" : "a"} ${CLASSES[k].name.replace("&", "&amp;")}${k === "electric" ? " car" : ""}</span></a>`));
     assert.deepEqual(rows("#hourly tbody tr").map((tr) => tr.lastElementChild.querySelector("a").outerHTML), [...BY_HOUR.map((k) => `<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=3&amp;class=${k}">Book by the hour<span class="sr-only">, ${CLASSES[k].name.replace("&", "&amp;")}</span></a>`), ...SPRINTERS.map((v) => `<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=${v.minHours}&amp;class=sprinter&amp;sprinter=${SPRINTER_KEY.get(v)}">Book by the hour<span class="sr-only">, ${v.name}</span></a>`)]);
     assert.deepEqual(rows("#sprinter-airport tbody tr").map((tr) => tr.lastElementChild.querySelector("a").outerHTML), [...SPRINTER_KEY].map(([v, k]) => `<a class="lnk lnk--row" href="/book?class=sprinter&amp;sprinter=${k}">Book<span class="sr-only"> ${/^[AEIOU]/.test(v.name) ? "an" : "a"} ${v.name}</span></a>`));
-    assert.equal(doc.querySelectorAll(".rate-table th a, .rate-table td:not(:last-child) a.lnk--row").length, 0);
+    assert.equal(doc.querySelectorAll(".rate-table:not(#airport-rates) th a, #airport-rates td a, .rate-table td:not(:last-child) a.lnk--row").length, 0);
   });
   check("rates.html: Who is traveling? chips right before the airport table, data-seats and the two fit spans in each row header after the class name (C-23)", () => {
     const f = doc.querySelector("fieldset.fits");
@@ -586,7 +586,7 @@ check("sitemap.xml: no post's lastmod is before its dateModified, and every post
   });
   check("rates.html: the closing card ends with Book a car, WhatsApp, then the reviews link (C-21, F13)", () => {
     const close = doc.querySelector("main .section--close");
-    assert.deepEqual([...close.querySelectorAll("a:not([href^='tel:'])")].map((a) => norm(a.textContent)), ["Book a car", "Book on WhatsApp", "Read the reviews on Google Maps (opens in a new tab)"]);
+    assert.deepEqual([...close.querySelectorAll("a:not([href^='tel:'])")].map((a) => norm(a.textContent)), ["Book a car", "WhatsApp us", "Read the reviews on Google Maps (opens in a new tab)"]);
     assert.equal(close.querySelector("p.btn-row").nextElementSibling.outerHTML, REVIEWS);
   });
 }
@@ -595,8 +595,8 @@ check("sitemap.xml: no post's lastmod is before its dateModified, and every post
   const cards = [...doc.querySelectorAll("article.fleet-card")];
   const SET = { "business-suv": "suv", "business-premium-suv": "premium", "first-class": "first", "executive-sedan": "sedan", "electric-class": "electric", "luxury-sprinter": "sprinter" };
   const vehicleOf = (c) => SPRINTERS.find((v) => v.name === norm(c.querySelector("h3.fleet-card__name").textContent));
-  check("fleet.html: the 13 rate links point at the airport row of their class, or the Sprinter's own row on rates.html, the 13 Book a car links carry ?class=, the Sprinter ones their Sprinter too, text and aria-label kept (C-05, C-06)", () => {
-    assert.equal(cards.length, 13);
+  check("fleet.html: the 14 rate links point at the airport row of their class, or the Sprinter's own row on rates.html, the 14 Book a car links carry ?class=, the Sprinter ones their Sprinter too, text and aria-label kept (C-05, C-06)", () => {
+    assert.equal(cards.length, 14);
     assert.deepEqual(cards.filter(vehicleOf).map((c) => SPRINTER_KEY.get(vehicleOf(c))), [...SPRINTER_KEY.values()]);
     for (const c of cards) {
       const k = SET[c.closest(".fleet-set").id];
