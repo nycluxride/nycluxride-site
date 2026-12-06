@@ -18,14 +18,16 @@ async function test(name, fn) {
 const codes = (book) => checkBook(book).map((p) => `${p.key} ${p.code}`);
 const with_ = (changes) => ({ ...factoryBook(), ...changes });
 
-await test("the book has 57 keys: 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, and no December 10 switch", () => {
-  assert.equal(KEYS.length, 57);
+await test("the book has 113 keys: the first 57 are 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, then the 56 new ones, and no December 10 switch", () => {
+  assert.equal(KEYS.length, 113);
   const count = (group) => KEYS.filter((k) => k.group === group).length;
   assert.deepEqual([count("air"), count("nyc"), count("hour")], [16, 28, 13]);
-  assert.deepEqual([...new Set(KEYS.map((k) => k.group))], ["air", "nyc", "hour"]);
+  assert.deepEqual(KEYS.slice(0, 57).map((k) => k.group), [...Array(16).fill("air"), ...Array(28).fill("nyc"), ...Array(13).fill("hour")]);
+  assert.deepEqual([...new Set(KEYS.map((k) => k.group))], ["air", "nyc", "hour", "long", "trip", "pair", "route", "extra", "hours", "rule"]);
+  assert.deepEqual([count("long"), count("trip"), count("pair"), count("route"), count("extra"), count("hours"), count("rule")], [7, 4, 11, 21, 6, 2, 5]);
   assert.equal(KEYS.filter((k) => k.group === "nyc" && k.rate === "electric").length, 4);
   assert.deepEqual(KEYS.filter((k) => k.group === "hour").map((k) => k.vehicle), Object.keys(RATES.VEHICLES));
-  assert.deepEqual(new Set(KEY_NAMES).size, 57);
+  assert.deepEqual(new Set(KEY_NAMES).size, 113);
   assert.equal(KEY_NAMES.includes("owner_peak"), false);
   for (const spec of KEYS) assert.ok(Number.isInteger(spec.min) && Number.isInteger(spec.max) && spec.min < spec.max, spec.key);
 });
@@ -43,7 +45,16 @@ await test("the factory book is today's constants: the owner's six airport numbe
 
 await test("G4: tablesOf(factoryBook()) deep-equals the constants with the Business SUV $185 at JFK moved into OWNER_FLATS, and checkBook(factoryBook()) is empty", () => {
   const made = tablesOf(factoryBook());
-  const moved = structuredClone({ OWNER_FLATS: RATES.OWNER_FLATS, FLAT_KEEP: RATES.FLAT_KEEP, AIRPORT_TOTALS: RATES.AIRPORT_TOTALS, AIRPORT_FARES: RATES.AIRPORT_FARES, VEHICLES: RATES.VEHICLES, TRUE_NORTH_HOURLY: RATES.TRUE_NORTH_HOURLY });
+  const moved = structuredClone({
+    OWNER_FLATS: RATES.OWNER_FLATS, FLAT_KEEP: RATES.FLAT_KEEP, AIRPORT_TOTALS: RATES.AIRPORT_TOTALS, AIRPORT_FARES: RATES.AIRPORT_FARES, VEHICLES: RATES.VEHICLES, TRUE_NORTH_HOURLY: RATES.TRUE_NORTH_HOURLY,
+    DISTANCE_RATES: RATES.DISTANCE_RATES, LONG_RATES: RATES.LONG_RATES, ALL_IN_RATES: RATES.ALL_IN_RATES, AIRPORT_PAIRS: RATES.AIRPORT_PAIRS, ROUTE_CAPS: RATES.ROUTE_CAPS,
+    EXTRAS: { seat: RATES.CHILD_SEAT_CENTS, "dog-small": RATES.SMALL_DOG_CENTS, "dog-large": RATES.LARGE_DOG_CENTS, stop: RATES.STOP_FEE_CENTS, meet: RATES.MEET_AND_GREET, "meet-sprinter": RATES.MEET_AND_GREET_SPRINTER },
+    NORTH: { on: true, less: RATES.TRUE_NORTH_LESS_CENTS, credit: RATES.HOURLY_CREDIT_CENTS },
+    HAMPTONS: { allIn: RATES.ALL_IN_HAMPTONS_FACTOR, long: RATES.HAMPTONS_FACTOR },
+    FEE_PERCENT: RATES.FEE_PERCENT,
+    DISTANCE_SCALE: {},
+    ALL_IN_SCALE: {},
+  });
   moved.OWNER_FLATS.suv.jfk = RATES.AIRPORT_TOTALS.suv.jfk;
   assert.deepEqual(made, moved);
   assert.deepEqual({ ...FACTORY, OWNER_FLATS: moved.OWNER_FLATS }, moved);
@@ -75,12 +86,13 @@ await test("P1: checkBook refuses an unknown key, a missing key, a string, a flo
 });
 
 await test("P1: every price accepts both ends of its bounds and refuses one cent outside each end, with 50% to 200% of the factory price inside the absolute limits", () => {
-  const absolute = { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000] };
+  const absolute = { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000], long: [20000, 1000000], trip: [20000, 500000], route: [9000, 1000000], extra: [500, 20000], hours: [3, 8], "north-less": [0, 5000], hamptons: [100000, 160000], "hamptons-long": [100000, 160000], fee: [500, 2000], north: [0, 1] };
+  const sprinter = (key) => Object.hasOwn(RATES.VEHICLES, key) && RATES.VEHICLES[key].cls === "sprinter";
   for (const spec of KEYS) {
-    const limits = spec.group === "air" ? absolute.air : spec.group === "nyc" ? (spec.rate === "electric" ? absolute.electric : absolute.sprinter) : RATES.VEHICLES[spec.vehicle].cls === "sprinter" ? absolute.van : absolute.car;
+    const limits = spec.group === "air" ? absolute.air : spec.group === "nyc" ? (spec.rate === "electric" ? absolute.electric : absolute.sprinter) : spec.group === "hour" ? (RATES.VEHICLES[spec.vehicle].cls === "sprinter" ? absolute.van : absolute.car) : spec.group === "pair" ? (sprinter(spec.rate) ? absolute.sprinter : absolute.air) : spec.group === "rule" ? absolute[spec.rule] : absolute[spec.group];
     assert.deepEqual(spec.absolute, limits, spec.key);
-    assert.equal(spec.min, Math.max(limits[0], Math.ceil(spec.reference / 2)), spec.key);
-    assert.equal(spec.max, Math.min(limits[1], spec.reference * 2), spec.key);
+    assert.equal(spec.min, spec.key === "rule.north" ? 0 : Math.max(limits[0], Math.ceil(spec.reference / 2)), spec.key);
+    assert.equal(spec.max, spec.key === "rule.north" ? 1 : Math.min(limits[1], spec.reference * 2), spec.key);
     assert.deepEqual(codes(with_({ [spec.key]: spec.min })), [], `${spec.key} at ${spec.min}`);
     assert.deepEqual(codes(with_({ [spec.key]: spec.max })), [], `${spec.key} at ${spec.max}`);
     assert.deepEqual(codes(with_({ [spec.key]: spec.min - 1 })), [`${spec.key} bounds`], spec.key);

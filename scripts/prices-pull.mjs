@@ -1,6 +1,7 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { checkBook, fillBook } from "../api/_prices.mjs";
+import { checkBook, fillBook, FACTORY_BOOK } from "../api/_prices.mjs";
+import { copyPages } from "./prices-copy.mjs";
 
 export const ORIGIN = "https://www.nycluxride.com";
 export const SNAPSHOT_FILE = new URL("../api/_prices-snapshot.mjs", import.meta.url);
@@ -30,8 +31,21 @@ export async function pull({ origin = ORIGIN, file = SNAPSHOT_FILE } = {}) {
   return { ok: true, version: body.version, message: `prices snapshot written, version ${body.version}` };
 }
 
+export function snapshotBook(file = SNAPSHOT_FILE) {
+  const data = JSON.parse(readFileSync(file, "utf8").replace(/^export const SNAPSHOT = /, "").replace(/;\n$/, ""));
+  return data.book === null ? FACTORY_BOOK : fillBook(data.book);
+}
+
+export async function release({ origin = ORIGIN, file = SNAPSHOT_FILE, root } = {}) {
+  const result = await pull({ origin, file });
+  if (!result.ok) return result;
+  const copied = copyPages(snapshotBook(file), root ? { root } : {});
+  return { ...result, ok: copied.ok, message: `${result.message}. ${copied.message}` };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const result = await pull({ origin: process.argv[2] || ORIGIN });
-  console.log(result.message);
-  process.exit(result.ok ? 0 : 1);
+  const checked = result.ok ? copyPages(snapshotBook(), { write: false }) : { ok: false, message: "" };
+  console.log(result.ok ? `${result.message}. ${checked.ok ? "page prices are written at the build" : checked.message}` : result.message);
+  process.exit(checked.ok ? 0 : 1);
 }

@@ -32,18 +32,18 @@ console.error = (...args) => {
   if (!/^(route-tolls|prices-)/.test(String(args[0]))) quiet(...args);
 };
 
-const OLD = await import("/Users/alghuman/nycluxride-work/bx210/site/api/book.mjs");
-const OLD_MAIL = await import("/Users/alghuman/nycluxride-work/bx210/site/api/_mail.mjs");
-const OLD_TRIP = await import("/Users/alghuman/nycluxride-work/bx210/site/api/_trip.mjs");
+const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/book.mjs");
+const OLD_MAIL = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_mail.mjs");
+const OLD_TRIP = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_trip.mjs");
 const NEW_MAIL = await import("../api/_mail.mjs");
 const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
-const OLD_RATES = await import("/Users/alghuman/nycluxride-work/bx210/site/api/_rates.mjs");
+const OLD_RATES = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_rates.mjs");
 const NEW_RATES = await import("../api/_rates.mjs");
 const NAMES = Object.fromEntries(Object.keys(OLD_RATES.VEHICLES).filter((key) => OLD_RATES.VEHICLES[key].name && OLD_RATES.VEHICLES[key].name !== NEW_RATES.VEHICLES[key].name).map((key) => [OLD_RATES.VEHICLES[key].name, NEW_RATES.VEHICLES[key].name]));
 const OLD_NAME = new RegExp(Object.keys(NAMES).sort((a, b) => b.length - a.length).join("|"), "g");
-const renamed = (value) => JSON.parse(JSON.stringify(value).replace(OLD_NAME, (name) => NAMES[name]));
+const renamed = (value) => (Object.keys(NAMES).length ? JSON.parse(JSON.stringify(value).replace(OLD_NAME, (name) => NAMES[name])) : value);
 const { MEET_AND_GREET, MEET_AND_GREET_SPRINTER } = await import("../api/_rates.mjs");
 const UP = MEET_AND_GREET_SPRINTER - MEET_AND_GREET;
 const liftMeta = (meta) => ({ ...meta, meet_cents: String(MEET_AND_GREET_SPRINTER), total_cents: String(Number(meta.total_cents) + UP) });
@@ -154,8 +154,10 @@ await test("T1: for the factory book, the edge books and 200 random valid books,
     const rows = i < 1 + EDGE.length ? GRID : [GRID[(i * 7) % GRID.length], GRID[(i * 11 + 3) % GRID.length], GRID.at(-1 - (i % 4))];
     for (const row of rows) {
       const totals = [];
+      const least = row.trip_type === "hour" ? book[row.class === "sprinter" ? "hours.sprinter" : "hours.car"] : 0;
+      const fitted = Number(row.hours) < least ? { ...row, hours: String(least) } : row;
       for (const date of i < 1 + EDGE.length ? DATES : [DATES[i % DATES.length], DATES[(i + 2) % DATES.length]]) {
-        const result = await pay(NEW, onDate(row, date));
+        const result = await pay(NEW, onDate(fitted, date));
         assert.equal(result.answer.kind, "pay", `book ${i} ${date} ${JSON.stringify(row)} ${JSON.stringify(result.answer).slice(0, 200)}`);
         checkSession(result, `book ${i} ${date} ${row.class} ${row.to_id || row.trip_type}`);
         totals.push(result.call.total);
@@ -199,7 +201,7 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       assert.equal(after.answer.kind, before.answer.kind, `${state} ${JSON.stringify(row)}`);
       assert.equal(before.answer.kind, "pay", `${state} ${JSON.stringify(row)}`);
       const params = (r) => [...r.call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`);
-      const lift = row.class === "sprinter" && row.meet === "1";
+      const lift = row.class === "sprinter" && row.meet === "1" && before.metadata.meet_cents === String(MEET_AND_GREET);
       if (lift) assert.deepEqual([before.metadata.meet_cents, after.metadata.meet_cents, Number(after.metadata.total_cents) - Number(before.metadata.total_cents)], [String(MEET_AND_GREET), String(MEET_AND_GREET_SPRINTER), UP], `${state} Sprinter inside pickup`);
       const was = lift ? liftMeta(before.metadata) : before.metadata;
       const wasTotal = before.call.total + (lift ? UP : 0);

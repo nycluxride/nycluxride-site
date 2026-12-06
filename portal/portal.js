@@ -83,6 +83,7 @@ const ERRORS = {
   "code-used": "This code has been used, so it cannot be deleted. Pause it instead.",
   "code-bad": "Check the code and try again.",
   "no-change": "Nothing changed.",
+  "no-change-reset": "These are already the starting prices.",
   "type-stop": "Type STOP to take the site offline.",
   "need-password": "Enter your password.",
   "stop-wait": "Too many tries. Wait 10 minutes and try again.",
@@ -655,7 +656,7 @@ const openSheet = () => [...document.querySelectorAll(".sheet-wrap:not(.is-closi
 const sheets = new Set();
 let sheetSerial = 0;
 
-function sheet(title, body, { onClose, returnTo, once = false } = {}) {
+function sheet(title, body, { onClose, returnTo, once = false, top = false } = {}) {
   const previous = document.activeElement;
   sheetSerial += 1;
   const titleId = `sheet-title-${sheetSerial}`;
@@ -718,7 +719,7 @@ function sheet(title, body, { onClose, returnTo, once = false } = {}) {
   for (const el of page()) el.inert = true;
   document.addEventListener("keydown", onKey);
   sheets.add(close);
-  (panel.querySelector("[data-autofocus]") || panel.querySelector(".sheet__body button, .sheet__body a") || panel.querySelector("button")).focus();
+  (panel.querySelector("[data-autofocus]") || panel.querySelector(".sheet__body button, .sheet__body a") || panel.querySelector("button")).focus({ preventScroll: top });
   return { close, panel };
 }
 
@@ -3918,24 +3919,97 @@ async function teamView(ctx) {
 
 const PRICE_AIRPORTS = [["jfk", "JFK"], ["lga", "LaGuardia"], ["ewr", "Newark"], ["teb", "Teterboro"]];
 const PRICE_LIVE = "Prices are live. Quotes and the rates page update within a minute.";
+const PRICE_SECTIONS = [["airport", "Airport"], ["hourly", "By the hour"], ["long", "Long trips"], ["trips", "Sedan and SUV trips"], ["pairs", "Airport to airport"], ["routes", "Fixed routes"], ["extras", "Extras"], ["rules", "Rules"]];
+const OPEN_KEY = "nlr-prices-open";
+const PAGES_LATER = "Other website pages show the new price after the next website update.";
+const PAGES_LATER_HOURS = "Other website pages show the new number after the next website update.";
+const PAGES_SOON = "Other website pages show the new price within a few minutes.";
+const PAGES_SOON_HOURS = "Other website pages show the new number within a few minutes.";
+const FEE_CAREFUL = "This changes many prices at once. Check the examples before you publish.";
 const shortMoney = (cents) => money(cents).replace(/\.00$/, "");
 const bookOf = (rows) => Object.fromEntries(rows.map((row) => [row.key, row.value]));
-const nameOf = (row) => (row.group === "hour" ? row.label.replace(/ by the hour$/, "") : row.label.replace(/, [^,]+ and (Manhattan|New York City)$/, ""));
+const nameOf = (row) => row.name || (row.group === "hour" ? row.label.replace(/ by the hour$/, "") : row.label.replace(/, [^,]+ and (Manhattan|New York City)$/, ""));
+const percentText = (value) => String(Number(((value - 100000) / 1000).toFixed(3)));
+const EACH = ["extra.seat", "extra.stop"];
 
 function priceValue(row, value) {
   if (row.group === "hour") return value === null ? `Automatic, ${shortMoney(row.rate)} an hour` : `${shortMoney(value)} an hour`;
-  return value === null ? `Automatic, ${shortMoney(row.figure)} from Times Square` : money(value);
+  if (value === null) return `Automatic, ${shortMoney(row.figure)} from Times Square`;
+  if (row.unit === "hours") return plural(value, "hour");
+  if (row.unit === "switch") return value === 1 ? "On" : "Off";
+  if (row.unit === "factor") return `${percentText(value)}% more`;
+  if (row.unit === "fee") return `${value / 100}% of the fare`;
+  if (row.group === "route") return `Up to ${money(value)}`;
+  return EACH.includes(row.key) ? `${money(value)} each` : money(value);
 }
 
 function priceNote(row) {
   if (row.group === "hour") return `${row.hours} hours ${money(row.fare)}, ${money(row.figure)} with the fee`;
-  return "";
+  return row.note || "";
+}
+
+function rangeText(row) {
+  if (row.unit === "hours") return `Use ${row.min} to ${row.max} hours.`;
+  if (row.unit === "factor") return `Use ${percentText(row.min)} to ${percentText(row.max)} percent.`;
+  if (row.unit === "fee") return `Use ${row.min / 100} to ${row.max / 100} percent.`;
+  return `Use a price between ${shortMoney(row.min)} and ${shortMoney(row.max)}.`;
+}
+
+const LEADS = { long: "Before the service fee and tolls. ", trip: "Tolls and the service fee included. ", route: "Tolls and the service fee included. ", hour: "Before the service fee. " };
+const FIELD_LABELS = { long: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars" };
+const UNIT_LABELS = { hours: "Hours", factor: "Percent more", fee: "Percent of the fare" };
+const PATTERNS = { hours: /^\d{1,2}$/, factor: /^\d{1,2}(\.\d{1,3})?$/, fee: /^\d{1,2}(\.\d{1,2})?$/ };
+
+function readTyped(row, text) {
+  const typed = text.trim().replace(/^\$/, "").replace(/%$/, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "").trim();
+  if (row.unit === "hours") return PATTERNS.hours.test(typed) ? Number(typed) : NaN;
+  if (row.unit === "factor") return PATTERNS.factor.test(typed) ? 100000 + Math.round(Number(typed) * 1000) : NaN;
+  if (row.unit === "fee") return PATTERNS.fee.test(typed) ? Math.round(Number(typed) * 100) : NaN;
+  return /^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN;
+}
+
+function shownTyped(row, value) {
+  if (value === null) return "";
+  if (row.unit === "hours") return String(value);
+  if (row.unit === "factor") return percentText(value);
+  if (row.unit === "fee") return String(value / 100);
+  return (value / 100).toFixed(2);
+}
+
+function shareText(now, next) {
+  if (!(next > 0) || !(now > 0)) return "";
+  const share = Math.round((next / now - 1) * 100);
+  return share === 0 ? "Every trip by distance in this car: no change." : `Every trip by distance in this car: ${Math.abs(share)}% ${share > 0 ? "more" : "less"}.`;
+}
+
+function switchSheet(row, current, onDone) {
+  const choices = [[1, "On", "Sedan and SUV trips never cost more than True North's price for the same trip, less your dollars."], [0, "Off", "Only your own prices. Some trips can cost more than True North."]].map(([value, label, note]) => {
+    const radio = h("input", { type: "radio", name: "p-switch", value: String(value), checked: current === value, "data-autofocus": current === value });
+    return { radio, el: h("label", { class: "choice price-choice" }, radio, h("span", {}, h("b", {}, label), h("span", { class: "small muted" }, note))) };
+  });
+  const form = h("form", {
+    class: "stack stack--tight", novalidate: true,
+    onsubmit: (event) => {
+      event.preventDefault();
+      const picked = choices.find((c) => c.radio.checked);
+      s.close();
+      onDone(picked ? Number(picked.radio.value) : current);
+    },
+  },
+  h("p", { class: "muted", "data-key": "price-now" }, `Now: ${priceValue(row, current)}.`),
+  h("fieldset", { class: "choices" }, h("legend", { class: "sr-only" }, row.label), choices.map((c) => c.el)),
+  h("div", { class: "btn-row" }, h("button", { class: "btn", type: "submit" }, "Done"), h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
+  const s = sheet(row.label, [form], { returnTo: () => document.querySelector(`[data-focus="price-${row.key}"]`) });
 }
 
 function priceSheet(row, current, onDone) {
-  const hint = h("span", { class: "field__hint", id: "p-hint" }, `Use a price between ${shortMoney(row.min)} and ${shortMoney(row.max)}.`);
-  const input = h("input", { class: "input num", id: "p-value", inputmode: "decimal", autocomplete: "off", "aria-describedby": "p-hint", value: current === null ? "" : (current / 100).toFixed(2), "data-autofocus": !(row.nullable && current === null) });
+  if (row.unit === "switch") return switchSheet(row, current, onDone);
+  const trip = row.group === "long" || row.group === "trip" ? `${row.card}. ` : "";
+  const hint = h("span", { class: "field__hint", id: "p-hint" }, `${trip}${LEADS[row.group] || ""}${rangeText(row)}`);
+  const input = h("input", { class: "input num", id: "p-value", inputmode: row.unit === "hours" ? "numeric" : "decimal", autocomplete: "off", "aria-describedby": "p-hint", value: shownTyped(row, current), "data-autofocus": !(row.nullable && current === null) });
   const auto = row.nullable ? h("input", { type: "checkbox", id: "p-auto", checked: current === null, "data-autofocus": current === null }) : null;
+  const share = row.group === "long" || row.group === "trip" ? h("p", { class: "small price-share", "data-key": "price-share", "aria-live": "polite" }, shareText(row.value, current)) : null;
+  if (share) input.addEventListener("input", () => (share.textContent = shareText(row.value, readTyped(row, input.value))));
   if (auto) {
     input.disabled = current === null;
     auto.addEventListener("change", () => {
@@ -3945,6 +4019,8 @@ function priceSheet(row, current, onDone) {
   }
   const error = h("p", { class: "error-text", id: "p-error", role: "alert" });
   const done = h("button", { class: "btn", type: "submit" }, "Done");
+  const later = row.pages ? h("p", { class: "small muted" }, row.pages_soon ? (row.unit === "hours" ? PAGES_SOON_HOURS : PAGES_SOON) : row.unit === "hours" ? PAGES_LATER_HOURS : PAGES_LATER) : null;
+  const careful = row.unit === "fee" ? h("p", { class: "price-careful" }, icon("alert"), h("span", {}, FEE_CAREFUL)) : null;
   const form = h("form", {
     class: "stack stack--tight", novalidate: true,
     onsubmit: (event) => {
@@ -3958,9 +4034,8 @@ function priceSheet(row, current, onDone) {
         onDone(null);
         return;
       }
-      const typed = input.value.trim().replace(/^\$/, "").replace(/,/g, "");
-      const cents = /^\d{1,5}(\.\d{1,2})?$/.test(typed) ? Math.round(Number(typed) * 100) : NaN;
-      if (!(cents >= row.min && cents <= row.max)) {
+      const value = readTyped(row, input.value);
+      if (!(value >= row.min && value <= row.max)) {
         input.setAttribute("aria-invalid", "true");
         input.setAttribute("aria-describedby", "p-error");
         error.textContent = hint.textContent;
@@ -3969,12 +4044,15 @@ function priceSheet(row, current, onDone) {
         return;
       }
       s.close();
-      onDone(cents);
+      onDone(value);
     },
   },
   h("p", { class: "muted", "data-key": "price-now" }, `Now: ${priceValue(row, current)}.`),
+  careful,
   auto ? h("label", { class: "check" }, auto, "Use automatic price") : null,
-  h("div", { class: "field" }, h("label", { class: "field__label", for: "p-value" }, "Price in dollars"), input, hint),
+  h("div", { class: "field" }, h("label", { class: "field__label", for: "p-value" }, UNIT_LABELS[row.unit] || FIELD_LABELS[row.group] || "Price in dollars"), input, hint),
+  share,
+  later,
   error,
   h("div", { class: "btn-row" }, done, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
   const s = sheet(row.label, [form], { returnTo: () => document.querySelector(`[data-focus="price-${row.key}"]`) });
@@ -3984,12 +4062,17 @@ function reviewSheet(plan, publish, returnTo) {
   const rows = plan.rows.map((r) => h("li", { class: "review", "data-key": `review-${r.key}` },
     h("b", {}, r.label),
     h("span", {}, `Now ${r.old_text}. New ${r.new_text}.`),
-    r.hours ? h("span", { class: "small muted" }, `${r.hours} hours ${money(r.figure[0])} to ${money(r.figure[1])}.`) : null,
+    r.hours ? h("span", { class: "small muted" }, `${r.hours} hours with the fee, ${money(r.figure[0])} to ${money(r.figure[1])}.`) : null,
     r.again ? h("span", { class: "small muted" }, `${r.again}.`) : null,
-    r.warnings.map((text) => h("span", { class: "review__warn" }, icon("alert"), text))));
+    r.warnings.map((text) => h("span", { class: "review__warn" }, icon("alert"), text)),
+    r.examples ? h("ul", { class: "review__examples", role: "list", "aria-label": "Examples" }, r.examples.map((e) => h("li", { class: "review__example" },
+      h("span", { class: "review__place" }, e.name),
+      h("span", { class: "review__move" }, e.now === e.new ? `${e.now}, no change` : `${e.now} to ${e.new}`),
+      e.note ? h("span", { class: "small muted" }, e.note) : null))) : null,
+    r.pages ? h("span", { class: "small muted" }, r.pages) : null));
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Publish prices");
   const error = h("p", { class: "error-text", role: "alert" });
-  const s = sheet("Review prices", [h("p", { class: "muted" }, plural(plan.rows.length, "change")), h("ul", { class: "reviews", role: "list" }, rows), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing")), error], { returnTo });
+  const s = sheet("Review prices", [h("p", { class: "muted" }, plural(plan.rows.length, "change")), h("ul", { class: "reviews", role: "list" }, rows), h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing")), error], { returnTo, top: true });
   yes.addEventListener("click", async () => {
     error.textContent = "";
     const release = busy(yes);
@@ -4045,6 +4128,14 @@ function stagedWrite(version, book, count) {
   leaveGuard(count > 0);
 }
 
+function openRead() {
+  try {
+    const kept = JSON.parse(storeGet(OPEN_KEY) || "null");
+    if (Array.isArray(kept)) return new Set(kept.filter((id) => PRICE_SECTIONS.some(([key]) => key === id)));
+  } catch {}
+  return new Set(["airport"]);
+}
+
 const priceFits = (row, value) => (value === null ? row.nullable === true : Number.isInteger(value) && value >= row.min && value <= row.max);
 
 async function pricesView(ctx) {
@@ -4056,13 +4147,30 @@ async function pricesView(ctx) {
   const staged = { ...saved };
   const kept = data.live ? stagedRead(data.version) : null;
   if (kept) for (const row of data.rows) if (Object.hasOwn(kept, row.key) && priceFits(row, kept[row.key])) staged[row.key] = kept[row.key];
+  const opened = openRead();
+  const sections = PRICE_SECTIONS.map(([id, title]) => ({ id, title, line: "", ...((data.sections || []).find((item) => item.id === id) || {}) }));
   const changed = () => Object.keys(saved).filter((key) => saved[key] !== staged[key]);
+  const changedIn = (id) => data.rows.filter((row) => row.section === id && saved[row.key] !== staged[row.key]).length;
   const keep = () => stagedWrite(data.version, staged, data.live ? changed().length : 0);
   const redraw = (focus) => {
     fill(main, ...body());
     keep();
     if (focus) refocus(main, `[data-focus="${focus}"]`);
     watchSwitch(main);
+  };
+  const remember = () => storeSet(OPEN_KEY, JSON.stringify([...opened]));
+  const toggle = (id) => {
+    if (opened.has(id) && !changedIn(id)) opened.delete(id);
+    else opened.add(id);
+    remember();
+    redraw(`section-${id}`);
+  };
+  const jump = (id) => {
+    opened.add(id);
+    remember();
+    redraw(`section-${id}`);
+    const head = main.querySelector(`[data-focus="section-${id}"]`);
+    if (head) head.scrollIntoView({ block: "start", behavior: canMove() ? "smooth" : "auto" });
   };
   const plan = async (button, kind, extra, publish) => {
     const release = busy(button);
@@ -4073,8 +4181,16 @@ async function pricesView(ctx) {
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       await release();
-      toast(errorText(err), { warn: true });
+      const starting = kind === "reset" && err && err.code === "no-change";
+      toast(starting ? ERRORS["no-change-reset"] : errorText(err), { warn: !starting });
     }
+  };
+  const carry = (save, held = []) => async () => {
+    const done = await save();
+    const gone = new Set([...held, ...done.changes.map((change) => change.key)]);
+    const left = Object.fromEntries(changed().filter((key) => !gone.has(key)).map((key) => [key, staged[key]]));
+    stagedWrite(done.version, left, Object.keys(left).length);
+    return done;
   };
   const priceRow = (row) => {
     const moved = staged[row.key] !== saved[row.key];
@@ -4087,8 +4203,16 @@ async function pricesView(ctx) {
       redraw(`price-${row.key}`);
     }) }, kids);
   };
-  const card = (title, rows) => h("section", { class: "card price-card", "aria-label": title }, h("h3", { class: "price-card__title" }, title), rows.map(priceRow));
+  const card = (title, rows, note = "", label = "") => h("section", { class: "card price-card", "aria-label": title || label || nameOf(rows[0]) }, title ? h("h3", { class: "price-card__title" }, title) : null, note ? h("p", { class: "price-card__note" }, note) : null, rows.map(priceRow));
   const rowsOf = (group, test) => data.rows.filter((row) => row.group === group && test(row));
+  const cardsOf = (id) => {
+    const rows = data.rows.filter((row) => row.section === id);
+    const titles = [...new Set(rows.map((row) => row.card))];
+    return titles.map((title) => {
+      const inside = rows.filter((row) => row.card === title);
+      return card(title, inside, inside[0].card_note || "", sections.find((section) => section.id === id).title);
+    });
+  };
   const discard = () => {
     Object.assign(staged, saved);
     redraw();
@@ -4113,7 +4237,7 @@ async function pricesView(ctx) {
   };
   const entry = (item) => {
     const undo = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `undo-${item.id}` }, "Undo this change");
-    undo.addEventListener("click", () => plan(undo, "undo", { id: item.id }, () => api("prices-undo", { base: data.version, id: item.id })));
+    undo.addEventListener("click", () => plan(undo, "undo", { id: item.id }, carry(() => api("prices-undo", { base: data.version, id: item.id }))));
     return h("li", { class: "history", "data-key": `history-${item.id}` },
       h("div", { class: "history__head" }, h("b", {}, item.actor_name || "Owner"), h("span", { class: "small muted" }, when(item.at)), item.kind === "undo" ? h("span", { class: "chip" }, "Undone") : item.kind === "reset" ? h("span", { class: "chip" }, "Reset") : null),
       h("ul", { class: "history__lines", role: "list" }, item.lines.map((line) => h("li", {}, line))),
@@ -4124,16 +4248,41 @@ async function pricesView(ctx) {
     button.addEventListener("click", () => plan(button, "reset", {}, () => api("prices-save", { base: data.version, kind: "reset" })));
     return h("div", { class: "section" }, button, h("p", { class: "small muted" }, "Puts every price back to the starting prices. You see the list before anything changes."));
   };
+  const sectionReset = (section) => {
+    const button = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `reset-${section.id}` }, `Reset ${section.title}`);
+    button.addEventListener("click", () => plan(button, "reset", { section: section.id }, carry(() => api("prices-save", { base: data.version, kind: "reset", section: section.id }), data.rows.filter((row) => row.section === section.id).map((row) => row.key))));
+    return h("div", { class: "price-section__reset" }, button, h("p", { class: "small muted" }, "Puts this section back to the starting prices. You see the list first."));
+  };
+  const airport = () => [
+    h("h3", { class: "price-head" }, "Airport and Manhattan"),
+    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([at, name]) => card(name, rowsOf("air", (row) => row.airport === at)))),
+    h("p", { class: "small muted" }, "Other boroughs keep their own price."),
+    h("h3", { class: "price-head" }, "Electric Class and Sprinters, any New York City address"),
+    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([at, name]) => card(name, rowsOf("nyc", (row) => row.airport === at)))),
+  ];
+  const sectionOf = (section) => {
+    const n = changedIn(section.id);
+    const open = opened.has(section.id) || n > 0;
+    const cards = section.id === "airport" ? null : cardsOf(section.id);
+    const inside = cards ? h("div", { class: ["routes", "pairs"].includes(section.id) && cards.length > 1 ? "price-grid price-grid--wide" : "price-stack" }, cards) : airport();
+    return h("section", { class: `price-section${open ? " is-open" : ""}`, "data-section": section.id, "aria-labelledby": `ps-${section.id}` },
+      h("h2", { class: "price-section__head", id: `ps-${section.id}` },
+        h("button", { class: "price-section__toggle", type: "button", "aria-expanded": String(open), "aria-controls": `psb-${section.id}`, "data-focus": `section-${section.id}`, onclick: () => toggle(section.id) },
+          h("span", { class: "price-section__title" }, section.title),
+          n ? h("span", { class: "chip chip--assigned" }, `${n} changed`) : null,
+          icon("chevron", "price-section__chevron"))),
+      h("div", { class: "price-section__body", id: `psb-${section.id}`, hidden: !open },
+        section.line ? h("p", { class: "price-section__line" }, section.line) : null,
+        section.more ? h("p", { class: "small muted" }, section.more) : null,
+        inside,
+        data.live ? sectionReset(section) : null));
+  };
+  const jumps = () => h("nav", { class: "price-jump", "aria-label": "Price sections" }, sections.map((section) => h("button", { class: "price-jump__go", type: "button", "data-focus": `jump-${section.id}`, onclick: () => jump(section.id) }, section.title)));
   const body = () => [
     codesHead("prices", "Prices", "Changes show on the website within a minute."),
     data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, "Prices are not on yet.")),
-    h("h2", { class: "section price-head" }, "Airport and Manhattan"),
-    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([airport, name]) => card(name, rowsOf("air", (row) => row.airport === airport)))),
-    h("p", { class: "small muted" }, "Other boroughs keep their own price."),
-    h("h2", { class: "section price-head" }, "Electric Class and Sprinters, any New York City address"),
-    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([airport, name]) => card(name, rowsOf("nyc", (row) => row.airport === airport)))),
-    h("h2", { class: "section price-head" }, "By the hour"),
-    card("Every vehicle", rowsOf("hour", () => true)),
+    jumps(),
+    h("div", { class: "price-sections" }, sections.map(sectionOf)),
     data.live ? h("h2", { class: "section price-head" }, "History") : null,
     data.live ? (data.history.length ? h("ul", { class: "card histories", role: "list" }, data.history.map(entry)) : h("p", { class: "small muted" }, "No price changes yet.")) : null,
     data.live ? reset() : null,

@@ -3,8 +3,9 @@ import { cronAllowed } from "./_seo.mjs";
 import { keyProblem, secretKey, listSessions } from "./_stripe.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 import { recordBooking } from "./_portal-ingest.mjs";
-import { snapshotVersion, pricesLive } from "./_prices.mjs";
+import { snapshotVersion, pricesLive, fillBook, FACTORY_BOOK, KEYS } from "./_prices.mjs";
 import { SNAPSHOT } from "./_prices-snapshot.mjs";
+import { deployPages } from "./_deploy.mjs";
 
 const MIN_SECRET = 32;
 const LOOKBACK_S = 3 * 86400;
@@ -43,7 +44,11 @@ export async function releaseHolds(settings, imported, now = Date.now()) {
   return result.body.released;
 }
 
-export async function snapshotCheck(settings, snapshot = SNAPSHOT) {
+const PAGES_HOUR = 10;
+const nyHour = (at) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(at));
+const bookOf = (data) => (data && data.book && typeof data.book === "object" ? fillBook(data.book) : FACTORY_BOOK);
+
+export async function snapshotCheck(settings, snapshot = SNAPSHOT, now = new Date()) {
   if (!pricesLive()) return null;
   const result = await rpc(settings, "price_book", {});
   const version = result.ok && result.body && Number.isInteger(result.body.version) ? result.body.version : null;
@@ -53,7 +58,9 @@ export async function snapshotCheck(settings, snapshot = SNAPSHOT) {
   }
   const kept = snapshotVersion(snapshot);
   if (version > kept) console.error("prices-snapshot-old", version, kept);
-  return { version, snapshot: kept };
+  const behind = KEYS.some((spec) => spec.pages && bookOf(result.body)[spec.key] !== bookOf(snapshot)[spec.key]);
+  if (behind && nyHour(now) === PAGES_HOUR) console.error("prices-pages-behind", version);
+  return { version, snapshot: kept, ...(behind && { pages: "behind", deploy: await deployPages("sweep") }) };
 }
 
 export async function GET(request) {

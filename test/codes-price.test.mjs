@@ -265,7 +265,8 @@ await test("D6: the code floor, the code amount and minimum ranges and the absol
   assert.deepEqual(R.CODE_AMOUNT, { min: 100, max: 50000 });
   assert.deepEqual(R.CODE_MINIMUM, { min: 0, max: 10000000 });
   assert.deepEqual(R.PRICE_LIMITS, { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000] });
-  for (const spec of P.KEYS) assert.deepEqual(spec.absolute, spec.group === "air" ? R.PRICE_LIMITS.air : spec.group === "nyc" ? R.PRICE_LIMITS[spec.rate === "electric" ? "electric" : "sprinter"] : R.PRICE_LIMITS[R.VEHICLES[spec.vehicle].cls === "sprinter" ? "van" : "car"], spec.key);
+  for (const spec of P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group))) assert.deepEqual(spec.absolute, spec.group === "air" ? R.PRICE_LIMITS.air : spec.group === "nyc" ? R.PRICE_LIMITS[spec.rate === "electric" ? "electric" : "sprinter"] : R.PRICE_LIMITS[R.VEHICLES[spec.vehicle].cls === "sprinter" ? "van" : "car"], spec.key);
+  for (const spec of P.KEYS.filter((k) => k.group === "pair")) assert.deepEqual(spec.absolute, R.PRICE_LIMITS[R.VEHICLES[spec.rate] && R.VEHICLES[spec.rate].cls === "sprinter" ? "sprinter" : "air"], spec.key);
   const body = (over) => ({ ok: true, id: "00000000-0000-4000-8000-000000000001", version: 1, code: "SAVE20", kind: "amount", amount_cents: 2000, classes: ALL, trips: TRIPS, min_cents: null, ...over });
   for (const cents of [R.CODE_AMOUNT.min, R.CODE_AMOUNT.max]) assert.equal(C.ruleOf(body({ amount_cents: cents })).amount_cents, cents);
   for (const cents of [R.CODE_AMOUNT.min - 1, R.CODE_AMOUNT.max + 1]) assert.equal(C.ruleOf(body({ amount_cents: cents })), null, String(cents));

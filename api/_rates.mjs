@@ -308,6 +308,14 @@ export const CODE_FLOOR_CENTS = 100;
 export const CODE_AMOUNT = { min: 100, max: 50000 };
 export const CODE_MINIMUM = { min: 0, max: 10000000 };
 export const PRICE_LIMITS = { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000] };
+export const LONG_LIMITS = [20000, 1000000];
+export const TRIP_LIMITS = [20000, 500000];
+export const ROUTE_LIMITS = [9000, 1000000];
+export const EXTRA_LIMITS = [500, 20000];
+export const NORTH_LESS_LIMITS = [0, 5000];
+export const HAMPTONS_LIMITS = [100000, 160000];
+export const FEE_LIMITS = [500, 2000];
+export const SWITCH_LIMITS = [0, 1];
 export const MAX_STOPS = 2;
 export const percentCents = (cents, percent) => Math.round((cents * Math.round(Number(percent) * 10000)) / 1000000);
 export const MEET_AND_GREET = 2500;
@@ -326,6 +334,16 @@ export const BAG_SIZES = ["large", "medium", "small"];
 export const MAX_BAGS = 14;
 export const BAG_INCHES = { large: [30, 20, 12], medium: [26, 18, 10], small: [22, 14, 9] };
 export const HOURS = { min: 3, max: 12 };
+export const MIN_HOURS_LIMITS = [HOURS.min, 8];
+export const LONG_EXAMPLE = { id: "philadelphia", to: "Philadelphia, PA 19103", miles: 95, minutes: 115 };
+export const LONG_PREVIEWS = [
+  { id: "albany", to: "Albany, NY 12207", miles: 150, minutes: 165 },
+  { id: "boston", to: "Boston, MA 02116", miles: 215, minutes: 270 },
+  { id: "washington", to: "Washington, DC 20001", miles: 225, minutes: 290 },
+];
+export const TRIP_AIRPORT_PREVIEW = { id: "brooklyn-jfk", from: "Brooklyn, NY 11201", to: "JFK", miles: 17, minutes: 35 };
+export const HAMPTONS_EXAMPLE = { id: "east-hampton", to: "East Hampton, NY 11937", miles: 105, minutes: 150 };
+export const PAIR_EXAMPLE = { id: "ewr-jfk", from: "EWR", to: "JFK", miles: 49, minutes: 60 };
 export const PASSENGERS = { min: 1, max: 14 };
 export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };
 export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, first: 280, sprinter: 400 };

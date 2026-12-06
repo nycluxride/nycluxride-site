@@ -1,11 +1,11 @@
-import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, meetCents, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS } from "./_rates.mjs";
-import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY } from "./_copy.mjs";
+import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE } from "./_rates.mjs";
+import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY, SPRINTER_HOURS_TEXT } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
-import { withTables } from "./_book.mjs";
+import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
 import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE, KEPT_CODE_MS, KEPT_CODE_LIMIT } from "./_codes.mjs";
 
@@ -22,6 +22,13 @@ const MOCK_ID = /^cs_mock_[1-9]\d{7}$/;
 const TYPES = ["application/json", "application/x-www-form-urlencoded"];
 const TIP_RANGE = { min_cents: TIP_CUSTOM.min, max_cents: TIP_CUSTOM.max };
 const mockSessions = new Map();
+const SPRINTER_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls === "sprinter");
+const CAR_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls !== "sprinter");
+const extrasBody = () => {
+  const extras = tables().EXTRAS;
+  return { seat_cents: extras.seat, small_dog_cents: extras["dog-small"], large_dog_cents: extras["dog-large"], stop_cents: extras.stop, min_hours: { car: minHoursOf(CAR_VEHICLE), sprinter: minHoursOf(SPRINTER_VEHICLE) } };
+};
+const errorText = (code) => (code === "sprinter-hours" ? fill(SPRINTER_HOURS_TEXT, { hours: minHoursOf(SPRINTER_VEHICLE) }) : ERRORS[code].text);
 const unknownIds = new Set();
 
 const previewDemo = () => process.env.VERCEL_ENV === "preview" && !secretKey();
@@ -103,10 +110,7 @@ function quoteBody(trip, ref, reason, now, { field = "", scope = "trip", total, 
     classes: classList(trip, scope === "trip" ? cause : "", now),
     tips: TIP_PERCENTS,
     tip_custom: TIP_RANGE,
-    seat_cents: CHILD_SEAT_CENTS,
-    small_dog_cents: SMALL_DOG_CENTS,
-    large_dog_cents: LARGE_DOG_CENTS,
-    stop_cents: STOP_FEE_CENTS,
+    ...extrasBody(),
     earliest: firstSlot(now),
     sprinter_from: sprinterFrom(now),
     ...(trip.route && { route: trip.route }),
@@ -141,11 +145,8 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
     tips: TIP_PERCENTS,
     tip_custom: TIP_RANGE,
     meet: trip.meetOffered,
-    meet_cents: trip.meetOffered ? meetCents(trip.class) : null,
-    seat_cents: CHILD_SEAT_CENTS,
-    small_dog_cents: SMALL_DOG_CENTS,
-    large_dog_cents: LARGE_DOG_CENTS,
-    stop_cents: STOP_FEE_CENTS,
+    meet_cents: trip.meetOffered ? meetFor(trip.class) : null,
+    ...extrasBody(),
     selected: { class: trip.class, vehicle: hourly || trip.class === "sprinter" ? trip.vehicle : "", tip: trip.tip, tip_amount: trip.tip === "custom" ? Number(trip.tip_amount) : 0, meet: trip.meet },
     price: price ? { lines: shownLines(price.lines), total_cents: price.total, currency: "usd", notes: price.notes } : null,
     reason: check.reason,
@@ -311,7 +312,7 @@ async function handlePost(request, seen) {
   if (!TYPES.includes(type)) return fail(415, "type", contactLinks());
   const text = await readBody(request, MAX_BODY);
   if (text === null) return fail(413, "too-large", contactLinks());
-  const invalid = (code) => reply(422, { kind: "invalid", code, field: ERRORS[code].field, text: ERRORS[code].text }, `/book#e-${code}`);
+  const invalid = (code) => reply(422, { kind: "invalid", code, field: ERRORS[code].field, text: errorText(code) }, `/book#e-${code}`);
   const fields = parseFields(type, text);
   if (!fields) return invalid("form");
   const input = readInput(asJson ? fields : { ...fields, action: "pay", ...(fields.action === "options" && { meet: "" }) });

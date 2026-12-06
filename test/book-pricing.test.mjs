@@ -3635,6 +3635,19 @@ await test("the handler refuses a pay post whose discount code is not valid with
   }
 });
 
+await test("with a longer shortest booking for cars, a car by the hour below it has the min-hours reason and at it the price, and a Sprinter keeps its own error", async () => {
+  const { FACTORY, withTables } = await import("../api/_book.mjs");
+  const table = structuredClone(FACTORY);
+  for (const key of Object.keys(table.VEHICLES)) if (table.VEHICLES[key].cls !== "sprinter") table.VEHICLES[key].minHours = 4;
+  await withTables(table, async () => {
+    for (const cls of ["sedan", "suv", "premium", "electric", "first"]) {
+      await isClass({ ...HOURLY, class: cls }, "min-hours");
+      await isClass({ ...HOURLY, class: cls, hours: "4" }, "");
+    }
+    await isError({ ...HOURLY, class: "sprinter", sprinter: "sprinter-executive" }, "sprinter-hours");
+  });
+});
+
 await test("every ERRORS code and every REASONS key has a case", () => {
   assert.deepEqual([...seenErrors].sort(), Object.keys(ERRORS).sort());
   assert.deepEqual([...seenReasons].sort(), Object.keys(REASONS).sort());

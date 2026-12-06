@@ -120,8 +120,9 @@ await test("P4: for each of the 57 prices, a new value inside the bounds changes
   assert.ok(BASE.size > 7500, String(BASE.size));
   assert.ok(sameOnEveryDate(BASE, "factory") > 1500);
   assert.ok(sameOnEveryDate(BASE_HOURS, "factory hourly") > 40);
-  assert.equal(P.KEYS.length, 57);
-  for (const spec of P.KEYS) {
+  const original = P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group));
+  assert.deepEqual(original.map((k) => k.key), P.KEY_NAMES.slice(0, 57));
+  for (const spec of original) {
     const value = newValue(spec);
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
     if (spec.group === "hour") {
@@ -261,7 +262,7 @@ const ORACLES = mkdtempSync(join(tmpdir(), "nlr-oracle-"));
 process.on("exit", () => rmSync(ORACLES, { recursive: true, force: true }));
 async function oracle(cls, ap) {
   const dir = join(ORACLES, `${cls}-${ap}`, "api");
-  cpSync("/Users/alghuman/nycluxride-work/bx210/site/api", dir, { recursive: true });
+  cpSync("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api", dir, { recursive: true });
   const file = join(dir, "_rates.mjs");
   const source = readFileSync(file, "utf8");
   const keep = /export const FLAT_KEEP = (\{[^\n]*\});/.exec(source);

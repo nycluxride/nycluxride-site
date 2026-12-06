@@ -1015,6 +1015,7 @@ await test("handler: options answers the 13.1.2 shape with all six classes price
     small_dog_cents: 2000,
     large_dog_cents: 4500,
     stop_cents: 2000,
+    min_hours: { car: 3, sprinter: 4 },
     selected: { class: "suv", vehicle: "", tip: 0, tip_amount: 0, meet: false },
     price: {
       lines: [
@@ -1448,6 +1449,7 @@ await test("handler: a trip reason answers the quote shape: classes all null wit
     small_dog_cents: 2000,
     large_dog_cents: 4500,
     stop_cents: 2000,
+    min_hours: { car: 3, sprinter: 4 },
     earliest: body.earliest,
     sprinter_from: body.sprinter_from,
     ...contactLinks(await resolved(fields), ref),

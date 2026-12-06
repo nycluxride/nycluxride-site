@@ -160,13 +160,14 @@ await test("every page with Sprinter cards, rows or tables is the generator's ou
   assert.deepEqual([...rates.querySelectorAll('#luxury-sprinter tbody tr')].map((tr) => tr.querySelector("th").firstChild.textContent), SPRINTERS.map((k) => VEHICLES[k].name));
 });
 
-const LEGACY = P.KEY_NAMES.filter((k) => !P.ADDED_KEYS.includes(k));
+const LEGACY = P.SAVED_SHAPES[0];
 const history = liveHistory(P.FACTORY_BOOK, LEGACY);
 const latest = history.at(-1).book;
 
 await test("the price book gains exactly the new vehicle's 4 airports and its hourly rate, at its factory prices, and today's 52 keys keep their bounds", () => {
   assert.deepEqual(P.ADDED_KEYS, ["nyc.sprinter-limo-10.jfk", "nyc.sprinter-limo-10.lga", "nyc.sprinter-limo-10.ewr", "nyc.sprinter-limo-10.teb", "hour.sprinter-limo-10"]);
-  assert.deepEqual([P.KEY_NAMES.length, LEGACY.length], [57, 52]);
+  assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [113, 57, 52]);
+  assert.deepEqual([...P.SAVED_SHAPES[1]].sort(), [...LEGACY, ...P.ADDED_KEYS].sort());
   assert.deepEqual(P.ADDED_KEYS.map((k) => P.FACTORY_BOOK[k]), [57500, 55000, 60500, 59500, 21500]);
   const sql = readFileSync(join(ROOT, "..", "supabase/migrations/20261206000000_prices_and_codes.sql"), "utf8");
   const old = Object.fromEntries([...sql.matchAll(/\{"key":"([^"]+)","nullable":(true|false),"min":(\d+),"max":(\d+),"factory":(\d+|null)\}/g)].map((m) => [m[1], [m[2] === "true", Number(m[3]), Number(m[4]), m[5] === "null" ? null : Number(m[5])]]));
@@ -180,7 +181,7 @@ await test("a saved book with today's 52 keys, like the owner's 35 versions, fil
   assert.deepEqual([history[0].at, history.at(-1).at], ["2026-12-05T03:29:00.000Z", "2026-12-05T09:38:00.000Z"]);
   assert.deepEqual([latest["nyc.sprinter-luxury-jet.jfk"], latest["nyc.sprinter-executive.jfk"]], [45000, 55000]);
   for (const { book, id } of history) {
-    assert.deepEqual(P.checkBook(book).map((p) => p.code), Array(5).fill("missing"), String(id));
+    assert.deepEqual(P.checkBook(book).map((p) => p.code), Array(P.KEY_NAMES.length - LEGACY.length).fill("missing"), String(id));
     const filled = P.fillBook(book);
     assert.deepEqual(P.checkBook(filled), [], String(id));
     for (const key of LEGACY) assert.equal(filled[key], book[key], `${id} ${key}`);
@@ -190,7 +191,7 @@ await test("a saved book with today's 52 keys, like the owner's 35 versions, fil
   assert.equal(P.fillBook(full), full);
   const some = { ...latest, "hour.sprinter-limo-10": 22000 };
   assert.equal(P.fillBook(some), some);
-  assert.deepEqual(P.checkBook(some).map((p) => p.code), ["missing", "missing", "missing", "missing"]);
+  assert.deepEqual(P.checkBook(some).map((p) => p.code), Array(P.KEY_NAMES.length - LEGACY.length - 1).fill("missing"));
   assert.ok(P.checkBook(P.fillBook({ ...latest, extra: 1 })).some((p) => p.code === "unknown"));
   for (const bad of [null, [], "book"]) assert.equal(P.fillBook(bad), bad);
 });

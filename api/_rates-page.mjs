@@ -1,6 +1,8 @@
 import { CLASSES, VEHICLES } from "./_rates.mjs";
 import { TIP_SHARE } from "./_copy.mjs";
-import { timesSquare, hourRate, CARS, SPRINTERS, AIRPORTS, pricingDay } from "./_prices.mjs";
+import { timesSquare, hourRate, exampleFigures, CARS, SPRINTERS, AIRPORTS, pricingDay, routeNote } from "./_prices.mjs";
+import { withTables } from "./_book.mjs";
+import { minHoursOf, RATE_KEYS } from "./_trip.mjs";
 
 const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" };
 const AIRPORT_JSON = {
@@ -26,12 +28,19 @@ const both = (parts) => ({ html: parts.map((part) => (typeof part === "string" ?
 const named = (name) => ({ name });
 const order = (rows) => rows.map((row, i) => [row, i]).sort((a, b) => a[0].cents - b[0].cents || a[1] - b[1]).map(([row]) => row);
 
+const ROUTE = "hudson";
+const PAIR = "ewr-jfk";
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const word = (n) => WORDS[n] || String(n);
+
 export async function rateModel(table, date = pricingDay()) {
-  const figures = await timesSquare(table, date);
+  const [figures, examples] = await Promise.all([timesSquare(table, date), exampleFigures(table, date, [PAIR])]);
   const flat = (cls, airport) => ((table.FLAT_KEEP[cls] || {})[airport] || []).includes("manhattan");
   const lowest = (airport) => Math.min(...SPRINTERS.map((key) => figures.nyc[key][airport]));
   const hour = Object.fromEntries(Object.entries(figures.hour).map(([key, figure]) => [key, { ...figure, rate: hourRate(figure) }]));
-  return { ...figures, hour, flat, lowest };
+  const hours = withTables(table, () => ({ car: minHoursOf("sedan"), sprinter: minHoursOf(SPRINTERS[0]) }));
+  const pairs = Object.fromEntries(RATE_KEYS.map((key) => [key, examples[PAIR][key].total]));
+  return { ...figures, hour, flat, lowest, hours, pairs, routes: table.ROUTE_CAPS[ROUTE].totals, extras: table.EXTRAS, fee: table.FEE_PERCENT };
 }
 
 const TIP_TAIL = ` A tip is optional and ${TIP_SHARE.field}.`;
@@ -59,10 +68,10 @@ function costAnswer(model) {
 function hourlyAnswer(model) {
   const suv = SUVS.map((key) => model.hour[key].rate);
   const from = Math.min(...suv) === Math.max(...suv) ? "" : "from ";
-  return both(["It's ", `${money(model.hour.sedan.rate)} per hour in an `, named(CLASSES.sedan.name), ` and ${from}${money(Math.min(...suv))} in a `, named(CLASSES.suv.name), ", with a ", named("3-hour"), " minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."]);
+  return both(["It's ", `${money(model.hour.sedan.rate)} per hour in an `, named(CLASSES.sedan.name), ` and ${from}${money(Math.min(...suv))} in a `, named(CLASSES.suv.name), ", with a ", named(`${model.hours.car}-hour`), ` minimum, or ${model.hours.sprinter} hours in a Sprinter. A ${model.fee}% service fee is added at booking, and tolls and parking are charged after the ride.`]);
 }
 
-const minimumAnswer = (model) => both(["Three hours, or four in a Sprinter. For an ", named(CLASSES.sedan.name), ` that's ${money(model.hour.sedan.fare)} plus the service fee, with tolls and parking after the ride.`]);
+const minimumAnswer = (model) => both([`${capital(word(model.hours.car))} hours, or ${word(model.hours.sprinter)} in a Sprinter. For an `, named(CLASSES.sedan.name), ` that's ${money(model.hour.sedan.fare)} plus the service fee, with tolls and parking after the ride.`]);
 
 function groupsOf(model, pick) {
   const byClass = CARS.map((cls) => [cls, COLUMNS.filter((airport) => pick(cls, airport))]).filter(([, airports]) => airports.length);
@@ -92,7 +101,7 @@ export function rateSlots(model) {
     "flat-foot": flatFoot(model),
     "range.suv": range(SUVS.map((key) => model.hour[key].rate), ' <small class="unit">by vehicle</small>'),
     "three.suv": range(SUVS.map((key) => model.hour[key].fare)),
-    "hourly-foot": `For example, three hours of Executive Sedan is ${money(model.hour.sedan.fare)}, or ${money(model.hour.sedan.total)} with the service fee.`,
+    "hourly-foot": `For example, ${word(model.hours.car)} hours of Executive Sedan is ${money(model.hour.sedan.fare)}, or ${money(model.hour.sedan.total)} with the service fee.`,
     "faq.q-airport-cost": costAnswer(model).html,
     "faq.q-jfk": airportAnswer(model, "jfk", TIP_TAIL).html,
     "faq.q-laguardia": airportAnswer(model, "lga", "").html,
@@ -154,6 +163,14 @@ function catalog(graph, model, head) {
     else price(offer, model.hour[cls].rate);
   });
   set(`Hourly and as directed, ${CLASSES.sprinter.name}`, (offer) => spread(offer, SPRINTERS.map((key) => model.hour[key].rate)));
+  for (const cls of [...HOURLY_ROWS, "sprinter"]) set(`Hourly and as directed, ${CLASSES[cls].name}`, (offer) => (offer.priceSpecification.eligibleQuantity.minValue = cls === "sprinter" ? model.hours.sprinter : model.hours.car));
+  for (const cls of [...CARS, "electric"]) set(`Fixed-price route, ${routeNote(ROUTE)}, ${CLASSES[cls].name}`, (offer) => (offer.priceSpecification.maxPrice = plain(model.routes[cls])));
+  for (const cls of [...CARS, "electric"]) set(`Fixed-price route, Newark and JFK, ${CLASSES[cls].name}`, (offer) => price(offer, model.pairs[cls]));
+  set(`Fixed-price route, Newark and JFK, ${CLASSES.sprinter.name}`, (offer) => spread(offer, SPRINTERS.map((key) => model.pairs[key])));
+  set("Meet and greet", (offer) => spread(offer, [model.extras.meet, model.extras["meet-sprinter"]]));
+  set("Child seat", (offer) => price(offer, model.extras.seat));
+  set("Small dog", (offer) => price(offer, model.extras["dog-small"]));
+  set("Large dog", (offer) => price(offer, model.extras["dog-large"]));
   const faq = graph.find((node) => node["@type"] === "FAQPage");
   for (const question of faq.mainEntity) if (Object.hasOwn(answers, question.name)) question.acceptedAnswer.text = answers[question.name].text;
 }
@@ -238,7 +255,39 @@ export function renderPage(template, model) {
     return `${a}${JSON.stringify(data)}${b}`;
   });
   if (found !== 1) throw new Error("rates-catalog");
-  return html;
+  return liveText(html, model);
+}
+
+function every(source, pattern, value) {
+  if (!pattern.test(source)) throw new Error(`rates-text ${pattern}`);
+  return source.replace(new RegExp(pattern.source, "g"), value);
+}
+
+function liveText(source, model) {
+  const { car, sprinter } = model.hours;
+  const extras = model.extras;
+  let html = source;
+  for (const cls of [...CARS, "electric"]) {
+    html = inRow(html, `route-${cls}`, (body) => once(body, /(<td class="num">)\$[\d,]+\.\d\d(<\/td>)/, (_, a, b) => `${a}${money2(model.routes[cls])}${b}`));
+    html = inRow(html, `pair-${cls}`, (body) => once(body, /(<td class="num">)\$[\d,.]+(<\/td>)/, (_, a, b) => `${a}${money(model.pairs[cls])}${b}`));
+  }
+  html = inRow(html, "pair-sprinter", (body) => once(body, /(<td class="num">)[^\n]*(<\/td>)/, (_, a, b) => `${a}${range(SPRINTERS.map((key) => model.pairs[key]))}${b}`));
+  html = every(html, /\d+(?:\.\d+)?% service fee/, `${model.fee}% service fee`);
+  html = every(html, /<dd>\d+(?:\.\d+)?% of the fare/, `<dd>${model.fee}% of the fare`);
+  html = every(html, /Each stop adds \$[\d.]+,/, `Each stop adds ${money(extras.stop)},`);
+  html = every(html, /<dd>\$[\d.]+ per stop/, `<dd>${money(extras.stop)} per stop`);
+  html = every(html, /with a name sign, \$[\d.]+, or \$[\d.]+ in a Sprinter/, `with a name sign, ${money(extras.meet)}, or ${money(extras["meet-sprinter"])} in a Sprinter`);
+  html = every(html, /booster seats<\/a>, \$[\d.]+ per seat/, `booster seats</a>, ${money(extras.seat)} per seat`);
+  html = every(html, /\$[\d.]+ per small dog and \$[\d.]+ per large dog/, `${money(extras["dog-small"])} per small dog and ${money(extras["dog-large"])} per large dog`);
+  html = every(html, /Hourly minimums start at \d+ hours/, `Hourly minimums start at ${car} hours`);
+  html = every(html, /by the hour, with a <span class="nowrap">\d+-hour<\/span> minimum\. Sprinters have a <span class="nowrap">\d+-hour<\/span> minimum/, `by the hour, with a <span class="nowrap">${car}-hour</span> minimum. Sprinters have a <span class="nowrap">${sprinter}-hour</span> minimum`);
+  html = every(html, /the cost of the <span class="nowrap">\d+-hour<\/span> minimum/, `the cost of the <span class="nowrap">${car}-hour</span> minimum`);
+  html = every(html, /Every Sprinter has a <span class="nowrap">\d+-hour<\/span> minimum/, `Every Sprinter has a <span class="nowrap">${sprinter}-hour</span> minimum`);
+  html = every(html, /href="\/book\?trip-type=hour&amp;hours=\d+&amp;class=(?!sprinter)/, `href="/book?trip-type=hour&amp;hours=${car}&amp;class=`);
+  html = every(html, /href="\/book\?trip-type=hour&amp;hours=\d+&amp;class=sprinter/, `href="/book?trip-type=hour&amp;hours=${sprinter}&amp;class=sprinter`);
+  html = once(html, /(<th scope="col" role="columnheader">)Three hours(<\/th>)/, (_, a, b) => `${a}\u0000car${b}`);
+  html = once(html, /(<th scope="col" role="columnheader">)Four hours(<\/th>)/, (_, a, b) => `${a}\u0000sprinter${b}`);
+  return html.replace("\u0000car", `${capital(word(car))} hours`).replace("\u0000sprinter", `${capital(word(sprinter))} hours`);
 }
 
 export async function renderRates(template, table, date = pricingDay()) {

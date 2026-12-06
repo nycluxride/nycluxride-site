@@ -1097,3 +1097,31 @@ button.price{position:relative;padding-inline-end:84px}
 .btn--stop,.btn--stop[disabled]:hover{background:var(--error);border-color:var(--error);color:var(--white)}
 .btn--stop:hover{background:#8E1A29;border-color:#8E1A29}
 .btn--stop.is-pressed{background-color:#8E1A29}
+.price-jump{display:flex;gap:8px;overflow-x:auto;margin-block:4px 16px;padding-block:2px;scrollbar-width:none;overscroll-behavior-x:contain}
+.price-jump::-webkit-scrollbar{display:none}
+.price-jump__go{flex:none;min-block-size:44px;padding:10px 16px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--white);color:var(--ink-2);font:500 14px/20px var(--font-sans);white-space:nowrap;cursor:pointer;transition:background-color var(--t-fast),color var(--t-fast)}
+.price-jump__go:hover{background:var(--gold-50);color:var(--ink)}
+.price-sections{display:grid;gap:12px}
+.price-section{background:var(--white);border:1px solid var(--line-soft);border-radius:var(--radius-lg);box-shadow:var(--shadow-1);scroll-margin-block-start:96px}
+.price-section__head{margin:0;font:inherit}
+.price-section__toggle{display:flex;align-items:center;gap:10px;inline-size:100%;min-block-size:60px;padding:14px 16px;border:0;border-radius:var(--radius-lg);background:#0000;color:var(--ink);font:600 18px/26px var(--font-sans);text-align:start;cursor:pointer;scroll-margin-block-start:96px}
+.price-section__toggle:hover{background:var(--gold-50)}
+.price-section__title{flex:1}
+.price-section__chevron{flex:none;inline-size:20px;block-size:20px;color:var(--gold-650);transition:rotate var(--t-base) var(--ease-out)}
+.price-section.is-open .price-section__chevron{rotate:180deg}
+.price-section__body{display:grid;gap:12px;padding:0 16px 18px}
+.price-section__body .price-head{margin-block:4px 0}
+.price-section__body .price-card{box-shadow:none}
+.price-section__line{margin:0;color:var(--ink-2);font-size:15px;line-height:22px}
+.price-stack{display:grid;gap:12px}
+@media (min-width:1024px){.price-grid--wide{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}}
+.price-card__note{padding:0 16px 10px;color:var(--muted);font-size:13px;line-height:18px}
+.price-section__reset{display:grid;gap:2px;justify-items:start;padding-block-start:4px}
+.price-share{margin:0;color:var(--gold-700);font-weight:600}
+.price-careful{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:var(--radius-md);background:var(--gold-50);color:var(--gold-700);font-weight:600;font-size:14px;line-height:20px}
+.price-careful .icon{flex:none;margin-block-start:2px}
+.price-choice b{font-size:16px}
+.review__examples{display:grid;gap:8px;margin:6px 0 0;padding:10px 12px;border-radius:var(--radius-md);background:var(--cream);list-style:none}
+.review__example{display:grid;font-size:14px;line-height:20px}
+.review__place{color:var(--ink-2)}
+.review__move{font-weight:600;font-variant-numeric:tabular-nums}

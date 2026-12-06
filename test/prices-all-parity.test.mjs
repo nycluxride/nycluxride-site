@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
+const BASE = "http://127.0.0.1:54395";
+const SUPABASE = { SUPABASE_URL: BASE, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_parityParityParity0001", SUPABASE_SECRET_KEY: "sb_secret_testparityParityParity0001" };
+Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: KEY, BOOKING_REF_SECRET: "parity-ref-secret-0123456789abcdef", PLACE_TICKET_SECRET: "parity-ticket-secret-0123456789abcdef", ...SUPABASE });
+delete process.env.PRICES_LIVE;
+delete process.env.DISCOUNT_CODES;
+
+const PROD = "/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api";
+const realNow = Date.now;
+let shift = 0;
+Date.now = () => realNow() + shift;
+const db = { version: 0, book: null };
+const sent = [];
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (u === `${BASE}/rest/v1/rpc/price_book`) return Response.json({ version: db.version, book: db.book });
+  if (u.startsWith("https://api.stripe.com/v1/checkout/sessions")) {
+    const form = new URLSearchParams(init.body);
+    let total = 0;
+    for (let i = 0; form.has(`line_items[${i}][quantity]`); i++) total += Number(form.get(`line_items[${i}][quantity]`)) * Number(form.get(`line_items[${i}][price_data][unit_amount]`));
+    sent.push({ form, total });
+    return new Response(JSON.stringify({ id: "cs_test_a1B2c3D4e5F6g7H8i9J0", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_a1B2c3D4e5F6g7H8i9J0", amount_total: total }), { status: 200 });
+  }
+  throw new Error(`no network in this test: ${u}`);
+};
+const quiet = console.error;
+console.error = (...args) => {
+  if (!/^(route-tolls|prices-)/.test(String(args[0]))) quiet(...args);
+};
+
+const OLD = await import(`${PROD}/book.mjs`);
+const OLD_T = await import(`${PROD}/_trip.mjs`);
+const OLD_P = await import(`${PROD}/_prices.mjs`);
+const OLD_B = await import(`${PROD}/_book.mjs`);
+const NEW = await import("../api/book.mjs");
+const T = await import("../api/_trip.mjs");
+const P = await import("../api/_prices.mjs");
+const B = await import("../api/_book.mjs");
+const OWNER = JSON.parse(readFileSync(new URL("./fixtures/owner-book.json", import.meta.url), "utf8"));
+const TODAY = (book) => Object.fromEntries(P.SAVED_SHAPES[0].map((key) => [key, book[key]]));
+
+let failures = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failures++;
+    quiet(`  FAIL ${name}\n       ${String(err.message).split("\n").slice(0, 14).join("\n       ")}`);
+  }
+}
+
+const LOCAL = "http://127.0.0.1:4173";
+const day = (n) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(realNow() + n * 86400000));
+const DATES = ["2026-12-09", "2026-12-23", "2027-06-01"].map((date, i) => (date > day(1) ? date : day(2 + i)));
+let n = 0;
+async function ask(M, fields, action) {
+  n += 1;
+  const body = { passengers: "2", time: "10:00", name: "Pat Rider", email: "pat.rider@example.com", phone: "2125550123", tip: "0", ...fields, action, nonce: `nonce-parity-${String(n).padStart(12, "0")}` };
+  const before = sent.length;
+  const res = await M.POST(new Request(`${LOCAL}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: LOCAL, "x-real-ip": `10.6.${(n >> 8) % 250}.${n % 250}` }, body: JSON.stringify(body) }));
+  const answer = await res.json();
+  return { answer, call: sent.length > before ? sent[before] : null };
+}
+const params = (call) => (call ? [...call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`) : null);
+const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: answer.price || null, extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
+
+const MAN = "1535 Broadway, New York, NY 10036";
+const ROWS = [
+  ...["jfk", "lga", "ewr", "teb"].flatMap((ap) => ["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: MAN, to_text: ap, to_id: ap, class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-presidential" }) }))),
+  ...["sedan", "first", "electric", "sprinter"].flatMap((cls) => ["Philadelphia, PA 19103", "Boston, MA 02116", "East Hampton, NY 11937", "Washington, DC 20001", "10 Elm St, Greenwich, CT 06830"].map((to) => ({ trip_type: "one", from_text: MAN, to_text: to, class: cls }))),
+  { trip_type: "one", from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: "jfk", to_id: "jfk", class: "sedan" },
+  { trip_type: "one", from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: "jfk", to_id: "jfk", class: "sprinter", sprinter: "sprinter-white-limo" },
+  { trip_type: "one", from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: "jfk", to_id: "jfk", class: "sprinter", sprinter: "sprinter-limo-10" },
+  { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: "30 Hudson St, Jersey City, NJ 07302", class: "premium" },
+  { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: MAN, class: "sprinter", sprinter: "sprinter-limo", meet: "1", flight: "DL 401", tip: "20", infant_seats: "1", small_dogs: "1", large_dogs: "1" },
+  { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", to_text: "Teterboro (TEB)", to_id: "teb", class: "suv", tip: "custom", tip_amount: "30" },
+  { trip_type: "one", from_text: MAN, to_text: "LaGuardia (LGA)", to_id: "lga", class: "electric", return: "1", return_time: "18:00", tip: "15" },
+  ...[3, 4, 6, 12].flatMap((hours) => [["sedan", ""], ["first", ""], ["suv", "suv-navigator"], ["sprinter", "sprinter-executive"], ["sprinter", "sprinter-limo-10"]].map(([cls, vehicle]) => ({ trip_type: "hour", from_text: MAN, hours: String(hours), class: cls, ...(cls === "suv" && { suv: vehicle }), ...(cls === "sprinter" && { sprinter: vehicle }), tip: "20" }))),
+];
+const { localById } = await import("../api/_places.mjs");
+for (const row of ROWS) if (row.to_id && !row.to_text.includes(" ")) row.to_text = localById(row.to_id).label;
+const later = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+const onDate = (row, date) => ({ ...row, date, ...(row.return && { return_date: later(date, 2) }) });
+
+const STATES = {
+  "the factory book": () => Object.assign(db, { version: 0, book: null }),
+  "today's 52 keys at their factory values": () => Object.assign(db, { version: 1, book: TODAY(P.FACTORY_BOOK) }),
+  "today's 57 keys at their factory values": () => Object.assign(db, { version: 2, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.FACTORY_BOOK[key]])) }),
+  "a full 113-key factory book": () => Object.assign(db, { version: 3, book: P.FACTORY_BOOK }),
+  "a book shaped like the owner's 35 live versions": () => Object.assign(db, { version: 35, book: TODAY(OWNER.book) }),
+  "the owner's book as today's Prices screen saves it, with 57 keys": () => Object.assign(db, { version: 36, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(TODAY(OWNER.book))[key]])) }),
+};
+
+await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class price, Sprinter and SUV price, price line and extra in options, and every Stripe parameter and metadata value of a payment, equal production under the same book, for the factory book, a 52-key and a 57-key factory book, a full factory book and the owner's book with 52 and 57 keys", async () => {
+  process.env.PRICES_LIVE = "on";
+  let compared = 0;
+  const kinds = {};
+  try {
+    for (const [state, enter] of Object.entries(STATES)) {
+      enter();
+      shift += 31000;
+      for (const date of DATES) {
+        for (const row of ROWS.map((r) => onDate(r, date))) {
+          const [was, now] = [await ask(OLD, row, "options"), await ask(NEW, row, "options")];
+          assert.deepEqual(priced(now.answer), priced(was.answer), `${state} ${date} options ${JSON.stringify(row)}`);
+          const [paidWas, paidNow] = [await ask(OLD, row, "pay"), await ask(NEW, row, "pay")];
+          assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} ${date} pay ${JSON.stringify(row)}`);
+          assert.deepEqual(params(paidNow.call), params(paidWas.call), `${state} ${date} stripe ${JSON.stringify(row)}`);
+          compared += 1;
+          kinds[paidNow.answer.kind] = (kinds[paidNow.answer.kind] || 0) + 1;
+        }
+      }
+    }
+  } finally {
+    delete process.env.PRICES_LIVE;
+  }
+  assert.equal(compared, Object.keys(STATES).length * DATES.length * ROWS.length);
+  assert.ok(kinds.pay >= compared * 0.9, JSON.stringify(kinds));
+  assert.ok(sent.length >= kinds.pay * 2, "both trees sent each payment to Stripe");
+});
+
+await test("the engine prices the airport figures, the hourly rates and long trips, Hamptons, pairs and routes from Times Square exactly as production under the owner-shaped book and under the factory book", async () => {
+  const trip = async (M, to, miles, minutes, extra = {}) => {
+    const placed = await M.placeTrip(M.readInput({ trip_type: "one", from_text: MAN, to_text: to, date: DATES[1], time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options", ...extra }), {});
+    return { ...placed, legs: placed.legs.map((item) => ({ ...item, reason: "", ride: { tenths: miles * 10, minutes, tolls: 0 } })) };
+  };
+  const cases = [["Philadelphia, PA 19103", 95, 115], ["Boston, MA 02116", 215, 270], ["East Hampton, NY 11937", 105, 150], ["Albany, NY 12207", 150, 165], ["10 Elm St, Greenwich, CT 06830", 35, 60]];
+  for (const [name, oldTable, newTable] of [["factory", OLD_B.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", OLD_P.tablesOf(OLD_P.fillBook(TODAY(OWNER.book))), P.tablesOf(P.fillBook(TODAY(OWNER.book)))]]) {
+    for (const date of DATES) assert.deepEqual(await P.timesSquare(newTable, date), await OLD_P.timesSquare(oldTable, date), `${name} ${date}`);
+    for (const [to, miles, minutes] of cases) {
+      const [o, w] = [await trip(OLD_T, to, miles, minutes), await trip(T, to, miles, minutes)];
+      for (const key of T.RATE_KEYS) {
+        const [cls, vehicle] = Object.hasOwn(T.RATE_KEYS, key) || !key.startsWith("sprinter") ? [key, ""] : ["sprinter", key];
+        const before = OLD_B.withTables(oldTable, () => OLD_T.priceTrip({ ...o, class: cls, vehicle }));
+        const after = B.withTables(newTable, () => T.priceTrip({ ...w, class: cls, vehicle }));
+        assert.deepEqual([after.total, after.lines], [before.total, before.lines], `${name} ${to} ${key}`);
+      }
+    }
+  }
+});
+
+console.error = quiet;
+if (failures) {
+  console.error(`\n${failures} test(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll prices-all-parity tests passed");
+process.exit(0);

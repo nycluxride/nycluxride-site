@@ -283,6 +283,7 @@ await test("R2: the default render carries only today's figures, and every other
     for (const cls of CLASSES) for (const ap of COLUMNS) own.add(model.air[cls][ap]);
     for (const key of Object.keys(model.nyc)) for (const ap of COLUMNS) own.add(model.nyc[key][ap]);
     for (const key of Object.keys(model.hour)) for (const field of ["rate", "fare", "total"]) own.add(model.hour[key][field]);
+    for (const group of [model.routes, model.pairs, model.extras]) for (const cents of Object.values(group)) own.add(cents);
     const allowed = new Set([...own].map((c) => money(c)));
     const { document } = new JSDOM(await renderRates(TEMPLATE, table, date)).window;
     const area = ["#airport-rates", "#sprinter-airport", "#hourly"].map((sel) => squash(document.querySelector(sel).textContent)).join(" ") + [...document.querySelectorAll("details.acc .acc__body")].slice(0, 5).map((n) => squash(n.textContent)).join(" ");
@@ -292,7 +293,7 @@ await test("R2: the default render carries only today's figures, and every other
   }
 });
 
-await test("R3: GET /rates answers 200 text/html with a 30 second CDN cache and revalidation in the browser, HEAD answers the same headers, and ?book=1 answers the version, source and full book", async () => {
+await test("R3: GET /rates answers 200 text/html with a 30 second CDN cache and revalidation in the browser, HEAD answers the same headers, and ?book=1 answers the version, source and full book with no cache anywhere", async () => {
   const { res, body } = await page();
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
@@ -305,13 +306,36 @@ await test("R3: GET /rates answers 200 text/html with a 30 second CDN cache and 
   assert.equal(head.headers.get("vercel-cdn-cache-control"), "max-age=30");
   const json = await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"));
   assert.equal(json.headers.get("content-type"), "application/json; charset=utf-8");
-  assert.equal(json.headers.get("vercel-cdn-cache-control"), "max-age=30");
+  assert.deepEqual([json.headers.get("cache-control"), json.headers.get("vercel-cdn-cache-control")], ["no-store", null]);
   assert.deepEqual(await json.json(), { version: 0, source: "defaults", book: factory() });
   process.env.PRICES_LIVE = "on";
   Object.assign(db, { mode: "ok", version: 7, book: { ...factory(), "hour.electric": 13000 } });
   shift += 2 * DAY;
   assert.deepEqual(await (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json(), { version: 7, source: "database", book: db.book });
   assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'));
+  delete process.env.PRICES_LIVE;
+});
+
+await test("R3: ?book=1 reads the database again even while /rates holds a fresh book, so a build started seconds after a publish pulls the published version", async () => {
+  process.env.PRICES_LIVE = "on";
+  Object.assign(db, { mode: "ok", version: 7, book: { ...factory(), "hour.electric": 13000 } });
+  shift += 2 * DAY;
+  assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'));
+  const calls = db.calls;
+  Object.assign(db, { version: 8, book: { ...factory(), "extra.seat": 2500 } });
+  assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'), "/rates keeps its 30 second book");
+  assert.equal(db.calls, calls);
+  assert.deepEqual(await (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json(), { version: 8, source: "database", book: db.book });
+  assert.equal(db.calls, calls + 1);
+  db.mode = "down";
+  shift += 120000;
+  const stale = await (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json();
+  assert.deepEqual([stale.source, stale.version], ["stale", 8]);
+  const tries = db.calls;
+  await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"));
+  assert.equal(db.calls, tries, "during an outage ?book=1 waits for the retry gap like every other read");
+  db.mode = "ok";
+  shift += 120000;
   delete process.env.PRICES_LIVE;
 });
 

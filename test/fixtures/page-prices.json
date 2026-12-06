@@ -1,0 +1,366 @@
+{
+  "{extra.seat} per seat": {
+    "about.html": 2,
+    "black-car-service-brooklyn.html": 1,
+    "blog/best-black-car-service-brooklyn-queens-march-20.html": 1,
+    "blog/car-seats-nyc-car-service-parents-november-19.html": 1,
+    "blog/flying-from-new-jersey-jfk-laguardia-november-19.html": 1,
+    "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html": 1,
+    "blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html": 1,
+    "blog/stewart-westchester-macarthur-airports-by-car-november-19.html": 1,
+    "blog/teterboro-airport-fbos-manhattan-november-19.html": 1,
+    "car-service-with-car-seat-nyc.html": 14,
+    "chauffeur-service-nyc.html": 1,
+    "cruise-terminal-car-service-nyc.html": 1,
+    "faq.html": 2,
+    "fleet.html": 1,
+    "limousine-service-nyc.html": 3,
+    "locations/alpine-tenafly.html": 1,
+    "locations/atlantic-county-nj.html": 1,
+    "locations/bergen-county-nj.html": 1,
+    "locations/bradley-airport.html": 1,
+    "locations/bronx.html": 2,
+    "locations/brooklyn.html": 1,
+    "locations/burlington-county-nj.html": 2,
+    "locations/camden-county-nj.html": 1,
+    "locations/cape-may-county-nj.html": 1,
+    "locations/cumberland-county-nj.html": 1,
+    "locations/edgewater.html": 1,
+    "locations/englewood.html": 1,
+    "locations/essex-county-nj.html": 1,
+    "locations/financial-district.html": 1,
+    "locations/fort-lee.html": 1,
+    "locations/gloucester-county-nj.html": 1,
+    "locations/greenwich-ct.html": 1,
+    "locations/hamptons.html": 1,
+    "locations/hoboken.html": 1,
+    "locations/hudson-county-nj.html": 1,
+    "locations/hunterdon-county-nj.html": 1,
+    "locations/jersey-city.html": 1,
+    "locations/jfk-airport.html": 5,
+    "locations/laguardia-airport.html": 3,
+    "locations/long-island-city.html": 1,
+    "locations/long-island-macarthur-airport.html": 1,
+    "locations/long-island.html": 1,
+    "locations/manhattan.html": 2,
+    "locations/mercer-county-nj.html": 1,
+    "locations/middlesex-county-nj.html": 1,
+    "locations/midtown-manhattan.html": 2,
+    "locations/monmouth-county-nj.html": 1,
+    "locations/morris-county-nj.html": 1,
+    "locations/morristown-airport.html": 1,
+    "locations/morristown.html": 2,
+    "locations/new-jersey.html": 1,
+    "locations/newark-airport.html": 5,
+    "locations/newark-nj.html": 1,
+    "locations/ocean-county-nj.html": 1,
+    "locations/paramus.html": 1,
+    "locations/passaic-county-nj.html": 1,
+    "locations/philadelphia-airport.html": 1,
+    "locations/princeton.html": 2,
+    "locations/queens.html": 2,
+    "locations/republic-airport.html": 1,
+    "locations/salem-county-nj.html": 1,
+    "locations/secaucus.html": 1,
+    "locations/short-hills-livingston.html": 2,
+    "locations/soho.html": 1,
+    "locations/somerset-county-nj.html": 1,
+    "locations/stamford-ct.html": 1,
+    "locations/staten-island.html": 2,
+    "locations/stewart-airport.html": 1,
+    "locations/summit.html": 2,
+    "locations/sussex-county-nj.html": 1,
+    "locations/teterboro-airport.html": 2,
+    "locations/union-county-nj.html": 2,
+    "locations/upper-east-side.html": 1,
+    "locations/upper-west-side.html": 1,
+    "locations/warren-county-nj.html": 1,
+    "locations/weehawken-north-bergen.html": 1,
+    "locations/westchester-airport.html": 1,
+    "locations/westchester-county.html": 3,
+    "long-distance-car-service.html": 1,
+    "long-distance-car-service/nyc-to-atlantic-city.html": 1,
+    "long-distance-car-service/nyc-to-boston.html": 1,
+    "long-distance-car-service/nyc-to-connecticut.html": 1,
+    "long-distance-car-service/nyc-to-philadelphia.html": 1,
+    "long-distance-car-service/nyc-to-washington-dc.html": 1,
+    "pet-friendly-car-service-nyc.html": 1,
+    "private-jet-car-service-nyc.html": 1,
+    "services.html": 1,
+    "wedding-car-service-nyc.html": 1
+  },
+  "{hours.car}-hour minimum, or {hours.sprinter} hours in a Sprinter": {
+    "about.html": 1,
+    "black-car-service-brooklyn.html": 1,
+    "chauffeur-service-nyc.html": 1,
+    "cruise-terminal-car-service-nyc.html": 1,
+    "faq.html": 1,
+    "limousine-service-nyc.html": 1,
+    "locations/greenwich-ct.html": 1,
+    "locations/secaucus.html": 2,
+    "locations/stamford-ct.html": 1
+  },
+  "<span class=\"nowrap\">{hours.car}-hour</span> minimum, or {hours.sprinter} hours in a Sprinter": {
+    "about.html": 1,
+    "black-car-service-brooklyn.html": 2,
+    "blog/best-black-car-service-brooklyn-queens-march-20.html": 1,
+    "blog/corporate-black-car-nyc-april-3.html": 1,
+    "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html": 1,
+    "blog/manhattan-hourly-chauffeur-service-april-10.html": 1,
+    "blog/nyc-cruise-terminal-black-car-service-guide-march-6.html": 2,
+    "blog/nyc-limo-service-comparison-guide-april-29.html": 2,
+    "blog/nyc-prom-limo-booking-guide-march-13.html": 2,
+    "blog/wedding-event-limo-nyc-march-27.html": 2,
+    "blog/whatsapp-airport-pickup-coordination-nyc-april-24.html": 1,
+    "car-service-with-car-seat-nyc.html": 1,
+    "chauffeur-service-nyc.html": 4,
+    "contact.html": 1,
+    "corporate-car-service-nyc.html": 1,
+    "faq.html": 1,
+    "index.html": 1,
+    "limousine-service-nyc.html": 5,
+    "locations.html": 1,
+    "locations/bronx.html": 2,
+    "locations/brooklyn.html": 2,
+    "locations/financial-district.html": 2,
+    "locations/greenwich-ct.html": 1,
+    "locations/jfk-airport.html": 1,
+    "locations/laguardia-airport.html": 1,
+    "locations/long-island-city.html": 2,
+    "locations/manhattan.html": 2,
+    "locations/midtown-manhattan.html": 2,
+    "locations/queens.html": 2,
+    "locations/soho.html": 2,
+    "locations/stamford-ct.html": 1,
+    "locations/staten-island.html": 2,
+    "locations/upper-east-side.html": 2,
+    "locations/upper-west-side.html": 2,
+    "schedule.html": 1,
+    "services.html": 2
+  },
+  "<span class=\"nowrap\">{hours.car} hours</span>, or {hours.sprinter} in a Sprinter": {
+    "about.html": 1,
+    "services.html": 1
+  },
+  "A Sprinter is booked for {hours.sprinter} hours or more": {
+    "black-car-service-brooklyn.html": 1,
+    "book.html": 1,
+    "car-service-with-car-seat-nyc.html": 1,
+    "chauffeur-service-nyc.html": 1,
+    "cruise-terminal-car-service-nyc.html": 1,
+    "index.html": 1,
+    "limousine-service-nyc.html": 1,
+    "locations/alpine-tenafly.html": 1,
+    "locations/atlantic-county-nj.html": 1,
+    "locations/bergen-county-nj.html": 1,
+    "locations/bradley-airport.html": 1,
+    "locations/bronx.html": 1,
+    "locations/brooklyn.html": 1,
+    "locations/burlington-county-nj.html": 1,
+    "locations/camden-county-nj.html": 1,
+    "locations/cape-may-county-nj.html": 1,
+    "locations/cumberland-county-nj.html": 1,
+    "locations/edgewater.html": 1,
+    "locations/englewood.html": 1,
+    "locations/essex-county-nj.html": 1,
+    "locations/financial-district.html": 1,
+    "locations/fort-lee.html": 1,
+    "locations/gloucester-county-nj.html": 1,
+    "locations/greenwich-ct.html": 1,
+    "locations/hamptons.html": 1,
+    "locations/hoboken.html": 1,
+    "locations/hudson-county-nj.html": 1,
+    "locations/hunterdon-county-nj.html": 1,
+    "locations/jersey-city.html": 1,
+    "locations/jfk-airport.html": 1,
+    "locations/laguardia-airport.html": 1,
+    "locations/long-island-city.html": 1,
+    "locations/long-island-macarthur-airport.html": 1,
+    "locations/long-island.html": 1,
+    "locations/manhattan.html": 1,
+    "locations/mercer-county-nj.html": 1,
+    "locations/middlesex-county-nj.html": 1,
+    "locations/midtown-manhattan.html": 1,
+    "locations/monmouth-county-nj.html": 1,
+    "locations/morris-county-nj.html": 1,
+    "locations/morristown-airport.html": 1,
+    "locations/morristown.html": 1,
+    "locations/new-jersey.html": 1,
+    "locations/newark-airport.html": 1,
+    "locations/newark-nj.html": 1,
+    "locations/ocean-county-nj.html": 1,
+    "locations/paramus.html": 1,
+    "locations/passaic-county-nj.html": 1,
+    "locations/philadelphia-airport.html": 1,
+    "locations/princeton.html": 1,
+    "locations/queens.html": 1,
+    "locations/republic-airport.html": 1,
+    "locations/salem-county-nj.html": 1,
+    "locations/secaucus.html": 1,
+    "locations/short-hills-livingston.html": 1,
+    "locations/soho.html": 1,
+    "locations/somerset-county-nj.html": 1,
+    "locations/stamford-ct.html": 1,
+    "locations/staten-island.html": 1,
+    "locations/stewart-airport.html": 1,
+    "locations/summit.html": 1,
+    "locations/sussex-county-nj.html": 1,
+    "locations/teterboro-airport.html": 1,
+    "locations/union-county-nj.html": 1,
+    "locations/upper-east-side.html": 1,
+    "locations/upper-west-side.html": 1,
+    "locations/warren-county-nj.html": 1,
+    "locations/weehawken-north-bergen.html": 1,
+    "locations/westchester-airport.html": 1,
+    "locations/westchester-county.html": 1,
+    "long-distance-car-service.html": 1,
+    "long-distance-car-service/nyc-to-atlantic-city.html": 1,
+    "long-distance-car-service/nyc-to-boston.html": 1,
+    "long-distance-car-service/nyc-to-connecticut.html": 1,
+    "long-distance-car-service/nyc-to-philadelphia.html": 1,
+    "long-distance-car-service/nyc-to-washington-dc.html": 1,
+    "pet-friendly-car-service-nyc.html": 1,
+    "private-jet-car-service-nyc.html": 1,
+    "roadshow-transportation-nyc.html": 1,
+    "services.html": 1,
+    "sprinter-van-service-nyc.html": 1,
+    "wedding-car-service-nyc.html": 1
+  },
+  "Hourly, <span class=\"nowrap\">{=hours.car}-hour</span> minimum</li>": {
+    "black-car-service-brooklyn.html": 4,
+    "chauffeur-service-nyc.html": 4,
+    "fleet.html": 8,
+    "limousine-service-nyc.html": 3
+  },
+  "an SUV by the hour, with a {hours.car}-hour minimum.": {
+    "blog/car-seats-nyc-car-service-parents-november-19.html": 1,
+    "pet-friendly-car-service-nyc.html": 1
+  },
+  "A Sprinter by the hour has a {hours.sprinter}-hour minimum": {
+    "blog/car-seats-nyc-car-service-parents-november-19.html": 1,
+    "chauffeur-service-nyc.html": 1,
+    "pet-friendly-car-service-nyc.html": 1,
+    "roadshow-transportation-nyc.html": 2,
+    "sprinter-van-service-nyc.html": 1,
+    "sprinters-and-coach-buses-nyc.html": 1,
+    "wedding-car-service-nyc.html": 1
+  },
+  "start at <span class=\"nowrap\">{hours.car} hours</span>": {
+    "blog/chauffeur-service-nyc-booking-guide-april-30.html": 1,
+    "blog/corporate-black-car-nyc-april-3.html": 1,
+    "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html": 1
+  },
+  "Hourly bookings are at least <span class=\"nowrap\">{hours.car} hours</span>": {
+    "blog/manhattan-hourly-chauffeur-service-april-10.html": 1
+  },
+  "billed for at least <span class=\"nowrap\">{hours.car} hours</span>": {
+    "blog/manhattan-hourly-chauffeur-service-april-10.html": 1
+  },
+  "fits <span class=\"nowrap\">{hours.sprinter} hours</span>, the shortest Sprinter booking": {
+    "blog/nyc-prom-limo-booking-guide-march-13.html": 1
+  },
+  "Online you can book from {hours.car} to 12 hours.": {
+    "blog/roadshow-day-manhattan-planning-november-19.html": 1
+  },
+  "by the hour, from {hours.car} to 12 hours online": {
+    "blog/roadshow-day-manhattan-planning-november-19.html": 1
+  },
+  "data-min=\"{hours.sprinter}\"": {
+    "book.html": 6,
+    "index.html": 6,
+    "locations/jfk-airport.html": 6,
+    "locations/laguardia-airport.html": 6,
+    "locations/newark-airport.html": 6,
+    "locations/teterboro-airport.html": 6
+  },
+  "Sprinter</span> by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "car-service-with-car-seat-nyc.html": 1
+  },
+  "{hours.car} to <span class=\"nowrap\">12 hours</span> online, with a <span class=\"nowrap\">{hours.car}-hour</span> minimum.": {
+    "chauffeur-service-nyc.html": 1
+  },
+  "by the hour, from {hours.car} hours,": {
+    "chauffeur-service-nyc.html": 2
+  },
+  "hourly cars from {hours.car} hours": {
+    "corporate-car-service-nyc.html": 2
+  },
+  "hourly chauffeur service from {hours.car} hours": {
+    "corporate-car-service-nyc.html": 1
+  },
+  "add-on</a> of {extra.meet}, or {extra.meet-sprinter} in a Sprinter": {
+    "faq.html": 1
+  },
+  "add-on of {extra.meet}, or {extra.meet-sprinter} in a Sprinter": {
+    "faq.html": 1
+  },
+  "Hourly bookings start at {hours.car} hours, or {hours.sprinter} in a Sprinter": {
+    "fleet.html": 1
+  },
+  "Hourly, <span class=\"nowrap\">{=hours.sprinter}-hour</span> minimum</li>": {
+    "fleet.html": 6,
+    "limousine-service-nyc.html": 1,
+    "sprinters-and-coach-buses-nyc.html": 6
+  },
+  "every Sprinter has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "fleet.html": 1
+  },
+  "<b>{extra.seat}</b> per seat": {
+    "index.html": 1
+  },
+  "<p class=\"pets__n\">Small dog</p><p class=\"pets__s\"><b>{extra.dog-small}</b> per dog</p>": {
+    "index.html": 1
+  },
+  "<p class=\"pets__n\">Large dog</p><p class=\"pets__s\"><b>{extra.dog-large}</b> per dog</p>": {
+    "index.html": 1
+  },
+  "seat up to 14 and book by the hour, with a {hours.sprinter}-hour minimum": {
+    "limousine-service-nyc.html": 2
+  },
+  "Sprinter by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "limousine-service-nyc.html": 1,
+    "roadshow-transportation-nyc.html": 1,
+    "services.html": 3
+  },
+  "You book them by the hour, with a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "limousine-service-nyc.html": 1
+  },
+  "{extra.dog-small} per small dog and {extra.dog-large} per large dog": {
+    "pet-friendly-car-service-nyc.html": 2
+  },
+  "{hours.car} to 12 hours online, with a {hours.car}-hour minimum.": {
+    "roadshow-transportation-nyc.html": 1,
+    "wedding-car-service-nyc.html": 1
+  },
+  "table, with a {hours.car}-hour minimum.": {
+    "roadshow-transportation-nyc.html": 1
+  },
+  "Book by the hour from <span class=\"nowrap\">{hours.car} to 12 hours</span> online": {
+    "roadshow-transportation-nyc.html": 1
+  },
+  "<b>Hours</b><span><span class=\"nowrap\">{hours.car} to 12 hours</span> online": {
+    "services.html": 1
+  },
+  "Sprinter by the hour, with a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "services.html": 1,
+    "wedding-car-service-nyc.html": 1
+  },
+  "Yes, online, with a {hours.sprinter}-hour minimum": {
+    "sprinter-van-service-nyc.html": 2
+  },
+  "Sprinter by the hour online, with a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "sprinter-van-service-nyc.html": 1
+  },
+  "<dd>{extra.meet-sprinter} in a Sprinter</dd>": {
+    "sprinters-and-coach-buses-nyc.html": 1
+  },
+  "{extra.meet-sprinter} in a Sprinter.": {
+    "sprinters-and-coach-buses-nyc.html": 2
+  },
+  "Yes, {hours.sprinter} hours in every Sprinter.": {
+    "sprinters-and-coach-buses-nyc.html": 2
+  },
+  "Book it by the hour, with a {hours.sprinter}-hour minimum": {
+    "wedding-car-service-nyc.html": 2
+  }
+}

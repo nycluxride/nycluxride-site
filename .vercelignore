@@ -1,7 +1,13 @@
-test/
+test/*
+!test/fixtures
+test/fixtures/*
+!test/fixtures/page-prices.json
 assets/icons.svg.html
 rates.html
-scripts/
+scripts/*
+!scripts/pages-build.mjs
+!scripts/prices-copy.mjs
+!scripts/prices-pull.mjs
 fleet/MANIFEST.json
 fleet/cadillac-ct5-ct6-1100.avif
 fleet/cadillac-ct5-ct6-1100.webp

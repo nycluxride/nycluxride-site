@@ -1,4 +1,6 @@
 {
+  "buildCommand": "node scripts/pages-build.mjs",
+  "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
   "crons": [

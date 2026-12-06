@@ -10,6 +10,7 @@ Thumbs.db
 
 # Vercel
 .vercel
+dist/
 
 # Local-only assets
 screenshots/

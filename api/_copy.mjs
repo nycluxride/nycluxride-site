@@ -49,6 +49,7 @@ export const REASONS = {
   "outside-city": { group: "price", text: "For this address, we'll send you a price." },
   "outside-hourly": { group: "price", text: "For this pickup, we'll send you a price." },
   "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us." },
+  "min-hours": { group: "phone", text: "This car needs a longer booking. Choose more hours, or send us the trip." },
   seats: { group: "phone", text: "This car doesn't seat that many people. Choose a larger car, or send us the trip for a price." },
   "too-many-bags": { group: "bags", text: "Choose a bigger car to see its price and book online." },
   "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },
@@ -63,6 +64,7 @@ export const REASONS = {
   "far-ahead": { group: "phone", text: "For a pickup or return more than a year from now, email info@nycluxride.com or message us on WhatsApp." },
 };
 export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link.", busy: "Prices are busy right now. Try again in a minute.", options: "Prices didn't load. Try again, or send us the trip." };
+export const SPRINTER_HOURS_TEXT = "A Sprinter is booked for {hours} hours or more.";
 export const ERRORS = {
   form: { field: "form", text: "We couldn't read that request. Email the trip to info@nycluxride.com or send it on WhatsApp." },
   trip_type: { field: "trip_type", text: "Choose One way or By the hour." },

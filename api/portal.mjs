@@ -3,9 +3,13 @@ import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
   endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS,
 } from "./_portal.mjs";
-import { CLASSES, CODE_AMOUNT, CODE_MINIMUM } from "./_rates.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE } from "./_rates.mjs";
 import { FACTORY } from "./_book.mjs";
-import { KEYS, KEY_NAMES, FACTORY_BOOK, fillBook, pricingDay, checkBook, diffBooks, tablesOf, timesSquare, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate } from "./_prices.mjs";
+import {
+  KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
+  rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
+} from "./_prices.mjs";
+import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { mailOwners } from "./_mail.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES } from "./_trip.mjs";
@@ -242,22 +246,76 @@ async function changePassword(ctx, d) {
 const LADDER = ["sedan", "suv", "premium", "first"];
 const CLASS_NAMES = { sedan: "Executive Sedan", suv: "Business SUV", premium: "Business Premium SUV", first: "First Class" };
 const PRICE_KINDS = ["edit", "reset", "undo"];
+const SECTION_IDS = SECTIONS.map((section) => section.id);
 const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+const LARGE_CHANGE = 0.25;
+const LONG_SHOWN = [LONG_EXAMPLE, ...LONG_PREVIEWS].map((example) => example.id);
+const TRIP_SHOWN = [...LONG_SHOWN, TRIP_AIRPORT_PREVIEW.id];
+const EXAMPLE_SPRINTER = CLASS_DEFAULT_VEHICLE.sprinter;
+const cents = (value) => `$${(value / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const HELD = { route: "Fixed route", north: "True North is lower, so customers pay this." };
+const TRIPS_HELD = "True North is lower on some of these trips, so customers pay less than your price there. To charge your price, turn off Stay under True North in Rules.";
 
-const figuresOf = (book) => timesSquare(tablesOf(book), pricingDay());
-
-function figureOf(figures, spec) {
-  if (spec.group === "air") return figures.air[spec.cls][spec.airport];
-  if (spec.group === "nyc") return figures.nyc[spec.rate][spec.airport];
-  return figures.hour[spec.vehicle].total;
+async function viewOf(book) {
+  const table = tablesOf(book);
+  const day = pricingDay();
+  const [figures, examples] = await Promise.all([timesSquare(table, day), exampleFigures(table, day)]);
+  return { ...figures, examples };
 }
 
+const exampleAt = (view, id, key) => (view.examples[id] && view.examples[id][key]) || null;
+
+function figureOf(view, spec, book = null) {
+  if (spec.group === "air") return view.air[spec.cls][spec.airport];
+  if (spec.group === "nyc") return view.nyc[spec.rate][spec.airport];
+  if (spec.group === "hour") return view.hour[spec.vehicle].total;
+  if (spec.group === "long" || spec.group === "trip") return exampleAt(view, LONG_EXAMPLE.id, spec.rate || spec.cls).total;
+  if (spec.group === "pair" && exampleAt(view, spec.pair, spec.rate)) return exampleAt(view, spec.pair, spec.rate).total;
+  if (spec.group === "hours") return view.hour[spec.kind === "sprinter" ? EXAMPLE_SPRINTER : "sedan"].total;
+  if (spec.rule === "hamptons" || spec.rule === "hamptons-long") return exampleAt(view, HAMPTONS_EXAMPLE.id, spec.rule === "hamptons" ? "sedan" : "electric").total;
+  if (spec.rule === "fee") return view.hour.sedan.total;
+  if (spec.rule === "north" || spec.rule === "north-less") return exampleAt(view, LONG_EXAMPLE.id, "sedan").total;
+  return book ? book[spec.key] : null;
+}
+
+function noteOf(view, spec, book) {
+  const held = (example) => (example && example.held === "north" ? `True North is lower. Customers pay ${cents(example.total)}.` : example && example.held === "route" ? `Fixed route. Customers pay ${cents(example.total)}.` : "");
+  if (spec.group === "long") return `Customers pay ${cents(exampleAt(view, LONG_EXAMPLE.id, spec.rate).total)} plus tolls.`;
+  if (spec.group === "trip") return held(exampleAt(view, LONG_EXAMPLE.id, spec.cls));
+  if (spec.group === "pair") return held(exampleAt(view, spec.pair, spec.rate));
+  if (spec.group === "hours") return spec.kind === "sprinter" ? "Every Sprinter" : "Every car except Sprinters";
+  if (spec.rule === "north") return "Sedan and SUV trips, airport rides without your own price, and First Class by the hour.";
+  if (spec.rule === "north-less") return book["rule.north"] === 0 ? "Not used while off" : "";
+  if (spec.rule === "hamptons") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("sedan")}: ${cents(figureOf(view, spec))}.`;
+  if (spec.rule === "hamptons-long") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("electric")}: ${cents(figureOf(view, spec))}.`;
+  if (spec.rule === "fee") return "Added to hourly rides and to Electric Class and Sprinter trips by distance. Your airport, sedan and SUV trip and fixed route prices stay the same.";
+  return "";
+}
+
+function cardOf(spec) {
+  if (spec.group === "air" || spec.group === "nyc") return spec.airport;
+  if (spec.group === "hour") return "Every vehicle";
+  if (spec.group === "hours") return "Shortest booking";
+  if (spec.group === "long" || spec.group === "trip") return exampleCard();
+  if (spec.group === "pair") return pairName(spec.pair);
+  if (spec.group === "route") return routeName(spec.route);
+  return "";
+}
+
+const feeText = (book) => valueText(book["rule.fee"], "rule.fee");
+const sectionsOf = (book) => SECTIONS.map((section) => ({ ...section, line: section.line.replace("{fee}", feeText(book)) }));
+
 async function priceRows(book) {
-  const figures = await figuresOf(book);
+  const view = await viewOf(book);
   return KEYS.map((spec) => {
-    const row = { key: spec.key, group: spec.group, label: keyLabel(spec.key), value: book[spec.key] };
-    const hours = spec.group === "hour" ? { hours: figures.hour[spec.vehicle].hours, rate: hourRate(figures.hour[spec.vehicle]), fare: figures.hour[spec.vehicle].fare } : {};
-    return { ...row, min: spec.min, max: spec.max, nullable: spec.nullable, figure: figureOf(figures, spec), ...hours, ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport }), ...(spec.group === "hour" && { vehicle: spec.vehicle }) };
+    const row = { key: spec.key, group: spec.group, section: spec.section, card: cardOf(spec), name: rowName(spec), label: keyLabel(spec.key), unit: spec.unit, value: book[spec.key] };
+    const hours = spec.group === "hour" ? { hours: view.hour[spec.vehicle].hours, rate: hourRate(view.hour[spec.vehicle]), fare: view.hour[spec.vehicle].fare } : {};
+    const note = noteOf(view, spec, book);
+    return {
+      ...row, min: spec.min, max: spec.max, nullable: spec.nullable, figure: figureOf(view, spec, book), ...hours,
+      ...(note && { note }), ...(spec.pages && { pages: true, ...(pagesFollow() && { pages_soon: true }) }), ...(spec.group === "route" && { card_note: routeNote(spec.route) }),
+      ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport }), ...(spec.group === "hour" && { vehicle: spec.vehicle }),
+    };
   });
 }
 
@@ -274,7 +332,8 @@ const pricesNow = async (ctx, limit) => {
 async function loadPrices(ctx) {
   const live = pricesLive();
   const data = live ? await pricesNow(ctx, 50) : { version: 0, book: FACTORY_BOOK, history: [] };
-  return { live, version: data.version, rows: await priceRows(data.book), history: await historyOf(data.history), factory: FACTORY_BOOK };
+  const { book } = data;
+  return { live, version: data.version, rows: await priceRows(book), sections: sectionsOf(book), history: await historyOf(data.history), factory: FACTORY_BOOK };
 }
 
 function bookFrom(value) {
@@ -287,24 +346,50 @@ function bookFrom(value) {
 async function staged(ctx, kind, d) {
   if (!pricesLive()) throw new Refusal(409, "prices-off");
   if (!PRICE_KINDS.includes(kind)) throw new Refusal(400, "prices-bad");
+  if (kind === "reset" && d.section !== undefined && !SECTION_IDS.includes(d.section)) throw new Refusal(400, "prices-bad");
   const typed = kind === "edit" ? bookFrom(d.book) : null;
   const now = await pricesNow(ctx, kind === "undo" ? 100 : 1);
   if (kind === "edit") return { now, book: typed };
-  if (kind === "reset") return { now, book: { ...FACTORY_BOOK } };
+  if (kind === "reset") return { now, book: d.section === undefined ? { ...FACTORY_BOOK } : { ...now.book, ...Object.fromEntries(sectionKeys(d.section).map((key) => [key, FACTORY_BOOK[key]])) } };
   const entry = now.history.find((item) => item.id === d.id);
   if (!entry) throw new Refusal(404, "not-found");
   const book = { ...now.book };
-  for (const change of entry.changes) book[change.key] = change.old;
+  for (const change of entry.changes) if (keySpec(change.key)) book[change.key] = change.old;
   return { now, book: bookFrom(book), entry };
 }
 
-function warningsOf(change, spec, was, will) {
+function familyOf(spec) {
+  if (spec.group === "long") return { keys: KEYS.filter((k) => k.group === "long"), pay: (view, k) => exampleAt(view, LONG_EXAMPLE.id, k.rate).total };
+  if (spec.group === "trip") return { keys: KEYS.filter((k) => k.group === "trip"), pay: (view, k) => exampleAt(view, LONG_EXAMPLE.id, k.cls).total };
+  if (spec.group === "pair") return { keys: KEYS.filter((k) => k.group === "pair" && k.pair === spec.pair), pay: (view, k, book) => figureOf(view, k, book) };
+  if (spec.group === "route") return { keys: KEYS.filter((k) => k.group === "route" && k.route === spec.route), pay: (view, k, book) => book[k.key] };
+  if (spec.group === "hour" || spec.group === "nyc") return { keys: KEYS.filter((k) => k.group === spec.group && k.airport === spec.airport), pay: (view, k) => figureOf(view, k) };
+  const pairs = [["dog-small", "dog-large"], ["meet", "meet-sprinter"]];
+  const found = spec.group === "extra" ? pairs.find((pair) => pair.includes(spec.extra)) : null;
+  return found ? { keys: KEYS.filter((k) => k.group === "extra" && found.includes(k.extra)), pay: (view, k, book) => book[k.key] } : null;
+}
+
+function orderWarnings(spec, will, book) {
+  const family = familyOf(spec);
+  if (!family) return [];
+  const out = [];
+  for (const other of family.keys) {
+    if (other.key === spec.key) continue;
+    const factory = [family.pay(FACTORY_VIEW, spec, FACTORY_BOOK), family.pay(FACTORY_VIEW, other, FACTORY_BOOK)];
+    const now = [family.pay(will, spec, book), family.pay(will, other, book)];
+    if (factory[0] < factory[1] && now[0] > now[1]) out.push(`${rowName(other)} costs less than ${rowName(spec)} here.`);
+    if (factory[0] > factory[1] && now[0] < now[1]) out.push(`${rowName(spec)} costs less than ${rowName(other)} here.`);
+  }
+  return out;
+}
+
+function warningsOf(change, spec, was, will, book) {
   if (change.new === null) return [];
   const out = [];
   const totals = change.old === null && spec.group === "hour";
   const reference = change.old === null ? figureOf(was, spec) : change.old;
   const moved = ((totals ? figureOf(will, spec) : change.new) - reference) / reference;
-  if (Math.abs(moved) > 0.2) out.push(`This is ${Math.round(Math.abs(moved) * 100)}% ${moved < 0 ? "lower" : "higher"} than now.`);
+  if (spec.unit !== "switch" && Math.abs(moved) > LARGE_CHANGE) out.push(`This is ${Math.round(Math.abs(moved) * 100)}% ${moved < 0 ? "lower" : "higher"} than now.`);
   if (spec.group === "air") {
     const at = (cls) => will.air[cls][spec.airport];
     for (let low = 0; low < LADDER.length; low++) {
@@ -315,23 +400,74 @@ function warningsOf(change, spec, was, will) {
     const borough = FACTORY.AIRPORT_TOTALS[spec.cls][spec.airport];
     if (change.new < borough) out.push(`Brooklyn and Queens would cost ${valueText(borough)}, more than Manhattan.`);
   }
+  out.push(...orderWarnings(spec, will, book));
+  if (spec.rule === "fee") out.push("The service fee changes many prices. Check the examples.");
+  if (spec.rule === "north" && change.new === 0) out.push("Sedan and SUV trips can now cost more than True North.");
+  if (spec.group === "trip" && TRIP_SHOWN.some((id) => (exampleAt(will, id, spec.cls) || {}).held === "north")) out.push(TRIPS_HELD);
   return out;
 }
+
+const example = (name, was, will, note = "") => ({ name, now: was, new: will, ...(note && { note }) });
+const airMoved = (was, will) => {
+  const [cls, airport] = LADDER.flatMap((c) => Object.keys(will.air[c]).map((at) => [c, at])).find(([c, at]) => was.air[c][at] !== will.air[c][at]) || ["sedan", "lga"];
+  return example(keyLabel(`air.${cls}.${airport}`), cents(was.air[cls][airport]), cents(will.air[cls][airport]));
+};
+const tripText = (found, tolls) => `${cents(found.total)}${tolls && found.held !== "route" ? " plus tolls" : ""}`;
+
+function examplesOf(spec, was, will) {
+  const trips = (ids, key, tolls) => ids.filter((id) => exampleAt(will, id, key)).map((id) => {
+    const after = exampleAt(will, id, key);
+    return example(exampleName(id), tripText(exampleAt(was, id, key), tolls), tripText(after, tolls), HELD[after.held] || "");
+  });
+  const hourly = (view, vehicle) => `${view.hour[vehicle].hours} hours ${cents(view.hour[vehicle].total)}`;
+  const byHour = (name, vehicle) => (was.hour[vehicle].hours === will.hour[vehicle].hours
+    ? example(`${name} by the hour, ${was.hour[vehicle].hours} hours`, cents(was.hour[vehicle].total), cents(will.hour[vehicle].total))
+    : example(`${name} by the hour, shortest booking`, hourly(was, vehicle), hourly(will, vehicle)));
+  if (spec.group === "long") return trips(LONG_SHOWN, spec.rate, true);
+  if (spec.group === "trip") return trips(TRIP_SHOWN, spec.cls, false);
+  if (spec.group === "hours") {
+    const vehicle = spec.kind === "sprinter" ? EXAMPLE_SPRINTER : "sedan";
+    return [example(`${rateName(VEHICLES[vehicle].cls === "sprinter" ? vehicle : "sedan")}, shortest booking`, hourly(was, vehicle), hourly(will, vehicle))];
+  }
+  if (spec.rule === "north" || spec.rule === "north-less") {
+    return [
+      ...trips([LONG_EXAMPLE.id, PAIR_EXAMPLE.id], "sedan", false).map((item) => ({ ...item, name: `${rateName("sedan")}, ${item.name}` })),
+      airMoved(was, will),
+      byHour(rateName("first"), "first"),
+    ];
+  }
+  if (spec.rule === "hamptons") return trips([HAMPTONS_EXAMPLE.id], "sedan", false).map((item) => ({ ...item, name: `${rateName("sedan")}, ${item.name}` }));
+  if (spec.rule === "hamptons-long") return trips([HAMPTONS_EXAMPLE.id], "electric", true).map((item) => ({ ...item, name: `${rateName("electric")}, ${item.name}` }));
+  if (spec.rule === "fee") {
+    return [
+      byHour(rateName("sedan"), "sedan"),
+      ...trips([LONG_EXAMPLE.id], "electric", true).map((item) => ({ ...item, name: `${rateName("electric")}, ${item.name}` })),
+      example(`${rateName("sedan")}, JFK and Manhattan`, cents(was.air.sedan.jfk), cents(will.air.sedan.jfk)),
+    ];
+  }
+  return [];
+}
+
+const pagesNote = () => (pagesFollow() ? PAGES_SOON : PAGES_TEXT);
+const reviewText = (spec, value, view) => `${shownValue(spec.key, value, view)}${spec.group === "hour" && value !== null ? " an hour" : ""}`;
 
 async function reviewOf({ now, book, entry }) {
   const changes = diffBooks(now.book, book);
   if (!changes.length) throw new Refusal(409, "no-change");
-  const [was, will] = await Promise.all([figuresOf(now.book), figuresOf(book)]);
+  const [was, will] = await Promise.all([viewOf(now.book), viewOf(book)]);
   const later = entry ? now.history.filter((item) => item.id > entry.id) : [];
   const rows = changes.map((change) => {
     const spec = keySpec(change.key);
     const again = entry && entry.changes.some((c) => c.key === change.key && c.new !== now.book[change.key]) ? later.find((item) => item.changes.some((c) => c.key === change.key)) : null;
+    const shown = examplesOf(spec, was, will);
     return {
-      key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: shownValue(change.key, change.old, was), new_text: shownValue(change.key, change.new, will),
-      figure: [figureOf(was, spec), figureOf(will, spec)],
+      key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: reviewText(spec, change.old, was), new_text: reviewText(spec, change.new, will),
+      figure: [figureOf(was, spec, now.book), figureOf(will, spec, book)],
       ...(spec.group === "hour" && { hours: will.hour[spec.vehicle].hours }),
       ...(again && { again: `Changed again on ${DAY.format(new Date(again.at))}` }),
-      warnings: warningsOf(change, spec, was, will),
+      warnings: warningsOf(change, spec, was, will, book),
+      ...(shown.length && { examples: shown }),
+      ...(spec.pages && { pages: pagesNote() }),
     };
   });
   return { version: now.version, rows };
@@ -345,9 +481,15 @@ async function savePrices(ctx, d, kind) {
   dropBook();
   const autos = await autoFigures();
   const lines = saved.changes.map((change) => changeLine(change, autos));
-  const mailed = await mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines, ref: `prices-${saved.version}` });
+  const pages = saved.changes.some((change) => keySpec(change.key) && keySpec(change.key).pages);
+  const [mailed] = await Promise.all([
+    mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines: pages ? [...lines, pagesNote()] : lines, ref: `prices-${saved.version}` }),
+    pages ? deploySoon("prices") : null,
+  ]);
   return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
 }
+
+const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES };
 
 const CODE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 const TRIP_NAMES = { airport: "Airport rides", city: "City rides", hourly: "By the hour" };
