@@ -6,11 +6,18 @@ import { JSDOM } from "jsdom";
 import { VEHICLES, LUGGAGE_FITS, MEET_AND_GREET_SPRINTER } from "../api/_rates.mjs";
 import { SPRINTER_AHEAD, TIP_SHARE } from "../api/_copy.mjs";
 import { build, FILE, SLUG, TITLE, FAQ, NOTES, COACHES, coachMessage, fleetPictures, fleetRates, sprinterList } from "../scripts/sprinter-pages.mjs";
+import { TEMPLATE } from "../api/_rates-template.mjs";
+import { renderRates } from "../api/_rates-page.mjs";
+import { FACTORY } from "../api/_book.mjs";
+import { pricingDay } from "../api/_prices.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const ORIGIN = "https://www.nycluxride.com";
 const URL_ = `${ORIGIN}/${SLUG}`;
 const LASTMOD = "2026-12-06";
+const LINKED = "2026-12-07";
+const SEE_ALL = "See every Sprinter on our Sprinters and coach buses page.";
+const served = new JSDOM(await renderRates(TEMPLATE, FACTORY, pricingDay())).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const html = readFileSync(join(ROOT, FILE), "utf8");
 const doc = new JSDOM(html).window.document;
@@ -198,6 +205,26 @@ check(`sitemap.xml lists the page with lastmod ${LASTMOD}, and the fleet page, t
   const van = [...load("sprinter-van-service-nyc.html").querySelectorAll(`main a[href="/${SLUG}#coach-buses"]`)];
   assert.equal(van.length, 1);
   assert.equal(doc.querySelectorAll('main a[href="/sprinter-van-service-nyc"]').length, 1, "the page links the Sprinter van page back");
+});
+
+check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and both carry lastmod ${LINKED}`, () => {
+  const linkIn = (d, label) => {
+    const links = [...d.querySelectorAll(`main a[href^="/${SLUG}"]`)];
+    assert.deepEqual(links.map((a) => [a.getAttribute("href"), norm(a.textContent)]), [[`/${SLUG}`, "Sprinters and coach buses"]], label);
+    return links[0];
+  };
+  for (const [label, d] of [["rates.html", load("rates.html")], ["/rates", served]]) {
+    const line = d.getElementById("sprinter-airport").closest(".table-scroll").nextElementSibling;
+    assert.equal(linkIn(d, label).parentElement, line, label);
+    assert.deepEqual([line.tagName, line.className, norm(line.textContent)], ["P", "prose", SEE_ALL], label);
+    assert.ok(line.closest("#airport"), label);
+  }
+  const limo = load("limousine-service-nyc.html");
+  const p = linkIn(limo, "limousine-service-nyc.html").parentElement;
+  assert.equal(norm(p.textContent), `You choose the Sprinter when you book, with 8 to 14 seats. The White Limo Sprinter is a white 2026 model with air suspension. ${SEE_ALL}`);
+  assert.equal(norm(p.closest("div.prose").querySelector("h2").textContent), "One vehicle for the whole group");
+  const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
+  for (const page of ["rates", "limousine-service-nyc"]) assert.match(xml, new RegExp(`<url>\\s*<loc>${ORIGIN}/${page}</loc>\\s*<lastmod>${LINKED}</lastmod>\\s*</url>`), page);
 });
 
 if (failures) {

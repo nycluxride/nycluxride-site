@@ -45,6 +45,8 @@ export const PHRASES = [
   "by the hour, from {hours.car} hours,",
   "hourly cars from {hours.car} hours",
   "hourly chauffeur service from {hours.car} hours",
+  "A <span class=\"nowrap\">{hours.car}-hour</span> booking that ends after <span class=\"nowrap\">2 hours</span> is billed as {hours.car}.",
+  "A ceremony with a short drive and photos fits in {hours.car} hours.",
   "Sprinter by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum",
   "Sprinter</span> by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum",
   "every Sprinter has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum",

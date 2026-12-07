@@ -158,12 +158,13 @@ check("rates.html: the two cost questions in searchers' words come first and fou
 });
 
 const COUNTIES = ["atlantic", "bergen", "burlington", "camden", "cape-may", "cumberland", "essex", "gloucester", "hudson", "hunterdon", "mercer", "middlesex", "monmouth", "morris", "ocean", "passaic", "salem", "somerset", "sussex", "union", "warren"];
-check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-04 when their tip copy changed", () => {
+check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-04 when their tip copy changed, and the rates and limousine pages carry 2026-12-07 since they link the Sprinters and coach buses page", () => {
   const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
   const mods = Object.fromEntries([...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
   const want = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "rates", "chauffeur-service-nyc", "limousine-service-nyc", "locations/soho", "blog/car-seats-nyc-car-service-parents-november-19"];
-  const december = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "chauffeur-service-nyc", "limousine-service-nyc", "locations/soho"];
-  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== (december.includes(p) ? "2026-12-01" : "2026-12-04")), [], "the pages whose booking box, share image or links changed on December 1 carry that date");
+  const december = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "chauffeur-service-nyc", "locations/soho"];
+  const linked = ["rates", "limousine-service-nyc"];
+  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== (linked.includes(p) ? "2026-12-07" : december.includes(p) ? "2026-12-01" : "2026-12-04")), [], "the pages whose booking box, share image or links changed on December 1 carry that date");
   assert.equal(Object.keys(mods).filter((u) => /-county-nj$/.test(u)).length, 21);
 });
 

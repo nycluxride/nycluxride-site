@@ -282,6 +282,9 @@
   "by the hour, from {hours.car} hours,": {
     "chauffeur-service-nyc.html": 2
   },
+  "A <span class=\"nowrap\">{hours.car}-hour</span> booking that ends after <span class=\"nowrap\">2 hours</span> is billed as {hours.car}.": {
+    "chauffeur-service-nyc.html": 1
+  },
   "hourly cars from {hours.car} hours": {
     "corporate-car-service-nyc.html": 2
   },
@@ -361,6 +364,9 @@
     "sprinters-and-coach-buses-nyc.html": 2
   },
   "Book it by the hour, with a {hours.sprinter}-hour minimum": {
+    "wedding-car-service-nyc.html": 2
+  },
+  "A ceremony with a short drive and photos fits in {hours.car} hours.": {
     "wedding-car-service-nyc.html": 2
   }
 }

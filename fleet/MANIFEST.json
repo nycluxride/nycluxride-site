@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T04:12:00.237Z",
+  "generatedAt": "2026-12-07T05:22:58.689Z",
   "generator": "scripts/images.mjs",
   "targetWidths": [
     300,
@@ -279,10 +279,10 @@
     "webp": "cwebp -q 80 -m 6 -sharp_yuv -af -pass 10 -quiet {tmp.png} -o {out.webp}"
   },
   "totals": {
-    "masters": 82,
-    "masterBytes": 26947086,
-    "variantCount": 869,
-    "variantBytes": 57609174,
+    "masters": 83,
+    "masterBytes": 27339560,
+    "variantCount": 881,
+    "variantBytes": 58203561,
     "cropCount": 0,
     "cropBytes": 0
   },
@@ -6231,6 +6231,119 @@
       "srcset": {
         "avif": "/fleet/sprinter-executive-lawn-300.avif 300w, /fleet/sprinter-executive-lawn-400.avif 400w, /fleet/sprinter-executive-lawn-600.avif 600w, /fleet/sprinter-executive-lawn-900.avif 900w, /fleet/sprinter-executive-lawn-1100.avif 1100w, /fleet/sprinter-executive-lawn-1400.avif 1400w",
         "webp": "/fleet/sprinter-executive-lawn-300.webp 300w, /fleet/sprinter-executive-lawn-400.webp 400w, /fleet/sprinter-executive-lawn-600.webp 600w, /fleet/sprinter-executive-lawn-900.webp 900w, /fleet/sprinter-executive-lawn-1100.webp 1100w, /fleet/sprinter-executive-lawn-1400.webp 1400w"
+      }
+    },
+    {
+      "slug": "sprinter-executive-seats",
+      "master": {
+        "path": "fleet/sprinter-executive-seats.webp",
+        "url": "/fleet/sprinter-executive-seats.webp",
+        "width": 1800,
+        "height": 1200,
+        "bytes": 392474,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-executive-seats-300.avif",
+          "url": "/fleet/sprinter-executive-seats-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 7469
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-300.webp",
+          "url": "/fleet/sprinter-executive-seats-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 10794
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-400.avif",
+          "url": "/fleet/sprinter-executive-seats-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 12214
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-400.webp",
+          "url": "/fleet/sprinter-executive-seats-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 16884
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-600.avif",
+          "url": "/fleet/sprinter-executive-seats-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 23470
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-600.webp",
+          "url": "/fleet/sprinter-executive-seats-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 32416
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-900.avif",
+          "url": "/fleet/sprinter-executive-seats-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 47259
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-900.webp",
+          "url": "/fleet/sprinter-executive-seats-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 64736
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-1100.avif",
+          "url": "/fleet/sprinter-executive-seats-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 66384
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-1100.webp",
+          "url": "/fleet/sprinter-executive-seats-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 89248
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-1400.avif",
+          "url": "/fleet/sprinter-executive-seats-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 933,
+          "bytes": 97047
+        },
+        {
+          "path": "fleet/sprinter-executive-seats-1400.webp",
+          "url": "/fleet/sprinter-executive-seats-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 933,
+          "bytes": 126466
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-executive-seats-300.avif 300w, /fleet/sprinter-executive-seats-400.avif 400w, /fleet/sprinter-executive-seats-600.avif 600w, /fleet/sprinter-executive-seats-900.avif 900w, /fleet/sprinter-executive-seats-1100.avif 1100w, /fleet/sprinter-executive-seats-1400.avif 1400w",
+        "webp": "/fleet/sprinter-executive-seats-300.webp 300w, /fleet/sprinter-executive-seats-400.webp 400w, /fleet/sprinter-executive-seats-600.webp 600w, /fleet/sprinter-executive-seats-900.webp 900w, /fleet/sprinter-executive-seats-1100.webp 1100w, /fleet/sprinter-executive-seats-1400.webp 1400w"
       }
     },
     {

@@ -464,6 +464,36 @@ await check("S11 at 320 on a 2x phone the fleet photo row keeps two columns, so 
   await ctx.close();
 });
 
+await check("S45 at 280, 390 and 1440 on a 2x screen the Sprinter photos of the homepage class card, the /fleet photo row, the limousine page's White Limo Sprinter card and the two /services plates each load lazily a file at least twice the size they show at, with an alt that names the Sprinter of their caption or card", async () => {
+  const spots = [["/", "#class-luxury-sprinter", "h3"], ["/fleet", ".fleet-photos figure:nth-of-type(2)", "figcaption b"], ["/limousine-service-nyc", "#fleet .fleet-card", "figcaption b", "White Limo Sprinter"], ["/services", "#weddings figure.svc__plate", "figcaption b"], ["/services", "#sprinter figure.svc__plate", "figcaption b"]];
+  const soft = [];
+  for (const width of [280, 390, 1440]) {
+    const ctx = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+    await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+    const p = await ctx.newPage();
+    for (const [path, sel, label, hasText] of spots) {
+      await p.goto(`${G.base}${path}`, { waitUntil: "load" });
+      const box = p.locator(sel, hasText ? { hasText } : {}).first();
+      await box.scrollIntoViewIfNeeded();
+      const img = box.locator("img").first();
+      await img.evaluate((i) => (i.complete && i.naturalWidth ? null : new Promise((r) => i.addEventListener("load", r, { once: true }))));
+      const s = await img.evaluate(async (i, label) => {
+        const r = i.getBoundingClientRect();
+        const file = new Image();
+        file.src = i.currentSrc;
+        await file.decode();
+        return { w: r.width, h: r.height, fw: file.naturalWidth, fh: file.naturalHeight, src: new URL(i.currentSrc).pathname, loading: i.getAttribute("loading"), alt: i.alt, name: i.closest("figure, article").querySelector(label).textContent.trim() };
+      }, label);
+      const density = Math.min(s.fw / s.w, s.fh / s.h) / 2;
+      if (density < 1) soft.push(`${path} ${sel} at ${width}: ${s.src} ${s.fw}x${s.fh} for ${Math.round(s.w)}x${Math.round(s.h)}, ${density.toFixed(2)}`);
+      assert.equal(s.loading, "lazy", `${path} ${sel}`);
+      assert.ok(s.name.endsWith("Sprinter") && s.alt.includes(s.name), `${path} ${sel}: ${s.alt} for ${s.name}`);
+    }
+    await ctx.close();
+  }
+  assert.deepEqual(soft, []);
+});
+
 for (const width of [390, 1440]) {
   await check(`S8 at ${width} the rates page shows the six Sprinters with their seats, hourly rate and the cost of 4 hours, the Sprinter airport table with each Sprinter's totals, and Who is traveling? marks the Sprinters too small for 11 to 14`, async () => {
     const p = await open("/rates", { width, height: 900 });
@@ -503,7 +533,7 @@ for (const width of [390, 1440]) {
     for (const img of await p.$$("#luxury-sprinter img")) await img.scrollIntoViewIfNeeded();
     await p.waitForFunction(() => [...document.querySelectorAll("#luxury-sprinter img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
     const srcs = await p.$$eval("#luxury-sprinter img", (imgs) => imgs.map((i) => new URL(i.currentSrc).pathname.replace(/-\d+\.(avif|webp)$/, "")));
-    assert.deepEqual(srcs, ["/fleet/sprinter-luxury-jet-street", "/fleet/sprinter-limo-card", "/fleet/sprinter-presidential-night", "/fleet/sprinter-executive-lawn", "/fleet/sprinter-limo-black-front", "/fleet/sprinter-white-limo-castle", "/fleet/sprinter-shuttle-luggage", "/fleet/sprinter-shuttle-seats", "/fleet/sprinter-luxury-jet-front", "/fleet/sprinter-presidential-lounge", "/fleet/sprinter-limo-black-door", "/fleet/sprinter-limo-white"]);
+    assert.deepEqual(srcs, ["/fleet/sprinter-luxury-jet-street", "/fleet/sprinter-limo-card", "/fleet/sprinter-presidential-night", "/fleet/sprinter-executive-lawn", "/fleet/sprinter-limo-black-front", "/fleet/sprinter-white-limo-castle", "/fleet/sprinter-shuttle-luggage", "/fleet/sprinter-executive-seats", "/fleet/sprinter-luxury-jet-front", "/fleet/sprinter-presidential-lounge", "/fleet/sprinter-limo-black-door", "/fleet/sprinter-limo-white"]);
     assert.deepEqual(await p.$$eval(".fleet-photos figcaption", (f) => f.map((x) => x.textContent)), ["Executive Luxury Sprinter", "Executive Luxury Sprinter", "Jet Sprinter", "Presidential Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
     assert.ok(await p.$$eval("#luxury-sprinter img", (imgs) => imgs.every((i) => i.alt.length > 20 && Math.abs(i.getBoundingClientRect().width / i.getBoundingClientRect().height - 1.5) < 0.02)), "every photo has alt text and shows at 3:2");
     await p.click('.fits label:has(input[value="14"])');

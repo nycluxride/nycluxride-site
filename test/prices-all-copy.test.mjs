@@ -118,6 +118,26 @@ await test("after a longer shortest booking for cars, every page that states the
   }
 });
 
+await test("the chauffeur page's early finish example and the wedding page's ceremony answer, in the page and in its JSON-LD, follow the shortest booking for cars, and read as today with the factory book", () => {
+  const early = (hours) => `A <span class="nowrap">${hours}-hour</span> booking that ends after <span class="nowrap">2 hours</span> is billed as ${hours}.`;
+  const ceremony = (hours) => `A ceremony with a short drive and photos fits in ${hours} hours.`;
+  const count = (text, part) => text.split(part).length - 1;
+  const chauffeur = readFileSync(join(ROOT, "chauffeur-service-nyc.html"), "utf8");
+  const wedding = readFileSync(join(ROOT, "wedding-car-service-nyc.html"), "utf8");
+  assert.deepEqual([count(chauffeur, early(3)), count(wedding, ceremony(3))], [1, 2]);
+  assert.deepEqual([C.scan(chauffeur).text, C.scan(wedding).text], [chauffeur, wedding]);
+  const dir = copySite();
+  try {
+    assert.equal(C.copyPages({ ...P.FACTORY_BOOK, "hours.car": 4 }, { root: dir }).ok, true);
+    const longer = readFileSync(join(dir, "chauffeur-service-nyc.html"), "utf8");
+    const day = readFileSync(join(dir, "wedding-car-service-nyc.html"), "utf8");
+    assert.deepEqual([count(longer, early(4)), count(longer, early(3)), count(day, ceremony(4)), count(day, ceremony(3))], [1, 0, 2, 0]);
+    faqParity(day, "wedding-car-service-nyc.html");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await test("when the two shortest bookings trade places, each fleet card keeps its own car: car cards show the car minimum and Sprinter cards the Sprinter minimum", () => {
   const dir = copySite();
   try {

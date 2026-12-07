@@ -568,8 +568,7 @@ await test("every Sprinter Book link on the fleet, rates and limousine pages car
 
 await test("each Sprinter photo shows the Sprinter its caption and alt name, as in PHOTOS.md after the owner's captions: every Sprinter, the Presidential included, has the owner's photo of it on its booking and fleet card, the forward seats and the luggage space are the Executive, the garage front and the render the Luxury Jet, the black van with purple lights and the black van in a lot the Limo and the white van the White Luxury Limo, the earlier card photos and the earlier Luxury Jet photos are gone and the older Jet photo is captioned only as a Luxury Sprinter", async () => {
   const PHOTOS = {
-    "sprinter-shuttle-seats": "Executive Luxury Sprinter",
-    "sprinter-shuttle-side": "Executive Luxury Sprinter",
+    "sprinter-executive-seats": "Executive Luxury Sprinter",
     "sprinter-shuttle-luggage": "Executive Luxury Sprinter",
     "sprinter-executive-lawn": "Executive Luxury Sprinter",
     "sprinter-executive-sunset-card": "Executive Luxury Sprinter",
@@ -582,9 +581,7 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
     "sprinter-limo-black-front": "Limo Sprinter",
     "sprinter-limo-black-front-card": "Limo Sprinter",
     "sprinter-limo-black-door": "Limo Sprinter",
-    "sprinter-limo-lounge": "White Limo Sprinter",
     "sprinter-limo-white": "White Limo Sprinter",
-    "sprinter-limo-castle": "White Limo Sprinter",
     "sprinter-white-limo-castle": "White Limo Sprinter",
     "sprinter-white-limo-castle-card": "White Limo Sprinter",
   };
@@ -616,9 +613,9 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.doesNotMatch(fleet.querySelector("main").textContent, /No photo/);
   for (const [file, sel, slug, alt, cap] of [
     ["locations/brooklyn.html", "figure.svc__plate", "sprinter-jet", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen", "Mercedes-Benz Sprinter"],
-    ["services.html", "#weddings figure", "sprinter-limo-castle", "The White Limo Sprinter with its door open in front of a stone castle", "White Limo Sprinter"],
+    ["services.html", "#weddings figure", "sprinter-white-limo-castle", "The White Limo Sprinter with its door open in front of a stone castle", "White Limo Sprinter"],
     ["services.html", "#prom figure", "sprinter-jet", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen", "Mercedes-Benz Sprinter"],
-    ["services.html", "#sprinter figure", "sprinter-shuttle-side", "The black Executive Luxury Sprinter parked at a curb at sunset", "Executive Luxury Sprinter"],
+    ["services.html", "#sprinter figure", "sprinter-executive-lawn", "The black Executive Luxury Sprinter parked on a lawn", "Executive Luxury Sprinter"],
   ]) {
     const fig = dom(file).querySelector(sel);
     assert.deepEqual([fig.querySelector("img").getAttribute("src").replace(/-\d+\.webp$/, ""), fig.querySelector("img").alt, flat(fig.querySelector("figcaption b").textContent)], [`/fleet/${slug}`, alt, cap], `${file} ${sel}`);
