@@ -461,7 +461,7 @@ RAILS["roadshow-transportation-nyc.html"] = [["By the hour", "3 to 12 hours onli
 RAILS["sprinter-van-service-nyc.html"] = [["Seats", "Up to 14 passengers in one van."], ["Bags", "10 large and 2 small bags."], ["Your price", "Airport transfers have a flat price. Other Sprinter trips show their price when you book."], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Booking ahead", "Book a Sprinter at least 3 hours ahead."]];
 RAILS["cruise-terminal-car-service-nyc.html"] = [["Terminals", "Manhattan, Brooklyn and Cape Liberty in Bayonne."], DISTANCE, ["Pier to airport", PRICE("New York City address")[1]], CHILD, AHEAD];
 RAILS["wedding-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Wedding party", "Up to 14 guests in one Luxury Sprinter."], ["Outside the city", DISTANCE[1]], CHILD, AHEAD];
-RAILS["car-service-with-car-seat-nyc.html"] = [CHILD, ["How to ask", "Choose the seats when you book online, or tell us by phone, email or WhatsApp."], ["Passengers", "Count children and infants as passengers."], PRICE("New York City address"), FREE];
+RAILS["car-service-with-car-seat-nyc.html"] = [CHILD, ["Your chauffeur", "Always helps with the luggage and the car seat, and opens the door for you."], ["How to ask", "Choose the seats when you book online, or tell us by phone, email or WhatsApp."], ["Passengers", "Count children and infants as passengers."], PRICE("New York City address"), FREE];
 
 for (const [file, rows] of Object.entries(RAILS)) {
   const { document } = read(file);
@@ -782,7 +782,7 @@ for (const [file, prefix, classes] of [["chauffeur-service-nyc.html", "/book?tri
     const h2 = [...document.querySelectorAll("main h2")].filter((h) => !h.closest("form, aside")).map((h) => [h.id, norm(h.textContent)]);
     assert.deepEqual(h2, [["ask", "How to ask for a car seat"], ["seats", "Our seats"], ["taxis-and-the-law", "Car seats in taxis and car services"], ["passengers", "Count children as passengers"], ["airports-h", "Airport pickups with children"], ["seat-airports-h", "Car seats at JFK, LaGuardia, Newark and Teterboro"], ["groups-h", "Hourly days and big groups"], ["long-trips-h", "Long trips with kids"], ["families-h", "Families in New Jersey, Long Island and Westchester"], ["dogs-kids-h", "Dogs and kids in one car"], ["", "Questions about car seats"], ["close-h", "Book a car with a car seat"]]);
     assert.doesNotMatch(document.querySelector("main").textContent, /\[|NHTSA|American Academy of Pediatrics|certified|trained/);
-    assert.deepEqual([...document.querySelectorAll("main details summary")].map((x) => norm(x.textContent)), ["Do car services in NYC have car seats?", "Do I need a car seat in a New York taxi?", "Do you install the car seat?", "Do children count as passengers?", "Can I get a car seat to JFK?", "Can my dog ride with the children?"]);
+    assert.deepEqual([...document.querySelectorAll("main details summary")].map((x) => norm(x.textContent)), ["Do car services in NYC have car seats?", "Do I need a car seat in a New York taxi?", "Do you install the car seat?", "Can I ride with a newborn?", "Do children count as passengers?", "Can I get a car seat to JFK?", "Can my dog ride with the children?"]);
   });
 }
 
@@ -843,7 +843,7 @@ check(`car-service-with-car-seat-nyc.html and faq.html: child seats are offered 
   assert.deepEqual([norm(seat.querySelector("#q-car-seats .acc__body").textContent), ldAnswer(seat, "Do car services in NYC have car seats?")], [answer, answer]);
   assert.equal(ldNodes(seat).find((n) => n["@type"] === "Service").description, `Chauffeured airport transfers, one-way trips and hourly bookings in New York City with child, infant and booster seats at ${SEAT}, charged at booking.`);
   assert.deepEqual([...seat.querySelectorAll("#q-car-seats a")], []);
-  const install = "Yes. Choose the seats when you book, and we'll fit them before the car leaves.";
+  const install = "Yes, in every car. Choose the seats when you book, and we install them before pickup.";
   assert.deepEqual([norm(seat.querySelector("#q-install .acc__body").textContent), ldAnswer(seat, "Do you install the car seat?")], [install, install]);
   const airport = "Yes, at JFK, LaGuardia, Newark and Teterboro. Each seat is added to your price when you book.";
   assert.deepEqual([norm(seat.querySelector("#q-airport-seat .acc__body").textContent), ldAnswer(seat, "Can I get a car seat to JFK?")], [airport, airport]);
@@ -855,6 +855,17 @@ check(`car-service-with-car-seat-nyc.html and faq.html: child seats are offered 
   const q = [...faq.querySelectorAll("main details")].find((d) => norm(d.querySelector("summary").textContent) === "Do your cars have car seats?");
   const tail = "See our car seat page for more.";
   assert.deepEqual([norm(q.querySelector(".acc__body").textContent).endsWith(tail), ldAnswer(faq, "Do your cars have car seats?").endsWith(tail)], [true, true]);
+});
+check("car-service-with-car-seat-nyc.html: the owner's answers of 2026-12-07 are where a parent looks first, the chauffeur who always helps with the luggage and the car seat and opens the door second in the rider facts box, and the seats installed before pickup in every car with newborns welcome right after it in the questions, the same in the page and in JSON-LD, with no word on who buckles the child in", () => {
+  const { document } = read("car-service-with-car-seat-nyc.html");
+  const facts = [...document.querySelectorAll("main aside.rail dl.facts--lead > div")].map((d) => [d.querySelector("dt use").getAttribute("href"), norm(d.querySelector("dt").textContent), norm(d.querySelector("dd").textContent)]);
+  assert.deepEqual(facts[1], ["#i-chauffeur", "Your chauffeur", "Always helps with the luggage and the car seat, and opens the door for you."]);
+  const want = [["q-install", "Do you install the car seat?", "Yes, in every car. Choose the seats when you book, and we install them before pickup."], ["q-newborn", "Can I ride with a newborn?", "Yes, newborns are welcome."]];
+  const shown = [...document.querySelectorAll("main details")].map((d) => [d.id, norm(d.querySelector("summary").textContent), norm(d.querySelector(".acc__body").textContent)]);
+  assert.deepEqual(shown.slice(2, 4), want);
+  const ld = ldNodes(document).find((n) => n["@type"] === "FAQPage").mainEntity.map((q) => [q.name, q.acceptedAnswer.text]);
+  assert.deepEqual(ld.slice(2, 4), want.map(([, q, a]) => [q, a]));
+  assert.doesNotMatch(norm(document.querySelector("main").textContent), /\bbuckl/i);
 });
 check("locations/staten-island.html and black-car-service-brooklyn.html: the toll answers say tolls are in the price on one-way trips and charged after the ride on hourly trips, and the cost answer covers every trip, visible and in JSON-LD", () => {
   const si = read("locations/staten-island.html").document;
