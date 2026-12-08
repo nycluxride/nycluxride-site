@@ -27,6 +27,14 @@ const ENDED = {
   "driver-off": "Driver link stopped, driver turned off",
   refunded: "Driver link stopped, booking refunded",
 };
+const SENT_TO = { rider: "the rider", passenger: "the passenger" };
+const SENT_BY = {
+  email: (to) => `Driver details emailed to ${to}`,
+  text: (to) => `Text with driver details opened for ${to}`,
+  whatsapp: (to) => `WhatsApp with driver details opened for ${to}`,
+};
+const sentText = (e) => (SENT_BY[e.detail && e.detail.channel] || SENT_BY.text)(SENT_TO[e.detail && e.detail.to] || SENT_TO.rider);
+const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const EVENT_TEXT = {
   booked: (e) => (e.detail && e.detail.source === "import" ? "Imported from Stripe" : "Booked and paid on the website"),
   updated: () => "Booking details updated",
@@ -38,6 +46,8 @@ const EVENT_TEXT = {
   signed_in: (e) => `${e.driver || "Driver"} opened the ride`,
   status: (e) => STATUS[e.status] || "Status changed",
   access_ended: (e) => ENDED[e.detail && e.detail.reason] || "Driver link closed",
+  reset: (e) => `Reset to ${STATUS[e.status] || "an earlier step"} from ${STATUS[e.detail && e.detail.from] || "a later step"}`,
+  details_sent: sentText,
 };
 const ERRORS = {
   network: "No connection. Check the internet and try again.",
@@ -48,7 +58,11 @@ const ERRORS = {
   "not-found": "That record was not found.",
   "bad-id": "That record was not found.",
   "tlc-taken": "Another driver already has this TLC license number.",
-  invalid: "Check the phone numbers and the TLC license number.",
+  invalid: "Check the phone numbers, the TLC license number and the plate.",
+  "no-plate": "Add the driver's plate first.",
+  "no-email": "This booking has no email. Send it by text or WhatsApp.",
+  "already-sent": "The rider got this email a few minutes ago.",
+  "bad-channel": "That way of sending is not available.",
   "booking-closed": "This booking was refunded, so it cannot get a driver.",
   "driver-unavailable": "That driver is turned off.",
   "leg-completed": "This ride is already completed.",
@@ -3113,8 +3127,129 @@ function stepTimes(events, assignment) {
     if (e.assignment_id !== assignment) continue;
     if (e.kind === "assigned") times.assigned = e.at;
     if (e.kind === "status" && e.status) times[e.status] = e.at;
+    if (e.kind === "reset" && e.status) for (const step of STEPS.slice(STEPS.indexOf(e.status) + 1)) delete times[step];
   }
   return times;
+}
+
+function detailsNote(b, leg) {
+  const sent = b.events.filter((e) => e.kind === "details_sent" && e.detail && e.detail.leg === leg.leg);
+  const mine = sent.filter((e) => e.assignment_id === leg.assignment_id || (leg.assignment_id && e.driver === leg.driver));
+  const last = (mine.length ? mine : sent).at(-1);
+  if (!last) return null;
+  if (mine.length) return h("p", { class: "link-state", "data-sent": "" }, icon("check"), h("span", {}, `${sentText(last)}, ${when(last.at)}`));
+  const old = firstName(last.driver) || "the old driver";
+  const text = leg.assignment_id ? `The passenger may have ${old}'s details. Send ${firstName(leg.driver) || "the new driver"}'s details now.` : `The passenger may have ${old}'s details. Tell them the driver changed.`;
+  return h("p", { class: "link-state link-state--warn", "data-sent": "" }, icon("alert"), h("span", {}, text));
+}
+
+function sendGroup(title, lines, actions) {
+  return h("div", { class: "sendto" },
+    h("p", { class: "send__title" }, title),
+    lines.filter(Boolean).map((line) => h("p", { class: "small muted num" }, line)),
+    actions.length ? h("div", { class: "sendto__actions" }, actions) : null);
+}
+
+function detailsSheet(result, b, leg, refresh) {
+  const driver = firstName(result.driver) || "The driver";
+  const returnTo = () => document.querySelector(`.leg[data-leg="${leg.leg}"] [data-details]`);
+  let s = null;
+  const changed = (err) => {
+    if (err instanceof SignedOut) return expired(err);
+    if (err.code !== "leg-changed") return false;
+    s.close({ silent: true });
+    toast(errorText(err), { warn: true });
+    refresh();
+    return true;
+  };
+  if (!result.plate) {
+    s = sheet("Send driver details", [
+      h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${driver} has no plate saved. Add it so the passenger can find the car.`)),
+      h("div", { class: "btn-row" }, h("a", { class: "btn", href: `#/driver/${leg.driver_id}/edit` }, icon("edit"), "Add plate")),
+    ], { returnTo });
+    return;
+  }
+  const log = (channel, to) => api("details-send", { assignment: result.assignment, channel, to }).then(() => {}, (err) => changed(err));
+  const link = (href, label, name, channel, to) => h("a", {
+    class: `btn btn--ghost btn--sm${channel === "whatsapp" ? " wa" : ""}`, href, "aria-label": `${label} ${name}`,
+    ...(channel === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {}), onclick: () => log(channel, to),
+  }, channel === "whatsapp" ? icon("whatsapp", "icon--fill") : icon("chat"), label);
+  const passenger = result.recipients.find((r) => r.to === "passenger");
+  const rider = result.recipients.find((r) => r.to === "rider");
+  const separate = Boolean(b.passenger_name && b.passenger_name !== b.rider_name);
+  const groups = [];
+  if (passenger) groups.push(sendGroup(`Passenger, ${passenger.name}`, [phoneText(passenger.phone)], [link(passenger.sms, "Text", passenger.name, "text", "passenger"), link(passenger.whatsapp, "WhatsApp", passenger.name, "whatsapp", "passenger")]));
+  if (result.passenger_without_phone) groups.push(h("p", { class: "small muted" }, `No phone for the passenger, ${b.passenger_name}. Send it to ${rider.name}, who booked.`));
+  if (rider) {
+    const email = rider.email ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "aria-label": `Email ${rider.name}` }, icon("mail"), h("span", {}, "Email")) : null;
+    if (email) email.addEventListener("click", async () => {
+      const release = busy(email);
+      try {
+        const out = await api("details-send", { assignment: result.assignment, channel: "email", to: "rider" });
+        if (out.mailed === "sent") {
+          await release({ reset: false });
+          email.removeAttribute("aria-busy");
+          email.classList.remove("is-busy");
+          email.querySelector("span").textContent = "Email sent";
+          toast("Email sent to the rider");
+          return;
+        }
+        await release();
+        toast(out.mailed === "off" ? "Email is not set up. Send it by text or WhatsApp." : "Email did not go out. Send it by text or WhatsApp.", { warn: true });
+      } catch (err) {
+        await release();
+        if (!changed(err)) toast(errorText(err), { warn: true });
+      }
+    });
+    const note = !rider.phone && !rider.email ? "No phone or email on the booking. Copy the message and send it another way." : !rider.phone ? "No phone on the booking." : !rider.email ? "No email on the booking." : "";
+    groups.push(sendGroup(separate ? `Booked by ${rider.name}` : `Rider, ${rider.name}`, [phoneText(rider.phone), rider.email, note],
+      [rider.phone ? link(rider.sms, "Text", rider.name, "text", "rider") : null, rider.phone ? link(rider.whatsapp, "WhatsApp", rider.name, "whatsapp", "rider") : null, email].filter(Boolean)));
+  }
+  s = sheet("Send driver details", [
+    h("div", { class: "linkbox" }, h("span", { class: "eyebrow" }, "Message"), h("p", { class: "message", "data-message": "" }, result.message)),
+    h("div", { class: "btn-row" }, copyButton("Copy message", result.message, "Message copied", { cls: "btn btn--ghost btn--sm" })),
+    groups,
+  ], { returnTo, onClose: () => refresh({ silent: true }) });
+}
+
+function resetSheet(leg, refresh) {
+  const earlier = STEPS.slice(0, STEPS.indexOf(leg.status)).reverse();
+  const completed = leg.status === "completed";
+  const links = driverLinks();
+  const choices = earlier.map((step, i) => {
+    const radio = h("input", { type: "radio", name: `reset-${leg.leg}`, value: step, checked: i === 0 });
+    return { radio, el: h("label", { class: "choice" }, radio, h("span", {}, h("b", {}, `Back to ${STATUS[step]}`))) };
+  });
+  const yes = h("button", { class: "btn btn--danger", type: "button" }, "Reset ride");
+  const error = h("p", { class: "error-text", role: "alert" });
+  const s = sheet("Reset this ride?", [
+    h("p", {}, "Use this when a step was pressed by mistake. Pick the step the ride goes back to."),
+    completed && links ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "The driver link closed at Ride completed. After the reset, make a new driver link and send it.")) : null,
+    h("fieldset", { class: "field choices" }, h("legend", { class: "field__label" }, "Go back to"), choices.map((c) => c.el)),
+    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
+    error,
+  ], { returnTo: () => document.querySelector(`.leg[data-leg="${leg.leg}"] [data-reset]`) || legFocus(leg.leg)() });
+  yes.addEventListener("click", async () => {
+    error.textContent = "";
+    const to = choices.find((c) => c.radio.checked).radio.value;
+    const release = busy(yes);
+    try {
+      await api("reset", { assignment: leg.assignment_id, to, expected: leg.status });
+      await release({ reset: false });
+      s.close({ silent: true });
+      toast(completed && links ? `Ride reset to ${STATUS[to]}. Make a new driver link and send it.` : `Ride reset to ${STATUS[to]}`);
+      await refresh({ focus: completed && links ? `[data-focus="leg${leg.leg}-link"]` : `.leg[data-leg="${leg.leg}"] [data-reset]` });
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      if (err.code === "leg-changed") {
+        s.close({ silent: true });
+        toast(errorText(err), { warn: true });
+        return refresh();
+      }
+      error.textContent = errorText(err);
+    }
+  });
 }
 
 function linkSheet(result, { returnTo } = {}) {
@@ -3213,7 +3348,7 @@ function pickerHint(pick, b, leg, drivers) {
   chooser.addEventListener("change", () => {
     const d = drivers.find((x) => x.id === chooser.value);
     const clash = d && busyWith(d, b, leg);
-    hint.textContent = d ? [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at)), driverLinks() && !d.whatsapp ? "No WhatsApp" : ""].filter(Boolean).join(". ") : "";
+    hint.textContent = d ? [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at)), driverLinks() && !d.whatsapp ? "No WhatsApp" : "", d.plate ? "" : "No plate saved"].filter(Boolean).join(". ") : "";
   });
   return hint;
 }
@@ -3318,7 +3453,7 @@ function legPanel(b, leg, drivers, refresh) {
   }));
   if (!leg.assignment_id) {
     const pick = picker(b, leg, drivers, null, assign, assignLink);
-    box.append(pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), error);
+    box.append(...[pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), detailsNote(b, leg), error].filter(Boolean));
     return box;
   }
   const state = legState(leg);
@@ -3326,10 +3461,13 @@ function legPanel(b, leg, drivers, refresh) {
   const contact = leg.driver_phone || (driver && driver.phone);
   box.append(
     h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(leg.driver)),
-      h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"))),
+      h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"),
+        h("span", { class: "num", "data-plate": "" }, leg.plate ? `Plate ${leg.plate}` : "No plate saved"))),
     stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`));
+  const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh) }, "Reset ride");
   if (leg.status === "completed") {
-    box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link is closed and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")));
+    box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link is closed and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")),
+      h("div", { class: "leg__foot" }, resetLink()));
     return box;
   }
   const blocked = state === "driver-off" || state === "unclosed";
@@ -3340,6 +3478,12 @@ function legPanel(b, leg, drivers, refresh) {
     await settle();
     linkSheet(result, { returnTo: linkTarget });
     refresh({ quiet: true });
+  }));
+  const detailsButton = MESSAGE_STEPS.includes(state) ? h("button", { class: "btn btn--ghost", type: "button", "data-details": "", "data-focus": `leg${leg.leg}-details` }, icon("chat"), "Send driver details") : null;
+  if (detailsButton) detailsButton.addEventListener("click", () => run(detailsButton, async (settle) => {
+    const result = await api("details", { assignment: leg.assignment_id });
+    await settle();
+    detailsSheet(result, b, leg, refresh);
   }));
   const nextButton = !blocked && next && next !== "completed" ? h("button", { class: leg.link_issued_at || !links ? "btn" : "btn btn--ghost", type: "button", "data-focus": `leg${leg.leg}-next` }, `Mark ${STATUS[next].toLowerCase()}`) : null;
   if (nextButton) nextButton.addEventListener("click", () => run(nextButton, async (settle) => {
@@ -3378,14 +3522,15 @@ function legPanel(b, leg, drivers, refresh) {
   });
   box.append(...[
     warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
-    linkButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, nextButton, finish)) : null,
+    linkButton || detailsButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, detailsButton, nextButton, finish)) : null,
     stateNote
       ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, stateNote))
       : links
         ? h("p", { class: "link-state" }, icon(leg.link_issued_at ? "link" : "whatsapp", leg.link_issued_at ? "" : "icon--fill"), h("span", {}, linkNote))
         : h("p", { class: "small muted" }, "Mark each step here as the driver reports it."),
+    MESSAGE_STEPS.includes(leg.status) ? detailsNote(b, leg) : null,
     error,
-    h("div", { class: "leg__foot" }, changeToggle, takeOff()),
+    h("div", { class: "leg__foot" }, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
     changeBox].filter(Boolean));
   return box;
 }
@@ -3395,7 +3540,7 @@ function eventRow(e, roundTrip, legOf) {
   const leg = (e.detail && e.detail.leg) || legOf[e.assignment_id];
   const prefix = roundTrip && leg === 2 ? "Return: " : "";
   const by = e.actor_role === "system" ? e.actor : e.actor ? `${e.actor}, ${e.actor_role}` : e.actor_role;
-  const tone = e.kind === "code_failed" || e.kind === "refunded" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : e.kind === "status" ? " event--status" : "";
+  const tone = e.kind === "code_failed" || e.kind === "refunded" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent"].includes(e.kind) ? " event--status" : "";
   return h("li", { class: `event${tone}` },
     h("span", { class: "event__dot", "aria-hidden": "true" }),
     h("div", {}, h("b", {}, `${prefix}${describe ? describe(e) : "Change saved"}`), h("small", {}, h("time", { datetime: e.at }, when(e.at)), by ? `, ${by}` : "")));
@@ -3533,7 +3678,7 @@ function tlcChip(d) {
 function driverCard(d) {
   return h("a", { class: `persona${d.active ? "" : " persona--off"}`, href: `#/driver/${d.id}`, "data-key": `driver-${d.id}` },
     h("div", { class: "person" }, h("span", { class: `avatar avatar--lg${d.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(d.name)),
-      h("div", {}, h("b", {}, d.name), h("span", { class: "num" }, phoneText(d.phone)), h("span", { class: "num" }, `TLC ${d.tlc_license}`))),
+      h("div", {}, h("b", {}, d.name), h("span", { class: "num" }, phoneText(d.phone)), h("span", { class: "num" }, `TLC ${d.tlc_license}`), d.plate ? h("span", { class: "num" }, `Plate ${d.plate}`) : null)),
     h("div", { class: "chips" },
       d.active ? null : h("span", { class: "chip chip--inactive" }, "Turned off"),
       tlcChip(d),
@@ -3682,7 +3827,7 @@ async function driverView(ctx, { id }) {
         h("div", { class: "card__head" }, h("h2", { id: "h-profile" }, "Profile"), h("a", { class: "link small", href: `#/driver/${d.id}/edit` }, "Edit")),
         h("div", { class: "card__pad stack stack--tight" }, facts([
           ["Mobile", phoneText(d.phone)], ["WhatsApp", !d.whatsapp ? "Not saved" : d.whatsapp !== d.phone ? phoneText(d.whatsapp) : "Same as mobile"], ["TLC license", d.tlc_license],
-          ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Added", day(d.created_at)],
+          ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Car plate", d.plate || "Not saved"], ["Added", day(d.created_at)],
         ]), d.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, d.notes)) : null)))));
   await commit(ctx, () => {
     document.title = `${d.name} | NYC LUX RIDE Dispatch`;
@@ -3692,7 +3837,7 @@ async function driverView(ctx, { id }) {
 
 async function driverForm(ctx, { id }) {
   const main = ctx.view;
-  const d = id ? await api("driver", { id }) : { name: "", phone: "", whatsapp: "", tlc_license: "", tlc_expires: "", notes: "", active: true };
+  const d = id ? await api("driver", { id }) : { name: "", phone: "", whatsapp: "", tlc_license: "", tlc_expires: "", plate: "", notes: "", active: true };
   if (ctx.mine !== renderToken) return;
   const field = (label, input, hint, wide) => {
     const hintEl = hint ? h("span", { class: "field__hint", id: `${input.id}-hint` }, hint) : null;
@@ -3716,6 +3861,7 @@ async function driverForm(ctx, { id }) {
   });
   const tlc = h("input", { class: "input num", id: "d-tlc", required: true, value: d.tlc_license, autocomplete: "off", autocapitalize: "characters", maxlength: "20", placeholder: "5512345" });
   const expires = h("input", { class: "input", id: "d-exp", type: "date", value: d.tlc_expires || "" });
+  const plate = h("input", { class: "input num", id: "d-plate", value: d.plate || "", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "12", placeholder: "T123456C" });
   const notes = h("textarea", { class: "textarea", id: "d-notes", maxlength: "500", placeholder: "Languages, car, anything dispatch should know" });
   notes.value = d.notes || "";
   const active = h("input", { type: "checkbox", class: "switch", role: "switch", checked: d.active });
@@ -3737,12 +3883,13 @@ async function driverForm(ctx, { id }) {
     onsubmit: async (event) => {
       event.preventDefault();
       error.textContent = "";
-      for (const input of [name, phone, wa, tlc]) describe(input, false);
+      for (const input of [name, phone, wa, tlc, plate]) describe(input, false);
       const checks = [
         [name, name.value.trim().length >= 2, "Fill in the full name."],
         [phone, digits(phone.value).length >= 10, "Enter a full mobile number."],
         [wa, same.checked || !wa.value.trim() || digits(wa.value).length >= 8, "Enter a full WhatsApp number, or tick same number."],
         [tlc, /^[A-Za-z0-9]{5,12}$/.test(tlc.value.replace(/[\s-]/g, "")), "TLC license numbers have 5 to 12 letters or digits."],
+        [plate, !plate.value.trim() || /^[A-Za-z0-9]{2,8}$/.test(plate.value.replace(/[\s-]/g, "")), "Plates have 2 to 8 letters or digits."],
       ];
       const missing = checks.filter(([, ok]) => !ok);
       if (missing.length) {
@@ -3755,7 +3902,7 @@ async function driverForm(ctx, { id }) {
       try {
         const saved = await api("driver-save", {
           id: id || null, name: name.value, phone: phone.value, whatsapp: same.checked ? phone.value : wa.value.trim(),
-          tlc_license: tlc.value, tlc_expires: expires.value, notes: notes.value, active: active.checked,
+          tlc_license: tlc.value, tlc_expires: expires.value, plate: plate.value, notes: notes.value, active: active.checked,
         });
         await release({ reset: false });
         cache.drivers = null;
@@ -3779,6 +3926,7 @@ async function driverForm(ctx, { id }) {
   waField,
   field("TLC license number", tlc),
   field("TLC license expires", expires, "Optional. A note shows 30 days before."),
+  field("Car plate", plate, "Optional. The plate on the car, like T123456C."),
   field("Notes for dispatch", notes, "", true),
   id ? h("label", { class: "check wide" }, active, "Active, can be assigned to rides") : null,
   h("div", { class: "form-foot wide" }, save, h("a", { class: "btn btn--quiet", href: id ? `#/driver/${id}` : "#/drivers" }, "Cancel")),

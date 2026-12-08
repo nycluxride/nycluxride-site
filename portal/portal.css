@@ -1125,3 +1125,8 @@ button.price{position:relative;padding-inline-end:84px}
 .review__example{display:grid;font-size:14px;line-height:20px}
 .review__place{color:var(--ink-2)}
 .review__move{font-weight:600;font-variant-numeric:tabular-nums}
+.message{white-space:pre-line;font:500 15px/22px var(--font-sans);color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sendto{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--white)}
+.sendto .send__title{overflow-wrap:anywhere}
+.sendto__actions{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:6px}
+.sendto__actions .btn{flex:1 1 auto}

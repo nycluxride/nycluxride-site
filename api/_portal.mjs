@@ -22,6 +22,7 @@ export const COOKIE_PATH = "/api/portal";
 export const STAFF_DAYS = 14;
 export const DRIVER_HOURS = 168;
 export const CODE_HOURS = 24;
+export const TRIP_BASE_LICENSE = "";
 export const STAFF = ["owner", "dispatcher"];
 export const GUEST_DOMAIN = "guest.nycluxride.com";
 export const guestEmail = (id) => `ride-${id}@${GUEST_DOMAIN}`;

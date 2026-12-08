@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
-  endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS,
+  endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE } from "./_rates.mjs";
 import { FACTORY } from "./_book.mjs";
@@ -10,7 +10,8 @@ import {
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
-import { mailOwners } from "./_mail.mjs";
+import { mailOwners, mailRider } from "./_mail.mjs";
+import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES } from "./_trip.mjs";
 import { RESUME, STOP_WORD, stopSettings, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
@@ -23,11 +24,16 @@ const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
-const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced"];
+const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset"];
 const BAN = "876000h";
 const WHEN = ["upcoming", "today", "soon", "week", "past", "all"];
 const FILTERS = ["any", "unassigned", "assigned", "live", "completed", "refunded"];
 const STATUSES = ["on_the_way", "arrived", "onboard", "completed"];
+const RESET_TO = ["assigned", "on_the_way", "arrived", "onboard"];
+const SENT_BY = ["text", "whatsapp", "email"];
+const SENT_TO = ["rider", "passenger"];
+const DETAILS_MAILS_PER_MINUTE = 5;
+const DETAILS_MAIL_GAP_MS = 600000;
 const SITE = "https://www.nycluxride.com";
 const CODE = /^\d{6,10}$/;
 const ALL = ["owner", "dispatcher", "driver"];
@@ -79,7 +85,7 @@ export function phoneE164(value) {
 }
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
-const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed"];
+const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -121,6 +127,65 @@ function rideMessage(link, url) {
 
 const codeMessage = (code) => `Code for your NYC LUX RIDE link: ${code}`;
 const waUrl = (number, message) => (number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : "");
+
+export function phoneShown(value) {
+  const d = String(value || "").replace(/\D/g, "");
+  if (d.length === 11 && d[0] === "1") return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7)}`;
+  return d ? `+${d}` : "";
+}
+
+const detailsRows = (d) => [["Trip", `${d.ref}${d.leg === 2 ? " (return)" : ""}`], ["Pickup", PICKUP.format(new Date(d.starts_at))], ["Chauffeur", d.driver],
+  ["Chauffeur phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]];
+
+export function detailsMessage(d) {
+  const [trip, pickup, driver, phone, plate] = detailsRows(d).map(([, value]) => value);
+  return [`NYC LUX RIDE trip ${trip}`, `Pickup ${pickup}`, `Your chauffeur: ${driver}`, `Chauffeur phone: ${phone}`, `License plate: ${plate}`].join("\n");
+}
+
+export const smsUrl = (phone, message) => (phone ? `sms:${phone}?&body=${encodeURIComponent(message)}` : "");
+
+function detailsOf(d) {
+  const plate = Boolean(d.plate);
+  const message = plate ? detailsMessage(d) : "";
+  const riderPhone = phoneE164(d.rider_phone);
+  const passengerPhone = phoneE164(d.passenger_phone);
+  const separate = Boolean(d.passenger) && d.passenger !== d.rider;
+  const person = (to, name, phone) => ({ to, name: name || "", phone, sms: smsUrl(phone, message), whatsapp: waUrl(phone.replace(/\D/g, ""), message) });
+  const recipients = plate ? [
+    ...(separate && passengerPhone && passengerPhone !== riderPhone ? [person("passenger", d.passenger, passengerPhone)] : []),
+    { ...person("rider", d.rider, riderPhone), email: addressOk(d.rider_email) ? d.rider_email : "" },
+  ] : [];
+  return { assignment: d.assignment_id, leg: d.leg, driver: d.driver, plate, message, recipients, passenger_without_phone: separate && !passengerPhone };
+}
+
+async function sendDetails(ctx, d) {
+  const channel = oneOf(d.channel, SENT_BY, "");
+  const to = oneOf(d.to, SENT_TO, "");
+  if (!channel || !to || (channel === "email" && to !== "rider")) throw new Refusal(400, "bad-channel");
+  const found = await user(ctx, "driver_details", { p_assignment: needId(d.assignment) });
+  const details = detailsOf(found);
+  if (!details.plate) throw new Refusal(409, "no-plate");
+  const person = details.recipients.find((entry) => entry.to === to);
+  if (!person || (channel !== "email" && !person.phone)) throw new Refusal(400, "bad-channel");
+  const log = () => user(ctx, "log_details", { p_assignment: details.assignment, p_channel: channel, p_to: to });
+  if (channel !== "email") return log();
+  if (found.emailed_at && Date.now() - Date.parse(found.emailed_at) < DETAILS_MAIL_GAP_MS) throw new Refusal(409, "already-sent");
+  if (!clientBudget(ctx.request, "portal-details", DETAILS_MAILS_PER_MINUTE)) throw new Refusal(429, "slow-down");
+  if (!person.email) throw new Refusal(409, "no-email");
+  const mailed = await mailRider({
+    kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE chauffeur, trip ${found.ref}`,
+    preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your chauffeur", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
+  });
+  if (mailed === "sent") {
+    try {
+      await log();
+    } catch (error) {
+      if (error instanceof Refusal && error.status === 401) throw error;
+      console.error("portal-details-log");
+    }
+  }
+  return { mailed };
+}
 
 async function issueLink(ctx, input) {
   const link = await user(ctx, "issue_link", { p_assignment: needId(input.assignment) });
@@ -637,7 +702,7 @@ const OPS = {
       return revokeFrom(ctx, await user(ctx, "save_driver", {
         p_id: d.id === undefined || d.id === null ? null : needId(d.id), p_full_name: str(d.name, 80), p_phone: phoneE164(d.phone),
         p_whatsapp: phoneE164(d.whatsapp) || null, p_tlc_license: str(d.tlc_license, 20), p_tlc_expires: expires || null,
-        p_notes: str(d.notes, 500), p_active: d.active !== false,
+        p_notes: str(d.notes, 500), p_active: d.active !== false, ...(Object.hasOwn(d, "plate") ? { p_plate: str(d.plate, 20) } : {}),
       }), "driver-off");
     },
   },
@@ -658,6 +723,17 @@ const OPS = {
       return revokeFrom(ctx, await user(ctx, "staff_status", { p_assignment: needId(d.assignment), p_status: status }), "completed");
     },
   },
+  reset: {
+    roles: STAFF,
+    run: async (ctx, d) => {
+      const to = oneOf(d.to, RESET_TO, "");
+      const expected = oneOf(d.expected, STATUSES, "");
+      if (!to || !expected) throw new Refusal(400, "bad-status");
+      return revokeFrom(ctx, await user(ctx, "reset_status", { p_assignment: needId(d.assignment), p_to: to, p_expected: expected }), "completed");
+    },
+  },
+  details: { roles: STAFF, run: async (ctx, d) => detailsOf(await user(ctx, "driver_details", { p_assignment: needId(d.assignment) })) },
+  "details-send": { roles: STAFF, run: (ctx, d) => sendDetails(ctx, d) },
   staff: { roles: ["owner"], run: (ctx) => user(ctx, "list_staff") },
   "staff-active": {
     roles: ["owner"],
@@ -674,9 +750,10 @@ const OPS = {
   password: { roles: STAFF, run: (ctx, d) => changePassword(ctx, d) },
   ride: {
     roles: ["driver"],
-    run: (ctx, d) => {
+    run: async (ctx, d) => {
       if (d.guest !== ctx.claims.sub) throw new Refusal(409, "other-ride");
-      return user(ctx, "my_ride");
+      const mine = await user(ctx, "my_ride");
+      return mine && mine.state === "live" && TRIP_BASE_LICENSE ? { ...mine, ride: { ...mine.ride, base: TRIP_BASE_LICENSE } } : mine;
     },
   },
   "ride-status": {
@@ -767,7 +844,7 @@ async function linkState(request, settings, d) {
   if (result.body !== "ended") return respond(200, { kind: "ok", data: { state: result.body } });
   const why = await rpc(settings, "guest_reason", { p_guest: d.guest });
   const reason = why.ok && CHANGED.includes(why.body) ? why.body : "";
-  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }) } });
+  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(why.ok && why.body === "completed" && { done: true }) } });
 }
 
 async function passwordAgain(ctx, email, password) {

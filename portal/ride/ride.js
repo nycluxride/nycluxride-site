@@ -15,6 +15,12 @@ const ACTIONS = [
   { status: "completed", label: "Ride Completed", hint: "Rider is out, closes this link" },
 ];
 const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Passenger onboard", completed: "Ride completed" };
+const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
+const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
+const PASSENGER_MESSAGE = "This is your chauffeur for NYC LUX RIDE. I'm on my way.";
+const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
+const SHEET_MS = 3600000;
+const SIGN_MIN_PX = 120;
 const REFRESH_MS = 60000;
 const TICK_MS = 30000;
 const TIMEOUT_MS = 15000;
@@ -26,9 +32,10 @@ const fmt = {
   time: new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
   day: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
   key: new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }),
+  full: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0 };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0 };
 
 const digits = (value) => String(value || "").replace(/\D/g, "");
 const place = (value) => String(value || "").replace(/, USA$/, "");
@@ -62,6 +69,27 @@ function phoneText(value) {
   return d ? `+${d}` : "";
 }
 
+function e164(value) {
+  const raw = String(value || "").trim();
+  const d = digits(raw);
+  if (!d) return "";
+  if (raw.startsWith("+")) return `+${d}`;
+  if (raw.startsWith("00")) return `+${d.slice(2)}`;
+  return d.length === 10 ? `+1${d}` : `+${d}`;
+}
+
+const smsHref = (phone, text) => `sms:${e164(phone)}?&body=${encodeURIComponent(text)}`;
+const waHref = (phone, text) => `https://wa.me/${digits(e164(phone))}?text=${encodeURIComponent(text)}`;
+const hoursText = (n) => `${n} ${Number(n) === 1 ? "hour" : "hours"}`;
+
+function serviceText(ride) {
+  if (ride.service === "hourly") return ride.hours ? `${SERVICE.hourly}, ${hoursText(ride.hours)}` : SERVICE.hourly;
+  const airport = ride.airport ? AIRPORTS[ride.airport] || String(ride.airport).toUpperCase() : "";
+  const toAirport = ride.direction === "to-airport" || ride.direction === "to";
+  if (airport && (ride.service === "airport" || /-airport$/.test(ride.direction || ""))) return `${SERVICE.airport}, ${toAirport ? "to" : "from"} ${airport}`;
+  return SERVICE[ride.service] || "";
+}
+
 function relative(value) {
   const minutes = Math.round((new Date(value).getTime() - Date.now()) / 60000);
   const span = (m) => {
@@ -89,6 +117,12 @@ function h(tag, props, ...kids) {
     if (kid === null || kid === undefined || kid === false || kid === "") continue;
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
+  return el;
+}
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
   return el;
 }
 
@@ -273,6 +307,7 @@ const NOTICES = {
 function notice(kind) {
   stopTimers();
   closeSheet();
+  dropSheet(false);
   const [title, text] = NOTICES[kind];
   show(kind, gate(kind, [
     h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" ? "shield" : "clock")),
@@ -296,13 +331,14 @@ function failed(err) {
 
 const LINK_NOTICE = { ended: "ended", locked: "locked", "code-expired": "expired" };
 
-async function closedNotice() {
+async function closedNotice(mine = false) {
   const guest = guestId();
   let link = null;
   try {
     link = guest ? await api("link-state", { guest }) : null;
   } catch {}
   if (guest !== guestId()) return;
+  if (link && link.done && !link.reason && state.ride) return finished("", !mine);
   notice(link && link.reason ? "changed" : "closed");
 }
 
@@ -399,11 +435,13 @@ function toast(text, tone = "") {
 }
 
 let sheetClose = null;
+let viewShut = null;
 function closeSheet() {
+  if (viewShut) return viewShut();
   if (sheetClose) sheetClose();
 }
 
-function sheet({ title, label, body, actions, className = "" }) {
+function sheet({ title, label, body, actions, className = "", onClose = null }) {
   closeSheet();
   clearTimeout(state.toastTimer);
   dropToasts();
@@ -448,6 +486,7 @@ function sheet({ title, label, body, actions, className = "" }) {
     if (bar) bar.inert = false;
     document.body.classList.remove("rd-locked");
     if (previous && previous.isConnected && previous.focus) previous.focus();
+    if (onClose) onClose();
   }
   wrap.addEventListener("click", (event) => {
     if (event.target === wrap) close();
@@ -462,13 +501,187 @@ function sheet({ title, label, body, actions, className = "" }) {
   return close;
 }
 
+const awake = { want: false, lock: null };
+
+function wakeUp() {
+  if (!awake.want || awake.lock || !navigator.wakeLock || document.visibilityState !== "visible") return;
+  let asked;
+  try {
+    asked = navigator.wakeLock.request("screen");
+  } catch {
+    return;
+  }
+  awake.lock = asked;
+  Promise.resolve(asked).then((lock) => {
+    if (awake.lock !== asked) {
+      if (lock && lock.release) lock.release().catch(() => {});
+      return;
+    }
+    awake.lock = lock;
+    if (lock && lock.addEventListener) lock.addEventListener("release", () => {
+      if (awake.lock === lock) awake.lock = null;
+    });
+  }, () => {
+    if (awake.lock === asked) awake.lock = null;
+  });
+}
+
+function wakeEnd() {
+  awake.want = false;
+  const lock = awake.lock;
+  awake.lock = null;
+  if (lock && typeof lock.release === "function") lock.release().catch(() => {});
+}
+
+function fullView({ label, className, body, opener = null, onClose = null }) {
+  const done = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall rd-full__done", type: "button" }, "Done");
+  let popped = false;
+  let quiet = false;
+  closeSheet();
+  const back = () => {
+    popped = true;
+    close();
+  };
+  history.pushState({ rdView: true }, "", location.href);
+  window.addEventListener("popstate", back);
+  awake.want = true;
+  wakeUp();
+  const close = sheet({
+    label, className, body, actions: [done],
+    onClose: () => {
+      viewShut = null;
+      window.removeEventListener("popstate", back);
+      wakeEnd();
+      if (onClose) onClose();
+      if (!popped && !quiet && history.state && history.state.rdView) history.back();
+      if (!quiet && opener && opener.isConnected) opener.focus();
+    },
+  });
+  done.addEventListener("click", () => close());
+  viewShut = () => {
+    quiet = true;
+    close();
+  };
+  return viewShut;
+}
+
+const passengersText = (n) => (n ? `${n} ${Number(n) === 1 ? "passenger" : "passengers"}` : "");
+
+function sheetOf(ride, timeline, completed = "") {
+  const stamp = (status) => (timeline.find((entry) => entry.status === status) || {}).at || "";
+  return {
+    ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, hourly: ride.service === "hourly", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
+    passenger: ride.passenger || ride.rider || "", passengers: ride.passengers, driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "",
+    service: serviceText(ride), arrived: stamp("arrived"), onboard: stamp("onboard"), completed, flight: ride.flight, bags: ride.bags, child_seats: ride.child_seats,
+    dogs: ride.dogs, base: ride.base || "",
+  };
+}
+
+let tripOpen = null;
+
+function showTrip(trip, opener = null) {
+  const row = (label, value, { key = false, wide = false } = {}) => (value === null || value === undefined || value === "" ? null
+    : h("div", { class: `rd-ts__row${wide ? " rd-ts__row--wide" : ""}` }, h("dt", { class: "rd-ts__label" }, label), h("dd", { class: `rd-ts__value${key ? " rd-ts__value--key" : ""}` }, value)));
+  const done = trip.completed === "dispatch" ? "Marked by dispatch" : trip.completed ? time(trip.completed) : "";
+  const body = h("div", { class: "rd-ts-page" },
+    h("header", { class: "rd-ts-head" },
+      h("span", { class: "rd-ts-head__brand" }, h("img", { class: "rd-ts-head__mark", src: "/fleet/logo-96.webp", width: "48", height: "48", alt: "" }), "NYC LUX RIDE"),
+      h("h2", { class: "rd-ts-head__title", tabindex: "-1", "data-autofocus": true }, "Trip sheet"),
+      h("p", { class: "rd-ts-head__line" }, "Prearranged ride")),
+    h("dl", { class: "rd-ts" },
+      row("Booking number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true, wide: true }),
+      row("Driver", trip.driver),
+      row("Driver TLC license", trip.tlc, { key: true }),
+      row("Plate", trip.plate || "Not saved", { key: Boolean(trip.plate) }),
+      row("Car", trip.vehicle),
+      row("Date", fmt.full.format(new Date(trip.starts_at))),
+      row(trip.hourly ? "Start time" : "Pickup time", time(trip.starts_at)),
+      row("Pickup", place(trip.from), { wide: true }),
+      row("Stop 1", place(trip.stop1), { wide: true }),
+      row("Stop 2", place(trip.stop2), { wide: true }),
+      row("Drop-off", place(trip.to) || "As directed", { wide: true }),
+      row("Passenger", [trip.passenger, passengersText(trip.passengers)].filter(Boolean).join(", "), { wide: true }),
+      row("Service", trip.service),
+      row("On location", trip.arrived ? time(trip.arrived) : ""),
+      row("Passenger onboard", trip.onboard ? time(trip.onboard) : ""),
+      row("Ride completed", done),
+      row("Flight", trip.flight),
+      row("Bags", trip.bags),
+      row("Child seats", trip.child_seats),
+      row("Pets", trip.dogs),
+      h("div", { class: "rd-ts__row rd-ts__row--wide" }, h("dt", { class: "rd-ts__label" }, "Dispatch"),
+        h("dd", { class: "rd-ts__value" }, "NYC LUX RIDE, ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT))),
+      row("Base license", trip.base, { key: true })));
+  tripOpen = fullView({ label: "Trip sheet", className: "rd-sheet--trip", body, opener, onClose: () => {
+    tripOpen = null;
+  } });
+}
+
+function signLines(name) {
+  const parts = String(name).split(/\s+/).filter(Boolean).flatMap((word) => word.replace(/([^-]-)(?=[^-])/g, "$1\n").split("\n").map((text, i, all) => ({ text, glued: i < all.length - 1 })));
+  const join = (list) => list.map(({ text, glued }, i) => (glued || i === list.length - 1 ? text : `${text} `)).join("");
+  const options = [[join(parts)]];
+  for (let i = 1; i < parts.length; i += 1) {
+    options.push([join(parts.slice(0, i)), join(parts.slice(i))]);
+    for (let j = i + 1; j < parts.length; j += 1) options.push([join(parts.slice(0, i)), join(parts.slice(i, j)), join(parts.slice(j))]);
+  }
+  return options;
+}
+
+function showSign(name, opener = null) {
+  const group = svgEl("g", { "font-size": 100 });
+  const art = svgEl("svg", { class: "rd-sign__fit", role: "img", "aria-label": name, preserveAspectRatio: "xMidYMid meet", focusable: "false" });
+  art.append(group);
+  const sign = h("div", { class: "rd-sign" },
+    h("div", { class: "rd-sign__top" }, h("img", { class: "rd-sign__mark", src: "/fleet/logo-96.webp", width: "56", height: "56", alt: "" }), h("p", { class: "rd-sign__brand" }, "NYC LUX RIDE")),
+    art,
+    h("p", { class: "rd-sign__hint" }, "Turn the phone sideways for bigger letters."));
+  const options = signLines(name);
+  const lay = (lines) => {
+    group.replaceChildren(...lines.map((line, i) => {
+      const text = svgEl("text", { x: 0, y: i * 112, "text-anchor": "middle" });
+      text.textContent = line;
+      return text;
+    }));
+    return group.getBBox();
+  };
+  const fit = () => {
+    if (!art.isConnected) return;
+    const room = art.getBoundingClientRect();
+    if (!room.width || !room.height) return;
+    let best = null;
+    for (const lines of options) {
+      const box = lay(lines);
+      if (!box.width || !box.height) continue;
+      const scale = Math.min(room.width / box.width, room.height / box.height);
+      if (!best || scale > best.scale) best = { scale, lines };
+    }
+    if (!best) return;
+    const box = lay(best.lines);
+    const pad = box.height * 0.02;
+    const view = [box.x - pad, box.y - pad, box.width + 2 * pad, box.height + 2 * pad];
+    art.setAttribute("viewBox", view.map((n) => n.toFixed(2)).join(" "));
+    const size = 100 * Math.min(room.width / view[2], room.height / view[3]);
+    art.setAttribute("data-size", String(Math.round(size)));
+    art.setAttribute("data-lines", String(best.lines.length));
+    sign.toggleAttribute("data-small", window.innerHeight > window.innerWidth && size < SIGN_MIN_PX);
+  };
+  fullView({ label: `Name sign for ${name}`, className: "rd-sheet--sign", body: sign, opener, onClose: () => window.removeEventListener("resize", fit) });
+  window.addEventListener("resize", fit);
+  fit();
+  if (document.fonts) {
+    document.fonts.load("400 100px Castoro").then(fit, () => {});
+    document.fonts.ready.then(fit, () => {});
+  }
+}
+
 function confirmFinish() {
   if (state.busy) return;
   const yes = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, icon("check"), "Yes, ride completed");
   const no = h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button" }, "Not yet");
   const close = sheet({
     title: "Finish this ride?",
-    body: h("p", { class: "rd-muted" }, "Press this only when the rider is out of the car. The ride details close and this link stops working."),
+    body: h("p", { class: "rd-muted" }, "Press this only when the rider is out of the car. This link stops working, and the trip sheet stays on this screen for 1 hour."),
     actions: [yes, no],
   });
   no.addEventListener("click", () => close());
@@ -480,14 +693,14 @@ function confirmFinish() {
     yes.lastChild.textContent = "Sending";
     state.gen += 1;
     try {
-      await api("ride-status", { guest: guestId(), status: "completed" });
+      const result = await api("ride-status", { guest: guestId(), status: "completed" });
       state.busy = false;
       close();
-      finished();
+      finished(result && result.at);
     } catch (err) {
       state.busy = false;
       close();
-      if (closedFailure(err)) return finished();
+      if (closedFailure(err)) return closedNotice(true);
       toast(`${message(err)} Ride Completed was not sent.`, "rd-toast--warn");
     }
   });
@@ -504,10 +717,11 @@ async function mark(action, button) {
   try {
     const result = await api("ride-status", { guest: guestId(), status: action.status });
     state.busy = false;
+    state.seen = Date.now();
     const reached = result && STEPS.includes(result.status) ? result.status : action.status;
     if (state.ride) {
       state.ride.status = reached;
-      if (!state.timeline.some((entry) => entry.status === reached)) state.timeline.push({ status: reached, at: new Date().toISOString() });
+      if (!state.timeline.some((entry) => entry.status === reached)) state.timeline.push({ status: reached, at: (result && result.at) || new Date().toISOString() });
     }
     state.hold = Date.now() + HOLD_MS;
     if (navigator.vibrate) navigator.vibrate(12);
@@ -522,19 +736,67 @@ async function mark(action, button) {
   }
 }
 
-function finished() {
-  stopTimers();
-  closeSheet();
-  const ride = state.ride || {};
-  const name = firstName(ride.driver);
+const sheetLive = () => Boolean(state.sheet && Date.now() < state.sheet.until);
+
+function dropSheet(redraw = true) {
+  clearTimeout(state.sheetTimer);
+  state.sheetTimer = 0;
+  if (!state.sheet) return;
+  state.sheet = null;
+  if (tripOpen) tripOpen();
+  if (state.view === "finished") stopTimers();
+  if (redraw && state.view === "finished") finishedView(false);
+}
+
+async function recheck() {
+  if (state.view !== "finished" || !sheetLive() || state.refreshing) return;
+  state.refreshing = true;
+  const guest = guestId();
+  let link = null;
+  try {
+    link = await api("link-state", { guest });
+  } catch {}
+  state.refreshing = false;
+  if (!link || guest !== guestId() || state.view !== "finished" || !state.sheet) return;
+  if (link.reason) return notice("changed");
+  if (!link.done) dropSheet();
+}
+
+function finishedView(focus = true) {
+  const done = state.done || {};
+  const name = firstName(done.driver);
+  const keep = sheetLive();
   show("finished", h("main", { class: "rd-gate" }, h("div", { class: "rd-gate__card rd-done" },
     h("span", { class: "rd-seal", "aria-hidden": "true" }, icon("check")),
     h("h1", { tabindex: "-1" }, "Ride completed"),
-    h("p", { class: "rd-muted" }, `Thank you${name ? `, ${name}` : ""}. This link is now closed.`),
-    ride.ref ? h("p", { class: "rd-done__ref" }, `Trip #${ride.ref}`, h("span", {}, ` finished at ${time(Date.now())}`)) : null,
+    h("p", { class: "rd-muted" }, done.dispatch ? "Dispatch marked this ride completed. This link is now closed." : `Thank you${name ? `, ${name}` : ""}. This link is now closed.`),
+    done.ref ? h("p", { class: "rd-done__ref" }, `Trip #${done.ref}`, done.dispatch ? null : h("span", {}, ` finished at ${time(done.at)}`)) : null,
+    keep ? h("div", { class: "rd-done__sheet" },
+      h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
+      h("p", { class: "rd-small rd-muted" }, "You can show the trip sheet here for 1 hour.")) : null,
     h("div", { class: "rd-done__brand" }, brand()))));
+  if (focus) app.querySelector("h1").focus();
+}
+
+function finished(at = "", dispatch = false) {
+  stopTimers();
+  closeSheet();
+  const ride = state.ride;
+  const when = at || new Date().toISOString();
+  const from = dispatch ? state.seen : Date.now();
+  const left = from + SHEET_MS - Date.now();
+  state.done = ride ? { ref: ride.ref, driver: ride.driver, at: when, dispatch } : null;
+  clearTimeout(state.sheetTimer);
+  state.sheet = ride && left > 0 ? { ...sheetOf(ride, state.timeline, dispatch ? "dispatch" : when), until: from + SHEET_MS } : null;
+  if (state.sheet) {
+    state.sheetTimer = setTimeout(dropSheet, left);
+    state.poll = setInterval(() => {
+      if (document.visibilityState === "visible") recheck();
+    }, REFRESH_MS);
+  }
   state.ride = null;
-  app.querySelector("h1").focus();
+  state.timeline = [];
+  finishedView();
 }
 
 function statusTime(status) {
@@ -589,15 +851,28 @@ function routeCard(ride) {
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: go.href, target: "_blank", rel: "noopener noreferrer", "data-directions": "" }, icon("nav"), go.label));
 }
 
-function showSign(name) {
-  const done = h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button" }, "Done");
-  const close = sheet({
-    label: `Name sign for ${name}`,
-    className: "rd-sheet--sign",
-    body: h("div", { class: "rd-sign" }, h("img", { class: "rd-sign__mark", src: "/fleet/logo-96.webp", width: "56", height: "56", alt: "" }), h("p", { class: "rd-sign__name" }, name), h("p", { class: "rd-sign__brand" }, "NYC LUX RIDE")),
-    actions: [done],
-  });
-  done.addEventListener("click", () => close());
+function tripCard(ride) {
+  const tlc = ride.tlc ? `TLC ${ride.tlc}` : "";
+  const ids = ride.plate ? [tlc, `plate ${ride.plate}`].filter(Boolean).join(", ") : [tlc ? `${tlc}.` : "", "No plate saved. Call dispatch."].filter(Boolean).join(" ");
+  return h("section", { class: "rd-card rd-trip", "aria-labelledby": "sheet-title" },
+    h("div", { class: "rd-card__head" }, h("h2", { id: "sheet-title" }, "Trip sheet")),
+    h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
+    h("p", { class: "rd-small rd-muted" }, "For the police or TLC. Open it when the car is stopped."),
+    h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"));
+}
+
+function messageCard(ride) {
+  if (!MESSAGE_STEPS.includes(ride.status)) return null;
+  const phone = ride.passenger_phone || ride.rider_phone;
+  if (!phone) return null;
+  const name = (ride.passenger_phone ? ride.passenger || ride.rider : ride.rider || ride.passenger) || "the passenger";
+  return h("section", { class: "rd-card rd-msg", "aria-labelledby": "msg-title" },
+    h("div", { class: "rd-card__head" }, h("h2", { id: "msg-title" }, "Message passenger")),
+    h("p", { class: "rd-msg__to" }, `To ${name}, ${phoneText(phone)}`),
+    h("p", { class: "rd-msg__text" }, `"${PASSENGER_MESSAGE}"`),
+    h("div", { class: "rd-contact" },
+      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: smsHref(phone, PASSENGER_MESSAGE), "aria-label": `Text the message to ${name}`, "data-message": "text" }, icon("chat"), "Text"),
+      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: waHref(phone, PASSENGER_MESSAGE), target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp the message to ${name}`, "data-message": "whatsapp" }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")));
 }
 
 function riderCard(ride) {
@@ -605,7 +880,7 @@ function riderCard(ride) {
   const phone = ride.passenger_phone || ride.rider_phone;
   const booker = ride.passenger && ride.rider && ride.passenger !== ride.rider ? ride.rider : "";
   const bookerPhone = booker && ride.rider_phone && ride.rider_phone !== phone ? ride.rider_phone : "";
-  const sign = ride.meet_greet ? ride.sign_name || rider : "";
+  const sign = ride.sign_name || ride.passenger || ride.rider || "";
   const wa = digits(phone);
   return h("section", { class: "rd-card", "aria-labelledby": "rider-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "rider-title" }, "Rider")),
@@ -617,7 +892,7 @@ function riderCard(ride) {
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: `https://wa.me/${wa}`, target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp ${rider}` }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")) : null,
     booker ? h("p", { class: "rd-small rd-muted" }, `Booked by ${booker}`, bookerPhone ? [", ", h("a", { class: "rd-link", href: `tel:${bookerPhone}` }, phoneText(bookerPhone))] : null) : null,
     sign ? h("div", { class: "rd-greet" },
-      h("div", {}, h("small", {}, "Meet and greet sign"), h("b", {}, sign)),
+      h("div", {}, h("small", {}, ride.meet_greet ? "Meet and greet sign" : "Name sign"), h("b", {}, sign)),
       h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-sign": sign }, icon("sign"), "Show sign")) : null);
 }
 
@@ -679,6 +954,8 @@ function draw() {
   const page = h("main", { class: `rd-ride${bar ? " rd-ride--bar" : ""}` },
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${ride.ref}`)),
     hero(ride),
+    tripCard(ride),
+    messageCard(ride),
     routeCard(ride),
     riderCard(ride),
     detailsCard(ride),
@@ -724,7 +1001,7 @@ function tick() {
 }
 
 async function refresh() {
-  if (state.refreshing || state.busy || state.view !== "ride" || sheetClose) return;
+  if (state.refreshing || state.busy || state.view !== "ride" || (sheetClose && !viewShut)) return;
   state.refreshing = true;
   const gen = state.gen;
   try {
@@ -732,6 +1009,8 @@ async function refresh() {
     const result = await api("ride", guest ? { guest } : {});
     if (gen !== state.gen) return;
     if (!result || result.state !== "live") return closedNotice();
+    state.seen = Date.now();
+    if (viewShut) return;
     const before = JSON.stringify([state.ride, state.timeline]);
     const was = state.ride ? state.ride.status : "";
     state.ride = result.ride;
@@ -762,6 +1041,7 @@ async function start() {
   try {
     const result = await api("ride", { guest });
     if (!result || result.state !== "live") return closedNotice();
+    state.seen = Date.now();
     state.ride = result.ride;
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
     draw();
@@ -774,19 +1054,31 @@ async function start() {
 }
 
 document.addEventListener("click", (event) => {
-  const target = event.target.closest ? event.target.closest("[data-status], [data-sign]") : null;
-  if (!target || target.disabled || state.view !== "ride") return;
-  if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign);
+  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip]") : null;
+  if (!target || target.disabled) return;
+  if (target.hasAttribute("data-trip")) {
+    if (state.view === "ride" && state.ride) return showTrip(sheetOf(state.ride, state.timeline), target);
+    if (state.view === "finished" && sheetLive()) return showTrip(state.sheet, target);
+    return dropSheet();
+  }
+  if (state.view !== "ride") return;
+  if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign, target);
   const action = ACTIONS.find((item) => item.status === target.dataset.status);
   if (action) mark(action, target);
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") refresh();
+  if (document.visibilityState !== "visible") return;
+  if (state.sheet && !sheetLive()) dropSheet();
+  wakeUp();
+  refresh();
+  recheck();
 });
 window.addEventListener("online", () => (state.view === "error" ? start() : refresh()));
 window.addEventListener("hashchange", () => {
   state.ride = null;
+  closeSheet();
+  dropSheet(false);
   start();
 });
 

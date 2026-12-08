@@ -755,3 +755,23 @@ export async function mailOwners({ kind, subject, who, at, lines, ref }) {
     return "failed";
   }
 }
+
+export async function mailRider({ kind, to, subject, preheader, heading, rows, test, ref }) {
+  const settings = mailSettings();
+  if (settings.off || settings.bad) {
+    console.error("mail-rider", kind, settings.off ? "off" : "config");
+    return "off";
+  }
+  if (!to || !addressOk(to.address)) return "failed";
+  const title = `${test ? MAIL.test : ""}${subject}`;
+  const blocks = [{ preheader }, ...(test ? [{ notice: MAIL.testNote }] : []), { h1: heading }, { rows }, { help: true }, { footer: true }];
+  const id = `${kind}.${createHash("sha256").update(`${kind} ${ref} ${randomBytes(8).toString("hex")}`).digest("hex").slice(0, 32)}`;
+  const letter = { kind, to: [to], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject: title, text: textOf(blocks), html: htmlOf(title, blocks), id };
+  try {
+    const { sent } = await deliver(settings, [letter], ref);
+    return sent.length ? "sent" : "failed";
+  } catch {
+    console.error("mail-fail", ref, kind);
+    return "failed";
+  }
+}
