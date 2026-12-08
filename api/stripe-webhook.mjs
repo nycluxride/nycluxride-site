@@ -4,6 +4,7 @@ import { mailBooking, refundBooking } from "./_mail.mjs";
 import { calendarSettings } from "./_calendar.mjs";
 import { recordBooking, releaseExpired } from "./_portal-ingest.mjs";
 import { portalSettings } from "./_portal.mjs";
+import { isDifference, isPriceRefund, differencePaid, differenceRefunded, refundFailed, refundedNow } from "./_price-steps.mjs";
 
 const MAX_BODY = 262144;
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
@@ -40,8 +41,11 @@ async function refund(event, request) {
   }
   const session = list.find((item) => item && typeof item.id === "string" && SESSION_ID.test(item.id) && item.payment_intent === charge.payment_intent);
   if (!session) return reply(200);
+  const counted = await refundedNow(charge, key, portalSettings());
+  if (counted === null) return reply(503);
+  if (isDifference(session)) return reply(portalSettings().off || portalSettings().bad ? 503 : await differenceRefunded({ ...charge, amount_refunded: counted }, portalSettings()));
   const status = await refundBooking(session, charge, created, request.headers.get("x-vercel-oidc-token") || "");
-  const saved = await recordBooking(session, { refundedCents: charge.amount_refunded });
+  const saved = await recordBooking(session, { refundedCents: counted });
   return reply(status === "failed" || saved === "failed" ? 503 : 200);
 }
 
@@ -66,6 +70,7 @@ async function handle(request) {
   }
   const type = event && typeof event.type === "string" ? event.type.replace(/^v1\./, "") : "";
   if (type === REFUNDED) return refund(event, request);
+  if (type === "refund.failed") return reply(portalSettings().off || portalSettings().bad ? (isPriceRefund(event.data && event.data.object) ? 503 : 200) : await refundFailed(event.data && event.data.object, portalSettings()));
   if (type === "checkout.session.expired") return reply(await releaseExpired(event));
   const id = (event && event.data && event.data.object && event.data.object.id) || (event && event.related_object && event.related_object.id);
   if (!EVENTS.includes(type) || typeof id !== "string" || !SESSION_ID.test(id)) return reply(200);
@@ -79,6 +84,7 @@ async function handle(request) {
       return reply(503);
     }
     if (result.body.payment_status !== "paid") return reply(200);
+    if (isDifference(result.body)) return reply(portalSettings().off || portalSettings().bad ? 503 : await differencePaid(result.body, portalSettings()));
     const status = await mailBooking(result.body, key, { unmarked: true, oidc: request.headers.get("x-vercel-oidc-token") || "" });
     if (status !== "busy" || round === ROUNDS) {
       const saved = await recordBooking(result.body);

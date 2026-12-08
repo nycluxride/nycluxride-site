@@ -376,8 +376,69 @@ export function reminderLetter(session, legs) {
     { links: [[MAIL.rates, POLICIES_URL]] },
     { footer: true },
   ];
-  const id = `reminder.${createHash("sha256").update(`${session.id} reminder ${legs.join("")}`).digest("hex").slice(0, 32)}`;
+  const moved = f("edited") === "1" ? ` ${date}` : "";
+  const id = `reminder.${createHash("sha256").update(`${session.id} reminder ${legs.join("")}${moved}`).digest("hex").slice(0, 32)}`;
   return { kind: "reminder", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id };
+}
+
+export function changeLetter(session, legs, id, removed = null) {
+  const b = bookingOf(session);
+  const f = b.field;
+  const C = MAIL.changed;
+  const [date, time] = legs[0] === "b" ? [f("return_date"), f("return_time")] : [f("date"), f("time")];
+  const subject = `${b.test ? MAIL.test : ""}${legs.length ? fill(C.subject, { when: pickupWhen(date, time), ref: b.ref }) : fill(C.removedSubject, { ref: b.ref })}`;
+  const blocks = [
+    { preheader: fill(C.preheader, { ref: b.ref }) },
+    ...(b.test ? [{ notice: MAIL.testNote }] : []),
+    { h1: C.heading },
+    { p: fill(C.lead, { ref: b.ref }) },
+    ...(removed ? [{ p: fill(C.removed, { when: pickupWhen(...removed) }) }] : []),
+    ...(legs.length ? [
+      ...whereBlocks(b, legs, false),
+      ...(b.other ? [{ p: fill(MAIL.reminder.other, { name: f("passenger_name") || MAIL.thePassenger }) }] : []),
+      { h2: MAIL.trip },
+      { rows: [...reminderRows(b, legs), [MAIL.labels.seats, seatsOf(b)], [MAIL.labels.dogs, dogsOf(b)]].filter(([, value]) => value) },
+    ] : []),
+    { p: fill(C.help, { phone: CONTACT.phone }) },
+    { footer: true },
+  ];
+  return { kind: "changed", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id };
+}
+
+export function moveChanges(session, n, removed = false) {
+  const events = bookingEvents(session);
+  const keep = (current) => {
+    const note = NOTE_LINE.exec(typeof current.description === "string" ? current.description : "");
+    return note ? note[0] : "";
+  };
+  const changes = events.map((event) => ({
+    id: event.id, n, event,
+    edit: (current) => ({ summary: event.summary, location: event.location || "", description: `${keep(current)}${event.description}`, start: event.start, end: event.end }),
+  }));
+  if (removed && events.length === 1) {
+    const cancelled = (summary) => {
+      const lead = PREFIXES.exec(summary)[0];
+      return `${lead.includes(MAIL.test) ? MAIL.test : ""}${CALENDAR.cancelled}${summary.slice(lead.length)}`;
+    };
+    changes.push({ id: events[0].id.replace(/^(nlr[0-9a-v]*)a([0-9a-f]{16})$/, "$1b$2"), n, event: null, edit: (current) => ({ summary: cancelled(typeof current.summary === "string" ? current.summary : "") }) });
+  }
+  return changes;
+}
+
+export async function mailLetter(letter, ref) {
+  const settings = mailSettings();
+  if (settings.off || settings.bad) {
+    console.error("mail-letter", letter.kind, settings.off ? "off" : "config");
+    return "off";
+  }
+  if (!letter.to.length || !letter.to.every((box) => addressOk(box.address))) return "failed";
+  try {
+    const { sent } = await deliver(settings, [letter], ref);
+    return sent.length ? "sent" : "failed";
+  } catch {
+    console.error("mail-fail", ref, letter.kind);
+    return "failed";
+  }
 }
 
 export function bookingText(session) {

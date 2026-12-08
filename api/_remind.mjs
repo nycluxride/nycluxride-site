@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { MAIL, CALENDAR } from "./_copy.mjs";
 import { bookingData, nycToUtc } from "./_trip.mjs";
-import { listSessions, retrieveSession, updateMetadata } from "./_stripe.mjs";
+import { listSessions, retrieveSession, updateMetadata, listRefunds } from "./_stripe.mjs";
 import { reminderLetter, bookingEvents } from "./_mail.mjs";
 import { buildMessage, smtpSend } from "./_smtp.mjs";
 import { readToken, readEvent } from "./_calendar.mjs";
+import { portalSettings, rpc } from "./_portal.mjs";
+import { overlay } from "./_edits.mjs";
 
 export const SEND_HOURS = [16, 17];
 export const MARK = "reminded";
@@ -23,6 +25,8 @@ const CONFLICT_MS = 3 * STRIPE_MS + SETTLE_MS + 3000;
 const RUN_MS = 200000;
 const REFUNDED_SHARE = 0.5;
 const EXPAND = ["payment_intent.latest_charge"];
+const PRICE_CHANGE = "price-change";
+const PORTAL_MS = 8000;
 const DATA_STAGES = ["data", "message"];
 const NEW_YORK = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
 const literal = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -32,11 +36,23 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const tries = (mark) => (mark && Number.isInteger(mark.n) && mark.n > 0 ? mark.n : 0);
 const markOf = (session) => (session && session.metadata ? session.metadata[MARK] : undefined);
-const refunded = (session) => {
-  const charge = session.payment_intent && typeof session.payment_intent === "object" ? session.payment_intent.latest_charge : null;
+const chargeOf = (session) => (session.payment_intent && typeof session.payment_intent === "object" && session.payment_intent.latest_charge && typeof session.payment_intent.latest_charge === "object" ? session.payment_intent.latest_charge : null);
+const intentOf = (session) => (typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent && typeof session.payment_intent.id === "string" ? session.payment_intent.id : "");
+async function changeRefunds(session, key) {
+  const intent = intentOf(session);
+  if (!intent) return 0;
+  const listed = await listRefunds(intent, key, STRIPE_MS);
+  const list = listed.ok && listed.body && Array.isArray(listed.body.data) ? listed.body.data : [];
+  return list.filter((r) => r && r.metadata && r.metadata.kind === PRICE_CHANGE && !["failed", "canceled"].includes(r.status) && Number.isInteger(r.amount) && r.amount > 0).reduce((sum, r) => sum + r.amount, 0);
+}
+async function refunded(session, key) {
+  const charge = chargeOf(session);
   const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
-  return Boolean(charge && typeof charge === "object" && total > 0 && Number.isInteger(charge.amount_refunded) && charge.amount_refunded >= total * REFUNDED_SHARE);
-};
+  if (!charge || total <= 0 || !Number.isInteger(charge.amount_refunded) || charge.amount_refunded < total * REFUNDED_SHARE) return false;
+  return charge.amount_refunded - (await changeRefunds(session, key)) >= total * REFUNDED_SHARE;
+}
+const dayOfLeg = (session, leg) => text(session && session.metadata && session.metadata[leg === "b" ? "return_date" : "date"]);
+const markDay = (mark) => (typeof mark.day === "string" ? mark.day : typeof mark.at === "string" && Number.isFinite(Date.parse(mark.at)) ? newYork(new Date(mark.at)).tomorrow : "");
 
 export function newYork(now) {
   const parts = Object.fromEntries(NEW_YORK.formatToParts(now).map(({ type, value }) => [type, value]));
@@ -64,9 +80,11 @@ function marksOf(session) {
   }
 }
 
-function legState(mark) {
+function legState(mark, day = "") {
   if (!mark) return "open";
-  if (typeof mark !== "object" || mark.sent || mark.reached) return "done";
+  if (typeof mark !== "object") return "done";
+  if (day && markDay(mark) && markDay(mark) !== day) return "open";
+  if (mark.sent || mark.reached) return "done";
   if (mark.failed === 1) return tries(mark) >= MAX_TRIES ? "done" : "open";
   return "claimed";
 }
@@ -108,26 +126,28 @@ async function cancelledLegs(session, legs, ctx) {
   const events = bookingEvents(session);
   const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
   const cancelled = [];
+  let changed = null;
+  const half = async (cents) => total > 0 && cents >= total * REFUNDED_SHARE && cents - (changed === null ? (changed = await changeRefunds(session, ctx.key)) : changed) >= total * REFUNDED_SHARE;
   for (const leg of legs) {
     const event = events[leg === "b" ? 1 : 0];
     if (!event) continue;
     const found = await readEvent(ctx.calendar, token, event.id);
     if (found.state === "unknown") return null;
-    if (found.state === "deleted" || (found.state === "found" && (CANCELLED.test(found.summary) || (total > 0 && found.refunded >= total * REFUNDED_SHARE)))) cancelled.push(leg);
+    if (found.state === "deleted" || (found.state === "found" && (CANCELLED.test(found.summary) || (await half(found.refunded))))) cancelled.push(leg);
   }
   return cancelled;
 }
 
 async function remind(listed, legs, ctx) {
   const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
-  const session = read.ok && read.body && read.body.id === listed.id ? read.body : null;
+  const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
   if (!session) return "failed";
   if (session.payment_status !== "paid") return "skipped";
-  if (refunded(session)) return "refunded";
+  if (await refunded(session, ctx.key)) return "refunded";
   const marks = marksOf(session);
   if (!marks) return "done";
-  const open = legs.filter((leg) => legState(marks[leg]) === "open");
-  if (!open.length) return legs.some((leg) => legState(marks[leg]) === "claimed") ? "claimed" : "done";
+  const open = legs.filter((leg) => legState(marks[leg], dayOfLeg(session, leg)) === "open");
+  if (!open.length) return legs.some((leg) => legState(marks[leg], dayOfLeg(session, leg)) === "claimed") ? "claimed" : "done";
   const cancelled = await cancelledLegs(session, open, ctx);
   if (!cancelled) return "unchecked";
   const due = open.filter((leg) => !cancelled.includes(leg));
@@ -141,7 +161,7 @@ async function remind(listed, legs, ctx) {
   const first = Math.max(...due.map((leg) => tries(marks[leg]))) + 1;
   let n, claimed, tag, won;
   for (n = first; n < first + MAX_TRIES; n++) {
-    claimed = { ...marks, ...Object.fromEntries(due.map((leg) => [leg, { n, at, id: nonce }])) };
+    claimed = { ...marks, ...Object.fromEntries(due.map((leg) => [leg, { n, at, id: nonce, day: dayOfLeg(session, leg) }])) };
     tag = `nlr-remind-${session.id}-${due.join("")}-${n}`;
     won = await claim(session.id, { [MARK]: JSON.stringify(claimed), ...extra }, ctx.key, tag);
     if (won !== "conflict") break;
@@ -154,12 +174,24 @@ async function remind(listed, legs, ctx) {
   const [result] = await smtpSend(ctx.mail, [{ from: ctx.mail.from.address, to: letter.to.map((box) => box.address), data: buildMessage({ ...letter, from: ctx.mail.from }) }], SMTP_MS);
   const outcome = result.ok ? "sent" : DATA_STAGES.includes(result.stage) ? "reached" : "failed";
   const final = result.ok ? { sent: new Date().toISOString() } : outcome === "reached" ? { reached: 1 } : { failed: 1 };
-  await mark(session.id, { [MARK]: JSON.stringify({ ...claimed, ...Object.fromEntries(due.map((leg) => [leg, { n, at, ...final }])) }) }, ctx.key, `${tag}-${outcome}`);
+  await mark(session.id, { [MARK]: JSON.stringify({ ...claimed, ...Object.fromEntries(due.map((leg) => [leg, { n, at, ...final, day: dayOfLeg(session, leg) }])) }) }, ctx.key, `${tag}-${outcome}`);
   return outcome;
 }
 
-export async function sendReminders({ now, key, mail, calendar, oidc }) {
+async function overlays(portal) {
+  if (!portal || portal.off || portal.bad) return null;
+  const result = await rpc(portal, "ride_overlay", {}, null, PORTAL_MS);
+  if (!result.ok || !Array.isArray(result.body)) {
+    console.error("reminders-overlay", result.status);
+    return null;
+  }
+  return new Map(result.body.filter((row) => row && SESSION_ID.test(text(row.session))).map((row) => [row.session, row]));
+}
+
+export async function sendReminders({ now, key, mail, calendar, oidc, portal = portalSettings() }) {
   const started = Date.now();
+  const rows = await overlays(portal);
+  const view = (session) => (rows && rows.has(session.id) ? overlay(session, rows.get(session.id)) : session);
   const { today, tomorrow } = newYork(now);
   const seconds = Math.floor(now.getTime() / 1000);
   const recent = Math.floor(nycToUtc(today, `${SEND_HOURS[0]}:00`).getTime() / 1000) - RECENT_S;
@@ -176,7 +208,14 @@ export async function sendReminders({ now, key, mail, calendar, oidc }) {
     const result = await listSessions(after ? { ...query, starting_after: after } : query, key, STRIPE_MS);
     const list = result.ok && result.body && Array.isArray(result.body.data) ? result.body.data : null;
     if (!list) return { failed: result.status, counts };
-    for (const session of list) {
+    for (const listed of list) {
+      const edited = Boolean(listed && listed.metadata && listed.metadata.edited === "1");
+      if (edited && !rows) {
+        count("unchecked");
+        continue;
+      }
+      if (edited && !rows.has(listed.id)) continue;
+      const session = listed && SESSION_ID.test(text(listed.id)) ? view(listed) : listed;
       const legs = session && SESSION_ID.test(text(session.id)) && session.payment_status === "paid" ? dueLegs(session, tomorrow) : [];
       if (!legs.length) continue;
       if (/^cs_test_/.test(session.id) || session.livemode === false) count("test");
@@ -187,7 +226,7 @@ export async function sendReminders({ now, key, mail, calendar, oidc }) {
     if (result.body.has_more !== true || !after) break;
   }
   let token = null;
-  const ctx = { key, mail, calendar, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
+  const ctx = { key, mail, calendar, view, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
   for (const [session, legs] of due) {
     if (Date.now() - started > RUN_MS) count("deferred");
     else count(await remind(session, legs, ctx).catch(() => "failed"));

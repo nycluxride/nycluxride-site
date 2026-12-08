@@ -1,6 +1,7 @@
 import { bookingData, dogParts, vehicleName, nycToUtc, validDate, REF, DISCOUNT } from "./_trip.mjs";
 import { emailHash, phoneHash } from "./_codes.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
+import { isDifference, differenceExpired } from "./_price-steps.mjs";
 
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
 const INTENT = /^pi_[A-Za-z0-9]{6,200}$/;
@@ -52,7 +53,7 @@ function serviceOf(data) {
 }
 
 export function bookingRecord(session, refundedCents = 0) {
-  if (!session || typeof session !== "object" || !SESSION_ID.test(String(session.id || "")) || session.payment_status !== "paid") return null;
+  if (!session || typeof session !== "object" || !SESSION_ID.test(String(session.id || "")) || session.payment_status !== "paid" || isDifference(session)) return null;
   const raw = session.metadata && typeof session.metadata === "object" ? session.metadata : {};
   const data = bookingData(raw);
   const ref = String(data.ref || session.client_reference_id || "").trim();
@@ -125,7 +126,7 @@ export async function recordBooking(session, { source = "webhook", refundedCents
     }
     const record = bookingRecord(session, refundedCents);
     if (!record) {
-      if (source === "webhook" && session && session.payment_status === "paid") console.error("portal-unmapped");
+      if (source === "webhook" && session && session.payment_status === "paid" && !isDifference(session)) console.error("portal-unmapped");
       return "skip";
     }
     const result = await rpc(settings, "ingest_booking", { p_booking: record.booking, p_money: record.money, p_source: SOURCES.includes(source) ? source : "webhook" });
@@ -146,6 +147,7 @@ export async function recordBooking(session, { source = "webhook", refundedCents
 export async function releaseExpired(event, settings = portalSettings()) {
   const session = event && event.data && event.data.object;
   const metadata = session && session.metadata && typeof session.metadata === "object" ? session.metadata : {};
+  if (session && SESSION_ID.test(String(session.id || "")) && isDifference(session)) return settings.off || settings.bad ? 503 : differenceExpired(session, settings);
   if (!session || !SESSION_ID.test(String(session.id || "")) || typeof metadata.discount !== "string" || !REF.test(String(metadata.ref || ""))) return 200;
   if (settings.off || settings.bad) return 200;
   const result = await rpc(settings, "code_release", { p_ref: metadata.ref, p_session: session.id, p_why: "expired" });

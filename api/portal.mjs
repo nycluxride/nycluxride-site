@@ -10,7 +10,11 @@ import {
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
-import { mailOwners, mailRider } from "./_mail.mjs";
+import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
+import { calendarSettings, moveEvents } from "./_calendar.mjs";
+import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, overlay, viewLegs, letterId, websitePrice, wallOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES } from "./_trip.mjs";
@@ -24,7 +28,10 @@ const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
-const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset"];
+const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed"];
+const STRIPE_READ_MS = 5000;
+const PRICE_CHOICES = ["keep", "website", "set"];
+const SETTLE_KINDS = ["paid-outside", "refunded-outside"];
 const BAN = "876000h";
 const WHEN = ["upcoming", "today", "soon", "week", "past", "all"];
 const FILTERS = ["any", "unassigned", "assigned", "live", "completed", "refunded"];
@@ -85,7 +92,8 @@ export function phoneE164(value) {
 }
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
-const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel"];
+const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel",
+  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -109,6 +117,7 @@ const user = (ctx, fn, args) => data(ctx.settings, fn, args, ctx.token);
 const service = (ctx, fn, args) => data(ctx.settings, fn, args, null);
 const unknown = (cookies) => fail(404, "unknown", cookies);
 const stopFlag = (me) => (me && me.set_password === false && mayStop(stopSettings(), me.id, me.role) ? { site_stop: true } : {});
+const flagsOf = (me) => (me && STAFF.includes(me.role) && editsOn() ? { edits: true, ...(pricesOn() && { prices: true }) } : {});
 
 async function revokeFrom(ctx, result, reason) {
   const ids = Array.isArray(result && result.revoke) ? result.revoke : [];
@@ -305,7 +314,7 @@ async function changePassword(ctx, d) {
     throw new Refusal(401, me && me.ok ? "signed-out" : (me && ended(me.body)) || "password-saved");
   }
   ctx.cookies = sessionCookies(session, STAFF_DAYS * 86400);
-  return { ...me.body, wave: ctx.wave, ...stopFlag(me.body) };
+  return { ...me.body, wave: ctx.wave, ...flagsOf(me.body), ...stopFlag(me.body) };
 }
 
 const LADDER = ["sedan", "suv", "premium", "first"];
@@ -641,6 +650,267 @@ async function codeMail(saved) {
 
 const logLines = (code) => (entry) => ({ ...entry, lines: codeLines(entry.kind, entry.detail, code) });
 
+const keep = (run) => mailSoon(run, 0);
+const priceRelevant = (plan) => plan.added || plan.removed || plan.changed.some((key) => PRICE_KEYS.includes(key));
+const legOf = (b, n) => (b.legs || []).find((leg) => leg.leg === n) || {};
+const allDone = (b) => (b.legs || []).length > 0 && b.legs.every((leg) => leg.status === "completed");
+
+function editVersion(d) {
+  const version = whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1);
+  if (version < 0) throw new Refusal(400, "edit-bad");
+  return version;
+}
+
+async function stripeSession(id) {
+  if (keyProblem() || !id) return null;
+  const read = await retrieveSession(id, secretKey(), STRIPE_READ_MS);
+  if (!read.ok || !read.body || read.body.id !== id) {
+    console.error("ride-edit", "stripe", read.status);
+    return null;
+  }
+  return read.body;
+}
+
+async function overlayRow(ctx, id) {
+  const [row] = await service(ctx, "ride_overlay", { p_ids: `{${id}}` });
+  return row || null;
+}
+
+async function editPlan(ctx, d) {
+  if (!editsOn()) throw new Refusal(404, "edits-off");
+  const b = await user(ctx, "get_booking", { p_id: needId(d.id) });
+  if (b.state !== "confirmed") throw new Refusal(409, "booking-closed");
+  if (b.edit_version !== editVersion(d)) throw new Refusal(409, "booking-changed");
+  return { b, plan: planEdit(b, d) };
+}
+
+async function busyOf(ctx, b, plan) {
+  if (!plan.changed.some((key) => ["pickup_at", "return_at", "hours"].includes(key)) || !(b.legs || []).some((leg) => leg.driver_id)) return {};
+  const list = await user(ctx, "list_drivers", { p_q: "", p_all: false });
+  return Object.fromEntries((Array.isArray(list) ? list : []).map((driver) => [driver.id, driver.busy || []]));
+}
+
+function priceBox(b, website, owner) {
+  const p = b.money && b.money.price;
+  if (!owner || !p) return null;
+  const ready = readiness(b);
+  return {
+    version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto, ready, payment: p.payment_intent,
+    website_cents: website ? website.cents : null, ...(website && website.code && { code: website.code, saving: website.saving }), route: website ? website.route : "",
+    completed: allDone(b), email: Boolean(b.rider_email), link: p.link, check: p.check,
+  };
+}
+
+async function websiteNow(ctx, b, next, route) {
+  const row = await overlayRow(ctx, b.id);
+  if (!row) return null;
+  const session = await stripeSession(row.session);
+  if (!session) return null;
+  return websitePrice(overlay(session, { ...row, ...next, ends: { ...(row.ends || {}), ...(next.ends || {}) }, session: row.session, ref: row.ref, livemode: row.livemode }), { route });
+}
+
+async function checkEdit(ctx, d) {
+  const { b, plan } = await editPlan(ctx, d);
+  const owner = roleOf(ctx.claims) === "owner";
+  const busy = await busyOf(ctx, b, plan);
+  const prices = pricesOn() && !plan.record && priceRelevant(plan);
+  const website = owner && prices ? await websiteNow(ctx, b, { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) } }, str(d.route, 600)) : null;
+  return {
+    version: b.edit_version, record: plan.record, legs: plan.legs, removed: plan.removed, added: plan.added, changed: plan.changed,
+    rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan), drivers: driverLines(b, plan, busy),
+    email: !plan.record && Boolean(plan.next.rider_email), notify: plan.changed.some((key) => RIDER_KEYS.includes(key)),
+    ...(prices && owner && { price: priceBox(b, website, true) }),
+    ...(prices && !owner && { owner_check: true }),
+  };
+}
+
+const tellMessage = (ref, starts) => `NYC LUX RIDE trip ${ref} changed.${starts ? ` New pickup ${PICKUP.format(new Date(starts))}.` : ""} Open your ride link to see the new details.`;
+const offMessage = (ref) => `NYC LUX RIDE trip ${ref} return ride is cancelled. You are off this ride.`;
+const removedAt = (b) => {
+  const event = (b.events || []).find((e) => e.kind === "updated" && e.detail && e.detail.n === b.edit_version && e.detail.fields);
+  const pair = event && event.detail.fields && event.detail.fields.return_at;
+  return Array.isArray(pair) && pair[0] && !pair[1] ? pair[0] : null;
+};
+
+async function offDriver(ctx, leg, ref) {
+  const list = await user(ctx, "list_drivers", { p_q: "", p_all: true }).catch(() => []);
+  const found = (Array.isArray(list) ? list : []).find((driver) => driver.id === leg.driver_id) || {};
+  const message = offMessage(ref);
+  return { leg: 2, driver: leg.driver, message, whatsapp: waUrl(String(found.whatsapp || found.phone || leg.driver_phone || "").replace(/\D/g, ""), message), off: true };
+}
+
+async function afterEdit(ctx, { b, plan, result, view, session, owner }) {
+  const lines = changeLines(result.fields);
+  const at = result.at || new Date().toISOString();
+  const step = (name, run) => Promise.resolve().then(run).catch(() => console.error("ride-edit", name));
+  if (!owner && !result.record && pricesOn() && priceRelevant(plan)) {
+    await step("check", async () => {
+      const website = session ? await websitePrice(view) : null;
+      const check = await service(ctx, "price_check", { p_booking: b.id, p_edit: result.edit_version, p_website: website ? website.cents : null, p_lines: website ? website.lines : null, p_who: { id: ctx.claims.sub, role: "dispatcher", name: result.actor } });
+      if (check && check.made) await mailOwners({ kind: "price-check", subject: `Trip ${result.ref} changed, check the price`, who: result.actor, at, lines: [...lines, "Open the booking in the portal and set the price."], ref: `check-${b.id}-${result.edit_version}` });
+    });
+  }
+  let flagged = result.record || Boolean(session && session.metadata && session.metadata.edited === "1");
+  if (!flagged && session && !keyProblem()) {
+    await step("flag", async () => {
+      const marked = await updateMetadata("checkout/sessions", result.session, { edited: "1" }, secretKey(), `nlr-edited-${result.session}`, STRIPE_READ_MS);
+      flagged = marked.ok;
+      if (!marked.ok) console.error("ride-edit", "flag", marked.status);
+    });
+  }
+  const calendar = calendarSettings();
+  const moved = calendar.off ? "done" : calendar.bad ? "failed" : await step("calendar", () => moveEvents(calendar, moveChanges(view, result.edit_version, plan.removed), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref));
+  console.log("ride-edit-calendar", result.ref, moved || "failed");
+  if (flagged && ["done", "permanent"].includes(moved)) await step("synced", () => service(ctx, "edit_synced", { p_booking: b.id, p_version: result.edit_version }));
+  if (!owner && result.record) await step("record", () => mailOwners({ kind: "record", subject: `Trip ${result.ref} record fixed by ${result.actor}`, who: result.actor, at, lines, ref: `record-${b.id}-${result.edit_version}` }));
+}
+
+async function saveEdit(ctx, d) {
+  const { b, plan } = await editPlan(ctx, d);
+  const owner = roleOf(ctx.claims) === "owner";
+  const result = await user(ctx, "edit_booking", { p_id: b.id, p_version: b.edit_version, p_fields: plan.fields, p_ends: plan.ends });
+  if (Array.isArray(result.revoke) && result.revoke.length) await endGuests(ctx.settings, result.revoke, "ride-changed");
+  console.log("ride-edit", result.ref, result.edit_version, result.record ? "record" : "live");
+  const session = await stripeSession(result.session);
+  const row = { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) }, session: result.session, ref: result.ref, livemode: result.livemode };
+  const view = overlay(session, row);
+  const live = result.record ? [] : result.legs.filter((n) => legOf(b, n).status !== "completed" && (n === 1 || row.return_at));
+  const gone = legOf(b, 2);
+  const cancelled = !result.record && plan.removed && gone.status !== "completed";
+  let rider = "none";
+  if (d.notify === true && (live.length || cancelled) && row.rider_email) {
+    rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`);
+    if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: result.edit_version, p_rider: rider }).catch(() => console.error("ride-edit", "followup"));
+  }
+  const seen = driverLegs(plan);
+  const drivers = result.record ? [] : (result.drivers || []).filter((x) => x.link && live.includes(x.leg) && seen.includes(x.leg)).map((x) => {
+    const key = x.leg === 2 ? "return_at" : "pickup_at";
+    const message = tellMessage(result.ref, plan.changed.includes(key) ? row[key] : "");
+    return { leg: x.leg, driver: x.driver, message, whatsapp: waUrl(String(x.driver_whatsapp || x.driver_phone || "").replace(/\D/g, ""), message) };
+  });
+  if (cancelled && gone.assignment_id && !["completed", "cancelled"].includes(gone.status)) drivers.push(await offDriver(ctx, gone, result.ref));
+  later(() => afterEdit(ctx, { b, plan, result, view, session, owner }), keep);
+  const booking = await user(ctx, "get_booking", { p_id: b.id });
+  const check = !owner && pricesOn() && !result.record && priceRelevant(plan);
+  let price = null;
+  if (owner && pricesOn() && !result.record && d.price && typeof d.price === "object") {
+    try {
+      price = await setPrice(ctx, booking, d.price, view);
+    } catch (error) {
+      if (!(error instanceof Refusal) || error.status === 401) throw error;
+      price = { refused: error.code };
+    }
+  }
+  return { booking: price && price.booking ? price.booking : booking, saved: { rider, record: result.record, drivers, check, edit_version: result.edit_version }, ...(price && { price: { ...price, booking: undefined } }) };
+}
+
+async function mailAgain(ctx, d) {
+  if (!editsOn()) throw new Refusal(404, "edits-off");
+  const b = await user(ctx, "get_booking", { p_id: needId(d.id) });
+  if (b.state !== "confirmed") throw new Refusal(409, "booking-closed");
+  if (b.edit_version !== editVersion(d) || !b.edit_version) throw new Refusal(409, "booking-changed");
+  if (!b.rider_email) throw new Refusal(409, "no-email");
+  if (!clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE)) throw new Refusal(429, "slow-down");
+  const row = await overlayRow(ctx, b.id);
+  const live = [1, 2].filter((n) => (n === 1 || b.return_at) && legOf(b, n).status !== "completed");
+  const removed = b.return_at ? null : removedAt(b);
+  if (!row || (!live.length && !removed)) throw new Refusal(409, "leg-completed");
+  const view = overlay(await stripeSession(row.session), row);
+  const rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, `${b.edit_version} again ${Date.now()}`), removed ? wallOf(removed) : null), `changed-${b.ref}`);
+  if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: b.edit_version, p_rider: rider });
+  return { rider };
+}
+
+async function priceBooking(ctx, id) {
+  if (!pricesOn()) throw new Refusal(404, "prices-off");
+  const b = await user(ctx, "get_booking", { p_id: needId(id) });
+  if (!b.money || !b.money.price) throw new Refusal(403, "forbidden");
+  return b;
+}
+
+const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b) });
+const priceAnswer = async (ctx, id, extra = {}) => {
+  const booking = await user(ctx, "get_booking", { p_id: id });
+  return { booking, price: booking.money.price, ...extra };
+};
+
+async function clearLink(ctx, b) {
+  const link = b.money.price.link;
+  if (!link || link.state === "expired") return;
+  if (link.state === "sending") throw new Refusal(409, "price-busy");
+  const closed = await closeLink(ctx.settings, { id: link.id, stripe_id: link.session });
+  if (closed === "busy") throw new Refusal(409, "price-busy");
+}
+
+async function setPrice(ctx, b, d, view = null) {
+  const p = b.money.price;
+  if (whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1) !== p.version) throw new Refusal(409, "price-changed");
+  const choice = oneOf(d.choice, PRICE_CHOICES, "");
+  if (!choice) throw new Refusal(400, "price-bad");
+  if (choice === "keep") {
+    if (p.check) await user(ctx, "price_keep", { p_booking: b.id, p_version: p.version });
+    return priceAnswer(ctx, b.id, { kept: true, sent: [] });
+  }
+  if (allDone(b) && d.confirm !== true) throw new Refusal(409, "confirm-needed");
+  let website = null;
+  if (choice === "website" || d.website !== undefined) {
+    website = await websiteNow(ctx, b, {}, str(d.route, 600));
+    if (choice === "website" && (!website || website.cents !== d.website)) throw new Refusal(409, "price-changed");
+  }
+  const cents = choice === "website" ? website.cents : whole(d.cents, 100, 99999999, 0);
+  if (!cents || cents < 100) throw new Refusal(400, "price-bad");
+  await clearLink(ctx, b);
+  const fresh = await user(ctx, "get_booking", { p_id: b.id });
+  const why = readiness(fresh);
+  const result = await user(ctx, "set_price", {
+    p_booking: b.id, p_version: fresh.money.price.version, p_cents: cents, p_website: website ? website.cents : null, p_lines: website ? website.lines : null,
+    p_auto: !why, p_why: why || null,
+  });
+  const sent = await sendPlan(ctx.settings, planOf(fresh, result), { origin: origin(ctx.request) });
+  console.log("price-set", result.ref, result.step, result.auto ? "auto" : result.why || "manual");
+  return priceAnswer(ctx, b.id, { step: result.step, owed: result.owed, auto: result.auto, why: result.why, sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })), mailed: sent.mailed || "" });
+}
+
+async function relink(ctx, d) {
+  const b = await priceBooking(ctx, d.id);
+  if (readiness(b)) throw new Refusal(409, "no-key");
+  const result = await user(ctx, "price_relink", { p_booking: b.id, p_version: whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1) });
+  const sent = await sendPlan(ctx.settings, planOf(b, result), { origin: origin(ctx.request) });
+  return priceAnswer(ctx, b.id, { sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })) });
+}
+
+async function settle(ctx, d) {
+  const b = await priceBooking(ctx, d.id);
+  const kind = oneOf(d.kind, SETTLE_KINDS, "");
+  const cents = whole(d.cents, 1, 99999999, 0);
+  if (!kind || !cents) throw new Refusal(400, "price-bad");
+  const version = whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1);
+  if (version !== b.money.price.version) throw new Refusal(409, "price-changed");
+  if (kind === "refunded-outside" && cents > b.money.price.paid_cents) throw new Refusal(409, "refund-high");
+  await clearLink(ctx, b);
+  await user(ctx, "price_settle", { p_booking: b.id, p_version: version, p_kind: kind, p_cents: cents, p_note: str(d.note, 200) || null });
+  return priceAnswer(ctx, b.id);
+}
+
+async function autoState(ctx) {
+  if (!pricesOn()) throw new Refusal(404, "prices-off");
+  const settings = await user(ctx, "get_settings");
+  return { ...settings, ready: keyProblem() ? "no-key" : "" };
+}
+
+async function autoSave(ctx, d) {
+  if (!pricesOn()) throw new Refusal(404, "prices-off");
+  const on = d.auto === true;
+  if (on) {
+    if (keyProblem()) throw new Refusal(409, "no-key");
+    const found = await probe(secretKey());
+    if (found === "no-refunds") throw new Refusal(409, "no-refunds");
+    if (found) throw new Refusal(502, "stripe");
+  }
+  await user(ctx, "save_settings", { p_version: whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1), p_auto: on });
+  return autoState(ctx);
+}
+
 const OPS = {
   codes: { roles: ["owner"], run: async (ctx) => ({ live: codesOn(), ...(await user(ctx, "list_codes")) }) },
   code: {
@@ -675,7 +945,7 @@ const OPS = {
     roles: ALL,
     run: async (ctx) => {
       const me = await user(ctx, "me");
-      return { ...me, wave: ctx.wave, ...(roleOf(ctx.claims) === "owner" && me.id === ctx.claims.sub && stopFlag(me)) };
+      return { ...me, wave: ctx.wave, ...flagsOf(me), ...(roleOf(ctx.claims) === "owner" && me.id === ctx.claims.sub && stopFlag(me)) };
     },
   },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
@@ -734,6 +1004,21 @@ const OPS = {
   },
   details: { roles: STAFF, run: async (ctx, d) => detailsOf(await user(ctx, "driver_details", { p_assignment: needId(d.assignment) })) },
   "details-send": { roles: STAFF, run: (ctx, d) => sendDetails(ctx, d) },
+  "booking-check": { roles: STAFF, run: (ctx, d) => checkEdit(ctx, d) },
+  "booking-save": { roles: STAFF, run: (ctx, d) => saveEdit(ctx, d) },
+  "booking-mail": { roles: STAFF, run: (ctx, d) => mailAgain(ctx, d) },
+  "price-set": { roles: ["owner"], run: async (ctx, d) => setPrice(ctx, await priceBooking(ctx, d.id), d) },
+  "price-quote": {
+    roles: ["owner"],
+    run: async (ctx, d) => {
+      const b = await priceBooking(ctx, d.id);
+      return priceBox(b, await websiteNow(ctx, b, {}, ""), true);
+    },
+  },
+  "price-settle": { roles: ["owner"], run: (ctx, d) => settle(ctx, d) },
+  "price-link": { roles: ["owner"], run: (ctx, d) => relink(ctx, d) },
+  "price-auto": { roles: ["owner"], run: (ctx) => autoState(ctx) },
+  "price-auto-save": { roles: ["owner"], run: (ctx, d) => autoSave(ctx, d) },
   staff: { roles: ["owner"], run: (ctx) => user(ctx, "list_staff") },
   "staff-active": {
     roles: ["owner"],
@@ -798,7 +1083,7 @@ async function staffSignin(request, settings, d) {
     return off ? fail(401, "access-off", clearCookies()) : fail(403, "not-staff", clearCookies());
   }
   const flag = roleOf(claims) === "owner" && me.body.id === claims.sub ? stopFlag(me.body) : {};
-  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flag } }, sessionCookies(session, STAFF_DAYS * 86400));
+  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...flag } }, sessionCookies(session, STAFF_DAYS * 86400));
 }
 
 async function driverSignin(request, settings, d) {
@@ -942,7 +1227,7 @@ async function handle(request) {
     const result = await spec.run(ctx, d);
     return respond(200, { kind: "ok", data: result }, ctx.cookies);
   } catch (error) {
-    if (error instanceof Refusal) {
+    if (error instanceof Refusal || error instanceof EditRefusal) {
       const cookies = error.status === 401 ? clearCookies(guest) : ctx.cookies;
       return fail(error.status, error.code, cookies, error.extra);
     }

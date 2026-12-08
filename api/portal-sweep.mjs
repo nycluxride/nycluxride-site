@@ -1,11 +1,15 @@
 import { json } from "./_http.mjs";
 import { cronAllowed } from "./_seo.mjs";
-import { keyProblem, secretKey, listSessions } from "./_stripe.mjs";
+import { keyProblem, secretKey, listSessions, retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 import { recordBooking } from "./_portal-ingest.mjs";
 import { snapshotVersion, pricesLive, fillBook, FACTORY_BOOK, KEYS } from "./_prices.mjs";
 import { SNAPSHOT } from "./_prices-snapshot.mjs";
 import { deployPages } from "./_deploy.mjs";
+import { isDifference, differencePaid, priceSweep, pricesOn } from "./_price-steps.mjs";
+import { overlay } from "./_edits.mjs";
+import { moveChanges } from "./_mail.mjs";
+import { calendarSettings, moveEvents } from "./_calendar.mjs";
 
 const MIN_SECRET = 32;
 const LOOKBACK_S = 3 * 86400;
@@ -25,6 +29,10 @@ export async function reconcile(settings, key, now = Date.now()) {
     if (!list) return { ...counts, list: result.status };
     for (const session of list) {
       if (!session || session.payment_status !== "paid") continue;
+      if (isDifference(session)) {
+        counts.difference = (counts.difference || 0) + ((await differencePaid(session, settings)) === 200 ? 1 : 0);
+        continue;
+      }
       const state = await recordBooking(session, { source: "sweep", settings });
       counts[state] = (counts[state] || 0) + 1;
     }
@@ -32,6 +40,30 @@ export async function reconcile(settings, key, now = Date.now()) {
     if (result.body.has_more !== true || !after) break;
   }
   return counts;
+}
+
+export async function syncEdits(settings, oidc = "") {
+  const due = await rpc(settings, "edits_unsynced", {});
+  if (!due.ok || !Array.isArray(due.body)) {
+    console.error("ride-edit-sweep", due.status);
+    return { failed: due.status };
+  }
+  const key = keyProblem() ? "" : secretKey();
+  const calendar = calendarSettings();
+  let synced = 0;
+  for (const item of due.body) {
+    const rows = await rpc(settings, "ride_overlay", { p_ids: `{${item.id}}` });
+    const row = rows.ok && Array.isArray(rows.body) ? rows.body[0] : null;
+    if (!row || !key) continue;
+    const read = await retrieveSession(item.session, key, 5000);
+    if (!read.ok || !read.body) continue;
+    const flagged = item.live === false || (read.body.metadata && read.body.metadata.edited === "1") ? true : (await updateMetadata("checkout/sessions", item.session, { edited: "1" }, key, `nlr-edited-${item.session}`, 5000)).ok;
+    const moved = calendar.off ? "done" : calendar.bad ? "failed" : await moveEvents(calendar, moveChanges(overlay(read.body, row), row.v, false), oidc, item.ref);
+    if (!flagged || !["done", "permanent"].includes(moved)) continue;
+    const done = await rpc(settings, "edit_synced", { p_booking: item.id, p_version: row.v });
+    if (done.ok) synced += 1;
+  }
+  return { due: due.body.length, synced };
 }
 
 export async function releaseHolds(settings, imported, now = Date.now()) {
@@ -85,7 +117,9 @@ export async function GET(request) {
     const problem = keyProblem();
     const imported = problem ? { skipped: problem } : await reconcile(settings, secretKey());
     const holds = await releaseHolds(settings, imported);
-    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds);
+    const edits = await syncEdits(settings, request.headers.get("x-vercel-oidc-token") || "");
+    const prices = pricesOn() ? await priceSweep(settings) : { off: true };
+    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds, "edits", JSON.stringify(edits), "prices", JSON.stringify(prices));
     await snapshotCheck(settings);
     if (!purged) return json(500, { kind: "error" });
     return json(200, { kind: "done", ended, purged: { bookings: purged.bookings, events: purged.events }, imported });

@@ -33,9 +33,18 @@ const fmt = {
   day: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
   key: new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }),
   full: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }),
+  short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0 };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "" };
+const WORDS = {
+  pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
+  flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
+  dogs: [0, "pets", "pets"], sign_name: [1, "sign", "sign"], meet_greet: [1, "sign", "sign"], notes: [0, "notes", "notes"], rider_name: [0, "passenger", "passenger"], rider_phone: [0, "passenger", "passenger"],
+  passenger_name: [0, "passenger", "passenger"], passenger_phone: [0, "passenger", "passenger"], vehicle_name: [0, "car", "car"],
+};
+const ORDER = ["pickup time", "pickup", "stops", "drop-off", "flight", "hours", "passengers", "bags", "child seats", "pets", "sign", "notes", "passenger", "car"];
+const ENDS = { 1: { from_text: ["pickup", "pickup"], to_text: ["drop-off", "dropoff"] }, 2: { from_text: ["drop-off", "dropoff"], to_text: ["pickup", "pickup"] } };
 
 const digits = (value) => String(value || "").replace(/\D/g, "");
 const place = (value) => String(value || "").replace(/, USA$/, "");
@@ -567,13 +576,46 @@ function fullView({ label, className, body, opener = null, onClose = null }) {
 
 const passengersText = (n) => (n ? `${n} ${Number(n) === 1 ? "passenger" : "passengers"}` : "");
 
+function changedOf(ride) {
+  const changes = ride && ride.changes && Array.isArray(ride.changes.fields) ? ride.changes : null;
+  if (!changes) return null;
+  const latest = Array.isArray(changes.latest) ? changes.latest : changes.fields;
+  const words = [];
+  const newest = [];
+  const parts = new Set();
+  for (const key of changes.fields) {
+    const end = ENDS[ride.leg === 2 ? 2 : 1][key];
+    const word = end ? [0, end[0], end[1]] : WORDS[key];
+    if (!word || (word[0] && word[0] !== (ride.leg === 2 ? 2 : 1))) continue;
+    if (!words.includes(word[1])) words.push(word[1]);
+    if (latest.includes(key) && !newest.includes(word[1])) newest.push(word[1]);
+    parts.add(word[2]);
+  }
+  return words.length ? { at: changes.at, words: ORDER.filter((word) => (newest.length ? newest : words).includes(word)), parts } : null;
+}
+
+const listWords = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+const changedWhen = (at) => (dayKey(at) === dayKey(new Date()) ? `at ${time(at)}` : `${fmt.short.format(new Date(at))}, ${time(at)}`);
+const changedTag = (ride, part) => {
+  const changed = changedOf(ride);
+  return changed && changed.parts.has(part) && state.okAt !== changed.at ? h("span", { class: "rd-tag" }, "Changed") : null;
+};
+
+function changedBanner(ride) {
+  const changed = changedOf(ride);
+  if (!changed || state.okAt === changed.at) return null;
+  return h("section", { class: "rd-changed", role: "status", "aria-labelledby": "changed-title" },
+    h("div", {}, h("h2", { id: "changed-title" }, "Dispatch changed this ride"), h("p", {}, `Changed ${changedWhen(changed.at)}: ${listWords(changed.words)}.`)),
+    h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-ok": changed.at }, "OK"));
+}
+
 function sheetOf(ride, timeline, completed = "") {
   const stamp = (status) => (timeline.find((entry) => entry.status === status) || {}).at || "";
   return {
     ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, hourly: ride.service === "hourly", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
     passenger: ride.passenger || ride.rider || "", passengers: ride.passengers, driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "",
     service: serviceText(ride), arrived: stamp("arrived"), onboard: stamp("onboard"), completed, flight: ride.flight, bags: ride.bags, child_seats: ride.child_seats,
-    dogs: ride.dogs, base: ride.base || "",
+    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "",
   };
 }
 
@@ -587,7 +629,8 @@ function showTrip(trip, opener = null) {
     h("header", { class: "rd-ts-head" },
       h("span", { class: "rd-ts-head__brand" }, h("img", { class: "rd-ts-head__mark", src: "/fleet/logo-96.webp", width: "48", height: "48", alt: "" }), "NYC LUX RIDE"),
       h("h2", { class: "rd-ts-head__title", tabindex: "-1", "data-autofocus": true }, "Trip sheet"),
-      h("p", { class: "rd-ts-head__line" }, "Prearranged ride")),
+      h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
+      trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(new Date(trip.changed))}, ${time(trip.changed)}`) : null),
     h("dl", { class: "rd-ts" },
       row("Booking number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true, wide: true }),
       row("Driver", trip.driver),
@@ -833,7 +876,7 @@ function hero(ride) {
     h("div", { class: "rd-hero__top" },
       h("span", { class: "rd-eyebrow rd-eyebrow--gold" }, label),
       h("span", { class: `rd-chip rd-chip--${ride.status}${live ? " rd-chip--live" : ""}` }, CHIP[ride.status] || ride.status)),
-    h("p", { class: "rd-hero__day" }, dayLabel(ride.starts_at)),
+    h("p", { class: "rd-hero__day" }, dayLabel(ride.starts_at), changedTag(ride, "time")),
     h("h1", { class: "rd-hero__time" }, clock, h("small", {}, ` ${meridiem}`)),
     h("p", { class: "rd-hero__sub" }, sub, rel ? h("span", { class: "rd-hero__rel", "data-rel": "" }, rel) : null),
     progress(ride));
@@ -845,9 +888,9 @@ function routeCard(ride) {
   return h("section", { class: "rd-card", "aria-labelledby": "route-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "route-title" }, "Route")),
     h("ol", { class: "rd-route" },
-      h("li", { class: "rd-route__start" }, h("small", {}, "Pickup"), h("span", {}, place(ride.from))),
-      stops.map((stop, i) => h("li", { class: "rd-route__stop" }, h("small", {}, `Stop ${i + 1}`), h("span", {}, place(stop)))),
-      ride.to ? h("li", { class: "rd-route__end" }, h("small", {}, "Drop-off"), h("span", {}, place(ride.to))) : null),
+      h("li", { class: "rd-route__start" }, h("small", {}, "Pickup", changedTag(ride, "pickup")), h("span", {}, place(ride.from))),
+      stops.map((stop, i) => h("li", { class: "rd-route__stop" }, h("small", {}, `Stop ${i + 1}`, changedTag(ride, "stops")), h("span", {}, place(stop)))),
+      ride.to ? h("li", { class: "rd-route__end" }, h("small", {}, "Drop-off", changedTag(ride, "dropoff")), h("span", {}, place(ride.to))) : null),
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: go.href, target: "_blank", rel: "noopener noreferrer", "data-directions": "" }, icon("nav"), go.label));
 }
 
@@ -886,32 +929,32 @@ function riderCard(ride) {
     h("div", { class: "rd-card__head" }, h("h2", { id: "rider-title" }, "Rider")),
     h("div", { class: "rd-person" },
       h("span", { class: "rd-avatar", "aria-hidden": "true" }, initials(rider)),
-      h("div", {}, h("b", {}, rider), phone ? h("span", {}, phoneText(phone)) : h("span", {}, "No phone on the booking"))),
+      h("div", {}, h("b", {}, rider, changedTag(ride, "passenger")), phone ? h("span", {}, phoneText(phone)) : h("span", {}, "No phone on the booking"))),
     phone ? h("div", { class: "rd-contact" },
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: `tel:${phone}`, "aria-label": `Call ${rider}` }, icon("phone"), "Call"),
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: `https://wa.me/${wa}`, target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp ${rider}` }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")) : null,
     booker ? h("p", { class: "rd-small rd-muted" }, `Booked by ${booker}`, bookerPhone ? [", ", h("a", { class: "rd-link", href: `tel:${bookerPhone}` }, phoneText(bookerPhone))] : null) : null,
     sign ? h("div", { class: "rd-greet" },
-      h("div", {}, h("small", {}, ride.meet_greet ? "Meet and greet sign" : "Name sign"), h("b", {}, sign)),
+      h("div", {}, h("small", {}, ride.meet_greet ? "Meet and greet sign" : "Name sign", changedTag(ride, "sign")), h("b", {}, sign)),
       h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-sign": sign }, icon("sign"), "Show sign")) : null);
 }
 
 function detailsCard(ride) {
   const facts = [
-    ["Flight", ride.flight],
-    ["Passengers", ride.passengers],
-    ["Bags", ride.bags],
-    ["Child seats", ride.child_seats],
-    ["Pets", ride.dogs],
-    ["Booked time", ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : ""],
+    ["Flight", ride.flight, "flight"],
+    ["Passengers", ride.passengers, "passengers"],
+    ["Bags", ride.bags, "bags"],
+    ["Child seats", ride.child_seats, "seats"],
+    ["Pets", ride.dogs, "pets"],
+    ["Booked time", ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : "", "time"],
   ].filter(([, value]) => value !== null && value !== undefined && value !== "" && value !== 0);
   if (!facts.length && !ride.notes) return null;
   const flight = ride.flight ? String(ride.flight).replace(/\s+/g, "").toUpperCase() : "";
   return h("section", { class: "rd-card", "aria-labelledby": "trip-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "trip-title" }, "Trip details"),
       flight ? h("a", { class: "rd-link rd-small", href: `https://www.flightaware.com/live/flight/${encodeURIComponent(flight)}`, target: "_blank", rel: "noopener noreferrer" }, "Track flight") : null),
-    facts.length ? h("dl", { class: "rd-facts" }, facts.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, String(value))))) : null,
-    ride.notes ? h("p", { class: "rd-note" }, h("b", {}, "Notes. "), ride.notes) : null);
+    facts.length ? h("dl", { class: "rd-facts" }, facts.map(([label, value, part]) => h("div", {}, h("dt", {}, label, changedTag(ride, part)), h("dd", {}, String(value))))) : null,
+    ride.notes ? h("p", { class: "rd-note" }, h("b", {}, "Notes. "), changedTag(ride, "notes"), ride.notes) : null);
 }
 
 function goButtons(ride) {
@@ -953,6 +996,7 @@ function draw() {
   const bar = nextBar(ride);
   const page = h("main", { class: `rd-ride${bar ? " rd-ride--bar" : ""}` },
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${ride.ref}`)),
+    changedBanner(ride),
     hero(ride),
     tripCard(ride),
     messageCard(ride),
@@ -1013,10 +1057,13 @@ async function refresh() {
     if (viewShut) return;
     const before = JSON.stringify([state.ride, state.timeline]);
     const was = state.ride ? state.ride.status : "";
+    const wasChanged = changedOf(state.ride);
     state.ride = result.ride;
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
     if (JSON.stringify([state.ride, state.timeline]) !== before && state.view === "ride") {
       draw();
+      const nowChanged = changedOf(state.ride);
+      if (nowChanged && (!wasChanged || wasChanged.at !== nowChanged.at)) toast("Dispatch changed this ride");
       if (was && was !== state.ride.status && CHIP[state.ride.status]) announce(`Dispatch marked ${CHIP[state.ride.status]}`);
     }
   } catch (err) {
@@ -1054,8 +1101,18 @@ async function start() {
 }
 
 document.addEventListener("click", (event) => {
-  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip]") : null;
+  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip], [data-ok]") : null;
   if (!target || target.disabled) return;
+  if (target.hasAttribute("data-ok")) {
+    state.okAt = target.dataset.ok;
+    draw();
+    const title = document.querySelector(".rd-hero__time");
+    if (title) {
+      title.setAttribute("tabindex", "-1");
+      title.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (target.hasAttribute("data-trip")) {
     if (state.view === "ride" && state.ride) return showTrip(sheetOf(state.ride, state.timeline), target);
     if (state.view === "finished" && sheetLive()) return showTrip(state.sheet, target);

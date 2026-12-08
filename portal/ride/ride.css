@@ -276,3 +276,9 @@ body:has(.rd-bar) .rd-toast,body:has(.rd-bar) .rd-toast-out{inset-block-end:calc
 }
 @media (min-width:768px){.rd-ride{padding-block-start:28px}}
 .rd-ride,.rd-bar{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+.rd-changed{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-radius:var(--radius-lg);background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-ink);animation:rd-rise .45s var(--ease) both}
+.rd-changed h2{font-size:17px;line-height:24px;font-weight:600}
+.rd-changed p{font-size:15px;line-height:22px}
+.rd-changed .rd-btn{flex:none;min-inline-size:64px}
+.rd-tag{display:inline-block;margin-inline-start:8px;padding:0 8px;border-radius:999px;background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-ink);font-size:12px;line-height:18px;font-weight:600;letter-spacing:0;text-transform:none;vertical-align:middle}
+.rd-ts-head__changed{color:var(--warning-ink);font-weight:600;font-size:16px;line-height:24px;text-transform:none;letter-spacing:0}

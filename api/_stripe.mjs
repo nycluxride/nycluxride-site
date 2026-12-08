@@ -258,8 +258,20 @@ async function call(url, init, key, timeout = TIMEOUT_MS) {
   }
 }
 
-export function createSession(params, key) {
-  return call(SESSIONS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: params.toString() }, key);
+export function createSession(params, key, idempotency, timeout) {
+  return call(SESSIONS, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...(idempotency && { "Idempotency-Key": idempotency }) }, body: params.toString() }, key, timeout);
+}
+
+export function createRefund(params, key, idempotency, timeout) {
+  return call(`${API}/refunds`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Idempotency-Key": idempotency }, body: params.toString() }, key, timeout);
+}
+
+export function listRefunds(intent, key, timeout) {
+  return call(`${API}/refunds?${new URLSearchParams([["payment_intent", intent], ["limit", "100"], ["expand[]", "data.charge"]])}`, { method: "GET", headers: {} }, key, timeout);
+}
+
+export function readList(path, key, timeout) {
+  return call(`${API}/${path}?limit=1`, { method: "GET", headers: {} }, key, timeout);
 }
 
 export function retrieveSession(id, key, timeout, expand = []) {
@@ -275,8 +287,8 @@ export function listSessions(query, key, timeout) {
   return call(`${SESSIONS}?${new URLSearchParams(query)}`, { method: "GET", headers: {} }, key, timeout);
 }
 
-export function expireSession(id, key) {
-  return call(`${SESSIONS}/${encodeURIComponent(id)}/expire`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" }, key);
+export function expireSession(id, key, timeout) {
+  return call(`${SESSIONS}/${encodeURIComponent(id)}/expire`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" }, key, timeout);
 }
 
 export function updateMetadata(object, id, values, key, idempotency, timeout) {

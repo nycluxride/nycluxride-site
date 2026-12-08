@@ -426,6 +426,7 @@ async function handleGet(request) {
     console.error("stripe", result.status, result.requestId);
     return json(502, errorBody("stripe", contactLinks()));
   }
+  if (result.body.metadata && result.body.metadata.kind === "difference") return json(200, { kind: "unknown" });
   const body = sessionBody(result.body);
   if (body.payment_status === "paid") await mailSoon(mailBooking(result.body, key, { oidc: request.headers.get("x-vercel-oidc-token") || "", untrusted: true }), MAIL_WAIT_MS);
   return json(200, body);

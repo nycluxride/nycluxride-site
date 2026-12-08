@@ -11,6 +11,7 @@ const CALENDAR_ID = /^[A-Za-z0-9._%+-]{1,200}@[A-Za-z0-9.-]{1,200}$/;
 const PERMANENT = [400, 401, 403, 404];
 const GONE = [404, 410];
 const REFUNDED = "nlrRefundedCents";
+const EDITED = "nlrEdit";
 
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const call = (url, init) => googleCall(url, init, CALL_MS);
@@ -110,6 +111,46 @@ export async function updateEvents(settings, changes, oidc, ref) {
       return outcome(failed);
     }
     console.log("calendar-refunded", ref, results.filter((result) => !result.skipped).length, results.filter((result) => result.skipped).length);
+    return "done";
+  } catch {
+    console.error("calendar-fail", ref, "handler");
+    return "failed";
+  }
+}
+
+async function move(settings, token, change, missing = true) {
+  const events = `${API}/${encodeURIComponent(settings.calendar)}/events`;
+  const url = `${events}/${encodeURIComponent(change.id)}`;
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
+  const marked = { extendedProperties: { private: { [EDITED]: String(change.n) } } };
+  const current = await call(url, { method: "GET", headers });
+  if (current.status === 404 && missing) {
+    if (!change.event) return { skipped: true };
+    const added = await call(events, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ ...change.event, ...marked }) });
+    if (added.status === 409) return move(settings, token, change, false);
+    return added.ok ? {} : { failed: String(added.status) };
+  }
+  if (GONE.includes(current.status) || (current.ok && current.body && current.body.status === "cancelled")) return { skipped: true };
+  if (!current.ok || !current.body) return { failed: String(current.status) };
+  const stored = current.body.extendedProperties && current.body.extendedProperties.private && current.body.extendedProperties.private[EDITED];
+  if (/^\d{1,9}$/.test(stored || "") && Number(stored) >= change.n) return { skipped: true };
+  const etag = typeof current.body.etag === "string" && current.body.etag.length <= 200 ? { "If-Match": current.body.etag } : {};
+  const result = await call(url, { method: "PATCH", headers: { ...headers, "Content-Type": "application/json", ...etag }, body: JSON.stringify({ ...change.edit(current.body), ...marked }) });
+  if (GONE.includes(result.status)) return { skipped: true };
+  return result.ok ? {} : { failed: String(result.status) };
+}
+
+export async function moveEvents(settings, changes, oidc, ref) {
+  try {
+    const access = await authorized(settings, oidc, ref, "permanent");
+    if (!access.token) return access.state;
+    const results = await Promise.all(changes.map((change) => move(settings, access.token, change)));
+    const failed = results.map((result) => result.failed).filter(Boolean);
+    if (failed.length) {
+      console.error("calendar-fail", ref, "move", ...failed);
+      return outcome(failed);
+    }
+    console.log("calendar-moved", ref, results.filter((result) => !result.skipped).length, results.filter((result) => result.skipped).length);
     return "done";
   } catch {
     console.error("calendar-fail", ref, "handler");

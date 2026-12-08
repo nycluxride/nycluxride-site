@@ -583,7 +583,8 @@ await test("exactly once: a second run, a duplicate of the same run and the 5 PM
   assert.equal(smtp.messages.length, 1);
   const mark = marks(session);
   assert.deepEqual(Object.keys(mark), ["a"]);
-  assert.deepEqual(Object.keys(mark.a).sort(), ["at", "n", "sent"]);
+  assert.deepEqual(Object.keys(mark.a).sort(), ["at", "day", "n", "sent"]);
+  assert.equal(mark.a.day, TOMORROW);
   assert.equal(mark.a.n, 1);
   assert.deepEqual(lines, ["reminders 2026-11-22 sent 1", "reminders 2026-11-22 done 1", "reminders 2026-11-22 done 1"]);
   const id = sent()[0].headers.get("message-id");

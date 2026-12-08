@@ -26,6 +26,7 @@ const ENDED = {
   unassigned: "Driver link stopped",
   "driver-off": "Driver link stopped, driver turned off",
   refunded: "Driver link stopped, booking refunded",
+  "ride-changed": "Driver link stopped, return removed",
 };
 const SENT_TO = { rider: "the rider", passenger: "the passenger" };
 const SENT_BY = {
@@ -37,7 +38,7 @@ const sentText = (e) => (SENT_BY[e.detail && e.detail.channel] || SENT_BY.text)(
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const EVENT_TEXT = {
   booked: (e) => (e.detail && e.detail.source === "import" ? "Imported from Stripe" : "Booked and paid on the website"),
-  updated: () => "Booking details updated",
+  updated: (e) => (e.detail && e.detail.rider ? (e.detail.rider === "sent" ? "Rider emailed the new details" : "Rider email not sent") : e.detail && e.detail.fields ? (e.detail.record ? "Record fixed" : "Ride changed") : "Booking details updated"),
   refunded: () => "Refunded in full",
   assigned: (e) => `${e.driver || "Driver"} assigned`,
   unassigned: (e) => `${e.driver || "Driver"} taken off this ride`,
@@ -102,6 +103,24 @@ const ERRORS = {
   "need-password": "Enter your password.",
   "stop-wait": "Too many tries. Wait 10 minutes and try again.",
   "stop-failed": "Vercel did not take the site offline. The site is still online. Try again in a minute.",
+  "booking-changed": "Someone else changed this ride just now. Check it and try again.",
+  "edit-bad": "Check the changes and try again.",
+  "edit-invalid": "Check the names, the phone numbers and the email.",
+  "return-before": "The return must be after the pickup.",
+  "place-pick": "Pick the address from the list.",
+  "price-changed": "Someone else changed the price just now. Check it and try again.",
+  "price-bad": "The lowest price is $1.00.",
+  "price-busy": "A pay link or refund is still open. Wait a minute and try again.",
+  "seats-many": "There are more child seats than passengers.",
+  flight: "Check the flight number, like DL 401.",
+  "bad-date": "Check the date and time.",
+  "edits-off": "Ride changes are not on yet.",
+  "confirm-needed": "This ride is done. Check the price and try again.",
+  "no-key": "Stripe is not set up, so Automatic is off.",
+  "no-refunds": "Stripe cannot make refunds with the key the site has. Ask Ali to add Refunds to the Stripe key.",
+  stripe: "Stripe did not answer. Try again in a minute.",
+  "settings-changed": "Someone else changed this setting just now. Check it and try again.",
+  "refund-high": "That is more than the rider paid.",
 };
 
 const formats = {
@@ -1413,6 +1432,7 @@ function dashboardBody(board) {
       h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking")),
     h("div", { class: "stats", "data-key": "stats" }, tiles),
     earnings,
+    pricesToday(board),
     attention.length ? h("section", { class: "section", "aria-labelledby": "h-attention", "data-key": "sec-attention" },
       h("div", { class: "section__head" }, h("h2", { id: "h-attention" }, "Needs attention"), h("span", { class: "count" }, plural(attention.length, "ride"))),
       h("div", { class: "rides", "data-key": "a-list" }, attention.map(attentionRow))) : null,
@@ -3540,13 +3560,16 @@ function eventRow(e, roundTrip, legOf) {
   const leg = (e.detail && e.detail.leg) || legOf[e.assignment_id];
   const prefix = roundTrip && leg === 2 ? "Return: " : "";
   const by = e.actor_role === "system" ? e.actor : e.actor ? `${e.actor}, ${e.actor_role}` : e.actor_role;
-  const tone = e.kind === "code_failed" || e.kind === "refunded" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent"].includes(e.kind) ? " event--status" : "";
+  const tone = e.kind === "code_failed" || e.kind === "refunded" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
+  const lines = e.kind === "updated" && e.detail && e.detail.fields ? changeLines(e.detail.fields) : [];
   return h("li", { class: `event${tone}` },
     h("span", { class: "event__dot", "aria-hidden": "true" }),
-    h("div", {}, h("b", {}, `${prefix}${describe ? describe(e) : "Change saved"}`), h("small", {}, h("time", { datetime: e.at }, when(e.at)), by ? `, ${by}` : "")));
+    h("div", {}, h("b", {}, `${prefix}${describe ? describe(e) : "Change saved"}${lines.length && e.detail.record ? ":" : ""}`),
+      lines.length ? h("ul", { class: "event__lines" }, lines.map((line) => h("li", {}, line))) : null,
+      h("small", {}, h("time", { datetime: e.at }, when(e.at)), by ? `, ${by}` : "")));
 }
 
-function paymentCard(m) {
+function paymentCard(m, b, refresh) {
   if (!m) return null;
   const lines = [["Fare", m.fare_cents], [m.service_fee === true ? "Service fee" : "Tax and fees", m.tax_cents], ["Tolls", m.tolls_cents], ["Stops", m.stops_cents], ["Meet and greet", m.meet_cents], ["Child seats", m.seats_cents], ["Pets", m.dogs_cents], ["Gratuity", m.tip_cents]].filter(([, cents]) => cents);
   return h("section", { class: "card", "aria-labelledby": "h-pay" },
@@ -3555,7 +3578,709 @@ function paymentCard(m) {
       lines.map(([label, cents]) => h("div", {}, h("span", {}, label), h("span", { class: "num" }, money(cents)))),
       m.discount_code ? h("div", { class: "discount" }, h("span", {}, `Code ${m.discount_code}, ${money(m.discount_cents)} off`)) : null,
       h("div", { class: "total" }, h("span", {}, "Total paid"), h("span", { class: "num" }, money(m.total_cents))),
-      m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null));
+      m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null),
+    b ? priceBlock(b, refresh) : null);
+}
+
+const canEdit = () => Boolean(session.me && session.me.edits);
+const pricesShown = () => Boolean(session.me && session.me.prices && isOwner());
+const clock24 = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const wallDay = (value) => (value ? dayKey(value) : "");
+const wallTime = (value) => (value ? clock24.format(at(value)).replace(/^24:/, "00:") : "");
+const allDone = (b) => b.legs.length > 0 && b.legs.every((leg) => leg.status === "completed");
+const CARS = [["suv", "Business SUV"], ["premium", "Business Premium SUV"], ["first", "First Class"], ["sedan", "Executive Sedan"], ["electric", "Electric Class"], ["sprinter", "Luxury Sprinter"]];
+const SPRINTERS = [["sprinter-executive", "Executive Luxury Sprinter"], ["sprinter-luxury-jet", "Jet Sprinter"], ["sprinter-limo-10", "Limo Sprinter, 10 passengers"], ["sprinter-presidential", "Presidential Sprinter"], ["sprinter-limo", "Limo Sprinter, 14 passengers"], ["sprinter-white-limo", "White Limo Sprinter"]];
+const SUVS = [["suv-suburban", "Chevrolet Suburban"], ["suv-denali", "GMC Denali"], ["suv-navigator", "Lincoln Navigator"]];
+const BAG_SIZES = [["large", "Large bags"], ["medium", "Medium bags"], ["small", "Small bags"]];
+const SEAT_KINDS = [["infant", "Infant seats"], ["toddler", "Child seats"], ["booster", "Booster seats"]];
+const DOG_SIZES = [["small", "Small dogs"], ["large", "Large dogs"]];
+const EDIT_LABELS = {
+  pickup_at: "Pickup time", return_at: "Return time", from_text: "Pickup", stop1_text: "Stop 1", stop2_text: "Stop 2", to_text: "Drop-off", flight: "Flight",
+  return_flight: "Return flight", hours: "Hours", vehicle_name: "Car", passengers: "Passengers", bags: "Bags", child_seats: "Child seats", dogs: "Pets",
+  meet_greet: "Meet and greet", sign_name: "Name on the sign", passenger_name: "Passenger name", passenger_phone: "Passenger mobile", rider_name: "Rider name",
+  rider_phone: "Rider mobile", rider_email: "Rider email", contact_by: "Contact by", notes: "Notes",
+};
+const SHOWN_FIELDS = Object.keys(EDIT_LABELS);
+const AIRPORT_ZONES = ["jfk", "lga", "ewr", "teb", "airport-other"];
+
+function countsOf(text, kinds) {
+  const out = Object.fromEntries(kinds.map(([k]) => [k, 0]));
+  if (!text) return out;
+  for (const part of String(text).split(/, | and /)) {
+    const m = new RegExp(`^([1-9]\\d*) (${kinds.map(([k]) => k).join("|")})(?: (?:bags?|seats?|dogs?))?(?: \\d+)?$`).exec(part.trim());
+    if (!m) return null;
+    out[m[2]] += Number(m[1]);
+  }
+  return out;
+}
+
+function fieldText(key, value, other) {
+  if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : "None";
+  if (key === "pickup_at" || key === "return_at") return other && dayKey(other) === dayKey(value) ? time(value) : when(value);
+  if (key === "meet_greet") return value ? "Yes" : "No";
+  if (key === "contact_by") return CONTACT[value] || String(value);
+  if (key === "passenger_phone" || key === "rider_phone") return phoneText(value);
+  return place(String(value));
+}
+
+function changeLines(fields) {
+  return SHOWN_FIELDS.filter((key) => fields && Object.hasOwn(fields, key)).map((key) => {
+    const [was, now] = fields[key];
+    const moved = (key === "pickup_at" || key === "return_at") && was && now && dayKey(was) !== dayKey(now);
+    const ride = key === "return_at" && !(was && now);
+    const label = moved ? `${EDIT_LABELS[key].replace(/ time$/, "")} day and time` : ride ? "Return ride" : EDIT_LABELS[key];
+    return `${label} ${ride && !was ? "None" : fieldText(key, was, now)} to ${ride && !now ? "None" : fieldText(key, now, was)}`;
+  });
+}
+
+async function places(data) {
+  try {
+    const res = await fetch("/api/places", { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(API_MS), body: JSON.stringify(data) });
+    return res.ok ? await res.json() : { kind: "error" };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+function placeField({ id, label, value, optional = false, onChange }) {
+  const original = value || "";
+  const input = h("input", { class: "input", id, value: original, autocomplete: "off", spellcheck: "false", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": `${id}-list`, "aria-describedby": `${id}-hint`, placeholder: "Type an address or place" });
+  const list = h("ul", { class: "places", id: `${id}-list`, role: "listbox", "aria-label": `${label} matches`, hidden: true });
+  const hint = h("span", { class: "field__hint", id: `${id}-hint`, "aria-live": "polite" }, optional ? "Optional. Type an address or place" : "Type an address or place");
+  let token = crypto.randomUUID();
+  let picked = null;
+  let items = [];
+  let active = -1;
+  let timer = 0;
+  let seq = 0;
+  const close = () => {
+    list.hidden = true;
+    list.replaceChildren();
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    active = -1;
+  };
+  const labelOf = (item) => `${item.main}${item.secondary ? `, ${item.secondary}` : ""}`.replace(/, USA$/, "");
+  const mark = (n) => {
+    active = n;
+    [...list.children].forEach((li, i) => li.setAttribute("aria-selected", String(i === n)));
+    if (n >= 0) input.setAttribute("aria-activedescendant", `${id}-opt-${n}`);
+  };
+  const choose = async (item) => {
+    const text = labelOf(item);
+    input.value = text;
+    close();
+    hint.textContent = "Checking the address";
+    const out = await places({ action: "pick", id: item.id, label: text, session: token, proof: item.proof });
+    token = crypto.randomUUID();
+    if (out.kind === "ok" && out.ticket) {
+      picked = { text, ticket: out.ticket };
+      hint.textContent = out.area || "Picked";
+      input.removeAttribute("aria-invalid");
+    } else {
+      picked = null;
+      hint.textContent = "Pick the address from the list.";
+    }
+    if (onChange) onChange();
+  };
+  const search = async () => {
+    const text = input.value.trim();
+    if (text.length < 3) return close();
+    const mine = ++seq;
+    const out = await places({ action: "suggest", input: text, session: token });
+    if (mine !== seq || document.activeElement !== input) return;
+    items = Array.isArray(out.items) ? out.items.slice(0, 6) : [];
+    if (!items.length) {
+      close();
+      const typed = out.typed && typeof out.typed === "object" ? out.typed : {};
+      hint.textContent = AIRPORT_ZONES.includes(typed.zone) && typed.area ? typed.area : "No match. Keep typing.";
+      return;
+    }
+    list.replaceChildren(...items.map((item, i) => h("li", { class: "places__item", id: `${id}-opt-${i}`, role: "option", "aria-selected": "false", onmousedown: (event) => event.preventDefault(), onclick: () => choose(item) },
+      h("b", {}, item.main), item.secondary ? h("span", {}, item.secondary.replace(/, USA$/, "")) : null)));
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    mark(-1);
+  };
+  input.addEventListener("input", () => {
+    picked = null;
+    hint.textContent = optional ? "Optional. Type an address or place" : "Type an address or place";
+    clearTimeout(timer);
+    timer = setTimeout(search, 250);
+    if (onChange) onChange();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (list.hidden) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      mark((active + (event.key === "ArrowDown" ? 1 : items.length - 1) + (active < 0 && event.key === "ArrowUp" ? 1 : 0)) % items.length);
+    } else if (event.key === "Enter" && active >= 0) {
+      event.preventDefault();
+      choose(items[active]);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  });
+  input.addEventListener("blur", () => setTimeout(close, 150));
+  const el = h("div", { class: "field wide place-field", "data-field": id }, h("label", { class: "field__label", for: id }, label), h("div", { class: "places-wrap" }, input, list), hint);
+  return {
+    el, input,
+    changed: () => input.value.trim() !== original.trim(),
+    value: () => {
+      const text = input.value.trim();
+      if (!text) return null;
+      return picked && picked.text === text ? picked : { text };
+    },
+    invalid: () => {
+      input.setAttribute("aria-invalid", "true");
+      hint.textContent = "Pick the address from the list.";
+      input.focus();
+    },
+  };
+}
+
+function numberInput(id, value, min, max) {
+  return h("input", { class: "input num", id, type: "number", inputmode: "numeric", min: String(min), max: String(max), step: "1", value: value === null || value === undefined ? "" : String(value) });
+}
+
+function editField(label, input, { hint = "", wide = false } = {}) {
+  const hintEl = hint ? h("span", { class: "field__hint", id: `${input.id}-hint` }, hint) : null;
+  if (hintEl) input.setAttribute("aria-describedby", hintEl.id);
+  return h("div", { class: `field${wide ? " wide" : ""}`, "data-field": input.id }, h("label", { class: "field__label", for: input.id }, label), input, hintEl);
+}
+
+const editCard = (title, ...kids) => h("section", { class: "card edit-card", "aria-label": title }, h("div", { class: "card__head" }, h("h2", {}, title)), h("div", { class: "card__pad form-grid" }, kids));
+const selectOf = (id, options, value) => h("select", { class: "select", id }, options.map(([key, name]) => h("option", { value: key, selected: key === value }, name)));
+const countsGroup = (prefix, kinds, counts, max) => h("div", { class: "counts wide" }, kinds.map(([key, name]) => editField(name, numberInput(`${prefix}-${key}`, counts ? counts[key] : 0, 0, max))));
+const readCounts = (root, prefix, kinds) => Object.fromEntries(kinds.map(([key]) => [key, Number(root.querySelector(`#${prefix}-${key}`).value || 0)]));
+const sameCounts = (a, b) => Boolean(a && b) && Object.keys(a).every((k) => Number(a[k]) === Number(b[k]));
+
+async function editView(ctx, { id }) {
+  const main = ctx.view;
+  const b = await api("booking", { id });
+  if (ctx.mine !== renderToken) return;
+  const hourly = b.service === "hourly";
+  const done = allDone(b);
+  const live = b.legs.filter((leg) => LIVE.includes(leg.status) && leg.driver);
+  const title = done ? "Fix the record" : "Edit ride";
+  const back = `#/booking/${b.id}`;
+  if (b.state !== "confirmed" || !canEdit()) {
+    fill(main, h("a", { class: "back", href: back }, icon("chevron"), `Trip ${b.ref}`), empty("This ride cannot be changed", b.state !== "confirmed" ? "The booking was refunded." : "Ride changes are not on yet.", { glyph: "alert" }));
+    await commit(ctx);
+    return;
+  }
+  const date = h("input", { class: "input", id: "e-date", type: "date", value: wallDay(b.pickup_at), required: true });
+  const clockIn = h("input", { class: "input", id: "e-time", type: "time", value: wallTime(b.pickup_at), required: true });
+  const flight = h("input", { class: "input num", id: "e-flight", value: b.flight || "", autocomplete: "off", autocapitalize: "characters", maxlength: "12", placeholder: "DL 401" });
+  const changed = () => sync();
+  const from = placeField({ id: "e-from", label: hourly ? "Start" : "Pickup", value: b.from_text, onChange: changed });
+  const stop1 = hourly ? null : placeField({ id: "e-stop1", label: "Stop 1", value: b.stop1_text, optional: true, onChange: changed });
+  const stop2 = hourly ? null : placeField({ id: "e-stop2", label: "Stop 2", value: b.stop2_text, optional: true, onChange: changed });
+  const to = placeField({ id: "e-to", label: "Drop-off", value: b.to_text, optional: hourly, onChange: changed });
+  const hadReturn = Boolean(b.return_at);
+  let returning = hadReturn;
+  const leg2 = b.legs.find((leg) => leg.leg === 2) || {};
+  const backDate = h("input", { class: "input", id: "e-rdate", type: "date", value: wallDay(b.return_at) });
+  const backTime = h("input", { class: "input", id: "e-rtime", type: "time", value: wallTime(b.return_at), "aria-describedby": "e-rtime-hint" });
+  const backHint = h("span", { class: "field__hint", id: "e-rtime-hint", "aria-live": "polite" });
+  const backFlight = h("input", { class: "input num", id: "e-rflight", value: b.return_flight || "", autocomplete: "off", autocapitalize: "characters", maxlength: "12", placeholder: "DL 402" });
+  const shift = h("input", { type: "checkbox", id: "e-shift", checked: hadReturn && wallDay(b.return_at) === wallDay(b.pickup_at) });
+  const shiftRow = h("label", { class: "check wide", hidden: true }, shift, "Move the return by the same days");
+  const toggleReturn = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-return": "" }, hadReturn ? "Remove the return ride" : "Add a return ride");
+  const returnNote = h("p", { class: "small muted wide", "data-return-note": "" });
+  const returnFields = h("div", { class: "form-grid wide", hidden: !hadReturn }, editField("Return date", backDate), h("div", { class: "field", "data-field": "e-rtime" }, h("label", { class: "field__label", for: "e-rtime" }, "Return time"), backTime, backHint), editField("Return flight", backFlight, { hint: "Optional" }), shiftRow);
+  const cls = selectOf("e-class", CARS, b.car_class || "suv");
+  const vehicle = h("select", { class: "select", id: "e-vehicle" });
+  const vehicleField = editField("Vehicle", vehicle);
+  const fillVehicles = () => {
+    const options = cls.value === "sprinter" ? SPRINTERS : hourly && cls.value === "suv" ? SUVS : [];
+    vehicle.replaceChildren(...options.map(([key, name]) => h("option", { value: key, selected: key === b.vehicle }, name)));
+    vehicleField.hidden = !options.length;
+  };
+  fillVehicles();
+  const hours = hourly ? numberInput("e-hours", b.hours, 1, 24) : null;
+  const passengers = numberInput("e-pax", b.passengers || 1, 1, 60);
+  const bags = countsOf(b.bags, BAG_SIZES);
+  const seats = countsOf(b.child_seats, SEAT_KINDS);
+  const dogs = countsOf(b.dogs, DOG_SIZES);
+  const textNote = (text, words) => (text && !words ? h("p", { class: "small muted wide" }, `Saved as "${text}". New numbers here replace it.`) : null);
+  const meet = h("input", { type: "checkbox", id: "e-meet", checked: Boolean(b.meet_greet) });
+  const sign = h("input", { class: "input", id: "e-sign", value: b.sign_name || "", maxlength: "45", autocomplete: "off" });
+  const notes = h("textarea", { class: "textarea", id: "e-notes", maxlength: "500" });
+  notes.value = b.notes || "";
+  const riderName = h("input", { class: "input", id: "e-rname", value: b.rider_name || "", maxlength: "80", autocomplete: "off" });
+  const riderPhone = h("input", { class: "input num", id: "e-rphone", type: "tel", value: b.rider_phone ? phoneText(b.rider_phone) : "", autocomplete: "off" });
+  const riderEmail = h("input", { class: "input", id: "e-remail", type: "email", value: b.rider_email || "", autocomplete: "off", spellcheck: "false" });
+  const contact = selectOf("e-contact", [["", "Not set"], ...Object.entries(CONTACT)], b.contact_by || "");
+  const paxName = h("input", { class: "input", id: "e-pname", value: b.passenger_name || "", maxlength: "80", autocomplete: "off" });
+  const paxPhone = h("input", { class: "input num", id: "e-pphone", type: "tel", value: b.passenger_phone ? phoneText(b.passenger_phone) : "", autocomplete: "off" });
+  const review = h("button", { class: "btn", type: "submit", disabled: true }, "Review changes");
+  const error = h("p", { class: "error-text wide", role: "alert" });
+  const phoneSame = (input, saved) => digits(input.value) === digits(saved ? phoneText(saved) : "") || digits(input.value) === digits(saved);
+  const collect = () => {
+    const f = {};
+    if (date.value !== wallDay(b.pickup_at)) f.date = date.value;
+    if (clockIn.value !== wallTime(b.pickup_at)) f.time = clockIn.value;
+    if (flight.value.trim().toUpperCase() !== (b.flight || "")) f.flight = flight.value.trim();
+    for (const [key, field] of [["from", from], ["stop1", stop1], ["stop2", stop2], ["to", to]]) if (field && field.changed()) f[key] = field.value();
+    if (!hourly) {
+      if (hadReturn && !returning) f.return = false;
+      if (returning) {
+        if (!hadReturn) f.return = true;
+        if (backDate.value !== wallDay(b.return_at)) f.return_date = backDate.value;
+        if (backTime.value !== wallTime(b.return_at)) f.return_time = backTime.value;
+        if (backFlight.value.trim().toUpperCase() !== (b.return_flight || "")) f.return_flight = backFlight.value.trim();
+      }
+    }
+    if (hours && Number(hours.value) !== b.hours) f.hours = Number(hours.value);
+    if (cls.value !== (b.car_class || "suv")) f.class = cls.value;
+    if (!vehicleField.hidden && vehicle.value !== b.vehicle) f.vehicle = vehicle.value;
+    if (Number(passengers.value) !== b.passengers) f.passengers = Number(passengers.value);
+    const pairs = [["bags", "b", BAG_SIZES, bags], ["seats", "s", SEAT_KINDS, seats], ["dogs", "d", DOG_SIZES, dogs]];
+    for (const [key, prefix, kinds, was] of pairs) {
+      const now = readCounts(main, prefix, kinds);
+      if (!sameCounts(now, was || Object.fromEntries(kinds.map(([k]) => [k, 0])))) f[key] = now;
+    }
+    if (meet.checked !== Boolean(b.meet_greet)) f.meet = meet.checked;
+    if (sign.value.trim() !== (b.sign_name || "")) f.sign_name = sign.value;
+    if (notes.value.trim() !== (b.notes || "").trim()) f.notes = notes.value;
+    if (riderName.value.trim() !== (b.rider_name || "")) f.rider_name = riderName.value;
+    if (!phoneSame(riderPhone, b.rider_phone)) f.rider_phone = riderPhone.value;
+    if (riderEmail.value.trim().toLowerCase() !== (b.rider_email || "")) f.rider_email = riderEmail.value;
+    if (contact.value !== (b.contact_by || "")) f.contact_by = contact.value || null;
+    if (paxName.value.trim() !== (b.passenger_name || "")) f.passenger_name = paxName.value;
+    if (!phoneSame(paxPhone, b.passenger_phone)) f.passenger_phone = paxPhone.value;
+    return f;
+  };
+  const MARKS = { date: "e-date", time: "e-time", flight: "e-flight", from: "e-from", stop1: "e-stop1", stop2: "e-stop2", to: "e-to", return_date: "e-rdate", return_time: "e-rtime", return_flight: "e-rflight", hours: "e-hours", class: "e-class", vehicle: "e-vehicle", passengers: "e-pax", meet: "e-meet", sign_name: "e-sign", notes: "e-notes", rider_name: "e-rname", rider_phone: "e-rphone", rider_email: "e-remail", contact_by: "e-contact", passenger_name: "e-pname", passenger_phone: "e-pphone" };
+  function sync() {
+    const f = collect();
+    for (const [key, target] of Object.entries(MARKS)) {
+      const field = main.querySelector(`[data-field="${target}"]`);
+      if (field) field.classList.toggle("is-changed", Object.hasOwn(f, key));
+    }
+    for (const [key, prefix] of [["bags", "b"], ["seats", "s"], ["dogs", "d"]]) for (const el of main.querySelectorAll(`[data-field^="${prefix}-"]`)) el.classList.toggle("is-changed", Object.hasOwn(f, key));
+    review.disabled = !Object.keys(f).length;
+    const first = firstName(leg2.driver);
+    returnNote.textContent = hadReturn && !returning ? (leg2.driver && !["completed", "cancelled"].includes(leg2.status) ? `${first} comes off the return ride and his link stops.` : "The return ride comes off this booking.")
+      : returning ? `The return goes from ${place((to.value() || {}).text || b.to_text)} to ${place((from.value() || {}).text || b.from_text)}.` : "";
+    shiftRow.hidden = !(returning && hadReturn && date.value !== wallDay(b.pickup_at));
+    return f;
+  }
+  const shiftReturn = (event) => {
+    if (!(returning && hadReturn && date.value) || (event.target === date && !shift.checked)) return;
+    const days = Math.round((Date.parse(`${date.value}T12:00:00Z`) - Date.parse(`${wallDay(b.pickup_at)}T12:00:00Z`)) / 86400000);
+    backDate.value = shift.checked ? new Date(Date.parse(`${wallDay(b.return_at)}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10) : wallDay(b.return_at);
+    sync();
+  };
+  date.addEventListener("change", shiftReturn);
+  shift.addEventListener("change", shiftReturn);
+  backTime.addEventListener("input", () => {
+    backHint.textContent = "";
+    backTime.removeAttribute("aria-invalid");
+  });
+  toggleReturn.addEventListener("click", () => {
+    returning = !returning;
+    toggleReturn.textContent = returning ? "Remove the return ride" : "Add a return ride";
+    returnFields.hidden = !returning;
+    if (returning && !hadReturn && !backDate.value) backDate.value = date.value;
+    sync();
+  });
+  cls.addEventListener("change", () => {
+    fillVehicles();
+    sync();
+  });
+  const form = h("form", {
+    class: "stack edit", novalidate: true,
+    oninput: () => sync(),
+    onchange: () => sync(),
+    onsubmit: async (event) => {
+      event.preventDefault();
+      error.textContent = "";
+      const fields = sync();
+      if (!Object.keys(fields).length) return;
+      if (returning && !hadReturn && (!backDate.value || !backTime.value)) {
+        backHint.textContent = "Add the return time.";
+        backTime.setAttribute("aria-invalid", "true");
+        backTime.focus();
+        return;
+      }
+      const release = busy(review);
+      try {
+        const check = await api("booking-check", { id: b.id, version: b.edit_version || 0, fields });
+        await release();
+        editReview(b, check, fields, () => review);
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        await release();
+        const field = err.body && err.body.field;
+        const target = { from, stop1, stop2, to }[field];
+        if (err.code === "place-pick" && target) target.invalid();
+        if (err.code === "booking-changed") return freshEdit(b);
+        error.textContent = errorText(err);
+      }
+    },
+  },
+  done ? h("p", { class: "notice notice--info" }, icon("alert"), h("span", {}, "This ride is done. Changes fix the record only. Nobody gets a message and no money moves.")) : null,
+  live.map((leg) => h("p", { class: "notice notice--warn" }, icon("alert"), h("span", {}, `${firstName(leg.driver)} is on this ride now. Call him after you save.`), leg.driver_phone ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${leg.driver_phone}` }, icon("phone"), "Call") : null)),
+  editCard("When", editField(hourly ? "Start date" : "Pickup date", date), editField(hourly ? "Start time" : "Pickup time", clockIn), editField("Flight", flight, { hint: "Optional. Like DL 401." }), hourly ? editField("Hours", hours) : null),
+  editCard("Where", from.el, stop1 ? stop1.el : null, stop2 ? stop2.el : null, to.el),
+  hourly ? null : editCard("Return", h("div", { class: "wide btn-row" }, toggleReturn), returnNote, returnFields),
+  editCard("Car", editField("Car", cls), vehicleField),
+  editCard("Passengers and bags", editField("Passengers", passengers), h("div", { class: "wide" }), textNote(b.bags, bags), countsGroup("b", BAG_SIZES, bags, 14), textNote(b.child_seats, seats), countsGroup("s", SEAT_KINDS, seats, 60), textNote(b.dogs, dogs), countsGroup("d", DOG_SIZES, dogs, 3)),
+  editCard("Passenger and rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone), editField("Rider email", riderEmail), editField("Contact by", contact), editField("Passenger name", paxName, { hint: "Only when someone else rides" }), editField("Passenger mobile", paxPhone)),
+  editCard("Sign and notes", h("label", { class: "check wide", "data-field": "e-meet" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }), editField("Notes", notes, { wide: true })),
+  h("div", { class: "form-foot edit__foot" }, review, h("a", { class: "btn btn--quiet", href: back }, "Cancel")),
+  error);
+  fill(main,
+    h("a", { class: "back", href: back }, icon("chevron"), `Trip ${b.ref}`),
+    h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, title), h("h1", { class: "title", tabindex: "-1" }, `Change trip ${b.ref}`), h("p", { class: "muted" }, [serviceText(b), when(b.pickup_at)].filter(Boolean).join(", ")))),
+    form);
+  sync();
+  await commit(ctx, () => {
+    document.title = `Change trip ${b.ref} | NYC LUX RIDE Dispatch`;
+  });
+}
+
+function freshEdit(b) {
+  closeSheets();
+  go(`#/booking/${b.id}/edit`);
+  setTimeout(() => toast("Someone else changed this ride. Here it is now. Make your change again.", { warn: true }), 350);
+}
+
+function outcomeText(p, cents) {
+  const owed = cents - p.paid_cents;
+  if (owed === 0) return "No money moves.";
+  const on = p.auto && !p.ready;
+  if (owed > 0 && on && owed < 50) return "Under 50 cents, so no pay link.";
+  if (owed > 0 && on) return p.email ? `The rider gets a pay link for ${money(owed)} by email.` : "No rider email on this booking. Copy the pay link and send it yourself.";
+  if (owed < 0 && on && p.payment) return `${money(-owed)} goes back to the rider's card.`;
+  return owed > 0 ? `Nothing is charged. ${money(owed)} is left to settle.` : `Nothing is refunded. ${money(-owed)} is left to settle.`;
+}
+
+function priceBox(p, { name = "price" } = {}) {
+  const now = p.agreed_cents;
+  const radio = (value, checked) => h("input", { type: "radio", name, value, checked });
+  const keep = radio("keep", true);
+  const site = p.website_cents && p.website_cents !== now ? radio("website", false) : null;
+  const other = radio("set", false);
+  const dollars = h("input", { class: "input num", id: `${name}-dollars`, inputmode: "decimal", autocomplete: "off", placeholder: "0.00", "aria-describedby": `${name}-low` });
+  const outcome = h("p", { class: "price-box__outcome", role: "status" });
+  const centsOf = () => {
+    const picked = site && site.checked ? "website" : other.checked ? "set" : "keep";
+    if (picked === "keep") return now;
+    if (picked === "website") return p.website_cents;
+    const value = Number(String(dollars.value).replace(/[$,\s]/g, ""));
+    return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
+  };
+  const update = () => {
+    const cents = centsOf();
+    const left = now - p.paid_cents;
+    outcome.textContent = keep.checked ? (left ? `No money moves. ${money(Math.abs(left))} is still left to settle.` : "No money moves.") : cents >= 100 ? outcomeText(p, cents) : other.checked ? "The lowest price is $1.00." : "";
+  };
+  const el = h("div", { class: "price-box", oninput: update, onchange: update },
+    h("div", { class: "money price-box__now" },
+      h("div", {}, h("span", {}, "Paid so far"), h("span", { class: "num" }, money(p.paid_cents))),
+      now !== p.paid_cents ? h("div", {}, h("span", {}, "Price now"), h("span", { class: "num" }, money(now))) : null,
+      p.website_cents ? h("div", {}, h("span", {}, "Website price now"), h("span", { class: "num" }, money(p.website_cents))) : h("p", { class: "small muted" }, "Website price not available for this ride."),
+      p.code ? h("div", { class: "discount" }, h("span", {}, `Code ${p.code}, ${money(p.saving)} off`)) : null),
+    h("fieldset", { class: "choices" }, h("legend", { class: "sr-only" }, "Price"),
+      h("label", { class: "choice" }, keep, h("span", {}, h("b", {}, `Keep ${money(now)}`))),
+      site ? h("label", { class: "choice" }, site, h("span", {}, h("b", {}, `Use ${money(p.website_cents)}`))) : null,
+      h("label", { class: "choice" }, other, h("span", {}, h("b", {}, "Other price")))),
+    h("div", { class: "field" }, h("label", { class: "field__label", for: dollars.id }, "New price in dollars"), dollars, h("span", { class: "field__hint", id: `${name}-low` }, "The lowest price is $1.00.")),
+    outcome);
+  dollars.addEventListener("focus", () => {
+    other.checked = true;
+    update();
+  });
+  update();
+  return {
+    el,
+    value: () => {
+      const choice = site && site.checked ? "website" : other.checked ? "set" : "keep";
+      return { choice, cents: centsOf(), version: p.version, ...(choice === "website" && { website: p.website_cents, route: p.route || "" }) };
+    },
+    valid: () => keep.checked || centsOf() >= 100,
+    keep: () => keep.checked,
+    owed: () => (keep.checked ? 0 : centsOf() - p.paid_cents),
+  };
+}
+
+function tellSheet(drivers, ref, warns = []) {
+  const groups = drivers.map((x) => h("div", { class: "sendto" },
+    h("p", { class: "send__title" }, `Tell ${firstName(x.driver)}`),
+    h("p", { class: "message" }, x.message),
+    h("div", { class: "sendto__actions" },
+      x.whatsapp ? h("a", { class: "btn btn--sm wa", href: x.whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp", "icon--fill"), `Tell ${firstName(x.driver)}`) : null,
+      copyButton("Copy", x.message, "Message copied", { cls: "btn btn--ghost btn--sm" }))));
+  const lead = drivers.every((x) => x.off) ? "Send the driver this message." : "Send the driver this message so he opens his link.";
+  sheet(`Ride changed, trip ${ref}`, [...warns.map((text) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, text))), h("p", {}, lead), groups], { returnTo: () => document.querySelector("#main h1[tabindex]") });
+}
+
+function editReview(b, check, fields, returnTo) {
+  const owner = isOwner();
+  const rows = h("ul", { class: "changes", "aria-label": "Changes" }, check.rows.map((row) => h("li", { class: "changes__row" }, h("b", {}, row.label), h("span", {}, row.old), icon("chevron", "icon--right"), h("span", { class: "changes__new" }, row.new))));
+  const notify = h("input", { type: "checkbox", checked: Boolean(check.email && check.notify) });
+  const box = owner && check.price ? priceBox(check.price, { name: "edit-price" }) : null;
+  const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Save changes");
+  const error = h("p", { class: "error-text", role: "alert" });
+  const s = sheet(check.record ? "Fix the record" : "Check the changes", [
+    check.record ? h("p", { class: "link-state" }, icon("alert"), h("span", {}, "This ride is done. Changes fix the record only. Nobody gets a message and no money moves.")) : null,
+    rows,
+    check.warnings.length ? h("ul", { class: "warnings" }, check.warnings.map((text) => h("li", { class: "review__warn" }, icon("alert"), h("span", {}, text)))) : null,
+    check.drivers.length ? h("div", { class: "stack stack--tight" }, check.drivers.map((line) => h("p", { class: `link-state${line.tone === "warn" ? " link-state--warn" : ""}` }, icon(line.tone === "warn" ? "alert" : "check"), h("span", {}, line.text), line.call ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${line.call}` }, icon("phone"), "Call") : null))) : null,
+    check.record ? null : check.email ? h("label", { class: "check" }, notify, "Email the rider the new details") : h("p", { class: "small muted" }, "No rider email on this booking. Call or text the rider."),
+    box ? h("section", { class: "price-step", "aria-label": "Price" }, h("h3", { class: "price-step__title" }, "Price"), box.el) : null,
+    check.owner_check ? h("p", { class: "link-state" }, icon("lock"), h("span", {}, "If the price changes, the owner will check it.")) : null,
+    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back to the changes")),
+    error,
+  ], { returnTo });
+  yes.addEventListener("click", async () => {
+    error.textContent = "";
+    if (box && !box.valid()) {
+      error.textContent = "The lowest price is $1.00.";
+      return;
+    }
+    const release = busy(yes);
+    try {
+      const priced = box && (!box.keep() || Boolean(check.price.check));
+      const out = await api("booking-save", { id: b.id, version: b.edit_version || 0, fields, notify: !check.record && check.email && notify.checked, ...(priced && { price: { ...box.value(), ...(allDone(b) && { confirm: true }) } }) });
+      await release({ reset: false });
+      s.close({ silent: true });
+      closeSheets();
+      const saved = out.saved;
+      const message = saved.check ? "Saved. If the price changes, the owner will check it." : saved.record ? "Record fixed" : "Ride changed";
+      go(`#/booking/${b.id}`);
+      setTimeout(() => {
+        const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", saved.rider === "failed" || saved.rider === "off" ? "Email not sent" : ""].filter(Boolean);
+        if (saved.drivers && saved.drivers.length) tellSheet(saved.drivers, b.ref, warns);
+        else toast(warns.join(" ") || message, { warn: warns.length > 0 });
+      }, 350);
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      if (err.code === "booking-changed") return freshEdit(b);
+      error.textContent = errorText(err);
+    }
+  });
+}
+
+function lastFollowup(b) {
+  const list = (b.events || []).filter((e) => e.kind === "updated" && e.detail && e.detail.rider && e.detail.n === b.edit_version);
+  return list.length ? list.at(-1).detail.rider : "";
+}
+
+function mailAgain(b, refresh) {
+  const button = h("button", { class: "btn btn--ghost btn--sm", type: "button" }, icon("mail"), "Email the new details again");
+  button.addEventListener("click", async () => {
+    const release = busy(button);
+    try {
+      const out = await api("booking-mail", { id: b.id, version: b.edit_version });
+      await release();
+      toast(out.rider === "sent" ? "Email sent to the rider" : "Email not sent", { warn: out.rider !== "sent" });
+      refresh({ silent: true });
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      toast(errorText(err), { warn: true });
+    }
+  });
+  return h("div", { class: "link-state link-state--warn", "data-key": "mail-again" }, icon("alert"), h("span", {}, "Email not sent"), button);
+}
+
+const STEP_TEXT = {
+  check: (s) => `${s.who || "Dispatch"} changed the ride.${s.website_cents ? ` Website price now ${money(s.website_cents)}.` : ""}`,
+  price: (s) => `${s.who || "Owner"} set ${money(s.price_cents)}.`,
+  "paid-outside": (s) => `Paid another way, ${money(Math.abs(s.paid_cents - s.was_cents))}.`,
+  "refunded-outside": (s) => `Refunded another way, ${money(Math.abs(s.paid_cents - s.was_cents))}.`,
+};
+const PAYMENT_TEXT = {
+  link: (x) => (x.state === "paid" ? `Rider paid ${money(x.cents)}.` : x.state === "expired" ? `Pay link for ${money(x.cents)} expired. Not paid.` : x.state === "replaced" ? `Pay link for ${money(x.cents)} stopped. Not paid.` : x.state === "failed" ? `Pay link for ${money(x.cents)} not sent.` : `Pay link for ${money(x.cents)} sent.`),
+  refund: (x) => (x.state === "refunded" ? `${money(x.cents)} refunded to the card.` : x.state === "failed" ? `Refund of ${money(x.cents)} not sent.` : `Refund of ${money(x.cents)} on its way.`),
+};
+
+function priceHistory(p) {
+  const items = [...p.steps.map((s) => ({ at: s.at, text: STEP_TEXT[s.kind](s) })), ...p.payments.filter((x) => x.state !== "sending" || x.kind === "refund").map((x) => ({ at: x.done_at || x.at, text: PAYMENT_TEXT[x.kind](x) }))]
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (!items.length) return null;
+  return h("div", { class: "price-history" }, h("h3", { class: "price-step__title" }, "Price history"),
+    h("ol", { class: "timeline" }, items.map((item) => h("li", { class: "event event--status" }, h("span", { class: "event__dot", "aria-hidden": "true" }), h("div", {}, h("b", {}, item.text), h("small", {}, h("time", { datetime: item.at }, when(item.at))))))));
+}
+
+function settleSheet(b, kind, refresh) {
+  const p = b.money.price;
+  const amount = h("input", { class: "input num", id: "settle-amount", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", "data-autofocus": true });
+  const note = h("input", { class: "input", id: "settle-note", maxlength: "200", autocomplete: "off" });
+  const yes = h("button", { class: "btn", type: "button" }, "Save");
+  const error = h("p", { class: "error-text", role: "alert" });
+  const title = kind === "paid-outside" ? "Paid another way" : "Refunded another way";
+  const s = sheet(title, [
+    h("p", { class: "muted" }, kind === "paid-outside" ? "Use this when the rider paid by cash, Zelle or another way." : "Use this when you gave money back outside Stripe."),
+    h("div", { class: "field" }, h("label", { class: "field__label", for: amount.id }, "Amount in dollars"), amount),
+    h("div", { class: "field" }, h("label", { class: "field__label", for: note.id }, "Note"), note, h("span", { class: "field__hint" }, "Optional. Like Cash on the day.")),
+    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
+    error,
+  ], { returnTo: () => document.querySelector(`[data-settle="${kind}"]`) });
+  yes.addEventListener("click", async () => {
+    const value = Number(String(amount.value).replace(/[$,\s]/g, ""));
+    if (!Number.isFinite(value) || value <= 0) {
+      error.textContent = "Enter the amount in dollars.";
+      amount.setAttribute("aria-invalid", "true");
+      return;
+    }
+    const release = busy(yes);
+    try {
+      await api("price-settle", { id: b.id, version: p.version, kind, cents: Math.round(value * 100), note: note.value });
+      await release({ reset: false });
+      s.close({ silent: true });
+      toast("Saved");
+      refresh({ focus: `[data-settle="${kind}"]` });
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      error.textContent = errorText(err);
+    }
+  });
+}
+
+async function changePriceSheet(b, refresh, button) {
+  const release = busy(button);
+  let quote;
+  try {
+    quote = await api("price-quote", { id: b.id });
+    await release();
+  } catch (err) {
+    if (err instanceof SignedOut) return expired(err);
+    await release();
+    return toast(errorText(err), { warn: true });
+  }
+  const box = priceBox(quote, { name: "pay-price" });
+  const yes = h("button", { class: "btn", type: "button" }, "Save price");
+  const error = h("p", { class: "error-text", role: "alert" });
+  const s = sheet("Change price", [box.el, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")), error], { returnTo: () => document.querySelector("[data-change-price]") });
+  const send = async (confirm) => {
+    error.textContent = "";
+    if (!box.valid()) {
+      error.textContent = "The lowest price is $1.00.";
+      return;
+    }
+    const release2 = busy(yes);
+    try {
+      const out = await api("price-set", { id: b.id, ...box.value(), confirm });
+      await release2({ reset: false });
+      s.close({ silent: true });
+      const failed = (out.sent || []).some((x) => x.state === "failed");
+      toast(out.kept ? "Price kept" : failed ? "Stripe said no. Nothing was charged or refunded." : "Price saved", { warn: failed });
+      refresh({ focus: "[data-change-price]" });
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release2();
+      error.textContent = errorText(err);
+    }
+  };
+  yes.addEventListener("click", () => {
+    if (box.keep() && !quote.check) {
+      s.close();
+      return toast("Price kept");
+    }
+    const owed = box.owed();
+    if (!quote.completed || owed === 0) return send(false);
+    const on = quote.auto && !quote.ready;
+    const text = !on ? (owed > 0 ? `This ride is done. ${money(owed)} is left to settle.` : `This ride is done. ${money(-owed)} is left to settle.`) : owed > 0 ? `This ride is done. Send the rider a pay link for ${money(owed)}?` : `This ride is done. Refund ${money(-owed)} to the card?`;
+    askSheet("This ride is done", text, owed > 0 && on ? "Send pay link" : owed < 0 && on ? "Refund" : "Save price", () => send(true));
+  });
+}
+
+function priceBlock(b, refresh) {
+  const p = b.money && b.money.price;
+  if (!p || !pricesShown()) return null;
+  const relink = h("button", { class: "btn btn--ghost btn--sm", type: "button" }, "Send a new pay link");
+  relink.addEventListener("click", async () => {
+    const release = busy(relink);
+    try {
+      await api("price-link", { id: b.id, version: p.version });
+      await release({ reset: false });
+      toast("Pay link sent");
+      refresh();
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      toast(errorText(err), { warn: true });
+    }
+  });
+  const change = h("button", { class: "btn btn--sm", type: "button", "data-change-price": "" }, "Change price");
+  change.addEventListener("click", () => changePriceSheet(b, refresh, change));
+  const settle = (kind, label) => h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-settle": kind, onclick: () => settleSheet(b, kind, refresh) }, label);
+  const link = p.link;
+  const failed = p.failed;
+  return h("div", { class: "card__pad price-now", "data-key": "price-now" },
+    h("div", { class: "money" },
+      h("div", {}, h("span", {}, "Price now"), h("span", { class: "num" }, money(p.agreed_cents))),
+      h("div", {}, h("span", {}, "Paid so far"), h("span", { class: "num" }, money(p.paid_cents)))),
+    p.owed_cents ? h("p", { class: "link-state link-state--warn", "data-left": "" }, icon("alert"), h("span", {}, p.owed_cents > 0 ? `Left to settle: rider owes ${money(p.owed_cents)}` : `Left to settle: refund ${money(-p.owed_cents)}`)) : null,
+    p.check ? h("p", { class: "link-state", "data-check": "" }, icon("edit"), h("span", {}, `Ride changed by ${p.check.who || "dispatch"} on ${when(p.check.at)}.${p.check.website_cents ? ` Website price now ${money(p.check.website_cents)}.` : ""} Check the price.`)) : null,
+    link && link.state === "open" ? h("div", { class: "link-state" }, icon("clock"), h("span", {}, `Pay link sent ${when(link.created_at)}. Not paid yet.`), link.url ? copyButton("Copy pay link", link.url, "Pay link copied", { cls: "btn btn--ghost btn--sm" }) : null) : null,
+    link && link.state === "expired" ? h("div", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "Pay link expired. Not paid."), p.auto ? relink : null) : null,
+    failed ? h("p", { class: "link-state link-state--warn", "data-failed": "" }, icon("alert"), h("span", {}, failed.error === "auto-off" ? "Refund not sent. Automatic was turned off." : failed.kind === "refund" ? "Refund not sent. Stripe said no." : "Pay link not sent. Stripe said no.")) : null,
+    h("div", { class: "btn-row price-now__actions" }, change, settle("paid-outside", "Paid another way"), settle("refunded-outside", "Refunded another way")),
+    priceHistory(p));
+}
+
+const PRICE_LINES = {
+  check: (x) => `Trip ${x.ref}. Changed by ${x.who || "dispatch"}. Check the price.`,
+  owed: (x) => `Trip ${x.ref}. Rider owes ${money(x.cents)}.`,
+  expired: (x) => `Trip ${x.ref}. Rider owes ${money(x.cents)}.`,
+  refund: (x) => `Trip ${x.ref}. Refund ${money(x.cents)}.`,
+  failed: (x) => `Trip ${x.ref}. Refund not sent.`,
+};
+
+function pricesToday(board) {
+  const list = Array.isArray(board.prices) ? board.prices : [];
+  if (!list.length || !pricesShown()) return null;
+  return h("section", { class: "section", "aria-labelledby": "h-prices", "data-key": "sec-prices" },
+    h("div", { class: "section__head" }, h("h2", { id: "h-prices" }, "Prices to check"), h("span", { class: "count" }, plural(list.length, "ride"))),
+    h("ul", { class: "card price-todo", role: "list" }, list.map((x) => h("li", { "data-key": `p-${x.booking_id}` }, h("a", { class: "price-todo__row", href: `#/booking/${x.booking_id}` }, icon(x.kind === "failed" || x.kind === "refund" ? "alert" : "edit"), h("span", {}, PRICE_LINES[x.kind](x)), icon("chevron", "icon--right"))))));
+}
+
+const AUTO_TEXT = {
+  on: "When you raise a ride's price, the rider gets a pay link by email. When you lower it, the card is refunded. Never more than the rider paid.",
+  off: "Nothing is charged or refunded. The ride shows what is left to settle.",
+};
+
+function autoCard(state) {
+  if (!state) return null;
+  const toggle = h("input", { type: "checkbox", class: "switch", role: "switch", id: "auto-switch", checked: state.auto, disabled: Boolean(state.ready) && !state.auto });
+  const text = h("p", { class: "muted", "data-auto-text": "" }, state.auto ? AUTO_TEXT.on : AUTO_TEXT.off);
+  const error = h("p", { class: "error-text", role: "alert" });
+  const notes = [
+    state.ready ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "Stripe is not set up, so Automatic is off.")) : null,
+    !state.auto && state.off_reason === "stripe-permission" ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "Automatic was turned off because Stripe refused a refund. Ask Ali to check the Stripe key.")) : null,
+  ];
+  let current = state;
+  toggle.addEventListener("change", async () => {
+    error.textContent = "";
+    const want = toggle.checked;
+    toggle.disabled = true;
+    try {
+      current = await api("price-auto-save", { auto: want, version: current.version });
+      Object.assign(state, current);
+      toggle.checked = current.auto;
+      text.textContent = current.auto ? AUTO_TEXT.on : AUTO_TEXT.off;
+      toast(current.auto ? "Automatic is on" : "Automatic is off");
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      toggle.checked = !want;
+      error.textContent = errorText(err);
+    } finally {
+      toggle.disabled = Boolean(current.ready) && !current.auto;
+    }
+  });
+  return h("section", { class: "card auto-card", "aria-labelledby": "h-auto", "data-key": "auto-card" },
+    h("div", { class: "card__head" }, h("h2", { id: "h-auto" }, "Price changes on a ride")),
+    h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Automatic"), text, notes, error));
 }
 
 function patchDetail(root, kids, { focus = "", key = "" } = {}) {
@@ -3630,12 +4355,14 @@ function detailBody(b, drivers, refresh) {
     h("div", { class: "detail" },
       h("div", { class: "stack" },
         h("section", { class: "hero", "data-key": "hero" },
-          h("div", {}, h("span", { class: "eyebrow" }, `Trip ${b.ref}`), h("h1", { class: "hero__when", tabindex: "-1" }, when(b.pickup_at)), h("p", { class: "hero__sub" }, [serviceText(b), b.vehicle_name].filter(Boolean).join(", "))),
+          h("div", {}, h("span", { class: "eyebrow" }, `Trip ${b.ref}`), h("h1", { class: "hero__when", tabindex: "-1" }, when(b.pickup_at)), h("p", { class: "hero__sub" }, [serviceText(b), b.vehicle_name].filter(Boolean).join(", ")),
+            canEdit() && b.state === "confirmed" ? h("a", { class: "btn btn--sm hero__edit", href: `#/booking/${b.id}/edit`, "data-edit": "" }, icon("edit"), allDone(b) ? "Fix the record" : "Edit ride") : null),
           h("div", { class: "chips" },
             b.state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded") : h("span", { class: "chip" }, icon("check"), "Paid"),
             roundTrip ? h("span", { class: "chip" }, "Round trip") : null,
             b.short_notice ? h("span", { class: "chip" }, icon("clock"), "Short notice") : null,
             b.livemode ? null : h("span", { class: "chip" }, "Test booking"))),
+        canEdit() && b.edit_version && lastFollowup(b) === "failed" ? mailAgain(b, refresh) : null,
         h("section", { class: "card", "aria-labelledby": "h-driver", "data-key": "driver" },
           h("div", { class: "card__head" }, h("h2", { id: "h-driver" }, roundTrip ? "Drivers" : "Driver")),
           h("div", { class: "card__pad" }, b.legs.map((leg) => legPanel(b, leg, drivers, refresh)))),
@@ -3660,7 +4387,7 @@ function detailBody(b, drivers, refresh) {
             ]),
             b.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, b.notes)) : null))),
       h("div", { class: "detail__side" },
-        paymentCard(b.money),
+        paymentCard(b.money, b, refresh),
         h("section", { class: "card", "aria-labelledby": "h-activity", "data-key": "activity" },
           h("div", { class: "card__head" }, h("h2", { id: "h-activity" }, "Activity"), h("span", { class: "count" }, plural(b.events.length, "entry", "entries"))),
           h("div", { class: "card__pad" }, h("ol", { class: "timeline" }, [...b.events].reverse().map((e) => eventRow(e, roundTrip, legOf))))))),
@@ -4289,7 +5016,10 @@ const priceFits = (row, value) => (value === null ? row.nullable === true : Numb
 async function pricesView(ctx) {
   const main = ctx.view;
   storeSet(SHOW_KEY, "prices");
-  const data = await api("prices");
+  const [data, auto] = await Promise.all([api("prices"), pricesShown() ? api("price-auto").catch((err) => {
+    if (err instanceof SignedOut) throw err;
+    return null;
+  }) : null]);
   if (ctx.mine !== renderToken) return;
   const saved = bookOf(data.rows);
   const staged = { ...saved };
@@ -4429,6 +5159,7 @@ async function pricesView(ctx) {
   const body = () => [
     codesHead("prices", "Prices", "Changes show on the website within a minute."),
     data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, "Prices are not on yet.")),
+    autoCard(auto),
     jumps(),
     h("div", { class: "price-sections" }, sections.map(sectionOf)),
     data.live ? h("h2", { class: "section price-head" }, "History") : null,
@@ -4773,7 +5504,8 @@ function typesFor(from, to) {
 function pageFor(top, id, extra) {
   if (!top) return dashboardView;
   if (top === "bookings") return bookingsView;
-  if (top === "booking" && id) return bookingView;
+  if (top === "booking" && id && extra === "edit") return editView;
+  if (top === "booking" && id && !extra) return bookingView;
   if (top === "drivers" && id === "new") return driverForm;
   if (top === "drivers" && !id) return driversView;
   if (top === "driver" && id && extra === "edit") return driverForm;
@@ -4805,6 +5537,7 @@ function frameFor(top, id, extra) {
   if (top === "prices" && id === "codes" && extra) return [h("a", { class: "back", href: "#/prices/codes" }, icon("chevron"), "Codes")];
   if (top === "prices" && (id === "codes" || storeGet(SHOW_KEY) === "codes")) return [codesHead("codes", "Codes", CODES_NOTE)];
   if (top === "prices") return [codesHead("prices", "Prices", "Changes show on the website within a minute.")];
+  if (top === "booking" && extra === "edit") return [back(`#/booking/${id}`, "Booking")];
   if (top === "booking") return [back(session.list, "Bookings")];
   if (top === "driver" && !extra) return [back("#/drivers", "Drivers")];
   return [];
@@ -4882,7 +5615,7 @@ async function render({ focus = false } = {}) {
   document.title = `${TITLES[active]} | NYC LUX RIDE Dispatch`;
   const enter = !shellReady();
   const boot = enter && Boolean(document.querySelector(".gate__card--loading"));
-  const to = { tab: active, depth: top === "driver" && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) || (top === "prices" && extra) ? 1 : 0 };
+  const to = { tab: active, depth: (top === "driver" || top === "booking") && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) || (top === "prices" && extra) ? 1 : 0 };
   const ctx = { mine, view: h("div", { class: "view" }), to, focus, enter, boot, types: boot ? [] : enter ? ["enter"] : typesFor(shown, to) };
   const old = enter ? null : document.querySelector("#main > .view");
   ctx.wait = routeWait = pending(() => {

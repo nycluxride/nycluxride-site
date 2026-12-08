@@ -1,0 +1,544 @@
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, TIP_PERCENTS, CODE_FLOOR_CENTS } from "./_rates.mjs";
+import { FLIGHT, nycToUtc, validDate, vehicleName, minHoursOf, classReason, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines } from "./_trip.mjs";
+import { classifyText, localById, norm, AIRPORT_ZONES } from "./_places.mjs";
+import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
+import { withTables } from "./_book.mjs";
+import { loadBook } from "./_prices.mjs";
+
+export const editsOn = (env = process.env) => String(env.RIDE_EDITS || "").trim() === "on";
+
+export class EditRefusal extends Error {
+  constructor(status, code, extra) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.extra = extra;
+  }
+}
+
+const ZONE = "America/New_York";
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DAY_MS = 86400000;
+const HOUR_MS = 3600000;
+const AHEAD_DAYS = 400;
+const BEFORE_BOOKED_DAYS = 2;
+const SOON_MS = 2 * HOUR_MS;
+const LINK_DAYS = 6;
+const PLACE_MIN = 3;
+const PLACE_MAX = 200;
+const NAME_MIN = 2;
+const NAME_MAX = 80;
+const SIGN_MAX = 45;
+const NOTES_MAX = 500;
+const PASSENGERS_MAX = 60;
+const HOURS_MAX = 24;
+const CONTACTS = ["whatsapp", "text", "call", "email", "phone"];
+const ENDS = ["from", "stop1", "stop2", "to"];
+const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
+const LEG_ONE = ["pickup_at", "stop1_text", "stop2_text", "flight", "sign_name", "meet_greet"];
+const LEG_TWO = ["return_at", "return_flight"];
+const LIVE = ["on_the_way", "arrived", "onboard"];
+export const PRICE_KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "hours", "car_class", "vehicle", "meet_greet", "child_seats", "dogs"];
+export const RIDER_KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "flight", "return_flight", "hours", "car_class", "vehicle", "vehicle_name", "passengers", "bags",
+  "child_seats", "dogs", "meet_greet", "sign_name", "passenger_name", "passenger_phone"];
+export const DRIVER_KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "flight", "return_flight", "hours", "passengers", "bags", "child_seats", "dogs",
+  "meet_greet", "sign_name", "rider_name", "rider_phone", "passenger_name", "passenger_phone", "notes", "vehicle_name"];
+export const driverLegs = (plan) => plan.legs.filter((n) => plan.changed.some((k) => DRIVER_KEYS.includes(k) && !(n === 1 ? LEG_TWO : LEG_ONE).includes(k)));
+const SHOWN = ["pickup_at", "return_at", "from_text", "stop1_text", "stop2_text", "to_text", "flight", "return_flight", "hours", "vehicle_name", "passengers", "bags", "child_seats", "dogs",
+  "meet_greet", "sign_name", "passenger_name", "passenger_phone", "rider_name", "rider_phone", "rider_email", "contact_by", "notes"];
+const LABELS = {
+  pickup_at: "Pickup time", return_at: "Return time", from_text: "Pickup", stop1_text: "Stop 1", stop2_text: "Stop 2", to_text: "Drop-off", flight: "Flight",
+  return_flight: "Return flight", hours: "Hours", vehicle_name: "Car", passengers: "Passengers", bags: "Bags", child_seats: "Child seats", dogs: "Pets",
+  meet_greet: "Meet and greet", sign_name: "Name on the sign", passenger_name: "Passenger name", passenger_phone: "Passenger mobile", rider_name: "Rider name",
+  rider_phone: "Rider mobile", rider_email: "Rider email", contact_by: "Contact by", notes: "Notes",
+};
+const CONTACT_WORDS = { whatsapp: "WhatsApp", text: "Text", call: "Call", email: "Email", phone: "Phone" };
+const BAG_WORDS = { large: ["large bag", "large bags"], medium: ["medium bag", "medium bags"], small: ["small bag", "small bags"] };
+const CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", minute: "2-digit" });
+const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+const WALL = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+const has = (object, key) => object && typeof object === "object" && Object.prototype.hasOwnProperty.call(object, key);
+const bad = (code = "edit-bad", extra) => new EditRefusal(400, code, extra);
+const clean = (value, max) => (typeof value === "string" ? Array.from(value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim()).slice(0, max + 1).join("") : "");
+const count = (value, low, high) => (Number.isInteger(value) && value >= low && value <= high ? value : NaN);
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "The driver";
+export const dayOf = (iso) => (iso ? DAY.format(new Date(iso)) : "");
+export const wallOf = (iso) => {
+  if (!iso) return ["", ""];
+  const parts = Object.fromEntries(WALL.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
+};
+const iso = (date, time) => nycToUtc(date, time).toISOString();
+const sealOf = (end, place, zone, text) => {
+  const key = ticketKey();
+  return key ? createHmac("sha256", key).update(JSON.stringify(["nlr ride end v1", end, place, zone, text])).digest("base64url") : "";
+};
+const sealed = (end, value, text) => {
+  if (!value || typeof value !== "object" || typeof value.seal !== "string") return false;
+  const want = sealOf(end, value.place, value.zone, text);
+  return Boolean(want) && want.length === value.seal.length && timingSafeEqual(Buffer.from(want), Buffer.from(value.seal));
+};
+const same = (a, b) => (a ?? null) === (b ?? null) || (a && b && typeof a === "string" && typeof b === "string" && Date.parse(a) === Date.parse(b) && /T/.test(a) && /T/.test(b));
+
+export function countsOf(text, sizes) {
+  const out = Object.fromEntries(sizes.map((k) => [k, 0]));
+  if (!text) return out;
+  for (const part of String(text).split(/, | and /)) {
+    const m = new RegExp(`^([1-9]\\d*) (${sizes.join("|")})(?: (?:bags?|seats?|dogs?))?(?: \\d+)?$`).exec(part.trim());
+    if (!m) return null;
+    out[m[2]] += Number(m[1]);
+  }
+  return out;
+}
+
+export function countsText(counts, sizes, words) {
+  return sizes.filter((k) => counts[k] > 0).map((k) => (words ? `${counts[k]} ${words[k][counts[k] === 1 ? 0 : 1]}` : `${counts[k]} ${k}`)).join(", ") || null;
+}
+
+function countsInput(value, sizes, most) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw bad();
+  const out = {};
+  for (const k of sizes) {
+    const n = value[k] === undefined || value[k] === "" ? 0 : count(Number(value[k]), 0, most);
+    if (Number.isNaN(n)) throw bad();
+    out[k] = n;
+  }
+  return out;
+}
+
+function phoneOf(value) {
+  const raw = clean(value, 40);
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  const e164 = raw.startsWith("+") ? `+${digits}` : raw.startsWith("00") ? `+${digits.slice(2)}` : digits.length === 10 ? `+1${digits}` : `+${digits}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(e164)) throw bad("edit-invalid");
+  return e164;
+}
+
+function zoneOf(b, end, saved) {
+  if (has(saved, end) && saved[end] && saved[end].zone) return saved[end].zone;
+  if (end === "from" && b.direction === "from-airport" && b.airport) return b.airport;
+  if (end === "to" && b.direction === "to-airport" && b.airport) return b.airport;
+  const text = b[`${end}_text`];
+  return text ? classifyText(text).zone : "";
+}
+
+export function placeOf(value, current, now = Date.now()) {
+  if (value === null) return { text: null };
+  if (!value || typeof value !== "object") throw bad();
+  const text = clean(value.text, PLACE_MAX);
+  if (!text) return { text: null };
+  if (Array.from(text).length < PLACE_MIN || Array.from(text).length > PLACE_MAX) throw bad("place-pick");
+  if (typeof value.ticket === "string" && value.ticket) {
+    const ticket = verifyTicket(value.ticket, text, now);
+    if (!ticket || ticket.expired) throw bad("place-pick");
+    return { text, end: { zone: ticket.zone, place: ticket.id, ...(ticket.region && { region: ticket.region }) } };
+  }
+  const known = typeof value.id === "string" ? localById(value.id) : null;
+  if (known && norm(known.label) === norm(text)) return { text, end: { zone: known.zone, place: known.id } };
+  const named = classifyText(text);
+  if (named.id && localById(named.id) && [localById(named.id).label, ...localById(named.id).aliases].some((name) => norm(name) === norm(text))) return { text, end: { zone: named.zone, place: named.id } };
+  if (current && norm(current) === norm(text)) return { text: current };
+  throw bad("place-pick");
+}
+
+export function planEdit(b, input, now = Date.now()) {
+  if (b.state !== "confirmed") throw new EditRefusal(409, "booking-closed");
+  const f = input && input.fields && typeof input.fields === "object" && !Array.isArray(input.fields) ? input.fields : null;
+  if (!f) throw bad();
+  const hourly = b.service === "hourly";
+  const next = { ...b };
+  const ends = {};
+  const placed = {};
+  if (has(f, "date") || has(f, "time")) {
+    const [day, clock] = wallOf(b.pickup_at);
+    const date = has(f, "date") ? clean(f.date, 10) : day;
+    const time = has(f, "time") ? clean(f.time, 5) : clock;
+    if (!validDate(date) || !TIME.test(time)) throw bad("bad-date");
+    next.pickup_at = iso(date, time);
+  }
+  if (has(f, "return")) {
+    if (f.return === false) {
+      next.return_at = null;
+      next.return_flight = null;
+    } else if (f.return !== true || hourly) throw bad();
+  }
+  if (has(f, "return_date") || has(f, "return_time")) {
+    if (hourly || f.return === false) throw bad();
+    const [day, clock] = wallOf(b.return_at);
+    const date = has(f, "return_date") ? clean(f.return_date, 10) : day;
+    const time = has(f, "return_time") ? clean(f.return_time, 5) : clock;
+    if (!validDate(date) || !TIME.test(time)) throw bad("bad-date");
+    next.return_at = iso(date, time);
+  }
+  if (f.return === true && !next.return_at) throw bad("bad-date");
+  for (const end of ENDS) {
+    if (!has(f, end)) continue;
+    if (hourly && (end === "stop1" || end === "stop2")) throw bad();
+    let found;
+    try {
+      found = placeOf(f[end], b[`${end}_text`], now);
+    } catch (error) {
+      throw error.code === "place-pick" ? bad("place-pick", { field: end }) : error;
+    }
+    if (!found.text && end === "from") throw bad("place-pick");
+    if (!found.text && end === "to" && !hourly) throw bad("place-pick");
+    next[`${end}_text`] = end === "from" || end === "to" ? found.text || "" : found.text;
+    placed[end] = true;
+    if (found.end) ends[end] = { ...found.end, seal: sealOf(end, found.end.place, found.end.zone, found.text) };
+    else if (!found.text) ends[end] = null;
+  }
+  if (has(f, "flight")) next.flight = flightOf(f.flight);
+  if (has(f, "return_flight")) next.return_flight = flightOf(f.return_flight);
+  if (has(f, "hours")) {
+    if (!hourly) throw bad();
+    next.hours = count(Number(f.hours), 1, HOURS_MAX);
+    if (Number.isNaN(next.hours)) throw bad();
+  }
+  if (has(f, "class") || has(f, "vehicle")) {
+    const cls = has(f, "class") ? f.class : b.car_class;
+    if (!has(CLASSES, cls)) throw bad();
+    const wanted = has(f, "vehicle") ? f.vehicle : b.vehicle;
+    const fits = (key) => has(VEHICLES, key) && VEHICLES[key].cls === cls;
+    const vehicle = cls === "sprinter" || hourly ? (fits(wanted) ? wanted : CLASS_DEFAULT_VEHICLE[cls]) : null;
+    if (has(f, "vehicle") && f.vehicle && !fits(f.vehicle)) throw bad();
+    next.car_class = cls;
+    next.vehicle = vehicle;
+    next.vehicle_name = vehicleName(cls, vehicle || "") || CLASSES[cls].name;
+  }
+  if (has(f, "passengers")) {
+    next.passengers = count(Number(f.passengers), 1, PASSENGERS_MAX);
+    if (Number.isNaN(next.passengers)) throw bad();
+  }
+  if (has(f, "bags")) next.bags = countsText(countsInput(f.bags, BAG_SIZES, MAX_BAGS), BAG_SIZES, BAG_WORDS);
+  if (has(f, "seats")) next.child_seats = countsText(countsInput(f.seats, CHILD_SEATS, PASSENGERS_MAX), CHILD_SEATS);
+  if (has(f, "dogs")) next.dogs = countsText(countsInput(f.dogs, DOG_SIZES, MAX_DOGS), DOG_SIZES);
+  const seats = countsOf(next.child_seats, CHILD_SEATS);
+  if (seats && Object.values(seats).reduce((sum, n) => sum + n, 0) > next.passengers) throw bad("seats-many");
+  if (has(f, "meet")) {
+    if (typeof f.meet !== "boolean") throw bad();
+    next.meet_greet = f.meet;
+  }
+  if (has(f, "sign_name")) next.sign_name = textOf(f.sign_name, SIGN_MAX);
+  if (has(f, "notes")) next.notes = notesOf(f.notes);
+  for (const name of ["rider_name", "passenger_name"]) {
+    if (!has(f, name)) continue;
+    const value = clean(f[name], NAME_MAX);
+    if (value && (Array.from(value).length < NAME_MIN || Array.from(value).length > NAME_MAX)) throw bad("edit-invalid");
+    if (!value && name === "rider_name") throw bad("edit-invalid");
+    next[name] = value || (name === "rider_name" ? "" : null);
+  }
+  for (const name of ["rider_phone", "passenger_phone"]) if (has(f, name)) next[name] = phoneOf(f[name]);
+  if (has(f, "rider_email")) {
+    const value = clean(f.rider_email, 254).toLowerCase();
+    if (value && !emailOk(value)) throw bad("edit-invalid");
+    next.rider_email = value || null;
+  }
+  if (has(f, "contact_by")) {
+    if (f.contact_by !== null && !CONTACTS.includes(f.contact_by)) throw bad();
+    next.contact_by = f.contact_by || null;
+  }
+  const pickup = Date.parse(next.pickup_at);
+  if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - BEFORE_BOOKED_DAYS * DAY_MS) throw bad("bad-date");
+  if (next.return_at && Date.parse(next.return_at) <= pickup) throw bad("return-before");
+  if (next.return_at && Date.parse(next.return_at) > now + AHEAD_DAYS * DAY_MS) throw bad("bad-date");
+  if (!hourly && Object.keys(placed).length) {
+    const saved = { ...(b.ends || {}), ...ends };
+    const from = zoneOf(next, "from", saved);
+    const to = zoneOf(next, "to", saved);
+    const fromAirport = AIRPORT_ZONES.includes(from);
+    const toAirport = AIRPORT_ZONES.includes(to);
+    next.direction = fromAirport && !toAirport ? "from-airport" : toAirport && !fromAirport ? "to-airport" : null;
+    next.airport = fromAirport ? from : toAirport ? to : null;
+    const other = fromAirport ? to : from;
+    const flat = next.direction && AIRPORT_PLACES.includes(next.airport) && !next.stop1_text && !next.stop2_text;
+    next.service = flat && BOROUGHS.includes(other) ? "airport" : flat && !other ? b.service : "distance";
+  }
+  const fields = {};
+  for (const key of ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "flight", "return_flight", "service", "direction", "airport", "car_class", "vehicle",
+    "vehicle_name", "hours", "passengers", "bags", "child_seats", "dogs", "meet_greet", "sign_name", "rider_name", "rider_phone", "rider_email", "passenger_name", "passenger_phone", "contact_by", "notes"]) {
+    if (!same(b[key], next[key])) fields[key] = next[key] ?? null;
+  }
+  const changed = Object.keys(fields);
+  if (!changed.length) throw new EditRefusal(409, "no-change");
+  const hadReturn = Boolean(b.return_at) || Boolean(next.return_at);
+  const legOne = changed.some((key) => !LEG_TWO.includes(key));
+  const legTwo = hadReturn && changed.some((key) => !LEG_ONE.includes(key));
+  const legs = [legOne ? 1 : 0, legTwo ? 2 : 0].filter(Boolean);
+  const leg = (n) => (b.legs || []).find((item) => item.leg === n) || {};
+  const record = legs.every((n) => leg(n).status === "completed");
+  const changedEnds = Object.keys(ends).length ? ends : null;
+  return { fields, ends: changedEnds, changed, legs, record, next, removed: Boolean(b.return_at) && !next.return_at, added: !b.return_at && Boolean(next.return_at) };
+}
+
+function flightOf(value) {
+  const text = clean(value, 12).toUpperCase();
+  if (!text) return null;
+  if (!FLIGHT.test(text)) throw bad("flight");
+  return text;
+}
+
+function textOf(value, max) {
+  const text = clean(value, max);
+  if (Array.from(text).length > max) throw bad("edit-invalid");
+  return text || null;
+}
+
+function notesOf(value) {
+  if (typeof value !== "string") throw bad();
+  const text = value.replace(/\r\n?/g, "\n").split("\n").map((line) => clean(line, NOTES_MAX)).filter(Boolean).join("\n");
+  if (Array.from(text).length > NOTES_MAX) throw bad("edit-invalid");
+  return text || null;
+}
+
+export function valueText(key, value, other) {
+  if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : "None";
+  if (key === "pickup_at" || key === "return_at") return other && dayOf(other) === dayOf(value) ? CLOCK.format(new Date(value)) : WHEN.format(new Date(value));
+  if (key === "meet_greet") return value ? "Yes" : "No";
+  if (key === "contact_by") return CONTACT_WORDS[value] || String(value);
+  if (key === "passenger_phone" || key === "rider_phone") return phoneShown(value);
+  return String(value).replace(/, USA$/, "");
+}
+
+export function phoneShown(value) {
+  const d = String(value || "").replace(/\D/g, "");
+  if (d.length === 11 && d[0] === "1") return `(${d.slice(1, 4)}) ${d.slice(4, 7)}-${d.slice(7)}`;
+  return d ? `+${d}` : "";
+}
+
+export function changeRows(pairs) {
+  return SHOWN.filter((key) => has(pairs, key)).map((key) => {
+    const [was, now] = pairs[key];
+    const moved = (key === "pickup_at" || key === "return_at") && was && now && dayOf(was) !== dayOf(now);
+    const ride = key === "return_at" && !(was && now);
+    const label = moved ? `${LABELS[key].replace(/ time$/, "")} day and time` : ride ? "Return ride" : LABELS[key];
+    return { key, label, old: ride && !was ? "None" : valueText(key, was, now), new: ride && !now ? "None" : valueText(key, now, was) };
+  });
+}
+
+export const pairsOf = (b, fields) => Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, [b[key] ?? null, value]]));
+export const changeLines = (pairs) => changeRows(pairs).map((row) => `${row.label} ${row.old} to ${row.new}`);
+
+export function driverLines(b, plan, busy = {}, now = Date.now()) {
+  const out = [];
+  const carMoved = plan.changed.includes("car_class") || plan.changed.includes("vehicle");
+  const seen = driverLegs(plan);
+  for (const leg of b.legs || []) {
+    if (!leg.assignment_id || ["completed", "cancelled"].includes(leg.status)) continue;
+    const first = firstName(leg.driver);
+    const call = leg.driver_phone ? { call: leg.driver_phone } : {};
+    if (plan.removed && leg.leg === 2) {
+      out.push({ leg: 2, text: `${first} comes off the return ride${leg.link_issued_at ? " and his link stops" : ""}. Tell him after you save.`, tone: "warn" });
+      continue;
+    }
+    if (!seen.includes(leg.leg)) continue;
+    if (LIVE.includes(leg.status)) out.push({ leg: leg.leg, text: `${first} is on this ride now. Call him after you save.`, tone: "warn", ...call });
+    else if (leg.link_issued_at) out.push({ leg: leg.leg, text: `${first} sees it when he opens his ride link. Send him the message after you save.` });
+    else out.push({ leg: leg.leg, text: `${first} has no link yet. A new link shows the new details.` });
+    if (carMoved) out.push({ leg: leg.leg, text: `Check ${first} has this car.`, tone: "warn" });
+    const start = Date.parse(leg.leg === 1 ? plan.next.pickup_at : plan.next.return_at);
+    const hours = plan.next.hours || 2;
+    const clash = (busy[leg.driver_id] || []).some((ride) => !(ride.booking_id === b.id && ride.leg === leg.leg) && Date.parse(ride.starts_at) < start + hours * HOUR_MS && Date.parse(ride.ends_at) > start);
+    if (clash && (plan.changed.includes(leg.leg === 1 ? "pickup_at" : "return_at") || plan.changed.includes("hours"))) out.push({ leg: leg.leg, text: `${first} has another ride at this time.`, tone: "warn" });
+    if (leg.link_issued_at && start > Date.parse(leg.link_issued_at) + LINK_DAYS * DAY_MS) out.push({ leg: leg.leg, text: `${first}'s link may stop before the new time. Make a new link on the day.`, tone: "warn" });
+  }
+  return out;
+}
+
+export function rideWarnings(b, plan, now = Date.now()) {
+  const n = plan.next;
+  const out = [];
+  const live = (leg) => {
+    const found = (b.legs || []).find((item) => item.leg === leg);
+    return !found || found.status !== "completed";
+  };
+  for (const [key, leg, word] of [["pickup_at", 1, "pickup"], ["return_at", 2, "return"]]) {
+    if (!plan.changed.includes(key) || !n[key] || !live(leg)) continue;
+    const at = Date.parse(n[key]);
+    if (at < now) out.push(`The new ${word} time is in the past.`);
+    else if (at < now + SOON_MS) out.push(`The new ${word} is less than 2 hours away.`);
+  }
+  if (plan.added || plan.changed.some((key) => ["from_text", "to_text"].includes(key))) if (n.return_at) out.push(`The return goes from ${String(n.to_text || "").replace(/, USA$/, "")} to ${String(n.from_text || "").replace(/, USA$/, "")}.`);
+  const trip = {
+    trip_type: n.service === "hourly" ? "hour" : "one", passengers: String(n.passengers || 1), hours: String(n.hours || ""), class: n.car_class, vehicle: n.vehicle || CLASS_DEFAULT_VEHICLE[n.car_class] || "",
+    bags: Object.fromEntries(Object.entries(countsOf(n.bags, BAG_SIZES) || {}).map(([k, v]) => [k, String(v)])),
+    seats: Object.fromEntries(Object.entries(countsOf(n.child_seats, CHILD_SEATS) || {}).map(([k, v]) => [k, String(v)])), legs: [],
+  };
+  const fits = ["passengers", "bags", "child_seats", "car_class", "vehicle", "hours"].some((key) => plan.changed.includes(key));
+  if (fits && has(CLASSES, n.car_class)) {
+    const why = classReason(trip, n.car_class);
+    if (why === "seats") out.push(`${n.passengers} passengers may not fit in this car.`);
+    if (why === "too-many-bags") out.push("The bags may not fit in this car.");
+    if (why === "min-hours") out.push(`This car is booked for at least ${minHoursOf(trip.vehicle)} hours.`);
+    if (["child-seats", "adult", "one-adult"].includes(why)) out.push("Check the child seats fit with the passengers.");
+  }
+  return out;
+}
+
+const metaWall = (iso, key) => (iso ? wallOf(iso)[key === "date" ? 0 : 1] : "");
+const mergeParts = (text, saved, key, pattern) => {
+  const parts = new Map((typeof text === "string" && text ? text.split(", ") : []).map((part) => pattern.exec(part)).filter(Boolean).map((m) => [m[1], m[2]]));
+  for (const [end, value] of Object.entries(saved || {})) {
+    if (value && value[key]) parts.set(end, value[key]);
+    else parts.delete(end);
+  }
+  return ENDS.filter((end) => parts.has(end)).map((end) => `${end} ${parts.get(end)}`).join(", ");
+};
+
+function trustedEnds(base, row) {
+  const saved = row.ends && typeof row.ends === "object" ? row.ends : {};
+  const out = {};
+  for (const end of ENDS) {
+    const text = row[`${end}_text`] || "";
+    if (has(saved, end)) out[end] = saved[end] && sealed(end, saved[end], text) ? saved[end] : null;
+    else if (text.trim() !== String(base[`${end}_text`] || "").trim()) out[end] = null;
+  }
+  return out;
+}
+
+export function overlay(session, row) {
+  const base = session && session.metadata && typeof session.metadata === "object" ? session.metadata : {};
+  const ends = trustedEnds(base, row);
+  const data = bookingData(base);
+  const perDog = Object.fromEntries(dogParts(base.dogs).map((dog) => [dog.size, dog.count ? Math.round(dog.cents / dog.count) : 0]));
+  const dogs = countsOf(row.dogs, DOG_SIZES) || {};
+  const other = Boolean(row.passenger_name) && row.passenger_name !== row.rider_name;
+  const view = {
+    ...base,
+    service: row.service || base.service || "",
+    direction: row.direction || "",
+    airport: row.airport || "",
+    class: row.car_class || "",
+    vehicle: row.vehicle || "",
+    hours: row.hours ? String(row.hours) : "",
+    from_text: row.from_text || "",
+    to_text: row.to_text || "",
+    stop1_text: row.stop1_text || "",
+    stop2_text: row.stop2_text || "",
+    zones: mergeParts(base.zones, ends, "zone", /^(from|stop1|stop2|to) ([a-z0-9-]+)$/),
+    places: mergeParts(base.places, Object.fromEntries(Object.entries(ends).filter(([end]) => end === "from" || end === "to")), "place", /^(from|to) (\S+)$/),
+    date: metaWall(row.pickup_at, "date"),
+    time: metaWall(row.pickup_at, "time"),
+    pickup_at: row.pickup_at ? new Date(row.pickup_at).toISOString() : "",
+    return_date: metaWall(row.return_at, "date"),
+    return_time: metaWall(row.return_at, "time"),
+    return_at: row.return_at ? new Date(row.return_at).toISOString() : "",
+    passengers: [String(row.passengers || data.passengers || 1), row.bags].filter(Boolean).join(", "),
+    flight: row.flight || "",
+    return_flight: row.return_at ? row.return_flight || "" : "",
+    meet: row.meet_greet ? "1" : "0",
+    sign_name: row.sign_name || "",
+    seats: row.child_seats || "",
+    dogs: DOG_SIZES.filter((k) => dogs[k] > 0).map((k) => `${dogs[k]} ${k} ${dogs[k] * (perDog[k] || 0)}`).join(", "),
+    rider: other ? "other" : base.rider === "other" ? "me" : base.rider || "",
+    name: row.rider_name || "",
+    email: row.rider_email || "",
+    phone: row.rider_phone || "",
+    passenger_name: other ? row.passenger_name || "" : "",
+    passenger_phone: other ? row.passenger_phone || "" : "",
+    reach: row.contact_by || "",
+    notes: row.notes || "",
+    edited: "1",
+  };
+  const metadata = Object.fromEntries(Object.entries(view).filter(([, value]) => value !== "" && value !== null && value !== undefined).map(([key, value]) => [key, String(value)]));
+  const who = session && session.customer_details && typeof session.customer_details === "object" ? session.customer_details : {};
+  return {
+    ...(session || {}),
+    id: (session && session.id) || row.session || row.stripe_session_id,
+    livemode: session && typeof session.livemode === "boolean" ? session.livemode : row.livemode === true,
+    client_reference_id: (session && session.client_reference_id) || row.ref,
+    metadata: { ref: row.ref || base.ref, ...metadata },
+    customer_details: { ...who, email: row.rider_email || null, name: row.rider_name || who.name || null, phone: row.rider_phone || who.phone || null },
+  };
+}
+
+export const viewLegs = (legs) => legs.map((n) => (n === 2 ? "b" : "a"));
+export const letterId = (bookingId, n) => `changed.${createHash("sha256").update(`${bookingId} changed ${n}`).digest("hex").slice(0, 32)}`;
+
+function endFields(view, end, now) {
+  const data = bookingData(view.metadata);
+  const text = data[`${end}_text`] || "";
+  if (!text) return {};
+  const place = data[`${end}_place`] || "";
+  const zone = data[`${end}_zone`] || "";
+  if (place && localById(place)) return { [`${end}_text`]: text, [`${end}_id`]: place };
+  if (place && zone) {
+    const ticket = signTicket(place, zone, text, now);
+    if (ticket) return { [`${end}_text`]: text, [`${end}_ticket`]: ticket };
+  }
+  return { [`${end}_text`]: text };
+}
+
+export function tripFields(view, now = Date.now(), route = "") {
+  const data = bookingData(view.metadata);
+  const hourly = data.service === "hourly";
+  const tip = Number(data.tip_percent);
+  const tipCents = Number(data.tip_cents);
+  const fields = {
+    trip_type: hourly ? "hour" : "one",
+    ...endFields(view, "from", now),
+    ...(hourly ? {} : { ...endFields(view, "stop1", now), ...endFields(view, "stop2", now), ...endFields(view, "to", now) }),
+    date: data.date || "",
+    time: data.time || "",
+    ...(data.return_date && data.return_time && !hourly ? { return: "1", return_date: data.return_date, return_time: data.return_time, return_flight: data.return_flight || "" } : {}),
+    flight: data.flight || "",
+    passengers: data.passengers || "1",
+    ...Object.fromEntries(BAG_SIZES.map((k) => [`${k}_bags`, data[`${k}_bags`] || ""])),
+    ...Object.fromEntries(CHILD_SEATS.map((k) => [`${k}_seats`, data[`${k}_seats`] || ""])),
+    ...Object.fromEntries(dogParts(data.dogs).map((dog) => [`${dog.size}_dogs`, String(dog.count)])),
+    hours: hourly ? data.hours || "" : "",
+    class: data.class || "",
+    vehicle: data.vehicle || "",
+    sprinter: data.class === "sprinter" ? data.vehicle || "" : "",
+    meet: data.meet === "1" ? "1" : "",
+    tip: TIP_PERCENTS.includes(tip) && (tip > 0 || !(tipCents > 0)) ? String(tip) : tipCents > 0 && tipCents % 100 === 0 ? "custom" : "",
+    tip_amount: !(tip > 0) && tipCents > 0 && tipCents % 100 === 0 ? String(tipCents / 100) : "",
+    action: "pay",
+    route,
+  };
+  return fields;
+}
+
+export async function websitePrice(view, { now = Date.now(), route = "", context = {} } = {}) {
+  try {
+    const fields = tripFields(view, now, route);
+    const input = readInput(fields);
+    const data = bookingData(view.metadata);
+    const book = await loadBook();
+    return await withTables(book, async () => {
+      const trip = await resolveTrip(input, { env: process.env, now, ...context });
+      if (trip.busy) return null;
+      const pickup = Date.parse(view.metadata.pickup_at || "");
+      const check = checkTrip(trip, Number.isFinite(pickup) ? Math.min(now, pickup - 14 * DAY_MS) : now, { paymentsEnabled: true, blackout: [], blackoutBad: false });
+      if (check.kind !== "price" || check.reason) return null;
+      const price = priceTrip(trip);
+      const coded = /^([A-Z0-9]{3,20}) ([1-9][0-9]{0,6})$/.exec(typeof data.discount === "string" ? data.discount : "");
+      const saving = coded ? Math.min(Number(coded[2]), Math.max(0, price.total - CODE_FLOOR_CENTS)) : 0;
+      return {
+        cents: price.total - saving,
+        lines: shownLines(price.lines).map((line) => ({ label: line.label, cents: line.cents })),
+        ...(coded && { code: coded[1], saving }),
+        route: trip.route || route || "",
+      };
+    });
+  } catch {
+    console.error("ride-price", "handler");
+    return null;
+  }
+}
+
+const pending = new Set();
+
+export function later(work, keep = () => {}) {
+  const run = Promise.resolve().then(work).catch(() => console.error("ride-edit", "later")).finally(() => pending.delete(run));
+  pending.add(run);
+  keep(run);
+  return run;
+}
+
+export async function settled() {
+  while (pending.size) await Promise.all([...pending]);
+}
