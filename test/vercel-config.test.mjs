@@ -249,12 +249,12 @@ test(".vercelignore does not exclude api/", () => {
   assert.deepEqual(lines.filter((l) => /^\/?api(\/.*)?$/.test(l)), []);
 });
 
-test("the files in api/ without a leading underscore are exactly book, flight, owner-guide, places, portal, portal-sweep, rates-page, ride-reminders, route, seo-weekly and stripe-webhook", () => {
-  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "owner-guide.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "rates-page.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
+test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, rates-page, ride-reminders, route, seo-weekly and stripe-webhook", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "rates-page.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
 });
 
 test("every api route answers no-store through the /api rule", () => {
-  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders", "/api/portal", "/api/portal-sweep", "/api/owner-guide"]) {
+  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders", "/api/portal", "/api/portal-sweep"]) {
     const values = (config.headers || []).filter((h) => pathToRegexp(h.source).test(path)).flatMap((h) => h.headers.filter((x) => x.key === "Cache-Control").map((x) => x.value));
     assert.deepEqual(values, ["no-store"], path);
   }
@@ -267,20 +267,16 @@ test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New 
     { path: "/api/ride-reminders", schedule: "0 21 * * *" },
     { path: "/api/ride-reminders", schedule: "0 22 * * *" },
     { path: "/api/portal-sweep", schedule: "15 * * * *" },
-    { path: "/api/owner-guide", schedule: "0 5 * * *" },
   ]);
-  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs", "owner-guide.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
+  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
 });
 
-test("the one-time owner guide email has one route, one cron at an hour already past on its send day, its test file and one run-all entry, and the old owner update email is gone", () => {
+test("the one-time owner update email is gone: no route, no cron, no test file and no run-all entry, while the search email and the ride reminders stay", () => {
   assert.equal(existsSync(join(ROOT, "api", "owner-update.mjs")), false);
   assert.equal(existsSync(join(ROOT, "test", "owner-update.test.mjs")), false);
-  assert.equal(existsSync(join(ROOT, "api", "owner-guide.mjs")), true);
-  assert.equal(existsSync(join(ROOT, "test", "owner-guide.test.mjs")), true);
-  assert.deepEqual(config.crons.filter((c) => c.path.includes("owner")), [{ path: "/api/owner-guide", schedule: "0 5 * * *" }]);
+  assert.deepEqual(config.crons.filter((c) => c.path.includes("owner")), []);
   const runAll = readFileSync(join(ROOT, "test", "run-all.mjs"), "utf8");
   assert.ok(!runAll.includes("owner-update"));
-  assert.equal(runAll.split('"owner-guide",').length, 2);
   for (const name of ["seo-weekly", "ride-reminders", "search-fixes", "quotes"]) assert.ok(runAll.includes(`"${name}",`), name);
 });
 
