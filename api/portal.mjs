@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
-  endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_LICENSE,
+  endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE } from "./_rates.mjs";
 import { FACTORY } from "./_book.mjs";
@@ -13,7 +13,7 @@ import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
 import { calendarSettings, moveEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
-import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, overlay, viewLegs, letterId, websitePrice, wallOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, overlay, viewLegs, letterId, websitePrice, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
@@ -47,6 +47,8 @@ const ALL = ["owner", "dispatcher", "driver"];
 const DRIVER_OPS = ["ride", "ride-status"];
 const WAVE_2_OPS = ["link", "driver-signin", "link-state", ...DRIVER_OPS];
 const PICKUP = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const DRIVER_APP = "Dispatch & Booking";
+const TRIP_BASE = TRIP_BASE_NAME && TRIP_BASE_LICENSE ? `${TRIP_BASE_NAME} (${TRIP_BASE_LICENSE})` : "";
 
 class Refusal extends Error {
   constructor(status, code, extra) {
@@ -132,10 +134,10 @@ function origin(request) {
 
 function rideMessage(link, url) {
   const when = PICKUP.format(new Date(link.starts_at));
-  return [`NYC LUX RIDE trip ${link.ref}${link.leg === 2 ? " (return)" : ""}`, `Pickup ${when}`, `Open ${url}`, "The code comes in a separate message.", "The link stops working after Ride Completed."].join("\n");
+  return [`${DRIVER_APP} trip ${link.ref}${link.leg === 2 ? " (return)" : ""}`, `Pickup ${when}`, `Open ${url}`, "The code comes in a separate message.", "The link stops working after Ride Completed."].join("\n");
 }
 
-const codeMessage = (code) => `Code for your NYC LUX RIDE link: ${code}`;
+const codeMessage = (code) => `${DRIVER_APP} code for your ride link: ${code}`;
 const waUrl = (number, message) => (number ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : "");
 
 export function phoneShown(value) {
@@ -671,6 +673,11 @@ const logLines = (code) => (entry) => ({ ...entry, lines: codeLines(entry.kind, 
 
 const keep = (run) => mailSoon(run, 0);
 const priceRelevant = (plan) => plan.added || plan.removed || plan.changed.some((key) => PRICE_KEYS.includes(key));
+const priceShown = (plan) => plan.added || plan.removed || plan.changed.some((key) => PRICE_KEYS.includes(key) && !plan.kept.includes(key));
+const withTerminals = (b) => (b && typeof b === "object" ? { ...b, terminals: terminalsOf(b, true) } : b);
+const bookingView = async (ctx, id) => withTerminals(await user(ctx, "get_booking", { p_id: id }));
+const SWAPPED = { "from-airport": "to-airport", "to-airport": "from-airport" };
+const rideTerminals = (ride) => terminalsOf({ from_text: ride.from, to_text: ride.to, direction: ride.leg === 2 ? SWAPPED[ride.direction] || ride.direction : ride.direction, airport: ride.airport });
 const legOf = (b, n) => (b.legs || []).find((leg) => leg.leg === n) || {};
 const allDone = (b) => (b.legs || []).length > 0 && b.legs.every((leg) => leg.status === "completed");
 
@@ -732,7 +739,7 @@ async function checkEdit(ctx, d) {
   const { b, plan } = await editPlan(ctx, d);
   const owner = roleOf(ctx.claims) === "owner";
   const busy = await busyOf(ctx, b, plan);
-  const prices = pricesOn() && !plan.record && priceRelevant(plan);
+  const prices = pricesOn() && !plan.record && priceShown(plan);
   const website = owner && prices ? await websiteNow(ctx, b, { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) } }, str(d.route, 600)) : null;
   return {
     version: b.edit_version, record: plan.record, legs: plan.legs, removed: plan.removed, added: plan.added, changed: plan.changed,
@@ -744,12 +751,12 @@ async function checkEdit(ctx, d) {
 }
 
 const newPickup = ({ leg, starts }) => (starts ? ` New ${leg === 2 ? "return pickup" : "pickup"} ${PICKUP.format(new Date(starts))}.` : "");
-const tellMessage = (ref, parts) => (parts.length > 1 ? `NYC LUX RIDE trip ${ref} changed, the ride out and the return.${parts.map(newPickup).join("")} Open both ride links to see the new details.`
-  : `NYC LUX RIDE trip ${ref}${parts[0].leg === 2 ? " (return)" : ""} changed.${newPickup(parts[0])} Open your ride link to see the new details.`);
+const tellMessage = (ref, parts) => (parts.length > 1 ? `${DRIVER_APP} trip ${ref} changed, the ride out and the return.${parts.map(newPickup).join("")} Open both ride links to see the new details.`
+  : `${DRIVER_APP} trip ${ref}${parts[0].leg === 2 ? " (return)" : ""} changed.${newPickup(parts[0])} Open your ride link to see the new details.`);
 const mailedAt = (b) => Math.max(0, ...(b.events || []).filter((e) => e.kind === "updated" && e.detail && e.detail.rider === "sent").map((e) => Date.parse(e.at)).filter(Number.isFinite));
 const mailedSoon = (b) => Date.now() - mailedAt(b) < DETAILS_MAIL_GAP_MS;
 const unread = (session, id) => !session && !keyProblem() && Boolean(id);
-const offMessage = (ref) => `NYC LUX RIDE trip ${ref} return ride is cancelled. You are off this ride.`;
+const offMessage = (ref) => `${DRIVER_APP} trip ${ref} return ride is cancelled. You are off this ride.`;
 const removedAt = (b) => {
   const event = (b.events || []).find((e) => e.kind === "updated" && e.detail && e.detail.n === b.edit_version && e.detail.fields);
   const pair = event && event.detail.fields && event.detail.fields.return_at;
@@ -821,8 +828,8 @@ async function saveEdit(ctx, d) {
   });
   if (cancelled && gone.assignment_id && !["completed", "cancelled"].includes(gone.status)) drivers.push(await offDriver(ctx, gone, result.ref));
   later(() => afterEdit(ctx, { b, plan, result, view, session, owner }), keep);
-  const booking = await user(ctx, "get_booking", { p_id: b.id });
-  const check = !owner && pricesOn() && !result.record && priceRelevant(plan);
+  const booking = await bookingView(ctx, b.id);
+  const check = !owner && pricesOn() && !result.record && priceShown(plan);
   let price = null;
   if (owner && pricesOn() && !result.record && d.price && typeof d.price === "object") {
     try {
@@ -864,7 +871,7 @@ async function priceBooking(ctx, id) {
 
 const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b) });
 const priceAnswer = async (ctx, id, extra = {}) => {
-  const booking = await user(ctx, "get_booking", { p_id: id });
+  const booking = await bookingView(ctx, id);
   return { booking, price: booking.money.price, ...extra };
 };
 
@@ -995,7 +1002,7 @@ const OPS = {
     roles: STAFF,
     run: (ctx, d) => user(ctx, "calendar_rides", { p_start: isoDay(d.start), p_days: whole(d.days, 1, 7, 7), p_q: str(d.q, 80), p_status: oneOf(d.status, FILTERS, "any") }),
   },
-  booking: { roles: STAFF, run: (ctx, d) => user(ctx, "get_booking", { p_id: needId(d.id) }) },
+  booking: { roles: STAFF, run: (ctx, d) => bookingView(ctx, needId(d.id)) },
   drivers: { roles: STAFF, run: (ctx, d) => user(ctx, "list_drivers", { p_q: str(d.q, 80), p_all: d.all === true }) },
   driver: { roles: STAFF, run: (ctx, d) => user(ctx, "get_driver", { p_id: needId(d.id) }) },
   "driver-save": {
@@ -1072,7 +1079,7 @@ const OPS = {
     run: async (ctx, d) => {
       if (d.guest !== ctx.claims.sub) throw new Refusal(409, "other-ride");
       const mine = await user(ctx, "my_ride");
-      return mine && mine.state === "live" && TRIP_BASE_LICENSE ? { ...mine, ride: { ...mine.ride, base: TRIP_BASE_LICENSE } } : mine;
+      return mine && mine.state === "live" ? { ...mine, ride: { ...mine.ride, ...(TRIP_BASE && { base: TRIP_BASE }), terminals: rideTerminals(mine.ride) } } : mine;
     },
   },
   "ride-status": {

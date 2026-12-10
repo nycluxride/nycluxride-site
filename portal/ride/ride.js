@@ -3,8 +3,8 @@
 
 const TZ = "America/New_York";
 const SVG = "http://www.w3.org/2000/svg";
-const DISPATCH = "+16467750556";
-const DISPATCH_TEXT = "(646) 775-0556";
+const APP_NAME = "Dispatch & Booking";
+const DISPATCH_PHONE = "";
 const GUEST = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
@@ -17,6 +17,7 @@ const ACTIONS = [
 const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Passenger onboard", completed: "Ride completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
+const AIRLINES = { aal: "aa", aar: "oz", aca: "ac", aea: "ux", afr: "af", aic: "ai", amx: "am", ana: "nh", anz: "nz", arg: "ar", asa: "as", aua: "os", ava: "av", baw: "ba", bel: "sn", bwa: "bw", cal: "ci", cay: "kx", cca: "ca", ces: "mu", cmp: "cm", cpa: "cx", csn: "cz", dal: "dl", dlh: "lh", ein: "ei", ely: "ly", etd: "ey", eth: "et", eva: "br", fbu: "bf", fft: "f9", fin: "ay", hal: "ha", ibe: "ib", ice: "fi", ity: "az", jal: "jl", jbu: "b6", kac: "ku", kal: "ke", klm: "kl", kqa: "kq", lan: "la", lot: "lo", msr: "ms", nks: "nk", pal: "pr", poe: "pd", qfa: "qf", qtr: "qr", ram: "at", rja: "rj", sas: "sk", sia: "sq", sva: "sv", swa: "wn", swr: "lx", tap: "tp", thy: "tk", uae: "ek", ual: "ua", vir: "vs", voi: "y4", wja: "ws" };
 const PASSENGER_MESSAGE = "This is your chauffeur for NYC LUX RIDE. I'm on my way.";
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const SHEET_MS = 3600000;
@@ -34,7 +35,7 @@ const fmt = {
   time: new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
   day: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
   key: new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }),
-  full: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", year: "numeric" }),
+  stamp: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "2-digit", day: "2-digit", year: "2-digit", hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
@@ -53,6 +54,12 @@ const place = (value) => String(value || "").replace(/, USA$/, "");
 const time = (value) => fmt.time.format(new Date(value));
 const dayKey = (value) => fmt.key.format(new Date(value));
 const firstName = (value) => String(value || "").trim().split(/\s+/)[0] || "";
+const terminalText = (terminals, end) => {
+  const found = terminals && terminals[end];
+  return found ? (found.terminal ? `${AIRPORTS[found.airport]} Terminal ${found.terminal}` : "Terminal not set") : "";
+};
+const flightCode = (flight) => String(flight).replace(/[\s-]+/g, "").toLowerCase().replace(/^([a-z]\d|\d[a-z]|[a-z]{2,3})0+(?=\d)/, "$1").replace(/^[a-z]{3}(?=\d)/, (airline) => AIRLINES[airline] || airline);
+const flightLink = (flight) => `https://www.flightradar24.com/data/flights/${encodeURIComponent(flightCode(flight))}`;
 const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "NL";
 
 const shiftKey = (key, days) => {
@@ -89,6 +96,13 @@ function e164(value) {
   return d.length === 10 ? `+1${d}` : `+${d}`;
 }
 
+function waybillTime(value) {
+  const part = Object.fromEntries(fmt.stamp.formatToParts(new Date(value)).map(({ type, value: text }) => [type, text]));
+  return `${part.month}/${part.day}/${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
+}
+
+const dispatchHref = () => `tel:${e164(DISPATCH_PHONE)}`;
+const dispatchLink = () => h("a", { class: "rd-link", href: dispatchHref() }, phoneText(e164(DISPATCH_PHONE)));
 const smsHref = (phone, text) => `sms:${e164(phone)}?&body=${encodeURIComponent(text)}`;
 const waHref = (phone, text) => `https://wa.me/${digits(e164(phone))}?text=${encodeURIComponent(text)}`;
 const hoursText = (n) => `${n} ${Number(n) === 1 ? "hour" : "hours"}`;
@@ -216,9 +230,9 @@ function watchLive() {
 
 function brand() {
   return h("span", { class: "rd-brand" },
-    h("img", { class: "rd-brand__mark", src: "/fleet/logo-96.webp", width: "40", height: "40", alt: "" }),
+    h("span", { class: "rd-brand__mark", "aria-hidden": "true" }, icon("chauffeur")),
     h("span", { class: "rd-brand__word" },
-      h("span", { class: "rd-brand__name" }, "NYC ", h("span", {}, "LUX"), " RIDE"),
+      h("span", { class: "rd-brand__name" }, APP_NAME),
       h("span", { class: "rd-brand__tag" }, "Driver")));
 }
 
@@ -297,8 +311,8 @@ function show(view, node) {
 }
 
 function dispatchLine() {
-  return h("p", { class: "rd-gate__foot" }, icon("phone"),
-    h("span", {}, "Dispatch ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT)));
+  if (!DISPATCH_PHONE) return null;
+  return h("p", { class: "rd-gate__foot" }, icon("phone"), h("span", {}, "Dispatch ", dispatchLink()));
 }
 
 function gate(view, kids, extra = "") {
@@ -325,7 +339,7 @@ function notice(kind) {
     h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" ? "shield" : "clock")),
     h("h1", { tabindex: "-1" }, title),
     h("p", { class: "rd-muted rd-gap" }, text),
-    h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: `tel:${DISPATCH}` }, icon("phone"), "Call dispatch"),
+    DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
   ], "rd-gate__card--notice"));
   app.querySelector("h1").focus();
 }
@@ -578,8 +592,6 @@ function fullView({ label, className, body, opener = null, onClose = null }) {
   return viewShut;
 }
 
-const passengersText = (n) => (n ? `${n} ${Number(n) === 1 ? "passenger" : "passengers"}` : "");
-
 function changedOf(ride) {
   const changes = ride && ride.changes && Array.isArray(ride.changes.fields) ? ride.changes : null;
   if (!changes) return null;
@@ -619,46 +631,51 @@ function sheetOf(ride, timeline, completed = "") {
     ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, hourly: ride.service === "hourly", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
     passenger: ride.passenger || ride.rider || "", passengers: ride.passengers, driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "",
     service: serviceText(ride), arrived: stamp("arrived"), onboard: stamp("onboard"), completed, flight: ride.flight, bags: ride.bags, child_seats: ride.child_seats,
-    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")),
+    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
   };
 }
 
 let tripOpen = null;
 
 function showTrip(trip, opener = null) {
-  const row = (label, value, { key = false, wide = false } = {}) => (value === null || value === undefined || value === "" ? null
-    : h("div", { class: `rd-ts__row${wide ? " rd-ts__row--wide" : ""}` }, h("dt", { class: "rd-ts__label" }, label), h("dd", { class: `rd-ts__value${key ? " rd-ts__value--key" : ""}` }, value)));
+  const row = (label, value, { key = false, wide = false, end = "" } = {}) => {
+    if (value === null || value === undefined || value === "") return null;
+    const terminal = terminalText(trip.terminals, end);
+    return h("div", { class: `rd-ts__row${wide ? " rd-ts__row--wide" : ""}` }, h("dt", { class: "rd-ts__label" }, label), h("dd", { class: `rd-ts__value${key ? " rd-ts__value--key" : ""}` }, value),
+      terminal ? h("dd", { class: "rd-ts__value rd-ts__term" }, terminal) : null);
+  };
+  const box = (title, ...rows) => (rows.some(Boolean) ? h("section", { class: "rd-ts-box" }, h("h3", { class: "rd-ts-box__title" }, title), h("dl", { class: "rd-ts" }, rows)) : null);
   const done = trip.completed === "dispatch" ? "Marked by dispatch" : trip.completed ? time(trip.completed) : "";
   const body = h("div", { class: "rd-ts-page" },
     h("header", { class: "rd-ts-head" },
-      h("span", { class: "rd-ts-head__brand" }, h("img", { class: "rd-ts-head__mark", src: "/fleet/logo-96.webp", width: "48", height: "48", alt: "" }), "NYC LUX RIDE"),
       h("h2", { class: "rd-ts-head__title", tabindex: "-1", "data-autofocus": true }, "Trip sheet"),
+      trip.base ? h("h3", { class: "rd-ts-head__base" }, trip.base) : null,
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
       trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(new Date(trip.changed))}, ${time(trip.changed)}`) : null),
-    h("dl", { class: "rd-ts" },
-      row("Booking number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true, wide: true }),
+    box("Trip",
+      row("Trip number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true }),
+      row("Time", waybillTime(trip.starts_at)),
+      row("Passenger name", trip.passenger),
+      row("Via", trip.base),
+      row("From", place(trip.from), { wide: true, end: "from" }),
+      row("Stop 1", place(trip.stop1), { wide: true }),
+      row("Stop 2", place(trip.stop2), { wide: true }),
+      row("To", place(trip.to) || "As directed", { wide: true, end: trip.to ? "to" : "" })),
+    box("Driver",
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
       row("Plate", trip.plate || "Not saved", { key: Boolean(trip.plate) }),
-      row("Car", trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle),
-      row("Date", fmt.full.format(new Date(trip.starts_at))),
-      row(trip.hourly ? "Start time" : "Pickup time", time(trip.starts_at)),
-      row("Pickup", place(trip.from), { wide: true }),
-      row("Stop 1", place(trip.stop1), { wide: true }),
-      row("Stop 2", place(trip.stop2), { wide: true }),
-      row("Drop-off", place(trip.to) || "As directed", { wide: true }),
-      row("Passenger", [trip.passenger, passengersText(trip.passengers)].filter(Boolean).join(", "), { wide: true }),
+      row("Car", trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle)),
+    box("Details",
       row("Service", trip.service),
       row("On location", trip.arrived ? time(trip.arrived) : ""),
       row("Passenger onboard", trip.onboard ? time(trip.onboard) : ""),
       row("Ride completed", done),
+      row("Passengers", trip.passengers ? String(trip.passengers) : ""),
       row("Flight", trip.flight),
       row("Bags", trip.bags),
       row("Child seats", trip.child_seats),
-      row("Pets", trip.dogs),
-      h("div", { class: "rd-ts__row rd-ts__row--wide" }, h("dt", { class: "rd-ts__label" }, "Dispatch"),
-        h("dd", { class: "rd-ts__value" }, "NYC LUX RIDE, ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT))),
-      row("Base license", trip.base, { key: true })));
+      row("Pets", trip.dogs)));
   tripOpen = fullView({ label: "Trip sheet", className: "rd-sheet--trip", body, opener, onClose: () => {
     tripOpen = null;
   } });
@@ -680,7 +697,6 @@ function showSign(name, opener = null) {
   const art = svgEl("svg", { class: "rd-sign__fit", role: "img", "aria-label": name, preserveAspectRatio: "xMidYMid meet", focusable: "false" });
   art.append(group);
   const sign = h("div", { class: "rd-sign" },
-    h("div", { class: "rd-sign__top" }, h("img", { class: "rd-sign__mark", src: "/fleet/logo-96.webp", width: "56", height: "56", alt: "" }), h("p", { class: "rd-sign__brand" }, "NYC LUX RIDE")),
     art,
     h("p", { class: "rd-sign__hint" }, "Turn the phone sideways for bigger letters."));
   const options = signLines(name);
@@ -906,15 +922,20 @@ function hero(ride) {
     progress(ride));
 }
 
+function terminalLine(ride, end) {
+  const text = terminalText(ride.terminals, end);
+  return text ? h("b", { class: `rd-route__term${ride.terminals[end].terminal ? "" : " is-unset"}` }, text) : null;
+}
+
 function routeCard(ride) {
   const go = directions(ride);
   const stops = [ride.stop1, ride.stop2].filter(Boolean);
   return h("section", { class: "rd-card", "aria-labelledby": "route-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "route-title" }, "Route")),
     h("ol", { class: "rd-route" },
-      h("li", { class: "rd-route__start" }, h("small", {}, "Pickup", changedTag(ride, "pickup")), h("span", {}, place(ride.from))),
+      h("li", { class: "rd-route__start" }, h("small", {}, "Pickup", changedTag(ride, "pickup")), h("span", {}, place(ride.from)), terminalLine(ride, "from")),
       stops.map((stop, i) => h("li", { class: "rd-route__stop" }, h("small", {}, `Stop ${i + 1}`, changedTag(ride, "stops")), h("span", {}, place(stop)))),
-      ride.to ? h("li", { class: "rd-route__end" }, h("small", {}, "Drop-off", changedTag(ride, "dropoff")), h("span", {}, place(ride.to))) : null),
+      ride.to ? h("li", { class: "rd-route__end" }, h("small", {}, "Drop-off", changedTag(ride, "dropoff")), h("span", {}, place(ride.to)), terminalLine(ride, "to")) : null),
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: go.href, target: "_blank", rel: "noopener noreferrer", "data-directions": "" }, icon("nav"), go.label));
 }
 
@@ -936,7 +957,6 @@ function messageCard(ride) {
   return h("section", { class: "rd-card rd-msg", "aria-labelledby": "msg-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "msg-title" }, "Message passenger")),
     h("p", { class: "rd-msg__to" }, `To ${name}, ${phoneText(phone)}`),
-    h("p", { class: "rd-msg__text" }, `"${PASSENGER_MESSAGE}"`),
     h("div", { class: "rd-contact" },
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: smsHref(phone, PASSENGER_MESSAGE), "aria-label": `Text the message to ${name}`, "data-message": "text" }, icon("chat"), "Text"),
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: waHref(phone, PASSENGER_MESSAGE), target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp the message to ${name}`, "data-message": "whatsapp" }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")));
@@ -976,7 +996,7 @@ function detailsCard(ride) {
   const flight = ride.flight ? String(ride.flight).replace(/\s+/g, "").toUpperCase() : "";
   return h("section", { class: "rd-card", "aria-labelledby": "trip-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "trip-title" }, "Trip details"),
-      flight ? h("a", { class: "rd-link rd-small", href: `https://www.flightaware.com/live/flight/${encodeURIComponent(flight)}`, target: "_blank", rel: "noopener noreferrer" }, "Track flight") : null),
+      flight ? h("a", { class: "rd-link rd-small", href: flightLink(flight), target: "_blank", rel: "noopener noreferrer" }, "Track flight") : null),
     facts.length ? h("dl", { class: "rd-facts" }, facts.map(([label, value, part]) => h("div", {}, h("dt", {}, label, changedTag(ride, part)), h("dd", {}, String(value))))) : null,
     ride.notes ? h("p", { class: "rd-note" }, h("b", {}, "Notes. "), changedTag(ride, "notes"), ride.notes) : null);
 }
@@ -1030,7 +1050,7 @@ function draw() {
     goButtons(ride),
     h("footer", { class: "rd-foot" },
       h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.${Date.parse(ride.ends_at) - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
-      h("p", {}, icon("phone"), h("span", {}, "Dispatch ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT)))));
+      DISPATCH_PHONE ? h("p", {}, icon("phone"), h("span", {}, "Dispatch ", dispatchLink())) : null));
   const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
   const old = document.querySelector(".rd-bar");
   if (shown) {

@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, TIP_PERCENTS } from "./_rates.mjs";
 import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
-import { classifyText, localById, norm, AIRPORT_ZONES } from "./_places.mjs";
+import { classifyText, localById, norm, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
 import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
 import { withTables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
@@ -127,12 +127,24 @@ function zoneOf(b, end, saved) {
   return text ? classifyText(text).zone : "";
 }
 
-export function placeOf(value, current, now = Date.now()) {
+const terminalOnly = (text, current) => Boolean(current) && norm(text) !== norm(current) && terminalFree(text) === terminalFree(current) && (terminalOf(text) || terminalOf(current)) !== "";
+
+export function terminalsOf(b, open = false) {
+  const out = {};
+  for (const end of ["from", "to"]) {
+    const zone = b[`${end}_text`] ? zoneOf(b, end, (b.ends && typeof b.ends === "object" && b.ends) || {}) : "";
+    if (Object.hasOwn(TERMINALS, zone)) out[end] = { airport: zone, terminal: terminalOf(b[`${end}_text`]), ...(open && { open: [...TERMINALS[zone]] }) };
+  }
+  return out;
+}
+
+export function placeOf(value, current, now = Date.now(), zone = "") {
   if (value === null) return { text: null };
   if (!value || typeof value !== "object") throw bad();
   const text = clean(value.text, PLACE_MAX);
   if (!text) return { text: null };
   if (Array.from(text).length < PLACE_MIN || Array.from(text).length > PLACE_MAX) throw bad("place-pick");
+  if (Object.hasOwn(TERMINALS, zone) && terminalOnly(text, current) && !(typeof value.ticket === "string" && value.ticket)) return { text, kept: true };
   if (typeof value.ticket === "string" && value.ticket) {
     const ticket = verifyTicket(value.ticket, text, now);
     if (!ticket || ticket.expired) throw bad("place-pick");
@@ -154,6 +166,7 @@ export function planEdit(b, input, now = Date.now()) {
   const next = { ...b };
   const ends = {};
   const placed = {};
+  const kept = [];
   if (has(f, "date") || has(f, "time")) {
     const [day, clock] = wallOf(b.pickup_at);
     const date = has(f, "date") ? clean(f.date, 10) : day;
@@ -181,13 +194,19 @@ export function planEdit(b, input, now = Date.now()) {
     if (hourly && (end === "stop1" || end === "stop2")) throw bad();
     let found;
     try {
-      found = placeOf(f[end], b[`${end}_text`], now);
+      found = placeOf(f[end], b[`${end}_text`], now, b[`${end}_text`] ? zoneOf(b, end, b.ends || {}) : "");
     } catch (error) {
       throw error.code === "place-pick" ? bad("place-pick", { field: end }) : error;
     }
     if (!found.text && end === "from") throw bad("place-pick");
     if (!found.text && end === "to" && !hourly) throw bad("place-pick");
     next[`${end}_text`] = end === "from" || end === "to" ? found.text || "" : found.text;
+    if (found.kept) {
+      kept.push(`${end}_text`);
+      const saved = b.ends && b.ends[end];
+      if (saved && sealed(end, saved, b[`${end}_text`])) ends[end] = { ...saved, seal: sealOf(end, saved.place, saved.zone, found.text) };
+      continue;
+    }
     placed[end] = true;
     if (found.end) ends[end] = { ...found.end, seal: sealOf(end, found.end.place, found.end.zone, found.text) };
     else if (!found.text) ends[end] = null;
@@ -272,7 +291,7 @@ export function planEdit(b, input, now = Date.now()) {
   const leg = (n) => (b.legs || []).find((item) => item.leg === n) || {};
   const record = legs.every((n) => leg(n).status === "completed");
   const changedEnds = Object.keys(ends).length ? ends : null;
-  return { fields, ends: changedEnds, changed, legs, record, next, removed: Boolean(b.return_at) && !next.return_at, added: !b.return_at && Boolean(next.return_at) };
+  return { fields, ends: changedEnds, changed, kept: kept.filter((key) => changed.includes(key)), legs, record, next, removed: Boolean(b.return_at) && !next.return_at, added: !b.return_at && Boolean(next.return_at) };
 }
 
 function flightOf(value) {
@@ -396,7 +415,7 @@ function trustedEnds(base, row) {
   for (const end of ENDS) {
     const text = row[`${end}_text`] || "";
     if (has(saved, end)) out[end] = saved[end] && sealed(end, saved[end], text) ? saved[end] : null;
-    else if (text.trim() !== String(base[`${end}_text`] || "").trim()) out[end] = null;
+    else if (text.trim() !== String(base[`${end}_text`] || "").trim() && !terminalOnly(text, String(base[`${end}_text`] || ""))) out[end] = null;
   }
   return out;
 }

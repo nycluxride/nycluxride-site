@@ -160,6 +160,45 @@ export function localById(id) {
   return (typeof id === "string" && BY_ID.get(id)) || null;
 }
 
+export const TERMINALS = Object.freeze({ jfk: Object.freeze(["1", "4", "5", "6", "8"]), lga: Object.freeze(["B", "C"]), ewr: Object.freeze(["A", "B", "C"]) });
+const TERMINAL_NAMES = { jfk: "123456789", lga: "ABCD", ewr: "ABC" };
+const TERMINAL_TEXT = /\bterminal\s*([1-9]|[a-e])\b|\bt([1-9])\b/i;
+const TERMINAL_WORDS = / (?:terminal ?([1-9a-e])|t([1-9]))(?= |$)/;
+
+export function terminalOf(text) {
+  const hit = TERMINAL_WORDS.exec(` ${norm(text)}`);
+  return hit ? (hit[1] || hit[2]).toUpperCase() : "";
+}
+
+export function withTerminal(text, terminal) {
+  const value = String(text ?? "").trim();
+  const hit = TERMINAL_TEXT.exec(value);
+  if (!hit) return terminal ? `${value}, Terminal ${terminal}` : value;
+  const before = value.slice(0, hit.index);
+  const after = value.slice(hit.index + hit[0].length);
+  if (terminal) return `${before}Terminal ${terminal}${after}`;
+  return /,\s*$/.test(before) ? before.replace(/,\s*$/, "") + after : before ? before.replace(/\s+$/, "") + after : after.replace(/^[\s,]+/, "");
+}
+
+export const terminalFree = (text) => ` ${norm(text)}`.replace(TERMINAL_WORDS, "").trim();
+
+export const terminalPlace = (row, text) => Boolean(row) && Object.hasOwn(TERMINALS, row.zone) && [row.label, ...row.aliases].some((name) => terminalFree(name) === terminalFree(text));
+
+export function terminalVariants(text, zone) {
+  if (!Object.hasOwn(TERMINAL_NAMES, zone)) return [];
+  const words = norm(text).split(" ").filter(Boolean);
+  const at = words.findIndex((word, i) => (word === "terminal" && /^[1-9a-e]$/.test(words[i + 1] || "")) || /^(?:terminal[1-9a-e]|t[1-9])$/.test(word));
+  const width = at < 0 ? 0 : words[at] === "terminal" ? 2 : 1;
+  const bare = at < 0 ? words : [...words.slice(0, at), ...words.slice(at + width)];
+  const phrases = [...TERMINAL_NAMES[zone].toLowerCase()].flatMap((name) => [["terminal", name], ...(/\d/.test(name) ? [[`t${name}`]] : [])]);
+  const out = new Set([bare.join(" ")]);
+  for (const phrase of phrases) {
+    if (at >= 0) out.add([...words.slice(0, at), ...phrase, ...words.slice(at + width)].join(" "));
+    for (let i = 0; i <= bare.length; i++) out.add([...bare.slice(0, i), ...phrase, ...bare.slice(i)].join(" "));
+  }
+  return [...out];
+}
+
 export function zipBorough(zip) {
   const code = String(zip ?? "");
   if (!/^\d{5}$/.test(code) || code === "11430" || code === "11371") return "";

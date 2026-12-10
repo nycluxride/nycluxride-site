@@ -18,6 +18,7 @@ const STATUS = {
 const STEP_LABEL = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Onboard", completed: "Completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
+const AIRLINES = { aal: "aa", aar: "oz", aca: "ac", aea: "ux", afr: "af", aic: "ai", amx: "am", ana: "nh", anz: "nz", arg: "ar", asa: "as", aua: "os", ava: "av", baw: "ba", bel: "sn", bwa: "bw", cal: "ci", cay: "kx", cca: "ca", ces: "mu", cmp: "cm", cpa: "cx", csn: "cz", dal: "dl", dlh: "lh", ein: "ei", ely: "ly", etd: "ey", eth: "et", eva: "br", fbu: "bf", fft: "f9", fin: "ay", hal: "ha", ibe: "ib", ice: "fi", ity: "az", jal: "jl", jbu: "b6", kac: "ku", kal: "ke", klm: "kl", kqa: "kq", lan: "la", lot: "lo", msr: "ms", nks: "nk", pal: "pr", poe: "pd", qfa: "qf", qtr: "qr", ram: "at", rja: "rj", sas: "sk", sia: "sq", sva: "sv", swa: "wn", swr: "lx", tap: "tp", thy: "tk", uae: "ek", ual: "ua", vir: "vs", voi: "y4", wja: "ws" };
 const CONTACT = { whatsapp: "WhatsApp", text: "Text", call: "Call", email: "Email", phone: "Phone" };
 const ENDED = {
   completed: "Driver link closed after Ride Completed",
@@ -162,6 +163,33 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "NL";
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
 const place = (value) => String(value || "").replace(/, USA$/, "");
+const TERMINAL_TEXT = /\bterminal\s*([1-9]|[a-e])\b|\bt([1-9])\b/i;
+const TERMINAL_WORDS = / (?:terminal ?([1-9a-e])|t([1-9]))(?= |$)/;
+const placeKey = (text) => String(text || "").normalize("NFKC").toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9' ]/g, " ").replace(/ +/g, " ").trim();
+const terminalOf = (text) => {
+  const hit = TERMINAL_WORDS.exec(` ${placeKey(text)}`);
+  return hit ? (hit[1] || hit[2]).toUpperCase() : "";
+};
+const terminalFree = (text) => ` ${placeKey(text)}`.replace(TERMINAL_WORDS, "").trim();
+function withTerminal(text, terminal) {
+  const value = String(text || "").trim();
+  const hit = TERMINAL_TEXT.exec(value);
+  if (!hit) return terminal ? `${value}, Terminal ${terminal}` : value;
+  const before = value.slice(0, hit.index);
+  const after = value.slice(hit.index + hit[0].length);
+  if (terminal) return `${before}Terminal ${terminal}${after}`;
+  return /,\s*$/.test(before) ? before.replace(/,\s*$/, "") + after : before ? before.replace(/\s+$/, "") + after : after.replace(/^[\s,]+/, "");
+}
+const terminalText = (b, end) => {
+  const found = b.terminals && b.terminals[end];
+  return found ? (found.terminal ? `${AIRPORTS[found.airport]} Terminal ${found.terminal}` : "Terminal not set") : "";
+};
+function terminalLine(b, end) {
+  const text = terminalText(b, end);
+  return text ? h("b", { class: `route__term${b.terminals[end].terminal ? "" : " is-unset"}` }, text) : null;
+}
+const flightCode = (flight) => String(flight).replace(/[\s-]+/g, "").toLowerCase().replace(/^([a-z]\d|\d[a-z]|[a-z]{2,3})0+(?=\d)/, "$1").replace(/^[a-z]{3}(?=\d)/, (airline) => AIRLINES[airline] || airline);
+const flightLink = (flight) => `https://www.flightradar24.com/data/flights/${encodeURIComponent(flightCode(flight))}`;
 const phoneText = (value) => {
   const d = digits(value);
   if (!d) return "";
@@ -3859,6 +3887,27 @@ async function editView(ctx, { id }) {
   const stop1 = hourly ? null : placeField({ id: "e-stop1", label: "Stop 1", value: b.stop1_text, optional: true, onChange: changed });
   const stop2 = hourly ? null : placeField({ id: "e-stop2", label: "Stop 2", value: b.stop2_text, optional: true, onChange: changed });
   const to = placeField({ id: "e-to", label: "Drop-off", value: b.to_text, optional: hourly, onChange: changed });
+  const terminalPick = (end, field, label) => {
+    const info = b.terminals && b.terminals[end];
+    if (!info || !field) return null;
+    const saved = b[`${end}_text`] || "";
+    const choices = info.terminal && !info.open.includes(info.terminal) ? [...info.open, info.terminal] : info.open;
+    const select = h("select", { class: "select", id: `e-${end}-term` }, h("option", { value: "" }, "Not sure yet"), choices.map((t) => h("option", { value: t }, `Terminal ${t}`)));
+    const el = editField(label, select);
+    const pick = () => {
+      field.input.value = withTerminal(field.input.value, select.value);
+      changed();
+    };
+    select.addEventListener("input", pick);
+    select.addEventListener("change", pick);
+    const show = () => {
+      el.hidden = terminalFree(field.input.value) !== terminalFree(saved);
+      if (!el.hidden) select.value = terminalOf(field.input.value);
+    };
+    show();
+    return { el, show };
+  };
+  const terminalPicks = [terminalPick("from", from, `${hourly ? "Start" : "Pickup"} terminal`), terminalPick("to", to, "Drop-off terminal")];
   const hadReturn = Boolean(b.return_at);
   let returning = hadReturn;
   const leg2 = b.legs.find((leg) => leg.leg === 2) || {};
@@ -3939,6 +3988,7 @@ async function editView(ctx, { id }) {
   };
   const MARKS = { date: "e-date", time: "e-time", flight: "e-flight", from: "e-from", stop1: "e-stop1", stop2: "e-stop2", to: "e-to", return_date: "e-rdate", return_time: "e-rtime", return_flight: "e-rflight", hours: "e-hours", class: "e-class", vehicle: "e-vehicle", passengers: "e-pax", meet: "e-meet", sign_name: "e-sign", notes: "e-notes", rider_name: "e-rname", rider_phone: "e-rphone", rider_email: "e-remail", contact_by: "e-contact", passenger_name: "e-pname", passenger_phone: "e-pphone" };
   function sync() {
+    for (const pick of terminalPicks) if (pick) pick.show();
     const f = collect();
     for (const [key, target] of Object.entries(MARKS)) {
       const field = main.querySelector(`[data-field="${target}"]`);
@@ -4046,7 +4096,7 @@ async function editView(ctx, { id }) {
   done ? h("p", { class: "notice notice--info" }, icon("alert"), h("span", {}, "This ride is done. Changes fix the record only. Nobody gets a message and no money moves.")) : null,
   live.map((leg) => h("p", { class: "notice notice--warn" }, icon("alert"), h("span", {}, `${firstName(leg.driver)} is on this ride now. Call him after you save.`), leg.driver_phone ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${leg.driver_phone}` }, icon("phone"), "Call") : null)),
   editCard("When", editField(hourly ? "Start date" : "Pickup date", date), editField(hourly ? "Start time" : "Pickup time", clockIn), editField("Flight", flight, { hint: "Optional. Like DL 401." }), hourly ? editField("Hours", hours) : null),
-  editCard("Where", from.el, stop1 ? stop1.el : null, stop2 ? stop2.el : null, to.el),
+  editCard("Where", from.el, terminalPicks[0] ? terminalPicks[0].el : null, stop1 ? stop1.el : null, stop2 ? stop2.el : null, to.el, terminalPicks[1] ? terminalPicks[1].el : null),
   hourly ? null : editCard("Return", h("div", { class: "wide btn-row" }, toggleReturn), returnNote, returnFields),
   editCard("Car", editField("Car", cls), vehicleField),
   editCard("Passengers and bags", editField("Passengers", passengers), h("div", { class: "wide" }), textNote(b.bags, bags), countsGroup("b", BAG_SIZES, bags, 14), textNote(b.child_seats, seats), countsGroup("s", SEAT_KINDS, seats, 60), textNote(b.dogs, dogs), countsGroup("d", DOG_SIZES, dogs, 3)),
@@ -4539,9 +4589,11 @@ function detailBody(b, drivers, refresh) {
   const riderPhone = b.passenger_phone || b.rider_phone;
   const stops = [b.stop1_text, b.stop2_text].filter(Boolean);
   const routeList = h("ol", { class: "route" },
-    h("li", {}, h("small", {}, b.service === "hourly" ? "Start" : "Pickup"), place(b.from_text) || "To be confirmed"),
+    h("li", {}, h("small", {}, b.service === "hourly" ? "Start" : "Pickup"), place(b.from_text) || "To be confirmed", terminalLine(b, "from")),
     stops.map((stop, i) => h("li", { class: "route__stop" }, h("small", {}, `Stop ${i + 1}`), place(stop))),
-    b.service === "hourly" && !b.to_text ? null : h("li", {}, h("small", {}, "Drop-off"), place(b.to_text) || "As directed"));
+    b.service === "hourly" && !b.to_text ? null : h("li", {}, h("small", {}, "Drop-off"), place(b.to_text) || "As directed", terminalLine(b, "to")));
+  const track = (label, flight) => h("a", { class: "btn btn--quiet btn--sm", href: flightLink(flight), target: "_blank", rel: "noopener noreferrer" }, icon("plane-arrive"), label);
+  const tracks = [b.flight ? track("Track flight", b.flight) : null, b.return_at && b.return_flight ? track("Track return flight", b.return_flight) : null].filter(Boolean);
   const contactBy = CONTACT[b.contact_by] || b.contact_by;
   return [
     h("a", { class: "back", href: session.list }, icon("chevron"), "Bookings"),
@@ -4571,7 +4623,7 @@ function detailBody(b, drivers, refresh) {
             h("div", { class: "contact" }, contactButtons(riderPhone, riderPhone),
               b.rider_email ? h("a", { class: "btn btn--ghost btn--sm", href: `mailto:${b.rider_email}` }, icon("mail"), "Email") : null))),
         h("section", { class: "card", "aria-labelledby": "h-trip", "data-key": "trip" },
-          h("div", { class: "card__head" }, h("h2", { id: "h-trip" }, "Trip details")),
+          h("div", { class: "card__head" }, h("h2", { id: "h-trip" }, "Trip details"), tracks.length ? h("div", { class: "card__links" }, tracks) : null),
           h("div", { class: "card__pad stack stack--tight" },
             facts([
               ["Passengers", b.passengers], ["Bags", b.bags], ["Child seats", b.child_seats], ["Pets", b.dogs], ["Flight", b.flight],

@@ -69,7 +69,7 @@ import {
   CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
 import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY, SPRINTER_NOTES } from "./_copy.mjs";
-import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
+import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
 import { googleOn, placeDetails, computeRoute, geocodePlace, geocodeAddress, spot } from "./_google.mjs";
@@ -404,11 +404,17 @@ async function locateEnd(end, context, now) {
   return result.location;
 }
 
+function terminalTicket(ticket, text, now) {
+  const open = verifyTicket(ticket, null, now);
+  const label = open ? terminalVariants(text, open.zone).find((name) => verifyTicket(ticket, name, now)) : undefined;
+  return label === undefined ? null : verifyTicket(ticket, label, now);
+}
+
 export async function resolveEnd(end, trip, context = {}) {
   const text = trip[`${end}_text`] || "";
   if (!text) return null;
   const now = context.now === undefined ? Date.now() : Number(context.now);
-  const ticket = trip[`${end}_ticket`] ? verifyTicket(trip[`${end}_ticket`], text, now) : null;
+  const ticket = trip[`${end}_ticket`] ? verifyTicket(trip[`${end}_ticket`], text, now) || terminalTicket(trip[`${end}_ticket`], text, now) : null;
   if (ticket && !ticket.expired) return { text, zone: ticket.zone, place: ticket.id, id: "", ...regionOf(endRegion(ticket.zone, ticket.region, text)), ...marks(ticket) };
   const lost = () => ({ text, zone: "unknown", place: "", id: "", ...marks(ticket) });
   if (ticket && googleOn()) {
@@ -433,6 +439,7 @@ export async function resolveEnd(end, trip, context = {}) {
   if (ticket) return lost();
   const row = localById(trip[`${end}_id`]);
   if (row && norm(row.label) === norm(text)) return { text, zone: row.zone, place: row.id, id: row.id, ...regionOf(endRegion(row.zone, "", row.addr)) };
+  if (terminalPlace(row, text)) return { text, zone: row.zone, place: row.id, id: row.id, ...regionOf(endRegion(row.zone, "", row.addr)), ...(areaText(text) && { area: true }) };
   const { zone, id } = classifyText(text);
   return { text, zone, place: id, id, ...regionOf(endRegion(zone, "", id ? localById(id).addr : text)), ...(areaText(text) && { area: true }) };
 }

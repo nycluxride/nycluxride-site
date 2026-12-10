@@ -7,7 +7,7 @@ import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { smsSettings, sendText, fitText } from "./_sms.mjs";
 import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
-import { localById } from "./_places.mjs";
+import { localById, terminalOf } from "./_places.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
 const DEFAULTS = { host: "smtp.gmail.com", port: "465", from: "NYC LUX RIDE <info@nycluxride.com>", owners: "info@nycluxride.com,nycluxride@gmail.com" };
@@ -60,7 +60,7 @@ const STYLE = {
 const text = (value) => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
 const has = (object, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(object, key);
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const terminal57 = (spot, zone, words) => /^jfk-t[57]$/.test(spot) || (zone === "jfk" && /\bterminal ?[57]\b/i.test(words));
+const terminal57 = (spot, zone, words) => (terminalOf(words) ? airportOf(spot, zone) === "jfk" && /^[57]$/.test(terminalOf(words)) : /^jfk-t[57]$/.test(spot));
 const metadataOf = (object) => bookingData(object && object.metadata);
 const intentOf = (session) => {
   const id = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent && session.payment_intent.id;
