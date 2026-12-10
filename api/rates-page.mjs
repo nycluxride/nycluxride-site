@@ -1,12 +1,12 @@
 import { TEMPLATE } from "./_rates-template.mjs";
-import { dropBook, loadState, pricingDay } from "./_prices.mjs";
+import { BOOK_MS, dropBook, loadState, pricingDay } from "./_prices.mjs";
 import { renderRates } from "./_rates-page.mjs";
 
 const CACHE = { "Cache-Control": "public, max-age=0, must-revalidate", "Vercel-CDN-Cache-Control": "max-age=30" };
 
 async function page(request) {
   const book = new URL(request.url).searchParams.get("book") === "1";
-  if (book) dropBook();
+  if (book) dropBook(BOOK_MS);
   const state = await loadState();
   if (book) {
     return new Response(JSON.stringify({ version: state.version, source: state.source, book: state.book }), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });

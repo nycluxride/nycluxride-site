@@ -24,6 +24,8 @@ const SEEDS = [
   { code: "SEDANONLY", kind: "percent", percent: 10, classes: ["sedan", "first"] },
   { code: "CITYONLY", kind: "percent", percent: 10, trips: ["city"] },
   { code: "BIGRIDE", kind: "percent", percent: 10, min_cents: 99900 },
+  { code: "MIN180", kind: "amount", amount_cents: 2000, min_cents: 18000 },
+  { code: "HOURONLY", kind: "percent", percent: 10, trips: ["hourly"] },
   { code: "ONCE1", kind: "percent", percent: 10, max_per_customer: 1, uses: [{ ref: "40000003", state: "paid", email: ME.email }] },
   { code: "OPEN1", kind: "percent", percent: 10, max_per_customer: 1, uses: [{ ref: "40000004", state: "held", email: ME.email }] },
 ];
@@ -38,6 +40,8 @@ const TEXT = {
   car: "This code is for First Class and Executive Sedan only. Change the car to use it.",
   trip: "This code is for city rides only.",
   minimum: "This code is for bookings of $999.00 or more before the tip.",
+  "minimum-180": "This code is for bookings of $180.00 or more before the tip.",
+  "trip-hourly": "This code is for rides by the hour only.",
   tries: "Too many codes tried. Try again in an hour.",
   down: "Codes cannot be checked right now. Try again soon or book without the code.",
   changed: "This code changed. Check your new price.",
@@ -253,6 +257,72 @@ for (const [engine, b] of ENGINES) {
       await apply(page, "SEDANONLY");
       const tags = await page.$$eval(".bk-card__price", (o) => o.map((x) => [x.id, (x.querySelector(".bk-ctag") || {}).textContent || ""]));
       assert.deepEqual(tags.filter(([, t]) => t).map(([id]) => id).sort(), ["bk-p-first", "bk-p-sedan"], "covered classes carry the tag, the others their usual price");
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+    });
+
+    await check(`U4 ${at}: a code refused for the car, the trip or the minimum stays on, every quote after it carries the code, and it applies once the rider changes to a car, a trip or extras it covers, until Clear`, async () => {
+      const { ctx, page } = await open(b, ON, width);
+      await stepTwo(page);
+      const suv = await total(page);
+      await requote(page, () => page.click('label[for="bk-c-sedan"]'));
+      const sedan = await total(page);
+      await requote(page, () => page.click('label[for="bk-c-suv"]'));
+      await apply(page, "SEDANONLY");
+      assert.deepEqual([(await state(page)).message, await total(page)], [TEXT.car, suv]);
+      await requote(page, () => page.click('label[for="bk-c-sedan"]'));
+      const saving = Math.min(percentCents(sedan, "10"), Math.floor(sedan / 2));
+      const on = await state(page);
+      assert.deepEqual([on.message, on.invalid, await total(page), page.bodies.at(-1).code], [`SEDANONLY applied. You save ${cash(saving)}.`, null, sedan - saving, "SEDANONLY"]);
+      await requote(page, () => page.click('label[for="bk-c-suv"]'));
+      assert.deepEqual([(await state(page)).message, await total(page), page.bodies.at(-1).code], [TEXT.car, suv, "SEDANONLY"]);
+      await requote(page, () => page.click("#bk-code-x"));
+      assert.deepEqual([(await state(page)).message, await total(page), page.bodies.at(-1).code], ["", suv, undefined]);
+      await requote(page, () => page.click('label[for="bk-c-sedan"]'));
+      await apply(page, "MIN180");
+      assert.deepEqual([(await state(page)).message, await total(page)], [TEXT["minimum-180"], sedan]);
+      await requote(page, () => page.check("#bk-meet"));
+      const meet = cents(await page.textContent("#bk-meet-p"));
+      assert.ok(sedan < 18000 && sedan + meet >= 18000, `${sedan} ${meet}`);
+      assert.deepEqual([(await state(page)).message, await total(page), page.bodies.at(-1).code], ["MIN180 applied. You save $20.00.", sedan + meet - 2000, "MIN180"]);
+      await requote(page, () => page.check("#bk-meet-no"));
+      await apply(page, "HOURONLY");
+      assert.equal((await state(page)).message, TEXT["trip-hourly"]);
+      await page.click("#bk-edit");
+      await page.click('label[for="bk-hour"]');
+      await Promise.all([answered(page), page.click("#bk-view")]);
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+      await settled(page);
+      await priced(page);
+      const hourly = page.bodies.at(-1);
+      assert.deepEqual([hourly.trip_type, hourly.code], ["hour", "HOURONLY"]);
+      assert.match((await state(page)).message, /^HOURONLY applied\. You save \$\d+\.\d\d\.$/);
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+    });
+
+    await check(`U4 ${at}: Pay with a code refused for the car still sends the code, so Pay is refused on the code field and never falls back to the full price, back on the price step the reason shows once, and the car it covers prices with the code and no reason left on`, async () => {
+      const { ctx, page } = await open(b, ON, width);
+      await stepTwo(page);
+      await requote(page, () => page.click('label[for="bk-c-sedan"]'));
+      const sedan = await total(page);
+      await requote(page, () => page.click('label[for="bk-c-suv"]'));
+      await apply(page, "SEDANONLY");
+      await page.click("#bk-next");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
+      await page.click("#bk-submit");
+      await page.waitForFunction((t) => document.getElementById("book-form").dataset.step === "options" && document.getElementById("bk-code-m").textContent === t, TEXT.car);
+      assert.deepEqual([page.bodies.filter((x) => x.action === "pay").map((x) => x.code), await page.textContent("#e-code")], [["SEDANONLY"], TEXT.car]);
+      await settled(page);
+      await priced(page);
+      const shown = (t) => page.evaluate((x) => [...document.querySelectorAll("#book-form *")].filter((el) => el.textContent === x && !el.closest(".sr-only") && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").length, t);
+      assert.deepEqual([await shown(TEXT.car), await page.evaluate(() => document.getElementById("e-code").classList.contains("is-on")), (await state(page)).invalid], [1, false, "true"]);
+      await requote(page, () => page.click('label[for="bk-c-sedan"]'));
+      const saving = Math.min(percentCents(sedan, "10"), Math.floor(sedan / 2));
+      assert.deepEqual([(await state(page)).message, await total(page), page.bodies.at(-1).code], [`SEDANONLY applied. You save ${cash(saving)}.`, sedan - saving, "SEDANONLY"]);
+      assert.deepEqual([await page.evaluate(() => document.getElementById("e-code").classList.contains("is-on")), await shown(TEXT.car), (await state(page)).invalid], [false, 0, null]);
+      assert.equal(new URL(page.url()).pathname, "/book");
       assert.deepEqual(page.errors, []);
       await ctx.close();
     });

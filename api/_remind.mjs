@@ -43,13 +43,26 @@ async function changeRefunds(session, key) {
   if (!intent) return 0;
   const listed = await listRefunds(intent, key, STRIPE_MS);
   const list = listed.ok && listed.body && Array.isArray(listed.body.data) ? listed.body.data : [];
-  return list.filter((r) => r && r.metadata && r.metadata.kind === PRICE_CHANGE && !["failed", "canceled"].includes(r.status) && Number.isInteger(r.amount) && r.amount > 0).reduce((sum, r) => sum + r.amount, 0);
+  const live = list.filter((r) => r && !["failed", "canceled"].includes(r.status) && Number.isInteger(r.amount) && r.amount > 0);
+  const change = (r) => r.metadata && r.metadata.kind === PRICE_CHANGE;
+  const all = live.reduce((sum, r) => sum + r.amount, 0);
+  return live.length && change(live[0]) && all >= session.amount_total ? all : live.filter(change).reduce((sum, r) => sum + r.amount, 0);
 }
-async function refunded(session, key) {
+function agreedOf(session, row) {
+  const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
+  if (!row) return total;
+  if (Number.isInteger(row.price_cents) && row.price_cents > 0) return row.price_cents;
+  const data = session.metadata || {};
+  const booked = text(data.return_date) && text(data.service) !== "hourly" ? 2 : 1;
+  const kept = row.return_at ? 2 : 1;
+  return kept < booked ? Math.round((total * kept) / booked) : total;
+}
+const unexplained = (session, agreed, cents, change = 0) => cents - Math.max(change, session.amount_total - agreed, 0);
+async function refunded(session, key, agreed) {
   const charge = chargeOf(session);
   const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
-  if (!charge || total <= 0 || !Number.isInteger(charge.amount_refunded) || charge.amount_refunded < total * REFUNDED_SHARE) return false;
-  return charge.amount_refunded - (await changeRefunds(session, key)) >= total * REFUNDED_SHARE;
+  if (!charge || total <= 0 || !Number.isInteger(charge.amount_refunded) || unexplained(session, agreed, charge.amount_refunded) < agreed * REFUNDED_SHARE) return false;
+  return unexplained(session, agreed, charge.amount_refunded, await changeRefunds(session, key)) >= agreed * REFUNDED_SHARE;
 }
 const dayOfLeg = (session, leg) => text(session && session.metadata && session.metadata[leg === "b" ? "return_date" : "date"]);
 const markDay = (mark) => (typeof mark.day === "string" ? mark.day : typeof mark.at === "string" && Number.isFinite(Date.parse(mark.at)) ? newYork(new Date(mark.at)).tomorrow : "");
@@ -118,7 +131,7 @@ async function mark(id, values, key, idempotency) {
   return false;
 }
 
-async function cancelledLegs(session, legs, ctx) {
+async function cancelledLegs(session, legs, ctx, agreed) {
   if (ctx.calendar.off) return [];
   if (ctx.calendar.bad) return null;
   const token = await ctx.token();
@@ -127,7 +140,7 @@ async function cancelledLegs(session, legs, ctx) {
   const total = Number.isInteger(session.amount_total) ? session.amount_total : 0;
   const cancelled = [];
   let changed = null;
-  const half = async (cents) => total > 0 && cents >= total * REFUNDED_SHARE && cents - (changed === null ? (changed = await changeRefunds(session, ctx.key)) : changed) >= total * REFUNDED_SHARE;
+  const half = async (cents) => total > 0 && unexplained(session, agreed, cents) >= agreed * REFUNDED_SHARE && unexplained(session, agreed, cents, changed === null ? (changed = await changeRefunds(session, ctx.key)) : changed) >= agreed * REFUNDED_SHARE;
   for (const leg of legs) {
     const event = events[leg === "b" ? 1 : 0];
     if (!event) continue;
@@ -143,12 +156,13 @@ async function remind(listed, legs, ctx) {
   const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
   if (!session) return "failed";
   if (session.payment_status !== "paid") return "skipped";
-  if (await refunded(session, ctx.key)) return "refunded";
+  const agreed = agreedOf(read.body, ctx.row(listed.id));
+  if (await refunded(session, ctx.key, agreed)) return "refunded";
   const marks = marksOf(session);
   if (!marks) return "done";
   const open = legs.filter((leg) => legState(marks[leg], dayOfLeg(session, leg)) === "open");
   if (!open.length) return legs.some((leg) => legState(marks[leg], dayOfLeg(session, leg)) === "claimed") ? "claimed" : "done";
-  const cancelled = await cancelledLegs(session, open, ctx);
+  const cancelled = await cancelledLegs(session, open, ctx, agreed);
   if (!cancelled) return "unchecked";
   const due = open.filter((leg) => !cancelled.includes(leg));
   if (!due.length) return "cancelled";
@@ -226,7 +240,7 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
     if (result.body.has_more !== true || !after) break;
   }
   let token = null;
-  const ctx = { key, mail, calendar, view, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
+  const ctx = { key, mail, calendar, view, row: (id) => (rows && rows.get(id)) || null, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
   for (const [session, legs] of due) {
     if (Date.now() - started > RUN_MS) count("deferred");
     else count(await remind(session, legs, ctx).catch(() => "failed"));

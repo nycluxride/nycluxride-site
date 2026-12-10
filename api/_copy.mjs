@@ -48,6 +48,7 @@ export const REASONS = {
   "canada-province": { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." },
   "outside-city": { group: "price", text: "For this address, we'll send you a price." },
   "outside-hourly": { group: "price", text: "For this pickup, we'll send you a price." },
+  "outside-area": { group: "price", text: "For this trip, we'll send you a price." },
   "hours-range": { group: "phone", text: "You can book 3 to 12 hours online. For more than 12 hours, email or WhatsApp us." },
   "min-hours": { group: "phone", text: "This car needs a longer booking. Choose more hours, or send us the trip." },
   seats: { group: "phone", text: "This car doesn't seat that many people. Choose a larger car, or send us the trip for a price." },
@@ -323,6 +324,7 @@ export const MAIL = {
     help: "Questions? Reply to this email or call {phone}.",
     removed: "Your return ride on {when} is cancelled.",
     removedSubject: "Your return ride is cancelled, trip {ref}",
+    overnightReturn: "Your return pickup is at {time}, after midnight on the night of {eve}.",
   },
   pay: {
     subject: "Pay the difference for trip {ref}",
@@ -330,7 +332,7 @@ export const MAIL = {
     lead: "Your ride changed. The new price is {price}. You paid {paid}.",
     preheader: "Pay {owed} for trip {ref}",
     button: "Pay {owed}",
-    note: "This link works for 24 hours. Stripe emails your receipt.",
+    note: "This link works until {until} New York time. Stripe emails your receipt.",
   },
   refund: {
     subject: "Refund for trip {ref}",

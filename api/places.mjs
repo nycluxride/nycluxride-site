@@ -97,12 +97,12 @@ async function pick(request, data) {
     return json(200, { kind: "error" });
   }
   const level = placeLevel(kinds(result.details), zone);
-  const ticket = signTicket(id, zone, label, Date.now(), level, region, placeZip(result.details));
+  const location = spot(result.details.location);
+  const ticket = signTicket(id, zone, label, Date.now(), level, region, placeZip(result.details), location);
   if (!ticket) {
     console.error("places-pick", "ticket");
     return json(200, { kind: "error" });
   }
-  const location = spot(result.details.location);
   return json(200, { kind: "ok", zone, area: AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, map: mapOn(), ...(level && { exact: false }), ...(location && { location }) });
 }
 
@@ -127,12 +127,13 @@ async function here(request, data) {
     return json(200, { kind: "error" });
   }
   if (zone === "abroad") return json(200, { kind: "far" });
-  const ticket = signTicket(found.placeId, zone, label, Date.now(), 0, region);
+  const location = spot(found.location) || { lat: data.lat, lng: data.lng };
+  const ticket = signTicket(found.placeId, zone, label, Date.now(), 0, region, "", location);
   if (!ticket) {
     console.error("places-here", "ticket");
     return json(200, { kind: "error" });
   }
-  return json(200, { kind: "ok", label, zone, area: AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, location: spot(found.location) || { lat: data.lat, lng: data.lng }, map: mapOn() });
+  return json(200, { kind: "ok", label, zone, area: AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, location, map: mapOn() });
 }
 
 async function locate(request, data) {

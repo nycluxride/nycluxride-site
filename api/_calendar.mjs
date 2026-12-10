@@ -78,6 +78,7 @@ async function patch(settings, token, change, missing = true) {
   const marked = { extendedProperties: { private: { [REFUNDED]: String(change.refunded) } } };
   const current = await call(url, { method: "GET", headers });
   if (current.status === 404 && missing) {
+    if (!change.event) return { skipped: true };
     const added = await call(events, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -89,7 +90,7 @@ async function patch(settings, token, change, missing = true) {
   if (GONE.includes(current.status) || (current.ok && current.body && current.body.status === "cancelled")) return { skipped: true };
   if (!current.ok || !current.body) return { failed: String(current.status) };
   const stored = current.body.extendedProperties && current.body.extendedProperties.private && current.body.extendedProperties.private[REFUNDED];
-  if (/^\d{1,12}$/.test(stored || "") && Number(stored) >= change.refunded) return { skipped: true };
+  if (/^\d{1,12}$/.test(stored || "") && Number(stored) >= change.refunded && !(change.renames && change.renames(current.body))) return { skipped: true };
   const etag = typeof current.body.etag === "string" && current.body.etag.length <= 200 ? { "If-Match": current.body.etag } : {};
   const result = await call(url, {
     method: "PATCH",

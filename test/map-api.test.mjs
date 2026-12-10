@@ -134,10 +134,10 @@ await test("U2 here: the Bedford fixture gives its label, Brooklyn and a ticket 
   }
   const boston = await places({ action: "here", lat: 42.3601, lng: -71.0589 });
   assert.deepEqual([boston.body.kind, boston.body.label, boston.body.zone, boston.body.area, boston.body.airport], ["ok", "4 S Market St, Boston, MA 02109", "outside", "Outside New York City", false]);
-  assert.deepEqual(verifyTicket(boston.body.ticket, boston.body.label, Date.now()), { id: "mock-faneuil", zone: "outside", region: "MA", expired: false });
+  assert.deepEqual(verifyTicket(boston.body.ticket, boston.body.label, Date.now()), { id: "mock-faneuil", zone: "outside", region: "MA", expired: false, at: { lat: 42.36008, lng: -71.05888 } });
   const tower = await places({ action: "here", lat: 43.642566, lng: -79.387057 });
   assert.deepEqual([tower.body.kind, tower.body.label, tower.body.zone, tower.body.area, tower.body.airport], ["ok", "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", "outside", "Outside New York City", false], "the CN Tower spot is inside the box, and Google puts it in Ontario");
-  assert.deepEqual(verifyTicket(tower.body.ticket, tower.body.label, Date.now()), { id: "mock-cn-tower", zone: "outside", region: "ON", expired: false });
+  assert.deepEqual(verifyTicket(tower.body.ticket, tower.body.label, Date.now()), { id: "mock-cn-tower", zone: "outside", region: "ON", expired: false, at: { lat: 43.64257, lng: -79.38706 } });
   assert.deepEqual((await places({ action: "here", lat: 49.288826, lng: -123.111396 })).body, { kind: "far" }, "the Canada Place spot is inside the box, and Google puts it in British Columbia");
   for (const spot of [{ lat: 43.0962, lng: -79.0377 }, { lat: 42.1001, lng: -73.9 }, { lat: 39.4999, lng: -74.5 }, { lat: 40.7, lng: -75.6001 }, { lat: 40.7, lng: -71.6999 }, { lat: 30, lng: -73.9 }, { lat: 61.2, lng: -149.9 }, { lat: 21.3, lng: -157.85 }, { lat: 18.45, lng: -66.1 }]) assert.deepEqual((await places({ action: "here", ...spot }, { from: "10.9.9.7" })).body, { kind: "none" }, JSON.stringify(spot));
   for (const bad of [{ lat: "40.7", lng: -73.9 }, { lat: 40.7 }, { lat: null, lng: -73.9 }, {}, { lat: 91, lng: -73.9 }, { lat: 40.7, lng: -181 }, { lat: 40.7, lng: "x" }, { lat: Infinity, lng: -73.9 }]) {
@@ -164,17 +164,17 @@ await test("U2 here: a spot whose nearest Google record says 350 5th Ave, New Yo
   assert.equal(calls.length, 0);
 });
 
-await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour at the owner's $105 an hour plus the 12% service fee on any date, and so does a spot in Boston", async () => {
+await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour at the owner's $105 an hour plus the 12% service fee on any date, while a spot in Boston, past 120 miles of Midtown, gets its ticket and the outside-hourly request", async () => {
   mock();
   const r = await places({ action: "here", lat: 40.753, lng: -74.0343 });
   assert.deepEqual([r.body.kind, r.body.label, r.body.zone, r.body.area], ["ok", "1332 Clinton St, Hoboken, NJ 07030", "outside", "Outside New York City"]);
-  assert.deepEqual(verifyTicket(r.body.ticket, r.body.label, Date.now()), { id: "mock-clinton", zone: "outside", region: "NJ", expired: false });
+  assert.deepEqual(verifyTicket(r.body.ticket, r.body.label, Date.now()), { id: "mock-clinton", zone: "outside", region: "NJ", expired: false, at: { lat: 40.753, lng: -74.0343 } });
   const o = await book({ trip_type: "hour", from_text: r.body.label, from_ticket: r.body.ticket, date: DATE, time: "17:40", passengers: "5", hours: "4", class: "premium", tip: "0", action: "options" });
   assert.deepEqual([o.body.kind, o.body.reason, o.body.price.total_cents, o.body.price.lines], ["options", "", PREMIUM_4[0], [{ label: "Fare, 4 hours", cents: PREMIUM_4[1] }, { label: "Service fee", cents: PREMIUM_4[2] }]]);
   const boston = await places({ action: "here", lat: 42.3601, lng: -71.0589 });
   assert.deepEqual([boston.body.kind, verifyTicket(boston.body.ticket, boston.body.label, Date.now()).region, verifyTicket(boston.body.ticket, boston.body.label, Date.now()).near], ["ok", "MA", undefined]);
   const b = await book({ trip_type: "hour", from_text: boston.body.label, from_ticket: boston.body.ticket, date: DATE, time: "17:40", passengers: "5", hours: "4", class: "premium", tip: "0", action: "options" });
-  assert.deepEqual([b.body.kind, b.body.reason, b.body.price.total_cents], ["options", "", PREMIUM_4[0]]);
+  assert.deepEqual([b.body.kind, b.body.reason, "price" in b.body], ["quote", "outside-hourly", false]);
 });
 
 await test("U3 classifyPlace reads Geocoding v4 results like Place Details: airports by ZIP and grounds, boroughs by county, outside otherwise", () => {
@@ -266,6 +266,19 @@ await test("U6 locate: a local row answers a location and is cached, an unknown 
   const old = signTicket("ChIJold", "manhattan", EDITION_LABEL, Date.now() - (TICKET_TTL + 60) * 1000);
   assert.deepEqual((await places({ action: "locate", ticket: old })).body, { kind: "error" });
   assert.equal(calls.length, 2);
+});
+
+await test("U7b a drawn route whose two ends are past 120 miles of Midtown answers its path with no token, so the options of that trip look the route up again and get the outside-area request, while a drawn route with one end in Manhattan keeps its token and its price", async () => {
+  mock();
+  const [chicago, atlanta, manhattan] = ["233 S Wacker Dr, Chicago, IL 60606", "225 Baker St NW, Atlanta, GA 30313", "350 5th Ave, New York, NY 10118"];
+  const far = await route({ from: { text: chicago }, to: { text: atlanta }, stops: [], date: DATE, time: "14:30", draw: 1 });
+  assert.deepEqual([far.body.kind, typeof far.body.path, "route" in far.body], ["ok", "string", false]);
+  const o = await book(fields({ from_text: chicago, to_text: atlanta, route: far.body.route || "", draw: "1" }));
+  assert.deepEqual([o.body.kind, o.body.reason, o.body.classes.every((c) => c.total_cents === null)], ["quote", "outside-area", true]);
+  const near = await route({ from: { text: manhattan }, to: { text: chicago }, stops: [], date: DATE, time: "14:30", draw: 1 });
+  assert.equal(readRoute(near.body.route, Date.now()).size, 2);
+  const priced = await book(fields({ from_text: manhattan, to_text: chicago, route: near.body.route, draw: "1" }));
+  assert.deepEqual([priced.body.kind, priced.body.reason, Number.isInteger(priced.body.classes.find((c) => c.class === "suv").total_cents)], ["options", "", true]);
 });
 
 await test("U7 one route: the drawn route answers path, points and a token whose ride the options price reuses with no Routes call, for one way and return trips, and a stop is part of the key of its token", async () => {

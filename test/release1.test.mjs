@@ -245,7 +245,7 @@ check("New Jersey has one page per county: 21 pages under the hub, each with its
     assert.deepEqual(area[0], { "@type": "AdministrativeArea", name: `${county} County`, containedInPlace: { "@type": "State", name: "New Jersey" } }, f);
     assert.equal(area.filter((a) => a["@type"] === "City").length, n, f);
     assert.ok(area.slice(1).every((a) => a.containedInPlace.name === `${county} County` && main(f).includes(a.name)), f);
-    assert.deepEqual([...pages.get(f).querySelectorAll("main nav.crumbs a")].map((a) => a.getAttribute("href")), ["/locations", "/locations/new-jersey"], f);
+    assert.deepEqual([...pages.get(f).querySelectorAll("main nav.crumbs a")].map((a) => a.getAttribute("href")), ["/", "/locations", "/locations/new-jersey"], f);
     const rows = [...pages.get(f).querySelectorAll("main a.ledger__row .ledger__name")].map((e) => norm(e.textContent));
     assert.ok(rows.some((r) => / to (Newark|Philadelphia) Airport rates$/.test(r)), f);
   }
@@ -278,12 +278,12 @@ check("Signature Newark, the one FBO at Newark Liberty, is on the Newark Airport
   assert.match(main("locations/bergen-county-nj.html"), /Atlantic Aviation, Jet Aviation and Signature Aviation East, South and West/);
 });
 
-check("every New Jersey town page sits under its county: the crumbs and the BreadcrumbList go Service areas, New Jersey, the county, the town, and the airport and route pages near a county link it in the text", () => {
+check("every New Jersey town page sits under its county: the crumbs and the BreadcrumbList go Home, Service areas, New Jersey, the county, the town, and the airport and route pages near a county link it in the text", () => {
   const TOWNS = { "alpine-tenafly": "bergen", edgewater: "bergen", englewood: "bergen", "fort-lee": "bergen", paramus: "bergen", hoboken: "hudson", "jersey-city": "hudson", secaucus: "hudson", "weehawken-north-bergen": "hudson", "newark-nj": "essex", "short-hills-livingston": "essex", morristown: "morris", princeton: "mercer", summit: "union" };
   for (const [town, county] of Object.entries(TOWNS)) {
     const f = `locations/${town}.html`;
     const href = `/locations/${county}-county-nj`;
-    assert.deepEqual([...pages.get(f).querySelectorAll("main nav.crumbs a")].map((a) => a.getAttribute("href")), ["/locations", "/locations/new-jersey", href], f);
+    assert.deepEqual([...pages.get(f).querySelectorAll("main nav.crumbs a")].map((a) => a.getAttribute("href")), ["/", "/locations", "/locations/new-jersey", href], f);
     const list = ld(f).find((n) => n["@type"] === "BreadcrumbList").itemListElement;
     assert.deepEqual(list.map((i) => [i.position, i.item.replace("https://www.nycluxride.com", "")]), [[1, "/"], [2, "/locations"], [3, "/locations/new-jersey"], [4, href], [5, `/locations/${town}`]], f);
     assert.equal(list[3].name, norm(pages.get(f).querySelector(`main nav.crumbs a[href="${href}"]`).textContent), f);

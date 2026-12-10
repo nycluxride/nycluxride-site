@@ -1,7 +1,7 @@
 import { bookingData, dogParts, vehicleName, nycToUtc, validDate, REF, DISCOUNT } from "./_trip.mjs";
 import { emailHash, phoneHash } from "./_codes.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
-import { isDifference, differenceExpired } from "./_price-steps.mjs";
+import { isDifference, differenceExpired, closeLink } from "./_price-steps.mjs";
 
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
 const INTENT = /^pi_[A-Za-z0-9]{6,200}$/;
@@ -52,7 +52,7 @@ function serviceOf(data) {
   return data.airport ? "airport" : "distance";
 }
 
-export function bookingRecord(session, refundedCents = 0) {
+export function bookingRecord(session, refundedCents = 0, changeCents = null) {
   if (!session || typeof session !== "object" || !SESSION_ID.test(String(session.id || "")) || session.payment_status !== "paid" || isDifference(session)) return null;
   const raw = session.metadata && typeof session.metadata === "object" ? session.metadata : {};
   const data = bookingData(raw);
@@ -109,6 +109,7 @@ export function bookingRecord(session, refundedCents = 0) {
   money.dogs_cents = dogs.length ? dogs.reduce((sum, dog) => sum + dog.cents, 0) : null;
   money.total_cents = cents(session.amount_total) ?? cents(data.total_cents) ?? 0;
   money.refunded_cents = Math.max(cents(refundedCents) || 0, refundedOf(session));
+  if (cents(changeCents) !== null) money.change_refunded_cents = cents(changeCents);
   if (raw.discount !== undefined) {
     const coded = DISCOUNT.exec(typeof raw.discount === "string" ? raw.discount : "");
     if (!coded) console.error("discount-bad", ref);
@@ -117,14 +118,14 @@ export function bookingRecord(session, refundedCents = 0) {
   return { booking, money };
 }
 
-export async function recordBooking(session, { source = "webhook", refundedCents = 0, settings = portalSettings() } = {}) {
+export async function recordBooking(session, { source = "webhook", refundedCents = 0, changeCents = null, settings = portalSettings() } = {}) {
   try {
     if (settings.off) return "off";
     if (settings.bad) {
       console.error("portal-config");
       return "config";
     }
-    const record = bookingRecord(session, refundedCents);
+    const record = bookingRecord(session, refundedCents, changeCents);
     if (!record) {
       if (source === "webhook" && session && session.payment_status === "paid" && !isDifference(session)) console.error("portal-unmapped");
       return "skip";
@@ -137,6 +138,7 @@ export async function recordBooking(session, { source = "webhook", refundedCents
     if (result.body && ["missing", "other"].includes(result.body.code)) console.error("discount-use", result.body.code, record.booking.ref);
     const revoke = result.body && Array.isArray(result.body.revoke) ? result.body.revoke : [];
     if (revoke.length) await endGuests(settings, revoke, "refunded");
+    for (const link of result.body && Array.isArray(result.body.close) ? result.body.close : []) await closeLink(settings, link);
     return result.body && result.body.created ? "created" : "saved";
   } catch {
     console.error("portal-ingest", "handler");

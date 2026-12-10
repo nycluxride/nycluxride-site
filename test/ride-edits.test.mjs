@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { MAIL, CALENDAR } from "../api/_copy.mjs";
 import { sendReminders, MARK } from "../api/_remind.mjs";
-import { changeLetter, moveChanges, bookingEvents } from "../api/_mail.mjs";
-import { moveEvents } from "../api/_calendar.mjs";
+import { changeLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
+import { moveEvents, updateEvents } from "../api/_calendar.mjs";
 import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs } from "../api/_edits.mjs";
 import { signTicket } from "../api/_ticket.mjs";
-import { payLetter, refundLetter, differenceParams, descriptorOf } from "../api/_price-steps.mjs";
+import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
 import { FLIGHT } from "../api/_trip.mjs";
 
 const RUN = new Date("2026-12-10T21:30:00.000Z");
@@ -151,7 +151,7 @@ globalThis.fetch = async (url, init = {}) => {
   stripe.calls.push({ method, path: target.pathname, search: target.search, body });
   if (method === "GET" && target.pathname === "/v1/refunds") {
     if (stripe.refunds403) return answer(403, { error: { type: "invalid_request_error", message: "The provided key does not have the required permissions for this endpoint." } });
-    return answer(200, { object: "list", data: structuredClone(stripe.refunds.get(target.searchParams.get("payment_intent")) || []), has_more: false });
+    return answer(200, { object: "list", data: structuredClone(stripe.refunds.get(target.searchParams.get("payment_intent")) || []).reverse(), has_more: false });
   }
   if (method === "GET" && target.pathname === "/v1/checkout/sessions") {
     const list = [...stripe.sessions.values()].filter((s) => s.created >= Number(target.searchParams.get("created[gte]")) && s.created <= Number(target.searchParams.get("created[lte]")));
@@ -297,6 +297,72 @@ await test("with Refunds not readable on the key, a ride with no refund is still
   assert.deepEqual(stripe.calls.filter((c) => c.path === "/v1/refunds").map((c) => new URLSearchParams(c.search).get("payment_intent")), [change.payment_intent.id]);
 });
 
+await test("a full refund made only of price change refunds keeps its calendar title with the partly refunded note and its reminder, and a full refund with a Dashboard part is renamed CANCELLED as today", async () => {
+  reset();
+  google.events.clear();
+  google.calls.length = 0;
+  const settings = { calendar: "c_0a1b2c3d4e5f@group.calendar.google.com", account: "nlr-calendar@nlr-test-000000.iam.gserviceaccount.com", audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/vercel/providers/nycluxride" };
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const oidc = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: "https://oidc.vercel.com/nlr", sub: "owner:nlr:project:site:environment:production" })}.${Buffer.from("edits test signature").toString("base64url")}`;
+  const change = addSession({ amountRefunded: 25000, refunds: [{ id: "re_changeall", amount: 25000, status: "succeeded", metadata: { kind: "price-change", ref: "3" } }] });
+  const mixed = addSession({ amountRefunded: 25000, refunds: [{ id: "re_changepart", amount: 5000, status: "succeeded", metadata: { kind: "price-change", ref: "4" } }, { id: "re_dashrest", amount: 20000, status: "succeeded", metadata: {} }] });
+  const dashboard = addSession({ amountRefunded: 25000, refunds: [{ id: "re_dashall", amount: 25000, status: "succeeded", metadata: {} }] });
+  const parts = new Map([[change, 25000], [mixed, 5000], [dashboard, 0]]);
+  for (const [session, cents] of parts) {
+    const [event] = bookingEvents(session);
+    google.events.set(event.id, { ...event, etag: '"1"', status: "confirmed" });
+    assert.equal(await updateEvents(settings, refundChanges(session, { ...session.payment_intent.latest_charge, refunded: true }, CREATED + 86400, cents), oidc, session.metadata.ref), "done");
+  }
+  const [kept] = bookingEvents(change);
+  assert.equal(google.events.get(kept.id).summary, kept.summary);
+  assert.match(google.events.get(kept.id).description, /^Partly refunded \$250\.00 of \$250\.00 on Dec 2, 2026\.\n/);
+  for (const session of [mixed, dashboard]) {
+    const [event] = bookingEvents(session);
+    assert.equal(google.events.get(event.id).summary, `${CALENDAR.cancelled}${event.summary}`);
+    assert.match(google.events.get(event.id).description, /^Cancelled and refunded \$250\.00 on Dec 2, 2026\.\n/);
+  }
+  const result = await run(RUN, { calendar: settings, oidc });
+  assert.deepEqual(result.counts, { sent: 1, refunded: 2 });
+  assert.equal(smtp.messages.length, 1);
+  assert.ok(decoded(smtp.messages[0].data).text.includes(change.metadata.ref));
+  assert.equal(JSON.parse(stripe.sessions.get(change.id).metadata[MARK]).a.day, TOMORROW);
+  const [plain] = refundChanges(change, { ...change.payment_intent.latest_charge, refunded: true }, CREATED);
+  assert.equal(plain.edit({ summary: kept.summary, description: "" }).summary, `${CALENDAR.cancelled}${kept.summary}`);
+});
+
+await test("a Dashboard refund of part of the card followed by a price change refund that empties it keeps the calendar title and the reminder, even when the Dashboard part was half or more, and a price change refund followed by a Dashboard refund of the rest is a cancellation", async () => {
+  reset();
+  google.events.clear();
+  google.calls.length = 0;
+  const settings = { calendar: "c_0a1b2c3d4e5f@group.calendar.google.com", account: "nlr-calendar@nlr-test-000000.iam.gserviceaccount.com", audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/vercel/providers/nycluxride" };
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const oidc = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: "https://oidc.vercel.com/nlr", sub: "owner:nlr:project:site:environment:production" })}.${Buffer.from("edits test signature").toString("base64url")}`;
+  const change = { kind: "price-change", ref: "5" };
+  const some = addSession({ amountRefunded: 25000, refunds: [{ id: "re_dashsome", amount: 3500, status: "succeeded", metadata: {} }, { id: "re_changerest", amount: 21500, status: "succeeded", metadata: change }] });
+  const most = addSession({ amountRefunded: 25000, refunds: [{ id: "re_dashmost", amount: 15000, status: "succeeded", metadata: {} }, { id: "re_changelast", amount: 10000, status: "succeeded", metadata: change }] });
+  const cancel = addSession({ amountRefunded: 25000, refunds: [{ id: "re_changefirst", amount: 5000, status: "succeeded", metadata: change }, { id: "re_dashlast", amount: 20000, status: "succeeded", metadata: {} }] });
+  for (const [session, part] of [[some, 25000], [most, 25000], [cancel, 5000]]) {
+    const charge = { ...session.payment_intent.latest_charge, payment_intent: session.payment_intent.id, refunded: true };
+    const counted = await refundedNow(charge, KEY, {});
+    assert.deepEqual(counted, { cents: 25000, change: part }, session.metadata.ref);
+    const [event] = bookingEvents(session);
+    google.events.set(event.id, { ...event, etag: '"1"', status: "confirmed" });
+    assert.equal(await updateEvents(settings, refundChanges(session, charge, CREATED + 86400, counted.change), oidc, session.metadata.ref), "done");
+  }
+  for (const session of [some, most]) {
+    const [event] = bookingEvents(session);
+    assert.equal(google.events.get(event.id).summary, event.summary);
+    assert.match(google.events.get(event.id).description, /^Partly refunded \$250\.00 of \$250\.00 on Dec 2, 2026\.\n/);
+  }
+  const [gone] = bookingEvents(cancel);
+  assert.equal(google.events.get(gone.id).summary, `${CALENDAR.cancelled}${gone.summary}`);
+  const result = await run(RUN, { calendar: settings, oidc });
+  assert.deepEqual(result.counts, { sent: 2, refunded: 1 });
+  const letters = smtp.messages.map((m) => decoded(m.data).text);
+  for (const session of [some, most]) assert.ok(letters.some((text) => text.includes(session.metadata.ref)), session.metadata.ref);
+  assert.equal(stripe.sessions.get(cancel.id).metadata[MARK], undefined);
+});
+
 await test("the change letter carries the new details of the touched legs only, a Message-ID from the booking and the edit number, no money, and plain copy", async () => {
   reset();
   const session = addSession({ date: "2026-12-14", metadata: { return_date: "2026-12-16", return_time: "09:00", return_flight: "DL 402" } });
@@ -319,14 +385,14 @@ await test("the change letter carries the new details of the touched legs only, 
   }
 });
 
-await test("the pay letter and the refund letter say the new price, what was paid, the Stripe link and the bank time, with stable Message-IDs and the test notice on test bookings", () => {
-  const pay = payLetter({ to: "ana.lopez@example.com", name: "Ana Lopez", test: true, ref: "36000001", price: 29000, paid: 25000, owed: 4000, url: "https://checkout.stripe.com/c/pay/cs_test_abc", payment: 17 });
+await test("the pay letter and the refund letter say the new price, what was paid, the Stripe link, when the link stops working and the bank time, with stable Message-IDs and the test notice on test bookings", () => {
+  const pay = payLetter({ to: "ana.lopez@example.com", name: "Ana Lopez", test: true, ref: "36000001", price: 29000, paid: 25000, owed: 4000, url: "https://checkout.stripe.com/c/pay/cs_test_abc", payment: 17, until: "2026-12-10T03:30:00.000Z" });
   assert.equal(pay.subject, `${MAIL.test}Pay the difference for trip 36000001`);
   assert.match(pay.text, /Your ride changed\. The new price is \$290\.00\. You paid \$250\.00\./);
   assert.match(pay.text, /Pay \$40\.00: https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_abc/);
-  assert.match(pay.text, /This link works for 24 hours\. Stripe emails your receipt\./);
+  assert.match(pay.text, /This link works until Wed, Dec 9, 10:30 PM New York time\. Stripe emails your receipt\./);
   assert.match(pay.html, /href="https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_abc"/);
-  assert.equal(pay.id, payLetter({ to: "x@example.com", ref: "36000001", price: 1, paid: 1, owed: 1, url: "u", payment: 17 }).id);
+  assert.equal(pay.id, payLetter({ to: "x@example.com", ref: "36000001", price: 1, paid: 1, owed: 1, url: "u", payment: 17, until: "2026-12-11T15:00:00.000Z" }).id);
   const back = refundLetter({ to: "ana.lopez@example.com", name: "Ana Lopez", test: false, ref: "36000001", amount: 3000, seed: "refund 9" });
   assert.equal(back.subject, "Refund for trip 36000001");
   assert.match(back.text, /We refunded \$30\.00 to the card you paid with\. Banks take 5 to 10 business days to show it\./);
@@ -374,7 +440,7 @@ await test("calendar moves patch the right event with the new start, end and pla
   assert.equal(await moveEvents(settings, moveChanges(view, 2), oidc, "test"), "done");
   assert.deepEqual(google.calls.slice(before).filter((c) => c.method === "PATCH").map((c) => c.path), []);
   const removed = overlay(session, rowOf(session, { return_at: null }));
-  assert.equal(await moveEvents(settings, moveChanges(removed, 3, true), oidc, "test"), "done");
+  assert.equal(await moveEvents(settings, moveChanges(removed, 3), oidc, "test"), "done");
   assert.ok(google.events.get(back.id).summary.startsWith(CALENDAR.cancelled));
   const single = addSession({ date: "2026-12-20" });
   const [lone] = bookingEvents(single);
@@ -477,6 +543,23 @@ await test("a removed return makes a letter that says the return is cancelled, a
   assert.deepEqual(driverLines(booking, notes, {}, at).map((line) => line.text), ["Omar sees it when he opens his ride link. Send him the message after you save."]);
 });
 
+await test("the Edit review warns that a link made more than 6 days before the ride may stop only when that leg's pickup time changed", () => {
+  const warn = (name) => `${name}'s link may stop before the new time. Make a new link on the day.`;
+  const leg = (n, made) => ({ leg: n, status: "assigned", assignment_id: `a${n}`, driver_id: `d${n}`, driver: n === 1 ? "Omar Haddad" : "Bilal Noor", driver_phone: "+13475550101", link_issued_at: made });
+  const booking = { id: "b9", state: "confirmed", service: "airport", direction: "from-airport", airport: "jfk", pickup_at: "2026-12-24T19:30:00+00:00", booked_at: "2026-12-01T15:00:00+00:00", return_at: "2026-12-28T15:00:00+00:00",
+    from_text: "JFK Terminal 4", to_text: "350 5th Ave, New York, NY 10118", flight: "B6 1234", return_flight: "DL 402", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null, rider_name: "Ana Lopez", rider_email: "ana@example.com", contact_by: "whatsapp",
+    legs: [leg(1, "2026-12-09T15:00:00Z"), leg(2, "2026-12-09T15:00:00Z")] };
+  const at = Date.parse("2026-12-09T15:01:00Z");
+  const texts = (fields) => driverLines(booking, planEdit(booking, { fields }, at), {}, at).map((line) => line.text);
+  for (const fields of [{ flight: "B6 9999" }, { notes: "Gate C" }, { passengers: 3 }, { return_flight: "DL 999" }]) assert.ok(!texts(fields).some((text) => /may stop/.test(text)), JSON.stringify(fields));
+  assert.ok(texts({ time: "16:30" }).includes(warn("Omar")));
+  assert.ok(!texts({ time: "16:30" }).includes(warn("Bilal")));
+  assert.ok(texts({ return_time: "12:00" }).includes(warn("Bilal")));
+  assert.ok(!texts({ return_time: "12:00" }).includes(warn("Omar")));
+  const near = { ...booking, legs: [leg(1, "2026-12-22T15:00:00Z"), leg(2, "2026-12-25T15:00:00Z")] };
+  assert.ok(!driverLines(near, planEdit(near, { fields: { time: "16:30", return_time: "12:00" } }, at), {}, at).some((line) => /may stop/.test(line.text)));
+});
+
 await test("the confirmed page answers unknown for a difference session and sends no booking email", async () => {
   reset();
   process.env.STRIPE_SECRET_KEY = ["sk", "test", "editsediteditseditsedits"].join("_");
@@ -489,6 +572,112 @@ await test("the confirmed page answers unknown for a difference session and send
   assert.equal(smtp.messages.length, 0);
   assert.deepEqual(stripe.calls.filter((c) => c.method === "POST"), []);
   delete process.env.STRIPE_SECRET_KEY;
+});
+
+await test("a Stripe refund the changed ride explains keeps tomorrow's reminder, half after the return was removed or down to the price the owner set, and a refund past that or on an unchanged price is still a cancellation", async () => {
+  reset();
+  const dash = (id, amount) => [{ id, amount, status: "succeeded", metadata: {} }];
+  const back = { edited: "1", return_date: "2026-12-13", return_time: "09:00" };
+  const removed = addSession({ amountRefunded: 12500, refunds: dash("re_rmhalf", 12500), metadata: back });
+  portal.rows.push(rowOf(removed, { return_at: null }));
+  const priced = addSession({ amountRefunded: 15000, refunds: dash("re_priced", 15000), metadata: { edited: "1" } });
+  portal.rows.push(rowOf(priced, { car_class: "sedan", price_cents: 10000 }));
+  const past = addSession({ amountRefunded: 20000, refunds: dash("re_rmpast", 20000), metadata: back });
+  portal.rows.push(rowOf(past, { return_at: null }));
+  const goodwill = addSession({ amountRefunded: 15000, refunds: dash("re_goodwill", 15000), metadata: { edited: "1" } });
+  portal.rows.push(rowOf(goodwill, { notes: "Late car" }));
+  const raised = addSession({ amountRefunded: 12500, refunds: dash("re_raised", 12500), metadata: { edited: "1" } });
+  portal.rows.push(rowOf(raised, { price_cents: 30000 }));
+  const result = await run();
+  assert.deepEqual(result.counts, { sent: 3, refunded: 2 });
+  const letters = smtp.messages.map((m) => decoded(m.data).text);
+  for (const session of [removed, priced, raised]) assert.ok(letters.some((text) => text.includes(session.metadata.ref)), session.metadata.ref);
+  for (const session of [past, goodwill]) assert.equal(stripe.sessions.get(session.id).metadata[MARK], undefined, session.metadata.ref);
+});
+
+await test("with the calendar on, a refund note on the event that the changed ride explains keeps the reminder, and one past it cancels that leg", async () => {
+  reset();
+  google.events.clear();
+  google.calls.length = 0;
+  const settings = { calendar: "c_0a1b2c3d4e5f@group.calendar.google.com", account: "nlr-calendar@nlr-test-000000.iam.gserviceaccount.com", audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/vercel/providers/nycluxride" };
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const oidc = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: "https://oidc.vercel.com/nlr", sub: "owner:nlr:project:site:environment:production" })}.${Buffer.from("edits test signature").toString("base64url")}`;
+  const back = { edited: "1", return_date: "2026-12-13", return_time: "09:00" };
+  const kept = addSession({ metadata: back });
+  portal.rows.push(rowOf(kept, { return_at: null }));
+  const gone = addSession({ metadata: back });
+  portal.rows.push(rowOf(gone, { return_at: null }));
+  for (const [session, cents] of [[kept, 12500], [gone, 20000]]) {
+    const [event] = bookingEvents(overlay(session, rowOf(session, { return_at: null })));
+    google.events.set(event.id, { ...event, etag: '"1"', status: "confirmed", extendedProperties: { private: { nlrRefundedCents: String(cents) } } });
+  }
+  const result = await run(RUN, { calendar: settings, oidc });
+  assert.deepEqual(result.counts, { sent: 1, cancelled: 1 });
+  assert.ok(decoded(smtp.messages[0].data).text.includes(kept.metadata.ref));
+});
+
+await test("with Automatic on, the price change refund of a lower price counts once, so a Stripe refund of half the new price on top stops tomorrow's reminder, on the charge and on the calendar note, and the price change refund alone keeps it", async () => {
+  reset();
+  google.events.clear();
+  google.calls.length = 0;
+  const change = { id: "re_autodrop", amount: 10000, status: "succeeded", metadata: { kind: "price-change", ref: "3" } };
+  const dash = (id, amount) => ({ id, amount, status: "succeeded", metadata: {} });
+  const lowered = { edited: "1" };
+  const alone = addSession({ amountRefunded: 10000, refunds: [change], metadata: lowered });
+  portal.rows.push(rowOf(alone, { price_cents: 15000 }));
+  const half = addSession({ amountRefunded: 17500, refunds: [change, dash("re_autohalf", 7500)], metadata: lowered });
+  portal.rows.push(rowOf(half, { price_cents: 15000 }));
+  const most = addSession({ amountRefunded: 23800, refunds: [change, dash("re_automost", 13800)], metadata: lowered });
+  portal.rows.push(rowOf(most, { price_cents: 15000 }));
+  const under = addSession({ amountRefunded: 17400, refunds: [change, dash("re_autounder", 7400)], metadata: lowered });
+  portal.rows.push(rowOf(under, { price_cents: 15000 }));
+  const result = await run();
+  assert.deepEqual(result.counts, { sent: 2, refunded: 2 });
+  for (const session of [alone, under]) assert.ok(smtp.messages.some((m) => decoded(m.data).text.includes(session.metadata.ref)), session.metadata.ref);
+  for (const session of [half, most]) assert.equal(stripe.sessions.get(session.id).metadata[MARK], undefined, session.metadata.ref);
+  reset();
+  const settings = { calendar: "c_0a1b2c3d4e5f@group.calendar.google.com", account: "nlr-calendar@nlr-test-000000.iam.gserviceaccount.com", audience: "//iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/vercel/providers/nycluxride" };
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const oidc = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: "https://oidc.vercel.com/nlr", sub: "owner:nlr:project:site:environment:production" })}.${Buffer.from("edits test signature").toString("base64url")}`;
+  const noted = addSession({ refunds: [change, dash("re_notehalf", 7500)], metadata: lowered });
+  portal.rows.push(rowOf(noted, { price_cents: 15000 }));
+  const plain = addSession({ refunds: [change], metadata: lowered });
+  portal.rows.push(rowOf(plain, { price_cents: 15000 }));
+  for (const [session, cents] of [[noted, 17500], [plain, 10000]]) {
+    const [event] = bookingEvents(overlay(session, rowOf(session, { price_cents: 15000 })));
+    google.events.set(event.id, { ...event, etag: '"1"', status: "confirmed", extendedProperties: { private: { nlrRefundedCents: String(cents) } } });
+  }
+  const noting = await run(RUN, { calendar: settings, oidc });
+  assert.deepEqual(noting.counts, { sent: 1, cancelled: 1 });
+  assert.ok(decoded(smtp.messages[0].data).text.includes(plain.metadata.ref));
+});
+
+await test("the change letter for a pickup before 5 AM says it is after midnight on the night before, for the ride out and the return, as the confirmation and the reminder do", () => {
+  reset();
+  const session = addSession({ date: "2026-12-14", metadata: { return_date: "2026-12-16", return_time: "09:00" } });
+  const night = changeLetter(overlay(session, rowOf(session, { pickup_at: "2026-12-15T05:30:00.000Z", return_at: "2026-12-16T14:00:00.000Z" })), viewLegs([1]), letterId("booking-night", 2));
+  assert.match(night.text, /^Your pickup is at 12:30 AM, after midnight on the night of Mon, Dec 14\.$/m);
+  const day = changeLetter(overlay(session, rowOf(session, { pickup_at: "2026-12-15T15:30:00.000Z", return_at: "2026-12-16T14:00:00.000Z" })), viewLegs([1]), letterId("booking-night", 3));
+  assert.doesNotMatch(day.text, /after midnight/);
+  const back = changeLetter(overlay(session, rowOf(session, { pickup_at: "2026-12-15T15:30:00.000Z", return_at: "2026-12-17T06:15:00.000Z" })), viewLegs([2]), letterId("booking-night", 4));
+  assert.match(back.text, /^Your pickup is at 1:15 AM, after midnight on the night of Wed, Dec 16\.$/m);
+  assert.match(back.html, /after midnight on the night of Wed, Dec 16\./);
+  const both = changeLetter(overlay(session, rowOf(session, { pickup_at: "2026-12-15T20:30:00.000Z", return_at: "2026-12-17T06:15:00.000Z" })), viewLegs([1, 2]), letterId("booking-night", 5));
+  assert.match(both.text, /^Your return pickup is at 1:15 AM, after midnight on the night of Wed, Dec 16\.$/m);
+  assert.doesNotMatch(both.text, /^Your pickup is at/m);
+  assert.match(both.html, /Your return pickup is at 1:15 AM, after midnight on the night of Wed, Dec 16\./);
+  const nights = changeLetter(overlay(session, rowOf(session, { pickup_at: "2026-12-15T05:30:00.000Z", return_at: "2026-12-17T06:15:00.000Z" })), viewLegs([1, 2]), letterId("booking-night", 6));
+  assert.deepEqual(nights.text.split("\n").filter((line) => /after midnight/.test(line)), ["Your pickup is at 12:30 AM, after midnight on the night of Mon, Dec 14.", "Your return pickup is at 1:15 AM, after midnight on the night of Wed, Dec 16."]);
+});
+
+await test("Edit ride refuses a pickup or a return in the hour the clocks skip or repeat with bad-date, as the booking page does, and takes the hour after", () => {
+  const now = Date.parse("2026-10-15T12:00:00Z");
+  const booking = { id: "b-dst", state: "confirmed", service: "airport", direction: "from-airport", airport: "jfk", pickup_at: "2026-10-30T19:30:00+00:00", booked_at: "2026-10-01T15:00:00+00:00", return_at: "2026-10-31T19:30:00+00:00", from_text: "JFK Terminal 4", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, legs: [{ leg: 1, status: null }, { leg: 2, status: null }], ends: null, rider_name: "Ana Lopez" };
+  assert.throws(() => planEdit(booking, { fields: { date: "2027-03-14", time: "02:30", return: false } }, now), /bad-date/);
+  assert.throws(() => planEdit(booking, { fields: { date: "2026-10-31", time: "01:30", return_date: "2026-11-01", return_time: "01:15" } }, now), /bad-date/);
+  assert.throws(() => planEdit({ ...booking, return_at: null }, { fields: { date: "2026-11-01", time: "01:30" } }, now), /bad-date/);
+  assert.equal(planEdit(booking, { fields: { date: "2027-03-14", time: "03:30", return: false } }, now).fields.pickup_at, "2027-03-14T07:30:00.000Z");
+  assert.equal(planEdit(booking, { fields: { return_date: "2026-11-01", return_time: "02:15" } }, now).fields.return_at, "2026-11-01T07:15:00.000Z");
 });
 
 smtp.server.close();

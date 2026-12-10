@@ -38,6 +38,7 @@ import {
   rateKey,
   classReason,
   canadaNote,
+  midtownMiles,
 } from "../api/_trip.mjs";
 import { ERRORS, REASONS, NOTES, POLICY, LABELS, CANADA_SWAP } from "../api/_copy.mjs";
 import { MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, AUTO_LEAD_MINUTES, DISTANCE_RATES, DISTANCE_SKIP_ZIPS, AIRPORT_TOTALS, AIRPORT_FARES, AIRPORT_PLACES, CLASSES, VEHICLES, STOP_FEE_CENTS, HAMPTONS_FACTOR, percentCents } from "../api/_rates.mjs";
@@ -3120,8 +3121,9 @@ const suvPickups = () => [
   ["Long Island MacArthur (ISP)", { from_text: "Long Island MacArthur (ISP)", from_id: "isp" }, "4711", "8.75"],
 ];
 
-await test("hourly from any pickup: api/_rates.mjs has no list of hourly start zones and no distance from Midtown, every pickup the site can place prices at the class's hourly rate", () => {
+await test("hourly from any pickup: api/_rates.mjs has no list of hourly start zones, only SERVICE_MILES from Midtown, and every pickup the site can place inside it prices at the class's hourly rate", () => {
   for (const name of ["HOURLY_START", "HOURLY_NEAR", "EARTH_MILES"]) assert.ok(!(name in RATES), name);
+  assert.equal(RATES.SERVICE_MILES, 120);
   assert.deepEqual([VEHICLES["suv-suburban"].hourly, VEHICLES.premium.hourly, RATES.TAX_AREAS["5581"].percent, RATES.TAX_AREAS["4711"].percent], [9500, 10500, "8.375", "8.75"]);
 });
 
@@ -3645,6 +3647,89 @@ await test("with a longer shortest booking for cars, a car by the hour below it 
       await isClass({ ...HOURLY, class: cls, hours: "4" }, "");
     }
     await isError({ ...HOURLY, class: "sprinter", sprinter: "sprinter-executive" }, "sprinter-hours");
+  });
+});
+
+const AREA = {
+  chicago: "233 S Wacker Dr, Chicago, IL 60606",
+  atlanta: "225 Baker St NW, Atlanta, GA 30313",
+  washington: "1600 Pennsylvania Ave NW, Washington, DC 20500",
+  raleigh: "Raleigh, NC",
+  losAngeles: "2800 E Observatory Rd, Los Angeles, CA 90027",
+  philadelphia: "1500 Market St, Philadelphia, PA 19102",
+  logan: "Boston Logan International Airport, East Boston, MA 02128",
+  faneuil: "Faneuil Hall, Boston, MA",
+  barHarbor: "Bar Harbor, ME 04609",
+};
+const northOf = (miles) => ({ lat: Math.round((RATES.MIDTOWN.lat + (miles / 3958.8) * (180 / Math.PI)) * 1e5) / 1e5, lng: RATES.MIDTOWN.lng });
+const spotTicket = (id, label, region, zip, at, zone = "outside") => signTicket(id, zone, label, NOW, 0, region, zip, at);
+
+await test("service area: SERVICE_MILES is 120 miles in a straight line of Midtown Manhattan at 40.7549, -73.9840, Philadelphia, Montauk and the Hamptons are inside it, and Boston, Washington and Chicago are past it", () => {
+  assert.deepEqual([RATES.SERVICE_MILES, RATES.MIDTOWN], [120, { lat: 40.7549, lng: -73.984 }]);
+  assert.equal(midtownMiles(RATES.MIDTOWN), 0);
+  const miles = (lat, lng) => Math.round(midtownMiles({ lat, lng }) * 10) / 10;
+  assert.deepEqual([miles(39.952584, -75.165953), miles(41.035144, -71.944656), miles(40.940842, -72.247223), miles(39.3643, -74.4229)], [83.3, 108.3, 91.7, 98.8]);
+  assert.deepEqual([miles(42.3585, -71.0618), miles(38.897676, -77.036529), miles(41.878876, -87.635915)], [187.3, 206.6, 711.9]);
+  assert.deepEqual([miles(northOf(119.9).lat, -73.984), miles(northOf(120.1).lat, -73.984)], [119.9, 120.1]);
+});
+
+await test("service area: a one way trip, a round trip and a trip with a stop whose pickup and drop-off are both past 120 miles of Midtown get the outside-area request, typed or picked, with no route ticket, and REASONS has its plain text", async () => {
+  assert.deepEqual(REASONS["outside-area"], { group: "price", text: "For this trip, we'll send you a price." });
+  await withMock(async () => {
+    const far = [
+      { ...BASE, from_text: AREA.chicago, to_text: AREA.atlanta, to_id: "" },
+      { ...BASE, from_text: AREA.losAngeles, to_text: AREA.chicago, to_id: "", class: "sprinter", sprinter: "sprinter-jet" },
+      { ...BASE, from_text: AREA.washington, to_text: AREA.raleigh, to_id: "", ...ROUND_TRIP },
+      { ...BASE, from_text: AREA.washington, stop1_text: AREA.chicago, to_text: AREA.atlanta, to_id: "" },
+      { ...BASE, from_text: AREA.faneuil, from_ticket: spotTicket("mock-faneuil", AREA.faneuil, "MA", "02109", { lat: 42.360083, lng: -71.05888 }), to_text: AREA.logan, to_id: "" },
+      { ...BASE, from_text: AREA.faneuil, from_ticket: spotTicket("mock-faneuil", AREA.faneuil, "MA", "02109", { lat: 42.360083, lng: -71.05888 }), to_text: AREA.barHarbor, to_ticket: spotTicket("ChIJbarharbor", AREA.barHarbor, "ME", "04609", { lat: 44.3876, lng: -68.2043 }), to_id: "" },
+    ];
+    for (const fields of far) {
+      for (const cls of ["suv", "sedan", "first", "electric", "sprinter"]) {
+        const { trip, result } = await run({ ...fields, class: cls, ...(cls === "sprinter" && { sprinter: fields.sprinter || "sprinter-executive" }) });
+        assert.deepEqual(result, { kind: "quote", reason: "outside-area", field: "" }, `${cls} ${JSON.stringify(fields)}`);
+        assert.equal(trip.route, "", JSON.stringify(fields));
+        assert.ok(trip.legs.length > 0 && trip.legs.every((item) => item.reason === "outside-area"), `${cls} ${JSON.stringify(fields)}`);
+      }
+    }
+    const picked = await run(far.at(-1));
+    assert.ok(picked.trip.legs.every((item) => !item.ride), "two picked ends past the 120 miles need no route lookup");
+    const twice = await run(far[0]);
+    assert.deepEqual([twice.result.reason, twice.trip.route], ["outside-area", ""], "the same far trip again on this server still gets the request");
+  });
+});
+
+await test("service area: a trip with one end inside the 120 miles is priced as before in every class, Manhattan to Chicago, Chicago to Manhattan, Philadelphia to Washington, Boston to Philadelphia and a picked Boston to JFK", async () => {
+  await withMock(async () => {
+    const near = [
+      { ...BASE, to_text: AREA.chicago, to_id: "" },
+      { ...BASE, from_text: AREA.chicago, to_text: MANHATTAN, to_id: "" },
+      { ...BASE, from_text: AREA.philadelphia, to_text: AREA.washington, to_id: "" },
+      { ...BASE, from_text: "1 Beacon St, Boston, MA 02108", to_text: AREA.philadelphia, to_id: "", ...ROUND_TRIP },
+      { ...BASE, from_text: AREA.faneuil, from_ticket: spotTicket("mock-faneuil", AREA.faneuil, "MA", "02109", { lat: 42.360083, lng: -71.05888 }) },
+    ];
+    for (const fields of near) {
+      const { trip, result } = await run(fields);
+      assert.deepEqual(result, { kind: "price", reason: "", hold: "" }, JSON.stringify(fields));
+      assert.ok(Object.keys(CLASSES).filter((cls) => cls !== "electric").every((cls) => Number.isInteger(classTotal(trip, cls))), JSON.stringify(fields));
+    }
+  });
+});
+
+await test("service area: an hourly pickup past 120 miles of Midtown gets the outside-hourly request, picked with its spot, an older ticket with no spot looked up once, or a typed airport, 119.9 miles north is priced at the hourly rate and 120.1 miles north is not, and Philadelphia is priced", async () => {
+  await withMock(async () => {
+    await isQuote({ ...NEAR_HOUR, from_text: AREA.faneuil, from_ticket: spotTicket("mock-faneuil", AREA.faneuil, "MA", "02109", { lat: 42.360083, lng: -71.05888 }) }, "outside-hourly");
+    await isQuote({ ...NEAR_HOUR, from_text: AREA.faneuil, from_ticket: pickTicket("mock-faneuil", AREA.faneuil, "MA") }, "outside-hourly");
+    await isQuote({ ...NEAR_HOUR, from_text: AREA.logan }, "outside-hourly");
+    await isQuote({ ...SUV_HOUR, from_text: AREA.logan, class: "sprinter", sprinter: "sprinter-jet", passengers: "8" }, "outside-hourly");
+    const label = "1 Main Street, Somewhere, NY";
+    const inside = await priced({ ...SUV_HOUR, from_text: label, from_ticket: spotTicket("ChIJsomewhere", label, "NY", "", northOf(119.9)) });
+    assert.deepEqual([inside.fare, inside.fee, inside.total], [SUV_FARE, SUV_FEE, SUV_FARE + SUV_FEE]);
+    await isQuote({ ...SUV_HOUR, from_text: label, from_ticket: spotTicket("ChIJsomewhere", label, "NY", "", northOf(120.1)) }, "outside-hourly");
+    const philadelphia = await priced({ ...SUV_HOUR, from_text: AREA.philadelphia, from_ticket: spotTicket("ChIJphiladelphia", AREA.philadelphia, "PA", "19102", { lat: 39.952584, lng: -75.165953 }) });
+    assert.deepEqual([philadelphia.fare, philadelphia.fee], [SUV_FARE, SUV_FEE]);
+    const typed = await priced({ ...SUV_HOUR, from_text: "Philadelphia International Airport, Philadelphia, PA 19153" });
+    assert.deepEqual([typed.fare, typed.fee], [SUV_FARE, SUV_FEE]);
   });
 });
 

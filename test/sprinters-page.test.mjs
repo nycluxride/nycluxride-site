@@ -207,7 +207,7 @@ check(`sitemap.xml lists the page with lastmod ${LASTMOD}, and the fleet page, t
   assert.equal(doc.querySelectorAll('main a[href="/sprinter-van-service-nyc"]').length, 1, "the page links the Sprinter van page back");
 });
 
-check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and both carry lastmod ${LINKED}`, () => {
+check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the rates page carries lastmod ${LINKED} and the limousine page 2026-12-09, when its trail gained Home and its own name`, () => {
   const linkIn = (d, label) => {
     const links = [...d.querySelectorAll(`main a[href^="/${SLUG}"]`)];
     assert.deepEqual(links.map((a) => [a.getAttribute("href"), norm(a.textContent)]), [[`/${SLUG}`, "Sprinters and coach buses"]], label);
@@ -224,7 +224,7 @@ check(`the rates page, in its file and as the rates function serves it, links th
   assert.equal(norm(p.textContent), `You choose the Sprinter when you book, with 8 to 14 seats. The White Limo Sprinter is a white 2026 model with air suspension. ${SEE_ALL}`);
   assert.equal(norm(p.closest("div.prose").querySelector("h2").textContent), "One vehicle for the whole group");
   const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
-  for (const page of ["rates", "limousine-service-nyc"]) assert.match(xml, new RegExp(`<url>\\s*<loc>${ORIGIN}/${page}</loc>\\s*<lastmod>${LINKED}</lastmod>\\s*</url>`), page);
+  for (const [page, day] of [["rates", LINKED], ["limousine-service-nyc", "2026-12-09"]]) assert.match(xml, new RegExp(`<url>\\s*<loc>${ORIGIN}/${page}</loc>\\s*<lastmod>${day}</lastmod>\\s*</url>`), page);
 });
 
 if (failures) {

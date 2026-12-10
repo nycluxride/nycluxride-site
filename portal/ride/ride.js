@@ -25,6 +25,8 @@ const REFRESH_MS = 60000;
 const TICK_MS = 30000;
 const TIMEOUT_MS = 15000;
 const HOLD_MS = 1200;
+const LINK_DAYS = 6;
+const DAY_MS = 86400000;
 
 const app = document.getElementById("app");
 const say = document.getElementById("say");
@@ -36,7 +38,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "" };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "", unsent: "" };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -308,6 +310,7 @@ const NOTICES = {
   ended: ["This ride link has ended", "The ride is closed. Ask dispatch if you need a new link."],
   locked: ["Too many tries", "This link is locked to keep the ride safe. Ask dispatch for a new link."],
   expired: ["This code has expired", "Ask dispatch for a new link."],
+  used: ["This code was already used", "It opened the ride on another phone or browser. Call dispatch for a new link."],
   closed: ["This ride has ended", "The ride is closed, so the details are hidden now. Thank you."],
   changed: ["Dispatch changed this ride", "This link no longer works. Call dispatch if nobody told you."],
   off: ["Driver links are not on yet", "Call dispatch for the ride details."],
@@ -319,7 +322,7 @@ function notice(kind) {
   dropSheet(false);
   const [title, text] = NOTICES[kind];
   show(kind, gate(kind, [
-    h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" ? "shield" : "clock")),
+    h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" ? "shield" : "clock")),
     h("h1", { tabindex: "-1" }, title),
     h("p", { class: "rd-muted rd-gap" }, text),
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: `tel:${DISPATCH}` }, icon("phone"), "Call dispatch"),
@@ -338,7 +341,7 @@ function failed(err) {
   app.querySelector("h1").focus();
 }
 
-const LINK_NOTICE = { ended: "ended", locked: "locked", "code-expired": "expired" };
+const LINK_NOTICE = { ended: "ended", locked: "locked", "code-expired": "expired", used: "used" };
 
 async function closedNotice(mine = false) {
   const guest = guestId();
@@ -392,6 +395,7 @@ async function codeView() {
       if (err.code === "ended") return notice("ended");
       if (err.code === "locked") return notice("locked");
       if (err.code === "code-expired") return notice("expired");
+      if (err.code === "code-used") return notice("used");
       input.setAttribute("aria-invalid", "true");
       if (err.code === "wrong-code") {
         const left = Number(err.body.left) || 0;
@@ -615,7 +619,7 @@ function sheetOf(ride, timeline, completed = "") {
     ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, hourly: ride.service === "hourly", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
     passenger: ride.passenger || ride.rider || "", passengers: ride.passengers, driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "",
     service: serviceText(ride), arrived: stamp("arrived"), onboard: stamp("onboard"), completed, flight: ride.flight, bags: ride.bags, child_seats: ride.child_seats,
-    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "",
+    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")),
   };
 }
 
@@ -636,7 +640,7 @@ function showTrip(trip, opener = null) {
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
       row("Plate", trip.plate || "Not saved", { key: Boolean(trip.plate) }),
-      row("Car", trip.vehicle),
+      row("Car", trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle),
       row("Date", fmt.full.format(new Date(trip.starts_at))),
       row(trip.hourly ? "Start time" : "Pickup time", time(trip.starts_at)),
       row("Pickup", place(trip.from), { wide: true }),
@@ -759,8 +763,11 @@ async function mark(action, button) {
   if (button) button.disabled = true;
   try {
     const result = await api("ride-status", { guest: guestId(), status: action.status });
-    state.busy = false;
     state.seen = Date.now();
+    const mine = state.unsent === action.status && result && result.status === action.status;
+    state.unsent = "";
+    if (result && result.unchanged && CHIP[result.status] && !mine) return passed(result.status);
+    state.busy = false;
     const reached = result && STEPS.includes(result.status) ? result.status : action.status;
     if (state.ride) {
       state.ride.status = reached;
@@ -775,8 +782,25 @@ async function mark(action, button) {
     if (closedFailure(err)) return closedNotice();
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
+    state.unsent = action.status;
     toast(`${message(err)} ${action.label} was not sent.`, "rd-toast--warn");
   }
+}
+
+async function passed(status) {
+  try {
+    const fresh = await api("ride", { guest: guestId() });
+    state.busy = false;
+    if (!fresh || fresh.state !== "live") return closedNotice();
+    state.ride = fresh.ride;
+    state.timeline = Array.isArray(fresh.timeline) ? fresh.timeline : [];
+  } catch (err) {
+    state.busy = false;
+    if (closedFailure(err)) return closedNotice();
+    if (state.ride) state.ride.status = status;
+  }
+  draw();
+  toast(`Dispatch already marked ${CHIP[status]}`);
 }
 
 const sheetLive = () => Boolean(state.sheet && Date.now() < state.sheet.until);
@@ -869,7 +893,7 @@ function progress(ride) {
 function hero(ride) {
   const label = ride.leg === 2 ? "Return pickup" : ride.service === "hourly" ? "Start" : "Pickup";
   const live = LIVE.includes(ride.status);
-  const sub = [ride.vehicle, ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : ""].filter(Boolean).join(", ");
+  const hours = ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : "";
   const rel = ride.status === "assigned" ? relative(ride.starts_at) : "";
   const [clock, meridiem] = time(ride.starts_at).split(" ");
   return h("section", { class: "rd-hero", "aria-label": "Pickup time" },
@@ -878,7 +902,7 @@ function hero(ride) {
       h("span", { class: `rd-chip rd-chip--${ride.status}${live ? " rd-chip--live" : ""}` }, CHIP[ride.status] || ride.status)),
     h("p", { class: "rd-hero__day" }, dayLabel(ride.starts_at), changedTag(ride, "time")),
     h("h1", { class: "rd-hero__time" }, clock, h("small", {}, ` ${meridiem}`)),
-    h("p", { class: "rd-hero__sub" }, sub, rel ? h("span", { class: "rd-hero__rel", "data-rel": "" }, rel) : null),
+    h("p", { class: "rd-hero__sub" }, ride.vehicle ? h("span", { "data-car": "" }, ride.vehicle, changedTag(ride, "car")) : null, ride.vehicle && hours ? ", " : "", hours, rel ? h("span", { class: "rd-hero__rel", "data-rel": "" }, rel) : null),
     progress(ride));
 }
 
@@ -933,7 +957,7 @@ function riderCard(ride) {
     phone ? h("div", { class: "rd-contact" },
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: `tel:${phone}`, "aria-label": `Call ${rider}` }, icon("phone"), "Call"),
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: `https://wa.me/${wa}`, target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp ${rider}` }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")) : null,
-    booker ? h("p", { class: "rd-small rd-muted" }, `Booked by ${booker}`, bookerPhone ? [", ", h("a", { class: "rd-link", href: `tel:${bookerPhone}` }, phoneText(bookerPhone))] : null) : null,
+    booker ? h("p", { class: "rd-small rd-muted rd-booker" }, `Booked by ${booker}`, bookerPhone ? [", ", h("a", { class: "rd-link", href: `tel:${bookerPhone}` }, phoneText(bookerPhone))] : null) : null,
     sign ? h("div", { class: "rd-greet" },
       h("div", {}, h("small", {}, ride.meet_greet ? "Meet and greet sign" : "Name sign", changedTag(ride, "sign")), h("b", {}, sign)),
       h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-sign": sign }, icon("sign"), "Show sign")) : null);
@@ -1005,7 +1029,7 @@ function draw() {
     detailsCard(ride),
     goButtons(ride),
     h("footer", { class: "rd-foot" },
-      h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.`)),
+      h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.${Date.parse(ride.ends_at) - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
       h("p", {}, icon("phone"), h("span", {}, "Dispatch ", h("a", { class: "rd-link", href: `tel:${DISPATCH}` }, DISPATCH_TEXT)))));
   const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
   const old = document.querySelector(".rd-bar");

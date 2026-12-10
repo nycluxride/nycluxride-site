@@ -316,13 +316,14 @@ await test("R3: GET /rates answers 200 text/html with a 30 second CDN cache and 
   delete process.env.PRICES_LIVE;
 });
 
-await test("R3: ?book=1 reads the database again even while /rates holds a fresh book, so a build started seconds after a publish pulls the published version", async () => {
+await test("R3: ?book=1 reads the database again once the instance's book is 5 seconds old, even while /rates holds a fresh book, so a build pulls the published version", async () => {
   process.env.PRICES_LIVE = "on";
   Object.assign(db, { mode: "ok", version: 7, book: { ...factory(), "hour.electric": 13000 } });
   shift += 2 * DAY;
   assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'));
   const calls = db.calls;
   Object.assign(db, { version: 8, book: { ...factory(), "extra.seat": 2500 } });
+  shift += 5000;
   assert.ok((await page()).body.includes('<td class="num" role="cell">$130</td>'), "/rates keeps its 30 second book");
   assert.equal(db.calls, calls);
   assert.deepEqual(await (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json(), { version: 8, source: "database", book: db.book });
@@ -336,6 +337,23 @@ await test("R3: ?book=1 reads the database again even while /rates holds a fresh
   assert.equal(db.calls, tries, "during an outage ?book=1 waits for the retry gap like every other read");
   db.mode = "ok";
   shift += 120000;
+  delete process.env.PRICES_LIVE;
+});
+
+await test("R3: ?book=1 reads the database at most once every 5 seconds on one instance, however many requests come, and reads it again once the book is 5 seconds old", async () => {
+  process.env.PRICES_LIVE = "on";
+  Object.assign(db, { mode: "ok", version: 9, book: { ...factory(), "hour.electric": 13500 } });
+  shift += 2 * DAY;
+  const book = async () => (await GET(new Request("http://127.0.0.1:4173/api/rates-page?book=1"))).json();
+  const calls = db.calls;
+  for (let i = 0; i < 50; i += 1) assert.deepEqual(await book(), { version: 9, source: "database", book: db.book });
+  assert.equal(db.calls, calls + 1, "50 requests make one database read");
+  Object.assign(db, { version: 10, book: { ...factory(), "extra.seat": 2600 } });
+  shift += 4000;
+  assert.deepEqual([(await book()).version, db.calls], [9, calls + 1]);
+  shift += 1000;
+  assert.deepEqual(await book(), { version: 10, source: "database", book: db.book });
+  assert.equal(db.calls, calls + 2);
   delete process.env.PRICES_LIVE;
 });
 

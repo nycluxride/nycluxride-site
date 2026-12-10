@@ -212,6 +212,7 @@ for (const [file, county] of Object.entries(TOWN_COUNTY)) CRUMBS[file] = [["/loc
 for (const [file, name] of Object.entries(ROUTES)) CRUMBS[file] = [["/services", "Services"], ["/long-distance-car-service", "Long-distance car service"], [null, name]];
 for (const [file, [href, text, name]] of Object.entries(MONEY)) CRUMBS[file] = [[href, text], [null, name]];
 CRUMBS["services.html"] = [["/", "Home"], [null, "Services"]];
+for (const file of Object.keys(CRUMBS)) if (CRUMBS[file][0][0] !== "/") CRUMBS[file] = [["/", "Home"], ...CRUMBS[file]];
 
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const TRUST_PAGES = new Set(["jfk-airport", "laguardia-airport", "newark-airport", "teterboro-airport"].map((s) => `locations/${s}.html`));

@@ -322,10 +322,10 @@ export function bookingLetters(session, settings, now = Date.now()) {
   return letters;
 }
 
-function overnight(date, time) {
+function overnight(date, time, line = MAIL.reminder.overnight) {
   if (!validDate(date) || !TIME.test(time) || time >= NIGHT_BEFORE) return "";
   const eve = formatDate(new Date(nycToUtc(date, "00:00").getTime() - 43200000).toISOString().slice(0, 10)).split(", ").slice(0, 2).join(", ");
-  return fill(MAIL.reminder.overnight, { time: formatTime(time), eve });
+  return fill(line, { time: formatTime(time), eve });
 }
 
 function reminderRows(b, legs) {
@@ -387,11 +387,13 @@ export function changeLetter(session, legs, id, removed = null) {
   const C = MAIL.changed;
   const [date, time] = legs[0] === "b" ? [f("return_date"), f("return_time")] : [f("date"), f("time")];
   const subject = `${b.test ? MAIL.test : ""}${legs.length ? fill(C.subject, { when: pickupWhen(date, time), ref: b.ref }) : fill(C.removedSubject, { ref: b.ref })}`;
+  const nights = [...new Set(legs.map((leg) => (leg === "b" ? overnight(f("return_date"), f("return_time"), legs.length > 1 ? C.overnightReturn : undefined) : overnight(f("date"), f("time")))).filter(Boolean))];
   const blocks = [
     { preheader: fill(C.preheader, { ref: b.ref }) },
     ...(b.test ? [{ notice: MAIL.testNote }] : []),
     { h1: C.heading },
     { p: fill(C.lead, { ref: b.ref }) },
+    ...nights.map((night) => ({ p: night })),
     ...(removed ? [{ p: fill(C.removed, { when: pickupWhen(...removed) }) }] : []),
     ...(legs.length ? [
       ...whereBlocks(b, legs, false),
@@ -405,7 +407,7 @@ export function changeLetter(session, legs, id, removed = null) {
   return { kind: "changed", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id };
 }
 
-export function moveChanges(session, n, removed = false) {
+export function moveChanges(session, n) {
   const events = bookingEvents(session);
   const keep = (current) => {
     const note = NOTE_LINE.exec(typeof current.description === "string" ? current.description : "");
@@ -415,7 +417,7 @@ export function moveChanges(session, n, removed = false) {
     id: event.id, n, event,
     edit: (current) => ({ summary: event.summary, location: event.location || "", description: `${keep(current)}${event.description}`, start: event.start, end: event.end }),
   }));
-  if (removed && events.length === 1) {
+  if (events.length === 1) {
     const cancelled = (summary) => {
       const lead = PREFIXES.exec(summary)[0];
       return `${lead.includes(MAIL.test) ? MAIL.test : ""}${CALENDAR.cancelled}${summary.slice(lead.length)}`;
@@ -508,11 +510,11 @@ export function bookingEvents(session) {
   });
 }
 
-export function refundChanges(session, charge, created) {
+export function refundChanges(session, charge, created, change = 0) {
   const data = metadataOf(session);
   if (!refOf(session) || !validDate(text(data.date)) || !TIME.test(text(data.time))) return [];
   const refunded = charge.amount_refunded;
-  const full = charge.refunded === true || refunded === charge.amount;
+  const full = (charge.refunded === true || refunded === charge.amount) && refunded > change;
   const date = REFUND_DAY.format(new Date(created * 1000));
   const note = full ? fill(CALENDAR.refunded, { amount: money(refunded), date }) : fill(CALENDAR.partlyRefunded, { amount: money(refunded), total: money(charge.amount), date });
   const cancelled = (summary) => {
@@ -524,13 +526,16 @@ export function refundChanges(session, charge, created) {
     const rest = (typeof current.description === "string" ? current.description : "").replace(NOTE_LINE, "");
     return { summary: full ? cancelled(summary) : summary, description: rest ? `${note}\n${rest}` : note };
   };
-  return bookingEvents(session).map((event) => ({ id: event.id, refunded, event, edit }));
+  const renames = (current) => full && !PREFIXES.exec(typeof current.summary === "string" ? current.summary : "")[0].includes(CALENDAR.cancelled);
+  const events = bookingEvents(session);
+  const back = events.length === 1 && session.metadata && session.metadata.edited === "1" ? [{ id: events[0].id.replace(/^(nlr[0-9a-v]*)a([0-9a-f]{16})$/, "$1b$2"), refunded, event: null, edit, renames }] : [];
+  return [...events.map((event) => ({ id: event.id, refunded, event, edit, renames })), ...back];
 }
 
-export async function refundBooking(session, charge, created, oidc) {
+export async function refundBooking(session, charge, created, oidc, change = 0) {
   const ref = refOf(session);
   try {
-    const changes = refundChanges(session, charge, created);
+    const changes = refundChanges(session, charge, created, change);
     if (!changes.length) return "skip";
     const calendar = calendarSettings();
     if (calendar.off) return "off";

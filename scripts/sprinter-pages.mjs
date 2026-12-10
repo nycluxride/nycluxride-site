@@ -58,6 +58,7 @@ export const FAQ = [
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const icon = (name, fill = false) => `<svg class="icon${fill ? " icon--fill" : ""}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
 const ARROW = icon("arrow");
+const CHEVRON = '<svg class="icon acc__chev" aria-hidden="true" focusable="false"><use href="#i-chevron"></use></svg>';
 export const COACH_SIZES = "260px";
 export const COACH_CSS = ".plate--coach{max-inline-size:260px}";
 export const VAN_LINK = 'For group airport transfers and long trips, see our <a href="/sprinter-van-service-nyc">Sprinter van service</a> page.';
@@ -255,7 +256,7 @@ export function build() {
     `</div>`,
     `<div class="c6-12">`,
     `<div class="accordion">`,
-    ...FAQ.map(([q, a], i) => `<details class="acc" id="q-group-${i + 1}">\n<summary><span>${esc(q)}</span>${icon("chevron")}</summary>\n<div class="acc__body"><p>${esc(a)}</p></div>\n</details>`),
+    ...FAQ.map(([q, a], i) => `<details class="acc" id="q-group-${i + 1}">\n<summary><span>${esc(q)}</span>${CHEVRON}</summary>\n<div class="acc__body"><p>${esc(a)}</p></div>\n</details>`),
     `</div>`,
     `</div>`,
     `</div>`,

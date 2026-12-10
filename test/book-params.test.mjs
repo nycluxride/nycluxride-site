@@ -1609,6 +1609,39 @@ await test("handler: the customer's booking by the hour from 1332 Clinton Street
   assert.equal(calls.length, 0, "no Stripe call for a pickup that is not priced");
 });
 
+await test("handler: a trip with both ends past 120 miles of Midtown answers the outside-area request on options, quote and pay with no price on any card, no Stripe call and the no-JavaScript redirect to its block, a pickup by the hour picked in Boston answers outside-hourly, and Boston to JFK still pays", async () => {
+  setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
+  calls = [];
+  const session = "3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6f";
+  const label = "Faneuil Hall, Boston, MA";
+  const res = await placesPost(new Request(`${LOCAL}/api/places`, { method: "POST", headers: { "content-type": "application/json", origin: LOCAL }, body: JSON.stringify({ action: "pick", id: "mock-faneuil", label, session, proof: placeProof("mock-faneuil", label) }) }));
+  const { ticket } = await res.json();
+  const far = [
+    trip({ trip_type: "one", from_text: "233 S Wacker Dr, Chicago, IL 60606", to_text: "225 Baker St NW, Atlanta, GA 30313", passengers: "2", class: "suv", tip: "0", rider: "me", ...ME, reach: "phone" }),
+    trip({ trip_type: "one", from_text: label, from_ticket: ticket, to_text: "Boston Logan International Airport, East Boston, MA 02128", passengers: "2", class: "sedan", tip: "0", rider: "me", ...ME, reach: "phone", return: "1", return_time: "18:00" }),
+  ];
+  for (const fields of far) {
+    for (const action of ["options", "quote", "pay"]) {
+      const body = await readJson(await post({ ...fields, action }), 200);
+      assert.deepEqual([body.kind, body.reason, body.text, "price" in body], ["quote", "outside-area", "For this trip, we'll send you a price.", false], `${fields.from_text} ${action}`);
+      assert.ok(body.classes.every((c) => c.total_cents === null && c.reason === "outside-area"), `${fields.from_text} ${action}`);
+    }
+    assertRedirect(await formPost(fields), "/book#q-outside-area");
+  }
+  const hourly = trip({ trip_type: "hour", from_text: label, from_ticket: ticket, passengers: "2", hours: "4", class: "suv", vehicle: "suv-suburban", tip: "0", rider: "me", ...ME, reach: "phone" });
+  for (const action of ["options", "quote", "pay"]) {
+    const body = await readJson(await post({ ...hourly, action }), 200);
+    assert.deepEqual([body.kind, body.reason, body.hourly, body.text, "price" in body], ["quote", "outside-hourly", false, "For this pickup, we'll send you a price.", false], action);
+  }
+  assertRedirect(await formPost(hourly), "/book#q-outside-hourly");
+  assert.equal(calls.length, 0, "no Stripe call for a trip that is not priced");
+  const toJfk = trip({ trip_type: "one", from_text: label, from_ticket: ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", passengers: "2", class: "suv", tip: "0", rider: "me", ...ME, reach: "phone" });
+  const options = await readJson(await post({ ...toJfk, action: "options" }), 200);
+  assert.deepEqual([options.kind, options.reason, options.pay], ["options", "", true]);
+  const paid = await readJson(await post({ ...toJfk, action: "pay" }), 200);
+  assert.deepEqual([paid.kind, calls.length], ["pay", 1]);
+});
+
 await test("handler: by the hour from Newark Liberty, Teterboro with meet and greet, Stamford, Princeton, a Westchester address picked from the list and Republic Airport, options price each class, pay opens the Checkout Session with the same metadata keys as a city booking, and the no-JavaScript post pays too", async () => {
   setEnv({ ...LIVE, GOOGLE_MOCK: "true" });
   const session = "3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6c";

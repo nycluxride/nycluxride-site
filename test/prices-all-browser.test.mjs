@@ -28,6 +28,15 @@ const supabase = createServer((req, res) => {
 });
 await new Promise((resolve) => supabase.listen(0, "127.0.0.1", resolve));
 const SUPABASE_URL = `http://127.0.0.1:${supabase.address().port}`;
+const OWNER_SPRINTERS = { ...P.factoryBook(), "nyc.sprinter-luxury-jet.jfk": 46000, "nyc.sprinter-executive.jfk": 56000, "hour.sprinter-luxury-jet": 16500, "hour.sprinter-executive": 18300 };
+assert.deepEqual(P.checkBook(OWNER_SPRINTERS), []);
+let ownerCalls = 0;
+const ownerBase = createServer((req, res) => {
+  ownerCalls += req.method === "POST" && req.url === "/rest/v1/rpc/price_book" ? 1 : 0;
+  res.writeHead(req.url === "/rest/v1/rpc/price_book" ? 200 : 404, { "content-type": "application/json" });
+  res.end(req.url === "/rest/v1/rpc/price_book" ? JSON.stringify({ version: 8, book: OWNER_SPRINTERS }) : "{}");
+});
+await new Promise((resolve) => ownerBase.listen(0, "127.0.0.1", resolve));
 
 function freePort() {
   return new Promise((resolve) => {
@@ -58,7 +67,8 @@ async function serve(env) {
 }
 
 const G = await serve({ BOOK_MOCK: "true", PAYMENTS_ENABLED: "true", GOOGLE_MOCK: "true", FLIGHT_MOCK: "true", PRICES_LIVE: "on", SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_browserBrowserBrowser00", SUPABASE_SECRET_KEY: "sb_secret_testbrowserBrowserBrowser00" });
-process.on("exit", () => G.child.kill());
+const G2 = await serve({ BOOK_MOCK: "true", PAYMENTS_ENABLED: "true", GOOGLE_MOCK: "true", FLIGHT_MOCK: "true", PRICES_LIVE: "on", SUPABASE_URL: `http://127.0.0.1:${ownerBase.address().port}`, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_browserBrowserBrowser00", SUPABASE_SECRET_KEY: "sb_secret_testbrowserBrowserBrowser00" });
+process.on("exit", () => [G, G2].forEach((s) => s.child.kill()));
 
 let failures = 0;
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
@@ -73,15 +83,15 @@ async function check(name, fn) {
   }
 }
 
-async function open(browser, path, viewport) {
+async function open(browser, path, viewport, server = G) {
   const ctx = await browser.newContext({ viewport, reducedMotion: "reduce" });
-  await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+  await ctx.route((url) => !url.href.startsWith(server.base), (route) => route.fulfill({ status: 204, body: "" }));
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push(e.message));
   page.on("console", (m) => m.type() === "error" && !/Failed to (load resource|preconnect)/.test(m.text()) && page.errors.push(m.text()));
-  await page.goto(`${G.base}${path}`, { waitUntil: "load" });
+  await page.goto(`${server.base}${path}`, { waitUntil: "load" });
   return page;
 }
 
@@ -99,6 +109,7 @@ async function pick(page, id) {
 }
 const text = (page, id) => page.evaluate((i) => document.getElementById(i).textContent, id);
 const hoursShown = (page) => page.evaluate(() => [...document.getElementById("bk-hours").options].filter((o) => !o.hidden && !o.disabled).map((o) => Number(o.value)));
+const cents = (t) => Math.round(Number(String(t).replace(/[^\d.]/g, "")) * 100);
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 const ENGINES = [["chromium", await chromium.launch()], ["webkit", await webkit.launch()]];
@@ -120,6 +131,32 @@ for (const [engine, browser] of ENGINES) {
       assert.equal(await sideways(p), 0);
       assert.deepEqual(p.errors, []);
       await p.context().close();
+    });
+
+    await check(`PA3 ${engine} ${width}: with the owner's Sprinter prices, where the Jet Sprinter costs less than the Executive Luxury Sprinter, 7 passengers move from the Business SUV to the cheapest priced car that seats them, one way and by the hour, also from 3 hours where no Sprinter has a price until the 4 hour minimum, by More passengers and by Show cars for 7`, async () => {
+      const chosen = (p) => p.evaluate(() => document.querySelector("[name=class]:checked").dataset.v || document.querySelector("[name=class]:checked").value);
+      for (const [path, total, hours] of [[ONE_URL, "$460.00", ""], [hourUrl(4), "$739.20", "4"], [hourUrl(3), "$739.20", "4"], [`${hourUrl(3)}&passengers=7`, "$739.20", "4"]]) {
+        const p = await open(browser, path, viewport, G2);
+        await view(p);
+        assert.equal(await chosen(p), "suv", path);
+        if (path.endsWith("&passengers=7")) {
+          const fix = (await p.isVisible("#bk-fix")) ? "#bk-fix" : "#bk-bar-fix";
+          assert.equal((await p.textContent(fix)).trim(), "Show cars for 7", path);
+          await p.click(fix);
+        } else for (let n = +(await p.inputValue("#bk-pax")); n < 7; n++) await p.click('#bk-pax-f [aria-label="More passengers"]');
+        await p.waitForFunction(() => document.querySelector("[name=class]:checked").value === "sprinter");
+        await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, total).catch(async () => assert.fail(`${path} ${await chosen(p)} ${await p.evaluate(() => (document.getElementById("price-total").firstChild || {}).textContent)}`));
+        await settled(p);
+        assert.equal(await chosen(p), "sprinter-luxury-jet", path);
+        if (hours) assert.equal(await p.inputValue("#bk-hours"), hours, path);
+        assert.match(await text(p, "bk-wait"), /^Changed to Jet Sprinter for 7 passengers\./, path);
+        await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, total);
+        const cards = await p.evaluate(() => ["sprinter-luxury-jet", "sprinter-executive"].map((v) => document.getElementById(`bk-p-${v}`).querySelector(".bk-fig").textContent));
+        assert.ok(cents(cards[0]) < cents(cards[1]), `${path} ${cards.join(" ")}`);
+        assert.equal(await sideways(p), 0);
+        assert.deepEqual(p.errors, []);
+        await p.context().close();
+      }
     });
 
     await check(`PA2 ${engine} ${width}: by the hour, a 3 hour request moves to the 4 hour car minimum of the live book, a Sprinter card says 5 hours minimum, and choosing a Sprinter moves to 5 hours and hides the shorter options`, async () => {
@@ -147,8 +184,10 @@ for (const [engine, browser] of ENGINES) {
 
 for (const [, browser] of ENGINES) await browser.close();
 G.child.kill();
+G2.child.kill();
 supabase.close();
-if (!(rpcCalls > 0)) {
+ownerBase.close();
+if (!(rpcCalls > 0 && ownerCalls > 0)) {
   failures++;
   console.error("  FAIL the dev server never read the price book");
 }

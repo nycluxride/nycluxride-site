@@ -105,6 +105,8 @@ export const TRUE_NORTH_AIRPORTS = {
   sedan: { jfk: 17600, lga: 15300, ewr: 19200, teb: 18200 },
 };
 export const ELECTRIC_RANGE_MILES = 400;
+export const SERVICE_MILES = 120;
+export const MIDTOWN = { lat: 40.7549, lng: -73.984 };
 export const FEE_PERCENT = "12";
 export const SHORT_MILES = 50;
 export const LONG_MILES = 75;

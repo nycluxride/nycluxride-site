@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { listSessions } from "../api/_stripe.mjs";
 import { portalSettings } from "../api/_portal.mjs";
+import { refundedNow } from "../api/_price-steps.mjs";
 import { bookingRecord, recordBooking } from "../api/_portal-ingest.mjs";
 import { nycToUtc, validDate } from "../api/_trip.mjs";
 
@@ -92,7 +93,12 @@ export async function main(argv, env = process.env, out = console) {
   const counts = await importSessions({
     ...options,
     list: (query) => listSessions(query, key, STRIPE_MS),
-    record: (session) => recordBooking(session, { source: "import", settings }),
+    record: async (session) => {
+      const charge = session.payment_intent && typeof session.payment_intent === "object" ? session.payment_intent.latest_charge : null;
+      const counted = charge && Number.isInteger(charge.amount) && Number.isInteger(charge.amount_refunded) && charge.amount_refunded > 0 ? await refundedNow({ ...charge, payment_intent: session.payment_intent.id }, key, settings) : undefined;
+      if (counted === null) return "failed";
+      return recordBooking(session, { source: "import", settings, ...(counted && { refundedCents: counted.cents, changeCents: counted.change }) });
+    },
     report: (text) => out.log(text),
   });
   const range = options.until ? `${options.since} to before ${options.until}` : `since ${options.since}`;

@@ -508,11 +508,10 @@ body.has-sheet{overflow:hidden}
 @media (max-width:599px){
 .table thead{display:none}
 .table,.table tbody,.table td{display:block}
-.table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 12px;padding:14px 16px;border-block-end:1px solid var(--line-soft)}
+.table tr{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:14px 16px;border-block-end:1px solid var(--line-soft)}
 .table tr:last-child{border-block-end:0}
 .table td{padding:0;border:0}
-.table td:first-child{grid-column:1/-1}
-.table td:last-child{text-align:end}}
+.table td .chips{flex-wrap:wrap}}
 .stats--money{grid-template-columns:1fr 1fr;margin-block-start:12px}
 @media (max-width:599px){.stats--money{margin-block-start:10px}}
 @media (max-width:1023px),(pointer:coarse){.btn--sm,.nav a,.seg button,.pills button,.pass__toggle,.back{min-block-size:44px}.icon-btn{inline-size:44px;block-size:44px}.person b .link{display:inline-flex;align-items:center;min-block-size:44px}.card__head .link{min-inline-size:44px;justify-content:center}}
@@ -568,7 +567,7 @@ body.has-sheet{overflow:hidden}
 .choice span{display:grid;gap:2px}
 .temp-pass{font-size:18px;line-height:26px;letter-spacing:.04em;text-align:center;color:var(--ink)}
 .row-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
-@media (max-width:599px){.row-actions{flex-direction:column;align-items:stretch}}
+@media (max-width:599px){.row-actions{justify-content:flex-start}}
 
 .btn.is-pressed,.seg button.is-pressed,.pills button.is-pressed{transform:scale(var(--press-scale));transition-duration:var(--t-press);transition-timing-function:var(--ease-press)}
 .btn.is-pressed{background-color:var(--gold-600)}
@@ -1133,6 +1132,7 @@ button.price{position:relative;padding-inline-end:84px}
 .hero__edit{margin-block-start:14px}
 .edit{gap:16px}
 .edit__foot{position:sticky;inset-block-end:calc(12px + var(--tabbar));z-index:20;padding:12px 16px;border:1px solid var(--line-soft);border-radius:var(--radius-lg);background:var(--cream);box-shadow:var(--shadow-2)}
+html:has(.edit__foot){scroll-padding-block-end:calc(var(--tabbar) + 104px)}
 .counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .edit-card .card__head h2{font:500 17px/24px var(--font-sans)}
 .field.is-changed .input,.field.is-changed .select,.field.is-changed .textarea{border-color:var(--gold-650);background-color:var(--gold-50)}

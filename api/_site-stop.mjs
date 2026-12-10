@@ -21,17 +21,25 @@ const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", we
 
 const text = (value) => String(value ?? "").trim();
 
+export function stopUsers(env = process.env) {
+  const users = text(env.SITE_STOP_USERS).split(",").map((entry) => text(entry).toLowerCase());
+  return users.every((entry) => isUuid(entry) || addressOk(entry)) ? users : null;
+}
+
 export function stopSettings(env = process.env) {
   const token = text(env.VERCEL_STOP_TOKEN);
   const project = text(env.VERCEL_STOP_PROJECT);
   const team = text(env.VERCEL_STOP_TEAM);
-  const users = text(env.SITE_STOP_USERS).split(",").map(text);
-  if (!TOKEN.test(token) || !PROJECT.test(project) || !TEAM.test(team)) return null;
-  if (!users.length || !users.every(isUuid)) return null;
+  const users = stopUsers(env);
+  if (!TOKEN.test(token) || !PROJECT.test(project) || !TEAM.test(team) || !users) return null;
   return { token, project, team, users };
 }
 
-export const mayStop = (stop, id, role) => Boolean(stop && role === "owner" && isUuid(id) && stop.users.includes(id));
+const emailOf = (person) => (person && typeof person.email === "string" ? person.email.trim().toLowerCase() : "");
+
+export const listed = (users, person) => Boolean(users && person && ((isUuid(person.id) && users.includes(person.id)) || (addressOk(emailOf(person)) && users.includes(emailOf(person)))));
+
+export const mayStop = (stop, person, role) => Boolean(stop && role === "owner" && listed(stop.users, person));
 
 export function stopTry(id, now = Date.now()) {
   const recent = (tries.get(id) || []).filter((at) => at > now - WINDOW_MS);

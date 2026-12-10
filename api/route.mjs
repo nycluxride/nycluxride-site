@@ -3,7 +3,7 @@ import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.
 import { localById, classifyText, routeText } from "./_places.mjs";
 import { verifyTicket, routeKey, freeKey, signRoute, routeRide } from "./_ticket.mjs";
 import { googleOn, computeRoute, mapSize, routeMap } from "./_google.mjs";
-import { nycToUtc, validDate, flatPair } from "./_trip.mjs";
+import { nycToUtc, validDate, flatPair, farRoute } from "./_trip.mjs";
 
 const LIMIT = 3072;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -79,7 +79,7 @@ export async function POST(request) {
     const [first, last] = [waypoints[0], waypoints[waypoints.length - 1]];
     const keys = [routeKey(first, last, departure.toISOString(), waypoints.slice(1, -1)), legs[1] && routeKey(last, first, back.toISOString())];
     const unaware = legs.map((item, i) => (frees[i] && frees[i].ok ? routeRide(freeKey(paths[i]), Math.round(frees[i].miles * 10), frees[i].minutes) : routeRide(freeKey(paths[i]), 0, 0)));
-    const token = draw ? signRoute([...legs.map((item, i) => routeRide(keys[i], Math.round(item.miles * 10), item.minutes, item.tolls)), ...unaware], now) : "";
+    const token = draw && !farRoute(result) ? signRoute([...legs.map((item, i) => routeRide(keys[i], Math.round(item.miles * 10), item.minutes, item.tolls)), ...unaware], now) : "";
     const points = draw && Array.isArray(result.points) && result.points.every(Array.isArray) ? result.points : null;
     return json(200, { kind: "ok", ...leg(result, draw), ...(points && { points }), ...(legs[1] && { back: leg(home, draw) }), ...(token && { route: token }), ...(map ? { map } : { attribution: "Google Maps" }) });
   } catch {

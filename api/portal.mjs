@@ -18,7 +18,7 @@ import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from ".
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES } from "./_trip.mjs";
-import { RESUME, STOP_WORD, stopSettings, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
+import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -116,8 +116,9 @@ async function data(settings, fn, args, token) {
 const user = (ctx, fn, args) => data(ctx.settings, fn, args, ctx.token);
 const service = (ctx, fn, args) => data(ctx.settings, fn, args, null);
 const unknown = (cookies) => fail(404, "unknown", cookies);
-const stopFlag = (me) => (me && me.set_password === false && mayStop(stopSettings(), me.id, me.role) ? { site_stop: true } : {});
-const flagsOf = (me) => (me && STAFF.includes(me.role) && editsOn() ? { edits: true, ...(pricesOn() && { prices: true }) } : {});
+const caller = (claims) => ({ id: claims.sub, email: claims.email });
+const stopFlag = (me, claims, stop = stopSettings()) => (me && me.set_password === false && me.id === claims.sub && mayStop(stop, me, me.role) && mayStop(stop, caller(claims), roleOf(claims)) ? { site_stop: true } : {});
+const flagsOf = (me) => (me && STAFF.includes(me.role) ? { ...(editsOn() && { edits: true }), ...(pricesOn() && (editsOn() || me.role === "owner") && { prices: true }) } : {});
 
 async function revokeFrom(ctx, result, reason) {
   const ids = Array.isArray(result && result.revoke) ? result.revoke : [];
@@ -261,9 +262,15 @@ async function setPassword(ctx, id, password) {
   throw new Refusal(502, "auth");
 }
 
+function stopGuard(ctx, person) {
+  const users = stopUsers();
+  if (listed(users, person) && !(roleOf(ctx.claims) === "owner" && listed(users, caller(ctx.claims)))) throw new Refusal(403, "forbidden");
+}
+
 async function addStaff(ctx, d) {
   const input = { p_email: str(d.email, 254).toLowerCase(), p_name: str(d.name, 80), p_role: str(d.role, 20) };
   await user(ctx, "check_new_staff", input);
+  stopGuard(ctx, { email: input.p_email });
   const password = tempPassword();
   const made = await adminCall(ctx.settings, "POST", "users", { email: input.p_email, password, email_confirm: true, app_metadata: { portal_role: input.p_role } });
   if (!made.ok || !made.body || !isUuid(made.body.id)) {
@@ -285,6 +292,7 @@ async function resetStaff(ctx, d) {
   const target = (await user(ctx, "list_staff")).find((p) => p.id === id);
   if (!target) throw new Refusal(404, "not-found");
   if (target.self) throw new Refusal(409, "own-password");
+  stopGuard(ctx, target);
   const password = tempPassword();
   await setPassword(ctx, id, password);
   return { ...(await user(ctx, "reset_staff", { p_id: id })), password };
@@ -314,7 +322,7 @@ async function changePassword(ctx, d) {
     throw new Refusal(401, me && me.ok ? "signed-out" : (me && ended(me.body)) || "password-saved");
   }
   ctx.cookies = sessionCookies(session, STAFF_DAYS * 86400);
-  return { ...me.body, wave: ctx.wave, ...flagsOf(me.body), ...stopFlag(me.body) };
+  return { ...me.body, wave: ctx.wave, ...flagsOf(me.body), ...stopFlag(me.body, claims) };
 }
 
 const LADDER = ["sedan", "suv", "premium", "first"];
@@ -417,12 +425,13 @@ function bookFrom(value) {
   return Object.fromEntries(KEY_NAMES.map((key) => [key, book[key]]));
 }
 
-async function staged(ctx, kind, d) {
+async function staged(ctx, kind, d, base) {
   if (!pricesLive()) throw new Refusal(409, "prices-off");
   if (!PRICE_KINDS.includes(kind)) throw new Refusal(400, "prices-bad");
   if (kind === "reset" && d.section !== undefined && !SECTION_IDS.includes(d.section)) throw new Refusal(400, "prices-bad");
   const typed = kind === "edit" ? bookFrom(d.book) : null;
   const now = await pricesNow(ctx, kind === "undo" ? 100 : 1);
+  if (base !== undefined && base !== now.version) throw new Refusal(409, "prices-changed");
   if (kind === "edit") return { now, book: typed };
   if (kind === "reset") return { now, book: d.section === undefined ? { ...FACTORY_BOOK } : { ...now.book, ...Object.fromEntries(sectionKeys(d.section).map((key) => [key, FACTORY_BOOK[key]])) } };
   const entry = now.history.find((item) => item.id === d.id);
@@ -525,21 +534,25 @@ function examplesOf(spec, was, will) {
 const pagesNote = () => (pagesFollow() ? PAGES_SOON : PAGES_TEXT);
 const reviewText = (spec, value, view) => `${shownValue(spec.key, value, view)}${spec.group === "hour" && value !== null ? " an hour" : ""}`;
 
+const HOURS_KEYS = KEYS.filter((spec) => spec.group === "hours").map((spec) => spec.key);
+
 async function reviewOf({ now, book, entry }) {
   const changes = diffBooks(now.book, book);
   if (!changes.length) throw new Refusal(409, "no-change");
-  const [was, will] = await Promise.all([viewOf(now.book), viewOf(book)]);
+  const hoursMoved = HOURS_KEYS.some((key) => now.book[key] !== book[key]) && changes.some((change) => keySpec(change.key).group === "hour");
+  const [was, will, wasAtNewHours] = await Promise.all([viewOf(now.book), viewOf(book), hoursMoved ? viewOf({ ...now.book, ...Object.fromEntries(HOURS_KEYS.map((key) => [key, book[key]])) }) : null]);
   const later = entry ? now.history.filter((item) => item.id > entry.id) : [];
   const rows = changes.map((change) => {
     const spec = keySpec(change.key);
     const again = entry && entry.changes.some((c) => c.key === change.key && c.new !== now.book[change.key]) ? later.find((item) => item.changes.some((c) => c.key === change.key)) : null;
     const shown = examplesOf(spec, was, will);
+    const before = spec.group === "hour" && wasAtNewHours ? wasAtNewHours : was;
     return {
       key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: reviewText(spec, change.old, was), new_text: reviewText(spec, change.new, will),
-      figure: [figureOf(was, spec, now.book), figureOf(will, spec, book)],
+      figure: [figureOf(before, spec, now.book), figureOf(will, spec, book)],
       ...(spec.group === "hour" && { hours: will.hour[spec.vehicle].hours }),
       ...(again && { again: `Changed again on ${DAY.format(new Date(again.at))}` }),
-      warnings: warningsOf(change, spec, was, will, book),
+      warnings: warningsOf(change, spec, before, will, book),
       ...(shown.length && { examples: shown }),
       ...(spec.pages && { pages: pagesNote() }),
     };
@@ -547,17 +560,23 @@ async function reviewOf({ now, book, entry }) {
   return { version: now.version, rows };
 }
 
-async function savePrices(ctx, d, kind) {
+function baseOf(d) {
   const base = whole(d.base, 0, Number.MAX_SAFE_INTEGER, -1);
   if (base < 0) throw new Refusal(400, "prices-bad");
+  return base;
+}
+
+async function savePrices(ctx, d, kind) {
+  const base = baseOf(d);
   const plan = await staged(ctx, kind, d);
-  const saved = await user(ctx, "save_prices", { p_base: base, p_book: plan.book, p_kind: kind, p_undoes: plan.entry ? plan.entry.id : null });
+  const section = kind === "reset" ? { p_section: d.section === undefined ? "all" : d.section } : {};
+  const saved = await user(ctx, "save_prices", { p_base: base, p_book: plan.book, p_kind: kind, p_undoes: plan.entry ? plan.entry.id : null, ...section });
   dropBook();
   const autos = await autoFigures();
   const lines = saved.changes.map((change) => changeLine(change, autos));
   const pages = saved.changes.some((change) => keySpec(change.key) && keySpec(change.key).pages);
   const [mailed] = await Promise.all([
-    mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines: pages ? [...lines, pagesNote()] : lines, ref: `prices-${saved.version}` }),
+    mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines: pages ? [...lines, pagesNote()] : lines, ref: `prices-${saved.version}-${saved.at}` }),
     pages ? deploySoon("prices") : null,
   ]);
   return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
@@ -695,7 +714,7 @@ function priceBox(b, website, owner) {
   if (!owner || !p) return null;
   const ready = readiness(b);
   return {
-    version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto, ready, payment: p.payment_intent,
+    version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto, ready, card_cents: p.card_cents, site_cents: p.site_cents,
     website_cents: website ? website.cents : null, ...(website && website.code && { code: website.code, saving: website.saving }), route: website ? website.route : "",
     completed: allDone(b), email: Boolean(b.rider_email), link: p.link, check: p.check,
   };
@@ -724,7 +743,12 @@ async function checkEdit(ctx, d) {
   };
 }
 
-const tellMessage = (ref, starts) => `NYC LUX RIDE trip ${ref} changed.${starts ? ` New pickup ${PICKUP.format(new Date(starts))}.` : ""} Open your ride link to see the new details.`;
+const newPickup = ({ leg, starts }) => (starts ? ` New ${leg === 2 ? "return pickup" : "pickup"} ${PICKUP.format(new Date(starts))}.` : "");
+const tellMessage = (ref, parts) => (parts.length > 1 ? `NYC LUX RIDE trip ${ref} changed, the ride out and the return.${parts.map(newPickup).join("")} Open both ride links to see the new details.`
+  : `NYC LUX RIDE trip ${ref}${parts[0].leg === 2 ? " (return)" : ""} changed.${newPickup(parts[0])} Open your ride link to see the new details.`);
+const mailedAt = (b) => Math.max(0, ...(b.events || []).filter((e) => e.kind === "updated" && e.detail && e.detail.rider === "sent").map((e) => Date.parse(e.at)).filter(Number.isFinite));
+const mailedSoon = (b) => Date.now() - mailedAt(b) < DETAILS_MAIL_GAP_MS;
+const unread = (session, id) => !session && !keyProblem() && Boolean(id);
 const offMessage = (ref) => `NYC LUX RIDE trip ${ref} return ride is cancelled. You are off this ride.`;
 const removedAt = (b) => {
   const event = (b.events || []).find((e) => e.kind === "updated" && e.detail && e.detail.n === b.edit_version && e.detail.fields);
@@ -736,7 +760,7 @@ async function offDriver(ctx, leg, ref) {
   const list = await user(ctx, "list_drivers", { p_q: "", p_all: true }).catch(() => []);
   const found = (Array.isArray(list) ? list : []).find((driver) => driver.id === leg.driver_id) || {};
   const message = offMessage(ref);
-  return { leg: 2, driver: leg.driver, message, whatsapp: waUrl(String(found.whatsapp || found.phone || leg.driver_phone || "").replace(/\D/g, ""), message), off: true };
+  return { leg: 2, legs: [2], driver: leg.driver, message, whatsapp: waUrl(String(found.whatsapp || found.phone || leg.driver_phone || "").replace(/\D/g, ""), message), off: true };
 }
 
 async function afterEdit(ctx, { b, plan, result, view, session, owner }) {
@@ -759,7 +783,7 @@ async function afterEdit(ctx, { b, plan, result, view, session, owner }) {
     });
   }
   const calendar = calendarSettings();
-  const moved = calendar.off ? "done" : calendar.bad ? "failed" : await step("calendar", () => moveEvents(calendar, moveChanges(view, result.edit_version, plan.removed), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref));
+  const moved = calendar.off ? "done" : calendar.bad || unread(session, result.session) ? "failed" : await step("calendar", () => moveEvents(calendar, moveChanges(view, result.edit_version), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref));
   console.log("ride-edit-calendar", result.ref, moved || "failed");
   if (flagged && ["done", "permanent"].includes(moved)) await step("synced", () => service(ctx, "edit_synced", { p_booking: b.id, p_version: result.edit_version }));
   if (!owner && result.record) await step("record", () => mailOwners({ kind: "record", subject: `Trip ${result.ref} record fixed by ${result.actor}`, who: result.actor, at, lines, ref: `record-${b.id}-${result.edit_version}` }));
@@ -779,14 +803,21 @@ async function saveEdit(ctx, d) {
   const cancelled = !result.record && plan.removed && gone.status !== "completed";
   let rider = "none";
   if (d.notify === true && (live.length || cancelled) && row.rider_email) {
-    rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`);
-    if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: result.edit_version, p_rider: rider }).catch(() => console.error("ride-edit", "followup"));
+    const held = unread(session, result.session) ? "failed" : mailedSoon(b) ? "already-sent" : !clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE) ? "slow-down" : "";
+    rider = held || (await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`));
+    if (rider !== "off") await service(ctx, "edit_followup", { p_booking: b.id, p_version: result.edit_version, p_rider: rider === "sent" ? "sent" : "failed" }).catch(() => console.error("ride-edit", "followup"));
   }
   const seen = driverLegs(plan);
-  const drivers = result.record ? [] : (result.drivers || []).filter((x) => x.link && live.includes(x.leg) && seen.includes(x.leg)).map((x) => {
+  const told = new Map();
+  for (const x of result.record ? [] : (result.drivers || []).filter((x) => x.link && live.includes(x.leg) && seen.includes(x.leg))) {
     const key = x.leg === 2 ? "return_at" : "pickup_at";
-    const message = tellMessage(result.ref, plan.changed.includes(key) ? row[key] : "");
-    return { leg: x.leg, driver: x.driver, message, whatsapp: waUrl(String(x.driver_whatsapp || x.driver_phone || "").replace(/\D/g, ""), message) };
+    const who = `${x.driver}\n${x.driver_whatsapp || x.driver_phone || ""}`;
+    told.set(who, [...(told.get(who) || []), { x, leg: x.leg, starts: plan.changed.includes(key) ? row[key] : "" }]);
+  }
+  const drivers = [...told.values()].map((parts) => {
+    const { x } = parts[0];
+    const message = tellMessage(result.ref, parts);
+    return { leg: x.leg, legs: parts.map((part) => part.leg), driver: x.driver, message, whatsapp: waUrl(String(x.driver_whatsapp || x.driver_phone || "").replace(/\D/g, ""), message) };
   });
   if (cancelled && gone.assignment_id && !["completed", "cancelled"].includes(gone.status)) drivers.push(await offDriver(ctx, gone, result.ref));
   later(() => afterEdit(ctx, { b, plan, result, view, session, owner }), keep);
@@ -810,12 +841,15 @@ async function mailAgain(ctx, d) {
   if (b.state !== "confirmed") throw new Refusal(409, "booking-closed");
   if (b.edit_version !== editVersion(d) || !b.edit_version) throw new Refusal(409, "booking-changed");
   if (!b.rider_email) throw new Refusal(409, "no-email");
+  if (mailedSoon(b)) throw new Refusal(409, "already-sent");
   if (!clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE)) throw new Refusal(429, "slow-down");
   const row = await overlayRow(ctx, b.id);
   const live = [1, 2].filter((n) => (n === 1 || b.return_at) && legOf(b, n).status !== "completed");
   const removed = b.return_at ? null : removedAt(b);
   if (!row || (!live.length && !removed)) throw new Refusal(409, "leg-completed");
-  const view = overlay(await stripeSession(row.session), row);
+  const session = await stripeSession(row.session);
+  if (unread(session, row.session)) throw new Refusal(502, "stripe");
+  const view = overlay(session, row);
   const rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, `${b.edit_version} again ${Date.now()}`), removed ? wallOf(removed) : null), `changed-${b.ref}`);
   if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: b.edit_version, p_rider: rider });
   return { rider };
@@ -938,14 +972,14 @@ const OPS = {
     },
   },
   prices: { roles: ["owner"], run: (ctx) => loadPrices(ctx) },
-  "prices-preview": { roles: ["owner"], run: async (ctx, d) => reviewOf(await staged(ctx, oneOf(d.kind, PRICE_KINDS, "edit"), d)) },
+  "prices-preview": { roles: ["owner"], run: async (ctx, d) => reviewOf(await staged(ctx, oneOf(d.kind, PRICE_KINDS, "edit"), d, d.base === undefined ? undefined : baseOf(d))) },
   "prices-save": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, d.kind === "reset" ? "reset" : "edit") },
   "prices-undo": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, "undo") },
   me: {
     roles: ALL,
     run: async (ctx) => {
       const me = await user(ctx, "me");
-      return { ...me, wave: ctx.wave, ...flagsOf(me), ...(roleOf(ctx.claims) === "owner" && me.id === ctx.claims.sub && stopFlag(me)) };
+      return { ...me, wave: ctx.wave, ...flagsOf(me), ...stopFlag(me, ctx.claims) };
     },
   },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
@@ -1082,8 +1116,7 @@ async function staffSignin(request, settings, d) {
     const off = me && !me.ok && ended(me.body) === "access-off";
     return off ? fail(401, "access-off", clearCookies()) : fail(403, "not-staff", clearCookies());
   }
-  const flag = roleOf(claims) === "owner" && me.body.id === claims.sub ? stopFlag(me.body) : {};
-  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...flag } }, sessionCookies(session, STAFF_DAYS * 86400));
+  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...stopFlag(me.body, claims) } }, sessionCookies(session, STAFF_DAYS * 86400));
 }
 
 async function driverSignin(request, settings, d) {
@@ -1102,6 +1135,7 @@ async function driverSignin(request, settings, d) {
   const email = guestEmail(guest);
   const lifetime = (new Date(gate.body.ends_at).getTime() - Date.now()) / 1000;
   if (gate.body.email !== email || !(lifetime > 0)) return untried(410, "ended");
+  if (gate.body.used === true) return untried(409, "code-used");
   const result = await authCall(settings, "verify", { type: "email", email, token: code });
   if (result.status === 429) return untried(429, "slow-down");
   if (result.ok) {
@@ -1116,6 +1150,8 @@ async function driverSignin(request, settings, d) {
     return respond(200, { kind: "ok", data: { role: "driver" } }, sessionCookies(session, Math.min(lifetime, DRIVER_HOURS * 3600), guest));
   }
   if (result.status === 0 || result.status >= 500) return fail(502, "auth");
+  const issued = Date.parse(gate.body.issued_at);
+  if (Number.isFinite(issued) && Date.now() >= issued + CODE_HOURS * 3600000) return untried(410, "code-expired");
   const marked = await rpc(settings, "guest_result", { p_guest: guest, p_ok: false });
   const left = marked.ok && marked.body ? marked.body.left : 0;
   return fail(left > 0 ? 401 : 423, left > 0 ? "wrong-code" : "locked", [], { left });
@@ -1126,6 +1162,10 @@ async function linkState(request, settings, d) {
   if (!isUuid(d.guest)) return respond(200, { kind: "ok", data: { state: "ended" } });
   const result = await rpc(settings, "guest_state", { p_guest: d.guest });
   if (!result.ok || !LINK_STATES.includes(result.body)) return fail(502, "database");
+  if (result.body === "open") {
+    const used = await rpc(settings, "guest_used", { p_guest: d.guest });
+    return respond(200, { kind: "ok", data: { state: used.ok && used.body === true ? "used" : "open" } });
+  }
   if (result.body !== "ended") return respond(200, { kind: "ok", data: { state: result.body } });
   const why = await rpc(settings, "guest_reason", { p_guest: d.guest });
   const reason = why.ok && CHANGED.includes(why.body) ? why.body : "";
@@ -1177,11 +1217,11 @@ async function siteStop(request, settings, d) {
   if (!stop) return unknown();
   const session = await resolveSession(request, settings);
   if (session && session.transient) return fail(503, "auth", session.cookies);
-  if (!session || !mayStop(stop, session.claims.sub, roleOf(session.claims))) return unknown(session ? session.cookies : []);
+  if (!session || !mayStop(stop, caller(session.claims), roleOf(session.claims))) return unknown(session ? session.cookies : []);
   const ctx = { request, settings, guest: null, wave: portalWave(), token: session.token, claims: session.claims, cookies: [...session.cookies] };
   try {
     const me = await user(ctx, "me");
-    if (!me || me.id !== ctx.claims.sub || !stopFlag(me).site_stop) return unknown(ctx.cookies);
+    if (!me || !stopFlag(me, ctx.claims, stop).site_stop) return unknown(ctx.cookies);
     return respond(200, { kind: "ok", data: await stopNow(ctx, stop, me, d) }, ctx.cookies);
   } catch (error) {
     if (error instanceof Refusal) return fail(error.status, error.code, error.status === 401 ? clearCookies() : ctx.cookies, error.extra);

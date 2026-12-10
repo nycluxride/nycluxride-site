@@ -10,6 +10,7 @@ import { SNAPSHOT } from "./_prices-snapshot.mjs";
 
 export const FRESH_MS = 30000;
 export const RETRY_MS = 10000;
+export const BOOK_MS = 5000;
 export const CALL_MS = 800;
 const LOG_MS = 60000;
 export const TIMES_SQUARE = "1535 Broadway, New York, NY 10036";
@@ -32,7 +33,7 @@ export const SECTIONS = Object.freeze([
   { id: "trips", title: "Sedan and SUV trips", line: "Executive Sedan, Business SUV, Business Premium SUV and First Class, trips by distance. Tolls and fees are in the price. Set the price for one trip. Every trip for that car goes up or down by the same percent.", more: "This also moves airport rides priced by distance. Your own Manhattan airport prices stay." },
   { id: "pairs", title: "Airport to airport", line: "No stops, either way. Tolls and fees are in the price." },
   { id: "routes", title: "Fixed routes", line: "A trip with no stops on these routes never costs more than this. If the trip costs less, customers pay less." },
-  { id: "extras", title: "Extras", line: "Added once at booking." },
+  { id: "extras", title: "Extras", line: "Added at booking. Child seats, dogs and stops are priced each." },
   { id: "rules", title: "Rules", line: "" },
 ].map((item) => Object.freeze(item)));
 const SECTION_OF = { air: "airport", nyc: "airport", hour: "hourly", hours: "hourly", long: "long", trip: "trips", pair: "pairs", route: "routes", extra: "extras", rule: "rules" };
@@ -327,8 +328,8 @@ export function priceLoader({ env = () => process.env, clock = () => Date.now(),
       if (!pending) pending = refresh(settings).finally(() => (pending = null));
       return pending;
     },
-    drop() {
-      if (cache) cache = Object.freeze({ ...cache, at: -Infinity });
+    drop(age = 0) {
+      if (cache && (age <= 0 || clock() - cache.at >= age)) cache = Object.freeze({ ...cache, at: -Infinity });
     },
   };
 }
@@ -336,7 +337,7 @@ export function priceLoader({ env = () => process.env, clock = () => Date.now(),
 const loader = priceLoader();
 export const loadState = () => loader.load();
 export const loadBook = async () => (await loader.load()).tables;
-export const dropBook = () => loader.drop();
+export const dropBook = (age) => loader.drop(age);
 export const pricesLive = (env = process.env) => env.PRICES_LIVE === "on";
 
 const AIRPORT_LABELS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" };

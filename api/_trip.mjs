@@ -25,6 +25,8 @@ import {
   PEAK_LESS_CENTS,
   TRUE_NORTH_AIRPORTS,
   ELECTRIC_RANGE_MILES,
+  SERVICE_MILES,
+  MIDTOWN,
   DISTANCE_RATES,
   LONG_RATES,
   SHORT_MILES,
@@ -70,7 +72,7 @@ import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COP
 import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
-import { googleOn, placeDetails, computeRoute } from "./_google.mjs";
+import { googleOn, placeDetails, computeRoute, geocodePlace, geocodeAddress, spot } from "./_google.mjs";
 import { readPhone } from "./_phone.mjs";
 import { headerText } from "./_smtp.mjs";
 
@@ -79,7 +81,10 @@ const FIELDS = ["trip_type", "date", "time", "flight", "return", "return_date", 
 const ACTIONS = ["options", "quote", "pay"];
 const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
 const ROUTED = ["no-airport", "outside-city", "airport-to-airport"];
-const ROUTE_REASONS = ["street-address", "stop-address", "airport-zip"];
+const ROUTE_REASONS = ["street-address", "stop-address", "airport-zip", "outside-area"];
+const NEAR_ZONES = [...BOROUGHS, "jfk", "lga", "ewr", "teb"];
+const RADIAN = Math.PI / 180;
+const EARTH_RADIUS_MILES = 3958.8;
 const NONCE = /^[A-Za-z0-9-]{16,64}$/;
 export const FLIGHT = /^(?:[A-Za-z]\d|\d[A-Za-z]|[A-Za-z]{2,3})\s?-?\d{1,4}[A-Za-z]?$/;
 const EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -106,7 +111,10 @@ const PICK_INSTANCE = 100;
 const ROUTE_IP = 30;
 const ROUTE_INSTANCE = 120;
 const PLACE_ZONES = 1000;
+const LOCATE_IP = 15;
+const LOCATE_INSTANCE = 100;
 const placeZones = new Map();
+const placeSpots = new Map();
 const routeRides = new Map();
 const mockRides = new Map();
 const OPEN = { paymentsEnabled: true, blackout: [], blackoutBad: false };
@@ -139,7 +147,7 @@ export const airportZip = (text) => (text.match(/\b\d{5}\b/g) || []).some((zip) 
 const unplaced = (text) => (airportZip(text) ? "airport-zip" : "unplaced");
 const exact = (end) => !end || !(end.area || end.town);
 const regionOf = (region) => (region ? { region } : {});
-const marks = (ticket) => ({ ...(ticket.area && { area: true }), ...(ticket.town && { town: true }), ...(ticket.zip && { zip: ticket.zip }) });
+const marks = (ticket) => ({ ...(ticket.area && { area: true }), ...(ticket.town && { town: true }), ...(ticket.zip && { zip: ticket.zip }), ...(ticket.at && { at: ticket.at }) });
 const askFor = (trip, ends) => (!exact(ends.from) ? "pickup-address" : trip.trip_type === "one" && trip.return && !exact(ends.to) ? "return-address" : "");
 const line = (label, cents) => ({ label, cents });
 const tipLabel = (rate) => fill(LABELS.gratuity, { rate });
@@ -278,7 +286,7 @@ export function nycToUtc(date, time) {
   return new Date(instant);
 }
 
-function clockChange(date, time) {
+export function clockChange(date, time) {
   const at = nycToUtc(date, time).getTime();
   const asked = `${date} ${time}`;
   return wallTime(at) !== asked || wallTime(at + HOUR_MS) === asked;
@@ -320,7 +328,17 @@ function endsOf(trip) {
   return { from: end(trip.from), stop1: null, stop2: null, to: trip.trip_type === "one" ? end(trip.to) : null };
 }
 
-const hourlyPlace = (start) => Boolean(start) && !["unknown", "abroad"].includes(start.zone) && (start.zone !== "outside" || Boolean(start.place)) && !canadaRoad(start.region);
+export function midtownMiles({ lat, lng }) {
+  const half = Math.sin(((lat - MIDTOWN.lat) * RADIAN) / 2) ** 2 + Math.cos(lat * RADIAN) * Math.cos(MIDTOWN.lat * RADIAN) * Math.sin(((lng - MIDTOWN.lng) * RADIAN) / 2) ** 2;
+  return 2 * EARTH_RADIUS_MILES * Math.asin(Math.sqrt(half));
+}
+
+const farSpot = (at) => Boolean(at) && Number.isFinite(at.lat) && Number.isFinite(at.lng) && midtownMiles(at) > SERVICE_MILES;
+export const farRoute = (result) => [result.start, result.end].every(farSpot);
+const farEnd = (end) => Boolean(end) && !NEAR_ZONES.includes(end.zone) && !end.id && farSpot(end.at);
+const spotWanted = (end) => Boolean(end) && !end.at && !end.id && (end.zone === "airport-other" || (end.zone === "outside" && Boolean(end.place))) && !canadaRoad(end.region) && googleOn();
+
+const hourlyPlace = (start) => Boolean(start) && !["unknown", "abroad"].includes(start.zone) && (start.zone !== "outside" || Boolean(start.place)) && !canadaRoad(start.region) && !farEnd(start);
 
 export const hourlyStart = (trip) => hourlyPlace(endsOf(trip).from);
 
@@ -364,7 +382,26 @@ export function legsOf(trip) {
   if (trip.return && ends.from && ends.to) legs.push(leg(ends.to.zone, ends.from.zone, true, legTax([ends.to, ends.from])));
   if ([ends.from, ends.to].every((end) => end && canadaRoad(end.region))) return legs.map((item) => ({ ...item, reason: "outside-us" }));
   const abroad = points.filter((end) => end.zone === "abroad");
-  return abroad.length && abroad.every((end) => !end.place && provinceMissing(end.text)) ? legs.map((item) => (item.reason === "outside-us" ? { ...item, reason: "canada-province" } : item)) : legs;
+  if (abroad.length && abroad.every((end) => !end.place && provinceMissing(end.text))) return legs.map((item) => (item.reason === "outside-us" ? { ...item, reason: "canada-province" } : item));
+  return [ends.from, ends.to].every(farEnd) ? farLegs(legs) : legs;
+}
+
+const farLegs = (legs) => legs.map((item) => (!item.reason || ROUTED.includes(item.reason) ? { ...item, reason: "outside-area" } : item));
+
+async function locateEnd(end, context, now) {
+  const key = end.place ? `place ${end.place}` : `text ${norm(end.text)}`;
+  const known = placeSpots.get(key);
+  if (known && known.until > now) return known.at;
+  const allowed = googleMock() || ((!context.request || clientBudget(context.request, "book-locate", LOCATE_IP)) && instanceBudget("book-locate", LOCATE_INSTANCE));
+  const result = allowed ? await (end.place ? geocodePlace(end.place) : geocodeAddress(end.text)) : { ok: false, status: 429 };
+  if (!result.ok) {
+    console.error("book-locate", result.status);
+    return null;
+  }
+  placeSpots.delete(key);
+  placeSpots.set(key, { at: result.location, until: now + TICKET_TTL * 1000 });
+  if (placeSpots.size > PLACE_ZONES) placeSpots.delete(placeSpots.keys().next().value);
+  return result.location;
 }
 
 export async function resolveEnd(end, trip, context = {}) {
@@ -376,7 +413,7 @@ export async function resolveEnd(end, trip, context = {}) {
   const lost = () => ({ text, zone: "unknown", place: "", id: "", ...marks(ticket) });
   if (ticket && googleOn()) {
     const known = placeZones.get(ticket.id);
-    if (known && known.until > now) return known.zone === "unknown" ? lost() : { text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks({ zip: known.zip, ...ticket }) };
+    if (known && known.until > now) return known.zone === "unknown" ? lost() : { text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks({ zip: known.zip, ...ticket, ...(known.at && { at: known.at }) }) };
     const allowed = (!context.request || clientBudget(context.request, "places-pick", PICK_IP)) && instanceBudget("places-pick", PICK_INSTANCE);
     const result = allowed ? await placeDetails(ticket.id, "") : { ok: false, status: 429 };
     if (result.ok) {
@@ -385,9 +422,10 @@ export async function resolveEnd(end, trip, context = {}) {
       const zone = placeFits(found, result.details.location, region) ? found : "unknown";
       if (zone !== found) console.error("places-pick", "spot");
       placeZones.delete(ticket.id);
-      placeZones.set(ticket.id, { zone, region, zip: placeZip(result.details), until: now + TICKET_TTL * 1000 });
+      const at = spot(result.details.location);
+      placeZones.set(ticket.id, { zone, region, zip: placeZip(result.details), ...(at && { at }), until: now + TICKET_TTL * 1000 });
       if (placeZones.size > PLACE_ZONES) placeZones.delete(placeZones.keys().next().value);
-      return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket }) };
+      return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket, ...(at && { at }) }) };
     }
     console.error("places-pick", result.status);
     if (!allowed || result.status === 0 || result.status === 429 || result.status >= 500) return { ...lost(), busy: true };
@@ -412,6 +450,10 @@ export async function placeTrip(trip, context = {}) {
     ends[name] = found[i];
   });
   if (found.some((end) => end && end.busy)) return { ...trip, ends, busy: true };
+  if (trip.trip_type === "hour" && spotWanted(ends.from)) {
+    const at = await locateEnd(ends.from, context, context.now === undefined ? Date.now() : Number(context.now));
+    if (at) ends.from = { ...ends.from, at };
+  }
   const from = ends.from ? ends.from.zone : "";
   const to = ends.to ? ends.to.zone : "";
   const meetOffered = AIRPORT_PLACES.includes(from);
@@ -447,7 +489,8 @@ async function rideOf(points, departure, known, context, now, alone = false, fla
     console.error("book-route", result.status);
     return fresh ? { key, ...saved } : allowed && result.none ? null : { busy: true };
   }
-  const ride = { tenths: Math.round(result.miles * 10), minutes: result.minutes, at: now, ...tollsOf(result) };
+  const far = farRoute(result);
+  const ride = { tenths: Math.round(result.miles * 10), minutes: result.minutes, at: now, ...tollsOf(result), ...(far && { far }) };
   routeRides.delete(key);
   routeRides.set(key, ride);
   if (routeRides.size > PLACE_ZONES) routeRides.delete(routeRides.keys().next().value);
@@ -508,6 +551,7 @@ async function driveTrip(trip, token, context) {
   ]);
   if ([...found, ...frees].some((ride) => ride && ride.busy)) return { ...trip, busy: true };
   if (found.some((ride) => !ride)) return trip;
+  if (found.some((ride) => ride.far)) return { ...trip, legs: farLegs(trip.legs) };
   const rides = found.slice(0, routes.length);
   const free = rides.map((ride, i) => (frees[i].ok ? frees[i] : ride));
   const signed = [...found, ...frees.filter((ride) => !ride.legacy).map((ride) => (ride.ok ? ride : { key: ride.key, tenths: 0, minutes: 0, at: now }))];

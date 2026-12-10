@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, TIP_PERCENTS, CODE_FLOOR_CENTS } from "./_rates.mjs";
-import { FLIGHT, nycToUtc, validDate, vehicleName, minHoursOf, classReason, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines } from "./_trip.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, TIP_PERCENTS } from "./_rates.mjs";
+import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES } from "./_trip.mjs";
+import { CODE_TRIPS } from "./_codes.mjs";
 import { classifyText, localById, norm, AIRPORT_ZONES } from "./_places.mjs";
 import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
 import { withTables } from "./_book.mjs";
@@ -157,7 +158,7 @@ export function planEdit(b, input, now = Date.now()) {
     const [day, clock] = wallOf(b.pickup_at);
     const date = has(f, "date") ? clean(f.date, 10) : day;
     const time = has(f, "time") ? clean(f.time, 5) : clock;
-    if (!validDate(date) || !TIME.test(time)) throw bad("bad-date");
+    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date");
     next.pickup_at = iso(date, time);
   }
   if (has(f, "return")) {
@@ -171,7 +172,7 @@ export function planEdit(b, input, now = Date.now()) {
     const [day, clock] = wallOf(b.return_at);
     const date = has(f, "return_date") ? clean(f.return_date, 10) : day;
     const time = has(f, "return_time") ? clean(f.return_time, 5) : clock;
-    if (!validDate(date) || !TIME.test(time)) throw bad("bad-date");
+    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date");
     next.return_at = iso(date, time);
   }
   if (f.return === true && !next.return_at) throw bad("bad-date");
@@ -342,8 +343,9 @@ export function driverLines(b, plan, busy = {}, now = Date.now()) {
     const start = Date.parse(leg.leg === 1 ? plan.next.pickup_at : plan.next.return_at);
     const hours = plan.next.hours || 2;
     const clash = (busy[leg.driver_id] || []).some((ride) => !(ride.booking_id === b.id && ride.leg === leg.leg) && Date.parse(ride.starts_at) < start + hours * HOUR_MS && Date.parse(ride.ends_at) > start);
-    if (clash && (plan.changed.includes(leg.leg === 1 ? "pickup_at" : "return_at") || plan.changed.includes("hours"))) out.push({ leg: leg.leg, text: `${first} has another ride at this time.`, tone: "warn" });
-    if (leg.link_issued_at && start > Date.parse(leg.link_issued_at) + LINK_DAYS * DAY_MS) out.push({ leg: leg.leg, text: `${first}'s link may stop before the new time. Make a new link on the day.`, tone: "warn" });
+    const moved = plan.changed.includes(leg.leg === 1 ? "pickup_at" : "return_at");
+    if (clash && (moved || plan.changed.includes("hours"))) out.push({ leg: leg.leg, text: `${first} has another ride at this time.`, tone: "warn" });
+    if (moved && leg.link_issued_at && start > Date.parse(leg.link_issued_at) + LINK_DAYS * DAY_MS) out.push({ leg: leg.leg, text: `${first}'s link may stop before the new time. Make a new link on the day.`, tone: "warn" });
   }
   return out;
 }
@@ -514,13 +516,14 @@ export async function websitePrice(view, { now = Date.now(), route = "", context
       const pickup = Date.parse(view.metadata.pickup_at || "");
       const check = checkTrip(trip, Number.isFinite(pickup) ? Math.min(now, pickup - 14 * DAY_MS) : now, { paymentsEnabled: true, blackout: [], blackoutBad: false });
       if (check.kind !== "price" || check.reason) return null;
-      const price = priceTrip(trip);
+      const plain = priceTrip(trip);
       const coded = /^([A-Z0-9]{3,20}) ([1-9][0-9]{0,6})$/.exec(typeof data.discount === "string" ? data.discount : "");
-      const saving = coded ? Math.min(Number(coded[2]), Math.max(0, price.total - CODE_FLOOR_CENTS)) : 0;
+      const done = coded ? applyCode(plain, trip, { code: coded[1], kind: "amount", amount_cents: Number(coded[2]), classes: CODE_CLASSES, trips: CODE_TRIPS, min_cents: null, version: 0 }) : null;
+      const price = done && done.price ? done.price : plain;
       return {
-        cents: price.total - saving,
+        cents: price.total,
         lines: shownLines(price.lines).map((line) => ({ label: line.label, cents: line.cents })),
-        ...(coded && { code: coded[1], saving }),
+        ...(done && done.price && { code: coded[1], saving: done.cents }),
         route: trip.route || route || "",
       };
     });

@@ -244,6 +244,30 @@ for (const [engine, browser] of ENGINES) {
   }
 }
 
+for (const [engine, browser] of ENGINES) {
+  for (const width of [1024, 1280, 1440]) {
+    await check(`N7 ${engine} ${width}: when 7 passengers move the ride to a Sprinter, the car name in the price box keeps its row on one line, the Changed to note does not sit over it and is still read out`, async () => {
+      const p = await open(browser, ONE_URL, { width, height: 900 });
+      await view(p);
+      for (let i = 0; i < 6; i++) await p.click('#bk-pax-f [aria-label="More passengers"]');
+      await p.waitForFunction(() => document.querySelector("[name=class]:checked").value === "sprinter");
+      await settled(p);
+      const seen = await p.evaluate(() => {
+        const pay = document.getElementById("bk-choice").parentElement, choice = document.getElementById("bk-choice"), wait = document.getElementById("bk-wait");
+        const s = getComputedStyle(pay), c = choice.getBoundingClientRect(), w = wait.getBoundingClientRect();
+        const hit = document.elementFromPoint(w.left + w.width / 2, w.top + w.height / 2);
+        return { room: Math.round(pay.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - parseFloat(s.columnGap)), width: Math.round(c.width), height: Math.round(c.height), name: choice.firstChild.textContent, over: !!hit && wait.contains(hit), said: wait.textContent };
+      });
+      assert.ok(seen.width >= seen.room - 1, `the car name has its row: ${JSON.stringify(seen)}`);
+      assert.ok(seen.height <= 30, `the name takes one line: ${JSON.stringify(seen)}`);
+      assert.equal(seen.over, false, `the note does not sit over the car name: ${JSON.stringify(seen)}`);
+      assert.match(seen.said, new RegExp(`^Changed to ${seen.name} for 7 passengers\\.`));
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+    });
+  }
+}
+
 for (const [, browser] of ENGINES) await browser.close();
 if (failures) {
   console.error(`\n${failures} Sprinter note browser test(s) failed`);

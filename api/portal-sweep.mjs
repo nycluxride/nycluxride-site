@@ -58,7 +58,7 @@ export async function syncEdits(settings, oidc = "") {
     const read = await retrieveSession(item.session, key, 5000);
     if (!read.ok || !read.body) continue;
     const flagged = item.live === false || (read.body.metadata && read.body.metadata.edited === "1") ? true : (await updateMetadata("checkout/sessions", item.session, { edited: "1" }, key, `nlr-edited-${item.session}`, 5000)).ok;
-    const moved = calendar.off ? "done" : calendar.bad ? "failed" : await moveEvents(calendar, moveChanges(overlay(read.body, row), row.v, false), oidc, item.ref);
+    const moved = calendar.off ? "done" : calendar.bad ? "failed" : await moveEvents(calendar, moveChanges(overlay(read.body, row), row.v), oidc, item.ref);
     if (!flagged || !["done", "permanent"].includes(moved)) continue;
     const done = await rpc(settings, "edit_synced", { p_booking: item.id, p_version: row.v });
     if (done.ok) synced += 1;

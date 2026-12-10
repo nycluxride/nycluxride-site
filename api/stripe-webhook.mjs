@@ -43,9 +43,9 @@ async function refund(event, request) {
   if (!session) return reply(200);
   const counted = await refundedNow(charge, key, portalSettings());
   if (counted === null) return reply(503);
-  if (isDifference(session)) return reply(portalSettings().off || portalSettings().bad ? 503 : await differenceRefunded({ ...charge, amount_refunded: counted }, portalSettings()));
-  const status = await refundBooking(session, charge, created, request.headers.get("x-vercel-oidc-token") || "");
-  const saved = await recordBooking(session, { refundedCents: counted });
+  if (isDifference(session)) return reply(portalSettings().off || portalSettings().bad ? 503 : await differenceRefunded({ ...charge, amount_refunded: counted.cents }, portalSettings()));
+  const status = counted.cents > 0 ? await refundBooking(session, { ...charge, amount_refunded: counted.cents, refunded: counted.cents >= charge.amount }, created, request.headers.get("x-vercel-oidc-token") || "", counted.change) : "skip";
+  const saved = await recordBooking(session, { refundedCents: counted.cents, changeCents: counted.change });
   return reply(status === "failed" || saved === "failed" ? 503 : 200);
 }
 
