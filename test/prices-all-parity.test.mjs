@@ -80,6 +80,14 @@ const ROWS = [
   { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", to_text: "Teterboro (TEB)", to_id: "teb", class: "suv", tip: "custom", tip_amount: "30" },
   { trip_type: "one", from_text: MAN, to_text: "LaGuardia (LGA)", to_id: "lga", class: "electric", return: "1", return_time: "18:00", tip: "15" },
   ...[3, 4, 6, 12].flatMap((hours) => [["sedan", ""], ["first", ""], ["suv", "suv-navigator"], ["sprinter", "sprinter-executive"], ["sprinter", "sprinter-limo-10"]].map(([cls, vehicle]) => ({ trip_type: "hour", from_text: MAN, hours: String(hours), class: cls, ...(cls === "suv" && { suv: vehicle }), ...(cls === "sprinter" && { sprinter: vehicle }), tip: "20" }))),
+  { trip_type: "one", from_text: "100 Court St, Brooklyn, NY 11201", to_text: "jfk", to_id: "jfk", class: "suv" },
+  { trip_type: "one", from_text: "30-30 Steinway St, Astoria, NY 11103", to_text: "lga", to_id: "lga", class: "sedan" },
+  { trip_type: "one", from_text: "LaGuardia (LGA)", from_id: "lga", to_text: "100 Elm St, Westfield, NJ 07090", class: "first" },
+  { trip_type: "one", from_text: "Long Island MacArthur (ISP)", from_id: "isp", to_text: MAN, class: "electric" },
+  { trip_type: "one", from_text: MAN, to_text: "Albany, NY 12207", class: "sprinter", sprinter: "sprinter-luxury-jet" },
+  { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "200 Park Ave, New York, NY 10166", to_text: "jfk", to_id: "jfk", class: "premium" },
+  { trip_type: "one", from_text: "100 Court St, Brooklyn, NY 11201", to_text: "Philadelphia, PA 19103", class: "sedan", return: "1", return_time: "18:00" },
+  ...[3, 4, 12].flatMap((hours) => [["suv", "suv-suburban"], ["suv", "suv-denali"], ["premium", ""], ["electric", ""], ...["sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"].map((vehicle) => ["sprinter", vehicle])].map(([cls, vehicle]) => ({ trip_type: "hour", from_text: MAN, hours: String(hours), class: cls, ...(cls === "suv" && { suv: vehicle }), ...(cls === "sprinter" && { sprinter: vehicle }), tip: "0" }))),
 ];
 const { localById } = await import("../api/_places.mjs");
 for (const row of ROWS) if (row.to_id && !row.to_text.includes(" ")) row.to_text = localById(row.to_id).label;
@@ -130,7 +138,8 @@ await test("the engine prices the airport figures, the hourly rates and long tri
   };
   const cases = [["Philadelphia, PA 19103", 95, 115], ["Boston, MA 02116", 215, 270], ["East Hampton, NY 11937", 105, 150], ["Albany, NY 12207", 150, 165], ["10 Elm St, Greenwich, CT 06830", 35, 60]];
   for (const [name, oldTable, newTable] of [["factory", OLD_B.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", OLD_P.tablesOf(OLD_P.fillBook(TODAY(OWNER.book))), P.tablesOf(P.fillBook(TODAY(OWNER.book)))]]) {
-    for (const date of DATES) assert.deepEqual(await P.timesSquare(newTable, date), await OLD_P.timesSquare(oldTable, date), `${name} ${date}`);
+    const four = (figures) => ({ ...figures, ...Object.fromEntries(["air", "nyc"].map((group) => [group, Object.fromEntries(Object.entries(figures[group]).map(([key, row]) => [key, Object.fromEntries(Object.entries(row).filter(([airport]) => airport !== "hpn"))]))])) });
+    for (const date of DATES) assert.deepEqual(four(await P.timesSquare(newTable, date)), await OLD_P.timesSquare(oldTable, date), `${name} ${date}: every figure but the new Westchester ones`);
     for (const [to, miles, minutes] of cases) {
       const [o, w] = [await trip(OLD_T, to, miles, minutes), await trip(T, to, miles, minutes)];
       for (const key of T.RATE_KEYS) {

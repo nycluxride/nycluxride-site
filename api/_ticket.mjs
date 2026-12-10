@@ -8,7 +8,7 @@ export const TICKET_TTL = 21600;
 const INFO = "nlr place ticket v1";
 const SKEW_S = 300;
 const REGION = /^(?:\d{4}|[A-Z]{2})$/;
-const REGIONED = ["outside", "airport-other"];
+const REGIONED = ["outside", "hpn", "airport-other"];
 const ZIP = /^\d{5}$/;
 
 export function ticketKey() {

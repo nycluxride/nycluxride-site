@@ -35,8 +35,8 @@ const busy = () => json(429, { kind: "busy" });
 const length = (text) => Array.from(text).length;
 const raw = (value) => (typeof value === "string" ? value : "");
 const labelOf = (item) => (item.main + (item.secondary ? `, ${item.secondary}` : "")).replace(/, USA$/, "");
-const PRICED = ["jfk", "lga", "ewr", "teb"];
-const OUTSIDE_OK = ["outside", "ewr", "teb", "airport-other", "abroad"];
+const PRICED = ["jfk", "lga", "ewr", "teb", "hpn"];
+const OUTSIDE_OK = ["outside", "ewr", "teb", "hpn", "airport-other", "abroad"];
 const typedZone = (label) => {
   const hit = classifyText(label);
   return hit.zone === "airport-other" && !hit.id ? "outside" : hit.zone;

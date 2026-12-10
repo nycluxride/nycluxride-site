@@ -179,20 +179,21 @@ await test("hourly lines have no tolls line and the hourly note", async () => {
   assert.equal(price.service, "hourly");
 });
 
-await test("hourly meet and greet is offered from JFK, LaGuardia, Newark Liberty and Teterboro, one way from every priced airport, never on a drop-off or at another airport", async () => {
+await test("hourly meet and greet is offered from JFK, LaGuardia, Newark Liberty, Teterboro and Westchester, one way from every priced airport, never on a drop-off or at another airport", async () => {
   assert.equal((await priced({ ...HOURLY, from_text: "John F. Kennedy (JFK)", from_id: "jfk", meet: "1" })).meet, 2500);
-  for (const [from_text, from_id] of [["LaGuardia (LGA)", "lga"], ["Newark Liberty (EWR)", "ewr"], ["Newark Liberty (EWR), Terminal C", "ewr-tc"], ["Teterboro (TEB)", "teb"], ["Teterboro (TEB), Signature Aviation East", "teb-sig-east"]]) {
+  for (const [from_text, from_id] of [["LaGuardia (LGA)", "lga"], ["Newark Liberty (EWR)", "ewr"], ["Newark Liberty (EWR), Terminal C", "ewr-tc"], ["Teterboro (TEB)", "teb"], ["Teterboro (TEB), Signature Aviation East", "teb-sig-east"], ["Westchester County (HPN)", "hpn"], ["Westchester County (HPN), Million Air", "hpn-million"]]) {
     const { trip, price } = await run({ ...HOURLY, from_text: localById(from_id).label, from_id, meet: "1" });
     assert.deepEqual([trip.meetOffered, trip.meet, price.meet, pairs(price.lines).at(-1)], [true, true, 2500, ["Meet and greet", 2500]], from_text);
   }
-  for (const from_id of ["hpn", "isp", "swf-atlantic"]) assert.deepEqual(await run({ ...HOURLY, from_text: localById(from_id).label, from_id, meet: "1" }).then(({ trip }) => [trip.meetOffered, trip.meet]), [false, false], from_id);
+  for (const from_id of ["isp", "swf-atlantic"]) assert.deepEqual(await run({ ...HOURLY, from_text: localById(from_id).label, from_id, meet: "1" }).then(({ trip }) => [trip.meetOffered, trip.meet]), [false, false], from_id);
   assert.equal((await run({ ...HOURLY, meet: "1" })).trip.meet, false);
   for (const code of ["JFK", "LGA", "EWR", "TEB"]) {
     const { trip } = await run({ ...FROM_JFK, from_text: code, from_id: "", meet: "1" });
     assert.deepEqual([trip.meetOffered, trip.meet], [true, true], code);
   }
   assert.equal((await priced({ ...BASE, meet: "1" })).meet, 0);
-  assert.equal((await run({ ...FROM_JFK, from_text: "Westchester County (HPN)", from_id: "hpn", meet: "1" })).trip.meet, false);
+  assert.equal((await run({ ...FROM_JFK, from_text: "Westchester County (HPN)", from_id: "hpn", meet: "1" })).trip.meet, true);
+  assert.equal((await run({ ...FROM_JFK, from_text: "Long Island MacArthur (ISP)", from_id: "isp", meet: "1" })).trip.meet, false);
 });
 
 await test("the input codes of 7.3 in order: form, trip_type, from, to, date, date-past, return-date", async () => {
@@ -264,9 +265,13 @@ await test("an empty or unknown end is unplaced with the field of that end", asy
 await test("legs without stops and with no route to price them by: airport-to-airport, no-airport, also to or from an airport with no flat price, and outside-city", async () => {
   await isQuote({ ...BASE, from_text: "LaGuardia (LGA)", from_id: "lga" }, "airport-to-airport");
   await isQuote({ ...BASE, to_text: BROOKLYN, to_id: "" }, "no-airport");
-  await isQuote({ ...BASE, to_text: "Westchester County (HPN)", to_id: "hpn" }, "no-airport");
+  await isQuote({ ...BASE, to_text: "Long Island MacArthur (ISP)", to_id: "isp" }, "no-airport");
   await isQuote({ ...FROM_JFK, to_text: "Hoboken, NJ 07030" }, "outside-city");
-  await isQuote({ ...BASE, from_text: "Westchester County (HPN), Million Air", from_id: "hpn-million", to_text: MANHATTAN, to_id: "" }, "no-airport");
+  await isQuote({ ...BASE, from_text: "Long Island MacArthur (ISP)", from_id: "isp", to_text: MANHATTAN, to_id: "" }, "no-airport");
+  assert.equal((await priced({ ...BASE, to_text: "Westchester County (HPN)", to_id: "hpn" })).total, 29000, "Westchester has a flat price with no route");
+  assert.equal((await priced({ ...BASE, from_text: "Westchester County (HPN), Million Air", from_id: "hpn-million", to_text: MANHATTAN, to_id: "" })).total, 29000);
+  for (const sprinter of Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter")) await isClass({ ...BASE, to_text: "Westchester County (HPN)", to_id: "hpn", class: sprinter }, "no-airport");
+  await isQuote({ ...BASE, to_text: "Westchester County (HPN)", to_id: "hpn", from_text: "1 Main St, Greenwich, CT 06830" }, "outside-city");
   await isQuote({ ...FROM_JFK, to_text: "Westchester County (HPN)", to_id: "hpn" }, "airport-to-airport");
   await isQuote({ ...BASE, from_text: "Hoboken, NJ" }, "outside-city");
   await isQuote({ ...BASE, from_text: "Hoboken, NJ", return: "1", return_date: "2026-10-18", return_time: "18:00" }, "outside-city");
@@ -1172,7 +1177,7 @@ await test("an airport fare is the floor of a ride between an airport and an add
   assert.deepEqual(priceDistance("sedan", { tenths: 90, minutes: 18 }, "jfk"), { fare: AIRPORT_FARES.sedan.jfk, fee: 1642, tolls: 0, total: 15324 });
   assert.equal(priceDistance("sedan", { tenths: 90, minutes: 18 }, "jfk").total, AIRPORT_TOTALS.sedan.jfk - priceLeg("sedan", "jfk").tolls, "the floor is the flat total without its tolls");
   for (const cls of Object.keys(CLASSES)) {
-    for (const airport of AIRPORT_PLACES) {
+    for (const airport of RATES.FLOOR_AIRPORTS) {
       for (const [tenths, minutes] of [[0, 0], [90, 18], [250, 45], [600, 180]]) {
         const fare = Math.max(AIRPORT_FARES[rateKey(cls)][airport], distanceFare(rateKey(cls), tenths, minutes));
         assert.equal(priceDistance(rateKey(cls), { tenths, minutes }, airport).fare, fare, `${cls} ${airport} ${tenths} ${minutes}`);
@@ -1180,6 +1185,7 @@ await test("an airport fare is the floor of a ride between an airport and an add
       assert.equal(priceDistance(rateKey(cls), { tenths: 0, minutes: 0 }, airport).fare, AIRPORT_FARES[rateKey(cls)][airport], `${cls} ${airport} floor`);
       assert.equal(priceDistance(rateKey(cls), { tenths: 600, minutes: 180 }, airport).fare, distanceFare(rateKey(cls), 600, 180), `${cls} ${airport} distance`);
     }
+    for (const [tenths, minutes] of [[0, 0], [90, 18], [250, 45]]) assert.equal(priceDistance(rateKey(cls), { tenths, minutes }, "hpn").fare, distanceFare(rateKey(cls), tenths, minutes), `${cls} hpn: the Westchester price is for New York City only and is no floor`);
   }
   assert.deepEqual(priceDistance("suv", { tenths: 150, minutes: 45 }, ""), priceDistance("suv", { tenths: 150, minutes: 45 }));
 });
@@ -1798,14 +1804,14 @@ await test("typed text that ends with the country code CA after a province other
   }
 });
 
-await test("trips between two airports and trips to or from Westchester (HPN), Long Island MacArthur (ISP), Stewart (SWF) or Republic (FRG) are priced by distance like any ride, one way and round trip, in Electric Class a trip between two airports never below the flat total of either flat airport on it, Newark and JFK at the fixed AIRPORT_PAIRS total, and with no route they fall back to the ride reasons", async () => {
+await test("trips between two airports, trips between Westchester (HPN) and a place outside New York City and trips to or from Long Island MacArthur (ISP), Stewart (SWF) or Republic (FRG) are priced by distance like any ride, one way and round trip, in Electric Class a trip between two airports never below the flat total of either flat airport on it, Newark and JFK at the fixed AIRPORT_PAIRS total, and with no route they fall back to the ride reasons", async () => {
   const airport = (id) => ({ text: localById(id).label, id });
   const ends = (from, to) => ({ ...BASE, from_text: from.text ?? from, from_id: from.id ?? "", to_text: to.text ?? to, to_id: to.id ?? "" });
   const cases = [
     [airport("jfk"), airport("ewr"), "airport-to-airport"], [airport("lga"), airport("jfk"), "airport-to-airport"], [airport("ewr"), airport("teb"), "airport-to-airport"], [airport("jfk-t4"), airport("hpn"), "airport-to-airport"],
-    [airport("hpn"), MANHATTAN, "no-airport"], [airport("isp"), PHILADELPHIA, "no-airport"], [SECAUCUS_STREET, airport("hpn"), "no-airport"], [airport("swf"), NIAGARA, "no-airport"], [BOSTON, airport("frg"), "no-airport"],
+    [airport("hpn"), PHILADELPHIA, "outside-city"], [airport("isp"), PHILADELPHIA, "no-airport"], [SECAUCUS_STREET, airport("hpn"), "outside-city"], [airport("swf"), NIAGARA, "no-airport"], [BOSTON, airport("frg"), "no-airport"],
   ];
-  const flats = (trip, cls) => [trip.from, trip.to].filter((zone) => AIRPORT_TOTALS[cls][zone]).map((zone) => AIRPORT_TOTALS[cls][zone]);
+  const flats = (trip, cls) => [trip.from, trip.to].filter((zone) => RATES.FLOOR_AIRPORTS.includes(zone) && AIRPORT_TOTALS[cls][zone]).map((zone) => AIRPORT_TOTALS[cls][zone]);
   await withMock(async () => {
     for (const [from, to] of cases) {
       for (const extra of [{}, ROUND_TRIP]) {
@@ -1890,7 +1896,7 @@ await test("airport transfers to or from a New York City address keep their flat
   const CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB" };
   const check = async (google) => {
     for (const cls of Object.keys(CLASSES)) {
-      for (const airport of AIRPORT_PLACES) {
+      for (const airport of RATES.FLOOR_AIRPORTS) {
         const to = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "" });
         const from = await priced({ ...FROM_JFK, class: cls, from_text: CODES[airport], from_id: "", to_text: BROOKLYN });
         const both = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "", ...ROUND_TRIP });
@@ -3208,7 +3214,7 @@ await test("hourly from any pickup: typed text outside the city with no pick, ty
     const fresh = await run({ ...SUV_HOUR, from_text: SCARSDALE_PICK, from_ticket: pickTicket("mock-scarsdale", SCARSDALE_PICK, "5581", old) });
     assert.deepEqual([fresh.result, fresh.trip.ends.from.region, fresh.price.total], [{ kind: "price", reason: "", hold: "" }, "5581", 42560]);
     const airport = await run({ ...SUV_HOUR, from_text: HPN_PICK, from_ticket: pickTicket("mock-hpn", HPN_PICK, "", old, "airport-other") });
-    assert.deepEqual([airport.result, airport.trip.ends.from.zone, airport.trip.ends.from.region, airport.price.total], [{ kind: "price", reason: "", hold: "" }, "airport-other", "5581", 42560]);
+    assert.deepEqual([airport.result, airport.trip.ends.from.zone, airport.trip.ends.from.region, airport.price.total], [{ kind: "price", reason: "", hold: "" }, "hpn", "5581", 42560]);
   });
 });
 

@@ -26,10 +26,10 @@ const ROWS = [
   ["teb-sig-east", "Teterboro (TEB), Signature Aviation East", "200 Fred Wehran Dr, Teterboro, NJ 07608", "teb", "TEB", "fbo", "teb", "", "signature|signature aviation|signature east", "200 Fred Wehran Dr, Teterboro, NJ 07608"],
   ["teb-sig-south", "Teterboro (TEB), Signature Aviation South", "101 Charles A Lindbergh Drive, Teterboro, NJ 07608", "teb", "TEB", "fbo", "teb", "", "signature|signature aviation|signature south", "101 Charles A Lindbergh Drive, Teterboro, NJ 07608"],
   ["teb-sig-west", "Teterboro (TEB), Signature Aviation West", "485 Industrial Ave, Teterboro, NJ 07608", "teb", "TEB", "fbo", "teb", "", "signature|signature aviation|signature west", "485 Industrial Ave, Teterboro, NJ 07608"],
-  ["hpn", "Westchester County (HPN)", HPN, "airport-other", "HPN", "airport", "", "hpn|westchester airport|westchester county airport|white plains airport", "hpn|westchester|westchester airport|westchester county airport|white plains", HPN_ADDR],
-  ["hpn-million", "Westchester County (HPN), Million Air", HPN, "airport-other", "HPN", "fbo", "hpn", "", "million air", HPN_ADDR],
-  ["hpn-atlantic", "Westchester County (HPN), Atlantic Aviation", HPN, "airport-other", "HPN", "fbo", "hpn", "", "atlantic aviation", HPN_ADDR],
-  ["hpn-signature", "Westchester County (HPN), Signature Flight Support", HPN, "airport-other", "HPN", "fbo", "hpn", "", "signature|signature flight support", HPN_ADDR],
+  ["hpn", "Westchester County (HPN)", HPN, "hpn", "HPN", "airport", "", "hpn|westchester airport|westchester county airport|white plains airport", "hpn|westchester|westchester airport|westchester county airport|white plains", HPN_ADDR],
+  ["hpn-million", "Westchester County (HPN), Million Air", HPN, "hpn", "HPN", "fbo", "hpn", "", "million air", HPN_ADDR],
+  ["hpn-atlantic", "Westchester County (HPN), Atlantic Aviation", HPN, "hpn", "HPN", "fbo", "hpn", "", "atlantic aviation", HPN_ADDR],
+  ["hpn-signature", "Westchester County (HPN), Signature Flight Support", HPN, "hpn", "HPN", "fbo", "hpn", "", "signature|signature flight support", HPN_ADDR],
   ["isp", "Long Island MacArthur (ISP)", "100 Arrival Ave, Ronkonkoma, NY 11779", "airport-other", "ISP", "airport", "", "isp|islip airport|macarthur airport|mac arthur airport|long island macarthur airport", "isp|macarthur|mac arthur|long island macarthur|islip|ronkonkoma", "Long Island MacArthur Airport, 100 Arrival Ave, Ronkonkoma, NY 11779"],
   ["swf", "New York Stewart (SWF)", "1180 1st St, New Windsor, NY 12553", "airport-other", "SWF", "airport", "", "swf|stewart airport|stewart international airport|new york stewart international airport", "swf|stewart|new york stewart|stewart airport|new windsor|newburgh", "New York Stewart International Airport, 1180 1st St, New Windsor, NY 12553"],
   ["swf-atlantic", "New York Stewart (SWF), Atlantic Aviation", "1032 First Street (Building 112), New Windsor, NY 12553", "airport-other", "SWF", "fbo", "swf", "", "atlantic aviation", "1032 First Street, New Windsor, NY 12553"],
@@ -45,8 +45,8 @@ export const PLACE_LIST = Object.freeze(
     Object.freeze({ id, label, sub, zone, iata, kind, parent, aliases: split(aliases), keys: split(keys), addr, gid: "" }),
   ),
 );
-export const ZONES = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga", "ewr", "teb", "airport-other", "outside", "abroad", "unknown"];
-export const AIRPORT_ZONES = ["jfk", "lga", "ewr", "teb", "airport-other"];
+export const ZONES = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga", "ewr", "teb", "hpn", "airport-other", "outside", "abroad", "unknown"];
+export const AIRPORT_ZONES = ["jfk", "lga", "ewr", "teb", "hpn", "airport-other"];
 export const AREA_LABELS = { ...PLACES, "airport-other": "Other airport", abroad: "Outside the United States", unknown: "ZIP code needed" };
 
 const STATE_CODES = "al ak az ar ca co ct de fl ga hi id il in ia ks ky la me md ma mi mn ms mo mt ne nv nh nj nm nc nd oh ok or pa ri sc sd tn tx ut vt va wa wv wi wy dc pr vi gu as mp";
@@ -69,6 +69,7 @@ const COUNTY_ZONES = { "New York": "manhattan", Kings: "brooklyn", Queens: "quee
 const SUB_ZONES = { Manhattan: "manhattan", Brooklyn: "brooklyn", Queens: "queens", Bronx: "bronx", "The Bronx": "bronx", "Staten Island": "staten-island" };
 const TEB_NAMES = ["teterboro airport", "(teb)", "atlantic aviation", "jet aviation", "signature aviation", "flexjet"];
 const EWR_GROUNDS = /Newark Liberty|\bEWR\b|\bBrewster R(?:oa)?d\b/i;
+const HPN_NAMES = ["westchester county airport", "(hpn)", "million air", "atlantic aviation", "signature flight support", "signature aviation"];
 const TEB_GROUNDS = /\bFred Wehran\b|\bLindbergh Dr(?:ive)?\b|^(?:233|485) Industrial Ave/i;
 const AREA_TAIL = new RegExp(`(?:(?:^| )(?:usa|us|united states|ny|new york city|new york|nyc|${STATE_CODES.split(" ").join("|")}|${STATE_NAMES}|\\d{5}(?: \\d{4})?))+$`);
 const AREA_NAME = /^(?:(?:borough of )?(?:manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?: borough)?|(?:[a-z']+ ){1,2}county)?$/;
@@ -234,7 +235,7 @@ export function classifyText(text) {
   if (words.includes(" 07608 ") && /\s(?:teb|teterboro airport|aviation)\s/.test(words)) return { zone: "teb", id: "teb" };
   const plain = lite(text);
   if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: !canadaRoad(textProvince(text)) ? "abroad" : TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) ? "airport-other" : "outside", id: "" };
-  if (TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) && ["", "outside"].includes(zipBorough((LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain) || [])[1]))) return { zone: "airport-other", id: "" };
+  if (TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) && ["", "outside"].includes(zipBorough(zipOf(plain)))) return zipOf(plain) === "10604" && ["", "US", "NY"].includes(textState(text)) ? { zone: "hpn", id: "" } : { zone: "airport-other", id: "" };
   if (AFTER_COMMA.test(plain) || BEFORE_ZIP.test(plain) || spaceState(plain)) return { zone: cityText(plain) ? "unknown" : "outside", id: "" };
   const zip = LAST_ZIP.exec(plain) || NYC_TAIL.exec(plain);
   if (zip) {
@@ -269,8 +270,8 @@ const owns = (object, key) => typeof key === "string" && Object.prototype.hasOwn
 export const inNewYork = (region) => region === "NY" || owns(TAX_AREAS, region);
 
 export function zoneRegion(zone) {
-  if (CITY_ZONES.includes(zone)) return NYC_TAX_AREA;
-  if (owns(AIRPORT_STATES, zone)) return AIRPORT_STATES[zone] === "NY" ? NYC_TAX_AREA : AIRPORT_STATES[zone];
+  if (CITY_ZONES.includes(zone) || zone === "jfk" || zone === "lga") return NYC_TAX_AREA;
+  if (owns(AIRPORT_STATES, zone) && AIRPORT_STATES[zone] !== "NY") return AIRPORT_STATES[zone];
   return "";
 }
 
@@ -397,6 +398,7 @@ export function classifyPlace(details, label) {
   if (state === "NJ" && zip === "07114" && EWR_GROUNDS.test(`${name} ${address}`)) return "ewr";
   if (state === "NJ" && !zip && /Newark Liberty|\(EWR\)/.test(`${name} ${address}`)) return "ewr";
   if (zip === "07608" && (types.includes("airport") || TEB_NAMES.some((fbo) => name.toLowerCase().includes(fbo)) || TEB_GROUNDS.test(name) || TEB_GROUNDS.test(address))) return "teb";
+  if (state === "NY" && zip === "10604" && (airport || HPN_NAMES.some((fbo) => name.toLowerCase().includes(fbo)))) return "hpn";
   if (airport || types.includes("airstrip")) return "airport-other";
   if (state === "NY") {
     if (Object.prototype.hasOwnProperty.call(COUNTY_ZONES, county)) return COUNTY_ZONES[county];

@@ -47,16 +47,19 @@ export const PLACES = {
   lga: "LaGuardia (LGA)",
   ewr: "Newark Liberty (EWR)",
   teb: "Teterboro (TEB)",
+  hpn: "Westchester (HPN)",
 };
 export const ADDRESS_PLACES = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "outside"];
-export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb"];
-export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ" };
+export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb", "hpn"];
+export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ", hpn: "NY" };
+export const FLOOR_AIRPORTS = ["jfk", "lga", "ewr", "teb"];
+export const OWNER_PLACES = { jfk: ["manhattan"], lga: ["manhattan"], ewr: ["manhattan"], teb: ["manhattan"], hpn: ["manhattan", "brooklyn", "queens", "bronx", "staten-island"] };
 export const AIRPORT_FARES = {
-  suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450 },
-  premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396 },
-  first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021 },
-  sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218 },
-  electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182 },
+  suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450, hpn: 20352 },
+  premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396, hpn: 23743 },
+  first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021, hpn: 31767 },
+  sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218, hpn: 17254 },
+  electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182, hpn: 30111 },
   "sprinter-luxury-jet": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
   "sprinter-limo-10": { jfk: 50200, lga: 47968, ewr: 52009, teb: 51986 },
   "sprinter-presidential": { jfk: 56896, lga: 54664, ewr: 59152, teb: 59129 },
@@ -65,11 +68,11 @@ export const AIRPORT_FARES = {
   "sprinter-white-limo": { jfk: 65825, lga: 61998, ewr: 68080, teb: 68057 },
 };
 export const AIRPORT_TOTALS = {
-  suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700 },
-  premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000 },
-  first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300 },
-  sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 },
-  electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
+  suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
+  premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
+  first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
+  sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
+  electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
   "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
   "sprinter-limo-10": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
   "sprinter-presidential": { jfk: 65000, lga: 62500, ewr: 68500, teb: 67500 },
@@ -90,8 +93,8 @@ export const ALL_IN_MILES = { included: 2, tier: 40 };
 export const ALL_IN_STATES = ["NY", "NJ", "CT"];
 export const NY_NJ_CENTS = 2000;
 export const ALL_IN_HAMPTONS_FACTOR = 1.15297;
-export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"] }, premium: { ewr: ["manhattan"] }, sedan: { jfk: ["manhattan"], ewr: ["manhattan"] }, first: { jfk: ["manhattan"] } };
-export const OWNER_FLATS = { suv: { ewr: 19000 }, premium: { ewr: 22500 }, sedan: { jfk: 17000, ewr: 17500 }, first: { jfk: 31000 } };
+export const FLAT_KEEP = { suv: { jfk: ["manhattan"], ewr: ["manhattan"], hpn: OWNER_PLACES.hpn }, premium: { ewr: ["manhattan"], hpn: OWNER_PLACES.hpn }, sedan: { jfk: ["manhattan"], ewr: ["manhattan"], hpn: OWNER_PLACES.hpn }, first: { jfk: ["manhattan"], hpn: OWNER_PLACES.hpn } };
+export const OWNER_FLATS = { suv: { ewr: 19000, hpn: 29000 }, premium: { ewr: 22500, hpn: 32500 }, sedan: { jfk: 17000, ewr: 17500, hpn: 25000 }, first: { jfk: 31000, hpn: 42000 } };
 export const TRUE_NORTH_LESS_CENTS = 1000;
 export const HOURLY_CREDIT_CENTS = TRUE_NORTH_LESS_CENTS;
 export const TRUE_NORTH_HOURLY = { "suv-suburban": 11607, "suv-denali": 11607, "suv-navigator": 11607, premium: 13393, sedan: 9821 };
@@ -99,10 +102,10 @@ export const PEAK_START_DATE = null;
 export const PEAK_END_DATE = null;
 export const PEAK_LESS_CENTS = 500;
 export const TRUE_NORTH_AIRPORTS = {
-  suv: { jfk: 20400, lga: 17700, ewr: 21900, teb: 20700 },
-  premium: { jfk: 23800, lga: 20800, ewr: 25300, teb: 24000 },
-  first: { jfk: 30900, lga: 26700, ewr: 32100, teb: 30300 },
-  sedan: { jfk: 17600, lga: 15300, ewr: 19200, teb: 18200 },
+  suv: { jfk: 20400, lga: 17700, ewr: 21900, teb: 20700, hpn: 25070 },
+  premium: { jfk: 23800, lga: 20800, ewr: 25300, teb: 24000, hpn: 28868 },
+  first: { jfk: 30900, lga: 26700, ewr: 32100, teb: 30300, hpn: 37855 },
+  sedan: { jfk: 17600, lga: 15300, ewr: 19200, teb: 18200, hpn: 21600 },
 };
 export const ELECTRIC_RANGE_MILES = 400;
 export const SERVICE_MILES = 120;
@@ -153,7 +156,7 @@ export const TRUE_NORTH_AREAS = {
   jfk: { zones: ["jfk"] },
   lga: { zones: ["lga"] },
   teb: { zones: ["teb"] },
-  hpn: { zones: ["airport-other"], state: "NY", zips: ["10604"] },
+  hpn: { zones: ["hpn", "airport-other"], state: "NY", zips: ["10604"] },
   isp: { zones: ["airport-other"], state: "NY", zips: ["11779"] },
   phl: { zones: ["airport-other"], state: "PA", zips: ["19153"] },
   "atlantic-city": { state: "NJ", stateName: "New Jersey", towns: ["Atlantic City"], zips: ["08401"] },
@@ -359,7 +362,7 @@ export const FIRST_BUSY_HOURS = 2;
 export const AUTO_LEAD_MINUTES = 5;
 export const AUTO_GUARD_MINUTES = 2;
 export const MAX_ADVANCE_DAYS = 365;
-export const DESCRIPTOR_CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB", hourly: "HOUR", distance: "RIDE" };
+export const DESCRIPTOR_CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB", hpn: "HPN", hourly: "HOUR", distance: "RIDE" };
 export const TOLL_CLASS = { suv: "1", premium: "1", first: "1", sedan: "1", electric: "1", sprinter: "1" };
 export const PA_TOLLS = { 1: { offPeak: 1479, peak: 1679 }, 2: { offPeak: 4334, peak: 4534 }, "8A": { offPeak: 1680, peak: 2100 } };
 export const PA_PEAK = { weekday: [[360, 600], [960, 1200]], weekend: [[660, 1260]] };

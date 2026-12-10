@@ -41,7 +41,7 @@ async function test(name, fn) {
 }
 
 const TODAY = P.SAVED_SHAPES[0];
-const NEW = P.KEYS.filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key));
+const NEW = P.KEYS.filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key) && !P.AIRPORT_KEYS.includes(spec.key));
 const today = (book) => Object.fromEntries(TODAY.map((key) => [key, book[key]]));
 const codes = (book) => P.checkBook(book).map((p) => `${p.key} ${p.code}`);
 const loader = (snapshot = null) => {
@@ -49,11 +49,13 @@ const loader = (snapshot = null) => {
   return { clock, load: P.priceLoader({ env: () => ({ PRICES_LIVE: "on", ...SUPABASE }), clock: () => clock.t, snapshot }) };
 };
 
-await test("the book has 113 keys, the 57 on today's Prices screen first, every new key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
-  assert.equal(P.KEYS.length, 113);
-  assert.equal(new Set(P.KEY_NAMES).size, 113);
+await test("the book has 118 keys, the 57 on today's Prices screen first, then the 56 of December 6, then the 5 Westchester prices, every new key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
+  assert.equal(P.KEYS.length, 118);
+  assert.equal(new Set(P.KEY_NAMES).size, 118);
   assert.deepEqual(P.KEY_NAMES.slice(0, 57), P.SAVED_SHAPES[1]);
   assert.equal(NEW.length, 56);
+  assert.deepEqual(P.KEY_NAMES.slice(57, 113), NEW.map((spec) => spec.key));
+  assert.deepEqual(P.KEY_NAMES.slice(113), P.AIRPORT_KEYS);
   assert.deepEqual(Object.keys(P.FACTORY_BOOK), P.KEY_NAMES);
   const sprinters = Object.keys(R.VEHICLES).filter((key) => R.VEHICLES[key].cls === "sprinter");
   assert.deepEqual(P.KEYS.filter((k) => k.group === "long").map((k) => k.rate), ["electric", ...sprinters]);
@@ -119,7 +121,7 @@ await test("fillBook adds every missing key from the factory book and keeps ever
   const saved = today(OWNER.book);
   assert.equal(Object.keys(saved).length, 52);
   assert.deepEqual(codes(saved).filter((c) => !c.endsWith(" missing")), []);
-  assert.equal(codes(saved).length, 61);
+  assert.equal(codes(saved).length, 66);
   const filled = P.fillBook(saved);
   assert.deepEqual(Object.keys(filled).sort(), [...P.KEY_NAMES].sort());
   for (const key of TODAY) assert.equal(filled[key], saved[key], key);
@@ -138,7 +140,7 @@ await test("a 52-key book from the database fills, prices as that book, and an u
   assert.deepEqual([state.version, state.source], [35, "database"]);
   assert.deepEqual(state.book, P.fillBook(today(OWNER.book)));
   assert.deepEqual(await P.timesSquare(state.tables, "2026-12-23"), await P.timesSquare(P.tablesOf(P.fillBook(today(OWNER.book))), "2026-12-23"));
-  Object.assign(db, { version: 36, book: { ...today(OWNER.book), "air.suv.hpn": 1 } });
+  Object.assign(db, { version: 36, book: { ...today(OWNER.book), "air.suv.isp": 1 } });
   logged.length = 0;
   const bad = await loader().load.load();
   assert.equal(bad.source, "defaults");
@@ -189,9 +191,82 @@ await test("the snapshot pull at ship accepts the 57-key book production answers
     answers.push({ version: 35, source: "database", book: screen });
     assert.deepEqual(await pull({ origin: `http://127.0.0.1:${server.address().port}`, file }), { ok: true, version: 35, message: "prices snapshot written, version 35" });
     assert.deepEqual((await import(`${file.href}?lineup`)).SNAPSHOT, { version: 35, book: P.fillBook(today(OWNER.book)) });
-    answers.push({ version: 36, source: "database", book: { ...today(OWNER.book), "air.suv.hpn": 1 } });
+    answers.push({ version: 36, source: "database", book: { ...today(OWNER.book), "air.suv.isp": 1 } });
     assert.deepEqual(await pull({ origin: `http://127.0.0.1:${server.address().port}`, file }), { ok: false, message: "prices snapshot not pulled: the price book is not valid" });
     assert.deepEqual((await import(`${file.href}?two`)).SNAPSHOT.version, 35);
+  } finally {
+    globalThis.fetch = fetchBefore;
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const LATER = { "boro.suv.jfk.brooklyn": 20000, "boro.first.ewr.staten-island": null, "low.sprinter-executive": 40000, "low.electric": null, "wait.suv": 175, "wait.sprinter": 400, "rule.nynj": 4000 };
+const SCREEN = Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(today(OWNER.book))[key]]));
+const FULL = { ...P.fillBook(today(OWNER.book)), "extra.stop": 2200, "rule.fee": 1300 };
+const LIVE = JSON.parse(readFileSync(new URL("./fixtures/live-book-113.json", import.meta.url), "utf8")).book;
+
+await test("fillBook drops the boro, low and wait keys and rule.nynj of a later release before the check, fills the rest as before, and leaves every other unknown key for checkBook to refuse", () => {
+  for (const saved of [P.FACTORY_BOOK, FULL, today(OWNER.book), SCREEN, LIVE]) {
+    const later = P.fillBook({ ...saved, ...LATER });
+    assert.deepEqual(later, P.fillBook(saved));
+    assert.deepEqual(Object.keys(later), Object.keys(P.fillBook(saved)));
+    assert.deepEqual(P.checkBook(later), []);
+  }
+  assert.equal(P.fillBook(FULL), FULL);
+  assert.deepEqual([Object.keys(LIVE).length, Object.keys(P.fillBook({ ...LIVE, ...LATER })).length], [113, 118]);
+  assert.deepEqual(P.fillBook({ ...LIVE, ...LATER }), { ...LIVE, ...Object.fromEntries(P.AIRPORT_KEYS.map((key) => [key, P.FACTORY_BOOK[key]])) });
+  const odd = { "boros.suv": 1, boro: 1, "low-electric": 1, "rule.nynj-later": 1, "rule.wait": 1, "air.suv.isp": 1, "Boro.suv.jfk.queens": 1 };
+  assert.deepEqual(codes(P.fillBook({ ...FULL, ...LATER, ...odd })), Object.keys(odd).map((key) => `${key} unknown`));
+});
+
+await test("a stored book with the boro, low, wait and rule.nynj keys of a later release loads from the database with no prices-invalid log and prices exactly as the book without them", async () => {
+  for (const [version, saved] of [[41, FULL], [42, today(OWNER.book)], [43, SCREEN], [44, LIVE]]) {
+    Object.assign(db, { version, book: { ...saved, ...LATER }, calls: 0 });
+    logged.length = 0;
+    const state = await loader().load.load();
+    assert.deepEqual([state.version, state.source], [version, "database"]);
+    assert.deepEqual(state.book, P.fillBook(saved));
+    assert.deepEqual(state.tables, P.tablesOf(P.fillBook(saved)));
+    assert.deepEqual(await P.timesSquare(state.tables, "2026-12-23"), await P.timesSquare(P.tablesOf(P.fillBook(saved)), "2026-12-23"));
+    assert.deepEqual(await P.exampleFigures(state.tables, "2026-12-23"), await P.exampleFigures(P.tablesOf(P.fillBook(saved)), "2026-12-23"));
+    assert.deepEqual(logged.filter((line) => line.startsWith("prices-")), []);
+  }
+  Object.assign(db, { version: 0, book: null });
+});
+
+await test("a release snapshot with the keys of a later release serves when the database is down, and the snapshot pull at ship accepts it and writes the book without them", async () => {
+  assert.equal(P.snapshotVersion({ version: 41, book: { ...FULL, ...LATER } }), 41);
+  const fallen = P.priceLoader({ env: () => ({ PRICES_LIVE: "on", ...SUPABASE }), clock: () => 9_000_000, snapshot: { version: 41, book: { ...FULL, ...LATER } } });
+  const fetchBefore = globalThis.fetch;
+  globalThis.fetch = async () => {
+    throw new TypeError("fetch failed");
+  };
+  try {
+    const state = await fallen.load();
+    assert.deepEqual([state.version, state.source, state.book], [41, "snapshot", FULL]);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+  const { pull, snapshotBook } = await import("../scripts/prices-pull.mjs");
+  const answers = [];
+  const server = createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(answers.shift()));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const dir = mkdtempSync(join(tmpdir(), "nlr-prices-later-pull-"));
+  const file = pathToFileURL(join(dir, "snap.mjs"));
+  globalThis.fetch = realFetch;
+  try {
+    writeFileSync(file, 'export const SNAPSHOT = {"version":0,"book":null};\n');
+    answers.push({ version: 41, source: "database", book: { ...FULL, ...LATER } });
+    assert.deepEqual(await pull({ origin: `http://127.0.0.1:${server.address().port}`, file }), { ok: true, version: 41, message: "prices snapshot written, version 41" });
+    assert.deepEqual((await import(`${file.href}?later`)).SNAPSHOT, { version: 41, book: FULL });
+    assert.deepEqual(snapshotBook(file), FULL);
+    answers.push({ version: 42, source: "database", book: { ...today(OWNER.book), ...LATER } });
+    assert.deepEqual(await pull({ origin: `http://127.0.0.1:${server.address().port}`, file }), { ok: true, version: 42, message: "prices snapshot written, version 42" });
+    assert.deepEqual((await import(`${file.href}?later-today`)).SNAPSHOT, { version: 42, book: P.fillBook(today(OWNER.book)) });
   } finally {
     globalThis.fetch = fetchBefore;
     server.close();

@@ -4,7 +4,7 @@ import { timesSquare, hourRate, exampleFigures, CARS, SPRINTERS, AIRPORTS, prici
 import { withTables } from "./_book.mjs";
 import { minHoursOf, RATE_KEYS } from "./_trip.mjs";
 
-const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" };
+const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester" };
 const AIRPORT_JSON = {
   jfk: { "@type": "Airport", name: "John F. Kennedy International Airport", iataCode: "JFK" },
   lga: { "@type": "Airport", name: "LaGuardia Airport", iataCode: "LGA" },
@@ -12,6 +12,7 @@ const AIRPORT_JSON = {
   teb: { "@type": "Airport", name: "Teterboro Airport", iataCode: "TEB" },
 };
 const COLUMNS = ["jfk", "ewr", "teb", "lga"];
+const CITY_AIRPORT = "hpn";
 const SUVS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "suv");
 const HOURLY_ROWS = ["suv", "premium", "first", "sedan", "electric"];
 const FAQ_ORDER = ["suv", "sedan", "first", "premium"];
@@ -94,11 +95,20 @@ function flatFoot(model) {
   return capital(`${list(phrases)} ${one ? "has" : "have"} one flat price for every address. `);
 }
 
+function cityLine(model) {
+  const row = (cls) => ({ name: CLASSES[cls].name, cents: cls === "electric" ? model.nyc.electric[CITY_AIRPORT] : model.air[cls][CITY_AIRPORT] });
+  const prices = (rows) => list(order(rows).map((item) => `${nowrap(item.name)} ${money(item.cents)}`));
+  const others = CARS.filter((cls) => !model.flat(cls, CITY_AIRPORT));
+  const fixed = [...CARS.filter((cls) => model.flat(cls, CITY_AIRPORT)), "electric"];
+  return `${AIRPORT_NAMES[CITY_AIRPORT]} (HPN) to or from any address in ${nowrap("New York City")}, one way: ${prices(fixed.map(row))}, with tolls, airport fees and the service fee included.${others.length ? ` From Times Square, ${prices(others.map(row))}.` : ""} Sprinters show their total before you pay.`;
+}
+
 const range = (values, unit = "") => (Math.min(...values) === Math.max(...values) ? money(values[0]) : `${money(Math.min(...values))} <small class="unit">to</small> ${money(Math.max(...values))}${unit}`);
 
 export function rateSlots(model) {
   const slots = {
     "flat-foot": flatFoot(model),
+    "city-airport": cityLine(model),
     "range.suv": range(SUVS.map((key) => model.hour[key].rate), ' <small class="unit">by vehicle</small>'),
     "three.suv": range(SUVS.map((key) => model.hour[key].fare)),
     "hourly-foot": `For example, ${word(model.hours.car)} hours of Executive Sedan is ${money(model.hour.sedan.fare)}, or ${money(model.hour.sedan.total)} with the service fee.`,
@@ -157,6 +167,11 @@ function catalog(graph, model, head) {
     });
     set(`Airport transfer, ${AIRPORT_NAMES[airport]}, ${CLASSES.electric.name}`, (offer) => price(offer, model.nyc.electric[airport]));
   }
+  for (const cls of CARS) set(`Airport transfer, ${AIRPORT_NAMES[CITY_AIRPORT]}, ${CLASSES[cls].name}`, (offer) => {
+    price(offer, model.air[cls][CITY_AIRPORT]);
+    offer.description = `One way to or from ${model.flat(cls, CITY_AIRPORT) ? "any New York City address" : "Times Square"}, with tolls, airport fees and the service fee included.`;
+  });
+  set(`Airport transfer, ${AIRPORT_NAMES[CITY_AIRPORT]}, ${CLASSES.electric.name}`, (offer) => price(offer, model.nyc.electric[CITY_AIRPORT]));
   for (const key of SPRINTERS) set(`Airport transfer, ${VEHICLES[key].name}`, (offer) => spread(offer, COLUMNS.map((airport) => model.nyc[key][airport])));
   for (const cls of HOURLY_ROWS) set(`Hourly and as directed, ${CLASSES[cls].name}`, (offer) => {
     if (cls === "suv") spread(offer, SUVS.map((key) => model.hour[key].rate));
@@ -197,6 +212,7 @@ export function fillSlots(source, put) {
       return next;
     });
   }
+  out = once(out, /(<p class="prose" id="airport-hpn">)([^\n]*)(<\/p>)/, (_, a, text, b) => `${a}${put("city-airport", text)}${b}`);
   out = once(out, /(Other addresses show their total before you pay\. )(The [^<]*? have one flat price for every address\. )(Electric Class and Luxury Sprinter have one flat price)/, (_, a, sentence, b) => `${a}${put("flat-foot", sentence)}${b}`);
   for (const [id, key] of Object.entries(SPRINTER_ROWS)) {
     out = inRow(out, `sprinter-airport-${id}`, (body) => {

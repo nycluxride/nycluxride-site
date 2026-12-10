@@ -3,7 +3,7 @@ import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.
 import { localById, classifyText, routeText } from "./_places.mjs";
 import { verifyTicket, routeKey, freeKey, signRoute, routeRide } from "./_ticket.mjs";
 import { googleOn, computeRoute, mapSize, routeMap } from "./_google.mjs";
-import { nycToUtc, validDate, flatPair, farRoute } from "./_trip.mjs";
+import { nycToUtc, validDate, flatRoute, farRoute } from "./_trip.mjs";
 
 const LIMIT = 3072;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -64,7 +64,7 @@ export async function POST(request) {
     if (departure.getTime() <= now || (back && back.getTime() <= departure.getTime()) || !googleOn()) return off();
     for (let i = back ? 2 : 1; i > 0; i--) if (!clientBudget(request, "route", ROUTE_IP) || !instanceBudget("route", ROUTE_INSTANCE)) return off();
     const size = mapSize(data.map);
-    const flat = flatPair(zoneOf(data.from, now), zoneOf(data.to, now));
+    const flat = flatRoute(zoneOf(data.from, now), zoneOf(data.to, now));
     const draw = data.draw === 1;
     const paths = [waypoints, ...(back ? [[waypoints[waypoints.length - 1], waypoints[0]]] : [])];
     const free = draw && paths.every(() => clientBudget(request, "route-free", ROUTE_IP) && instanceBudget("route-free", ROUTE_INSTANCE));

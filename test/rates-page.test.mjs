@@ -148,6 +148,14 @@ async function checkPage(table, date, label) {
   assert.ok(answer("How much is a car from Manhattan to JFK?").endsWith(" A tip is optional and 100% goes to your chauffeur."), label);
   for (const [name, ap] of [["How much is a car from Manhattan to JFK?", "jfk"], ["How much is a car to LaGuardia?", "lga"]]) for (const cls of CLASSES) assert.ok(answer(name).includes(money(model.air[cls][ap])), `${label} ${cls} ${ap} answer`);
   for (const ap of COLUMNS) assert.equal(offer(`Airport transfer, ${AIRPORT[ap]}, Electric Class`).price, plain(model.nyc.electric[ap]));
+  const westchester = squash(document.getElementById("airport-hpn").textContent);
+  for (const cls of CLASSES) {
+    assert.ok(westchester.includes(`${CLASS_NAMES[cls]} ${money(model.air[cls].hpn)}`), `${label} Westchester ${cls}`);
+    const o = offer(`Airport transfer, Westchester, ${CLASS_NAMES[cls]}`);
+    assert.deepEqual([o.price, o.priceSpecification.price, o.description], [plain(model.air[cls].hpn), plain(model.air[cls].hpn), `One way to or from ${model.flat(cls, "hpn") ? "any New York City address" : "Times Square"}, with tolls, airport fees and the service fee included.`], `${label} Westchester offer ${cls}`);
+  }
+  assert.ok(westchester.includes(`Electric Class ${money(model.nyc.electric.hpn)}`) && westchester.endsWith("Sprinters show their total before you pay."), `${label} Westchester electric`);
+  assert.equal(offer("Airport transfer, Westchester, Electric Class").price, plain(model.nyc.electric.hpn));
   for (const key of Object.values(SPRINTERS)) {
     const spec = offer(`Airport transfer, ${R.VEHICLES[key].name}`).priceSpecification;
     const values = COLUMNS.map((ap) => model.nyc[key][ap]);
@@ -280,8 +288,8 @@ await test("R2: the default render carries only today's figures, and every other
     const date = DATES[i % DATES.length];
     const { text, model } = await checkPage(table, date, `own ${i}`);
     const own = new Set();
-    for (const cls of CLASSES) for (const ap of COLUMNS) own.add(model.air[cls][ap]);
-    for (const key of Object.keys(model.nyc)) for (const ap of COLUMNS) own.add(model.nyc[key][ap]);
+    for (const cls of CLASSES) for (const ap of [...COLUMNS, "hpn"]) own.add(model.air[cls][ap]);
+    for (const key of Object.keys(model.nyc)) for (const ap of [...COLUMNS, "hpn"]) own.add(model.nyc[key][ap]);
     for (const key of Object.keys(model.hour)) for (const field of ["rate", "fare", "total"]) own.add(model.hour[key][field]);
     for (const group of [model.routes, model.pairs, model.extras]) for (const cents of Object.values(group)) own.add(cents);
     const allowed = new Set([...own].map((c) => money(c)));

@@ -185,7 +185,7 @@ await test("U3 classifyPlace reads Geocoding v4 results like Place Details: airp
   assert.equal(classifyPlace(v4("3 Brewster Rd, Newark, NJ 07114, USA", [...nj, county("Essex County"), zip("07114")], ["premise"]), "3 Brewster Rd, Newark, NJ 07114"), "ewr");
   assert.equal(classifyPlace(v4("400 Frelinghuysen Ave, Newark, NJ 07114, USA", [...nj, county("Essex County"), zip("07114")]), "400 Frelinghuysen Ave, Newark, NJ 07114"), "outside");
   assert.equal(classifyPlace(v4("Teterboro Airport, Teterboro, NJ 07608, USA", [...nj, county("Bergen County"), zip("07608")], ["airport", "establishment"]), "Teterboro Airport, Teterboro, NJ 07608"), "teb");
-  assert.equal(classifyPlace(v4("240 Airport Rd, White Plains, NY 10604, USA", [...ny, county("Westchester County"), zip("10604")], ["airport", "establishment"]), "240 Airport Rd, White Plains, NY 10604"), "airport-other");
+  assert.equal(classifyPlace(v4("240 Airport Rd, White Plains, NY 10604, USA", [...ny, county("Westchester County"), zip("10604")], ["airport", "establishment"]), "240 Airport Rd, White Plains, NY 10604"), "hpn");
   assert.equal(classifyPlace(v4("277 Bedford Ave, Brooklyn, NY 11211, USA", [...ny, county("Kings County"), zip("11211")]), "277 Bedford Ave, Brooklyn, NY 11211"), "brooklyn");
   assert.equal(classifyPlace(v4("1 Washington St, Hoboken, NJ 07030, USA", [...nj, county("Hudson County"), zip("07030")]), "1 Washington St, Hoboken, NJ 07030"), "outside");
 });

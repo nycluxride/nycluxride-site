@@ -1,13 +1,14 @@
-import { jsonRequest, clientBudget, production } from "./_http.mjs";
+import { jsonRequest, clientBudget, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
   endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE } from "./_rates.mjs";
-import { FACTORY } from "./_book.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS } from "./_rates.mjs";
+import { FACTORY, withTables } from "./_book.mjs";
 import {
   KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
+  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
@@ -17,7 +18,10 @@ import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, drive
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
-import { CODE_CLASSES } from "./_trip.mjs";
+import { CODE_CLASSES, readInput, resolveTrip, checkTrip, classReason, noticeReason, priceTrip, legBasis, rateKey, hourlyStart, minHoursOf } from "./_trip.mjs";
+import { REASONS } from "./_copy.mjs";
+import { localById } from "./_places.mjs";
+import { googleUp } from "./_google.mjs";
 import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
 
 const MAX_BODY = 16384;
@@ -422,6 +426,7 @@ async function loadPrices(ctx) {
 
 function bookFrom(value) {
   const book = value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  if (book && KEY_NAMES.some((key) => !Object.hasOwn(book, key))) throw new Refusal(409, "portal-updated");
   const problems = checkBook(book);
   if (problems.length) throw new Refusal(400, "prices-bad", { problems: problems.map((p) => ({ key: p.key, code: p.code, text: p.code === "bounds" ? boundsText(keySpec(p.key)) : "" })) });
   return Object.fromEntries(KEY_NAMES.map((key) => [key, book[key]]));
@@ -483,7 +488,7 @@ function warningsOf(change, spec, was, will, book) {
       }
     }
     const borough = FACTORY.AIRPORT_TOTALS[spec.cls][spec.airport];
-    if (change.new < borough) out.push(`Brooklyn and Queens would cost ${valueText(borough)}, more than Manhattan.`);
+    if (change.new < borough && !OWNER_PLACES[spec.airport].includes("brooklyn")) out.push(`Brooklyn and Queens would cost ${valueText(borough)}, more than Manhattan.`);
   }
   out.push(...orderWarnings(spec, will, book));
   if (spec.rule === "fee") out.push("The service fee changes many prices. Check the examples.");
@@ -585,6 +590,228 @@ async function savePrices(ctx, d, kind) {
 }
 
 const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES };
+
+const CHECK_TRIPS = ["one", "round", "hour"];
+const CHECKS_PER_MINUTE = 20;
+const CHECKS_PER_INSTANCE = 200;
+const CHECK_COUNTS = ["passengers", "infant_seats", "toddler_seats", "booster_seats", "small_dogs", "large_dogs"];
+const QUICK_PLACES = [{ id: "times-square", label: "Times Square", text: TIMES_SQUARE }, ...AIRPORTS.map((id) => ({ id, label: AIRPORT_LABELS[id], text: localById(id).label }))];
+const SUV_VEHICLES = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "suv");
+const CHECK_LINES = {
+  trip_type: ["trip", "Pick One way, Round trip or By the hour."],
+  from: ["from", "Add where the trip starts."],
+  to: ["to", "Add where the trip ends."],
+  stops: ["stops", "Use at most 2 stops."],
+  date: ["date", "Add a date and a time."],
+  "date-past": ["date", "Pick a time from now on."],
+  "return-date": ["return", "Pick a return time after the pickup."],
+  passengers: ["passengers", `Use ${PASSENGERS.min} to ${PASSENGERS.max} passengers.`],
+  child_seats: ["more", "Use at most one child seat for each passenger."],
+  dogs: ["more", `Use up to ${MAX_DOGS} small dogs and ${MAX_DOGS} large dogs.`],
+  hours: ["hours", `Use ${HOURS.min} to ${HOURS.max} hours.`],
+};
+const CAR_REASONS = {
+  seats: "Not offered. Too many passengers for this car.",
+  "too-many-bags": "Not offered. Too many bags for this car.",
+  "electric-range": `Not offered. Electric Class is for trips under ${ELECTRIC_RANGE_MILES} miles.`,
+  "child-seats": "Not offered. Too many child seats for this car.",
+  adult: "Not offered. The car needs an adult on board.",
+  "one-adult": "Not offered. Too many child seats with one adult.",
+  "street-address": "Not offered until the customer adds a street address.",
+  "first-notice": `The website hides this car for pickups in the next ${NOTICE_MINUTES.first} minutes.`,
+  "sprinter-notice": `The website hides this car for pickups in the next ${SPRINTER_NOTICE_HOURS} hours.`,
+};
+const HOLDS = {
+  paused: "Online payment is off for this trip.",
+  "clock-change": "The clocks change at this time, so the website asks the customer to send the trip.",
+  "short-notice": `Pickups in the next ${MIN_NOTICE_MINUTES} minutes are sent to you, not booked online.`,
+  "far-ahead": "Pickups more than a year ahead are sent to you, not booked online.",
+};
+const CHECK_TAGS = { "own-airport": "Your price", "city-airport": "Your price", pair: "Airport to airport", route: "Fixed route", north: "True North limit", distance: "By distance", "airport-floor": "Lowest airport price", "no-route": "No route found", hourly: "By the hour", other: "Website price" };
+const shortCents = (value) => cents(value).replace(/\.00$/, "");
+
+function checkBad(code) {
+  const [field, text] = CHECK_LINES[code] || ["", "Check the trip and try again."];
+  return new Refusal(400, "check-bad", { field, text });
+}
+
+function checkEnd(value, name, code) {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) throw checkBad(code);
+  if (value.id !== undefined) {
+    const quick = QUICK_PLACES.find((item) => item.id === value.id);
+    if (!quick) throw checkBad(code);
+    return { [`${name}_text`]: quick.text, ...(quick.id !== "times-square" && { [`${name}_id`]: quick.id }) };
+  }
+  return { [`${name}_text`]: str(value.text, 200), ...(typeof value.ticket === "string" && { [`${name}_ticket`]: value.ticket.slice(0, 600) }) };
+}
+
+const endName = (value, text) => (value && typeof value === "object" && (QUICK_PLACES.find((item) => item.id === value.id) || {}).label) || text;
+
+function checkFields(d) {
+  const trip = oneOf(d.trip, CHECK_TRIPS, "");
+  if (!trip) throw checkBad("trip_type");
+  const hour = trip === "hour";
+  const stops = d.stops === undefined ? [] : d.stops;
+  if (!Array.isArray(stops) || stops.length > 2 || (hour && stops.length)) throw checkBad("stops");
+  if (hour && !(Number.isInteger(d.hours) && d.hours >= HOURS.min && d.hours <= HOURS.max)) throw checkBad("hours");
+  const counts = {};
+  for (const name of CHECK_COUNTS) {
+    const value = d[name] === undefined ? (name === "passengers" ? 2 : 0) : d[name];
+    if (!Number.isInteger(value) || value < 0 || value > 99) throw checkBad(name === "passengers" ? "passengers" : name.endsWith("_dogs") ? "dogs" : "child_seats");
+    counts[name] = String(value);
+  }
+  return {
+    trip_type: hour ? "hour" : "one",
+    ...checkEnd(d.from, "from", "from"),
+    ...(!hour && checkEnd(d.to, "to", "to")),
+    ...Object.assign({}, ...stops.map((stop, i) => checkEnd(stop, `stop${i + 1}`, "stops"))),
+    date: str(d.date, 10),
+    time: str(d.time, 5),
+    ...(trip === "round" && { return: "1", return_date: str(d.return_date, 10), return_time: str(d.return_time, 5) }),
+    ...(hour && { hours: String(d.hours) }),
+    ...counts,
+    meet: d.meet === true ? "1" : "",
+    class: "suv",
+    tip: "0",
+    action: "options",
+  };
+}
+
+async function checkTables(ctx) {
+  if (!pricesLive()) return { live: false, version: 0, published_at: null, table: FACTORY, note: "Prices are not on yet. The website uses the starting prices." };
+  const now = await pricesNow(ctx, 1);
+  if (checkBook(now.book).length) {
+    const state = await loadState();
+    return { live: true, version: state.version, latest: now.version, book: state.book, published_at: null, table: state.tables, note: "The saved prices could not be read, so the website uses its last good prices." };
+  }
+  return { live: true, version: now.version, latest: now.version, book: now.book, published_at: now.version && now.history.length ? now.history[0].at : null, table: now.version === 0 ? FACTORY : tablesOf(now.book) };
+}
+
+function checkChanges(d) {
+  if (d.changes === undefined) return null;
+  const { changes } = d;
+  if (!changes || typeof changes !== "object" || Array.isArray(changes) || Object.keys(changes).some((key) => !keySpec(key))) throw new Refusal(400, "prices-bad");
+  const base = baseOf(d);
+  if (!pricesLive()) throw new Refusal(409, "prices-off");
+  return { changes, base };
+}
+
+function stagedTables(books, asked) {
+  if (!asked) return { count: 0, table: null };
+  if (asked.base !== books.latest) throw new Refusal(409, "prices-changed");
+  const book = bookFrom({ ...books.book, ...asked.changes });
+  const count = diffBooks(books.book, book).length;
+  return { count, table: count ? tablesOf(book) : null };
+}
+
+function checkCars(hour) {
+  const cars = LADDER.flatMap((cls) => (hour && cls === "suv" ? SUV_VEHICLES.map((vehicle) => [cls, vehicle]) : [[cls, hour ? CLASS_DEFAULT_VEHICLE[cls] : ""]]));
+  return [...cars, ["electric", hour ? "electric" : ""], ...SPRINTERS.map((vehicle) => ["sprinter", vehicle])];
+}
+
+function basisLine(item) {
+  if (item.basis === "own-airport" || item.basis === "city-airport" || item.basis === "pair") return `Your price for ${keyLabel(item.key)}.`;
+  if (item.basis === "route") return `Fixed route price for ${keyLabel(item.key)}. The trip never costs more.`;
+  if (item.basis === "distance") return `Priced by distance from ${keyLabel(item.key)}.`;
+  if (item.basis === "airport-floor") return `Lowest airport price from ${keyLabel(item.key)}. A trip by distance never costs less.`;
+  if (item.basis === "no-route") return "No route was found, so this is the standard airport price.";
+  if (item.basis === "hourly") return item.key ? `${keyLabel(item.key)}, ${item.hours} hours.` : `By the hour, ${item.hours} hours.`;
+  return "This is the website price.";
+}
+
+function howLines(item) {
+  const out = item.basis === "north"
+    ? [{ text: `True North charges ${cents(item.north_total)} for this trip. Customers pay ${shortCents(item.north_total - item.total)} less.`, key: item.key }, ...(item.held.key ? [{ text: `${keyLabel(item.held.key)} is ${cents(item.held.total)}. True North is lower.`, key: item.held.key }] : [])]
+    : [{ text: basisLine(item), key: item.key }];
+  for (const step of item.how) {
+    if (step.kind === "peak") out.push({ text: `Peak date. The price is True North's hourly price less ${shortCents(step.cents)}.`, key: null });
+    if (step.kind === "hamptons") out.push({ text: "Includes the Hamptons extra.", key: step.key });
+    if (step.kind === "nynj") out.push({ text: `Includes ${shortCents(step.cents)} for a trip between New York and New Jersey.`, key: null });
+    if (step.kind === "stops") out.push({ text: step.count === 1 ? "The stop is added at the extra stop price." : "Each stop is added at the extra stop price.", key: step.key });
+    if (step.kind === "shortest") out.push({ text: `${step.hours} hours is the shortest booking for ${step.key === "hours.sprinter" ? "Sprinters" : "cars"}.`, key: step.key });
+    if (step.kind === "credit") out.push({ text: `Automatic includes your True North dollars off (${shortCents(step.cents)}).`, key: step.key });
+  }
+  return out;
+}
+
+const offerLines = (item) => item.offers.map((offer) => ({ text: offer.kind === "manhattan" ? `Set a ${AIRPORT_LABELS[offer.airport]} and ${OWNER_PLACES[offer.airport].length > 1 ? "New York City" : "Manhattan"} price for ${CLASSES[item.cls].name}.` : "No fixed price for this airport. Priced by distance.", key: offer.key }));
+
+function legLines(basis, lines) {
+  const going = new Set(basis.filter((item) => !item.back).flatMap((item) => lines(item).map((line) => line.text)));
+  const seen = new Set();
+  return basis.flatMap((item) => lines(item).map((line) => (item.back && !going.has(line.text) ? { ...line, text: `Return: ${line.text}` } : line))).filter((line) => !seen.has(line.text) && seen.add(line.text));
+}
+
+function checkCar(trip, cls, vehicle, now) {
+  const hour = trip.trip_type === "hour";
+  const car = { ...trip, class: cls, vehicle };
+  const rate = rateKey(cls, vehicle);
+  const shown = { rate, vehicle, name: hour ? rowName(keySpec(`hour.${vehicle}`)) : rateName(rate) };
+  const reason = classReason(car, cls);
+  if (reason) return { ...shown, total_cents: null, tag: "", reason_text: reason === "min-hours" ? `Not offered. This car needs at least ${minHoursOf(vehicle)} hours.` : CAR_REASONS[reason] || "Not offered for this trip.", notes: [], lines: [], how: [], offers: [] };
+  const late = noticeReason(car, cls, now);
+  const price = priceTrip(car);
+  const basis = legBasis(car, rate);
+  return { ...shown, total_cents: price.total, tag: CHECK_TAGS[basis[0].basis], ...(late && { reason_text: CAR_REASONS[late] }), notes: price.notes, lines: lineKeys(price, basis), how: legLines(basis, howLines), offers: legLines(basis, offerLines) };
+}
+
+async function priceCheck(ctx, d) {
+  if (!clientBudget(ctx.request, "portal-price-check", CHECKS_PER_MINUTE) || !instanceBudget("portal-price-check", CHECKS_PER_INSTANCE)) throw new Refusal(429, "checks-busy");
+  const fields = checkFields(d);
+  const asked = checkChanges(d);
+  const books = await checkTables(ctx);
+  const stage = stagedTables(books, asked);
+  const now = Date.now();
+  return withTables(books.table, async () => {
+    const trip = await resolveTrip(readInput(fields), { env: process.env, request: ctx.request, now });
+    if (trip.busy) throw new Refusal(503, "busy");
+    const check = checkTrip(trip, now, { paymentsEnabled: true, blackout: [], blackoutBad: false });
+    if (check.kind === "invalid") throw checkBad(check.code);
+    const hour = trip.trip_type === "hour";
+    const [from, to] = [endName(d.from, fields.from_text), hour ? "" : endName(d.to, fields.to_text)];
+    const head = {
+      live: books.live,
+      version: books.version,
+      published_at: books.published_at,
+      staged: stage.count,
+      ...(books.note && { note: books.note }),
+      trip: {
+        from_name: from,
+        to_name: to,
+        stops: ["stop1", "stop2"].filter((name) => fields[`${name}_text`]).map((name, i) => endName((d.stops || [])[i], fields[`${name}_text`])),
+        date: trip.date,
+        time: trip.time,
+        back: trip.return ? { date: trip.return_date, time: trip.return_time } : null,
+        hours: hour ? Number(trip.hours) : null,
+        legs: hour ? [] : trip.legs.map((item) => ({ from_name: item.back ? to : from, to_name: item.back ? from : to, back: Boolean(item.back), ...(item.ride && { miles: item.ride.tenths / 10, minutes: item.ride.minutes }) })),
+      },
+    };
+    const cars = checkCars(hour);
+    if (check.kind === "quote") {
+      const { text, google, short } = REASONS[check.reason];
+      return {
+        ...head,
+        quote_only: true,
+        reason_text: google && googleUp() ? google : short && !hourlyStart(trip) ? short : text,
+        cars: cars.map(([cls, vehicle]) => {
+          const reason = classReason({ ...trip, class: cls, vehicle }, cls);
+          const rate = rateKey(cls, vehicle);
+          return { rate, vehicle, name: hour ? rowName(keySpec(`hour.${vehicle}`)) : rateName(rate), total_cents: null, ...(reason && { reason_text: CAR_REASONS[reason] || "Not offered for this trip." }) };
+        }),
+      };
+    }
+    const carOf = ([cls, vehicle]) => {
+      const car = checkCar(trip, cls, vehicle, now);
+      if (!stage.table) return car;
+      const will = withTables(stage.table, () => checkCar(trip, cls, vehicle, now));
+      return { ...will, total_cents: car.total_cents, staged_cents: will.total_cents, ...(car.reason_text && { now_reason_text: car.reason_text }) };
+    };
+    return { ...head, quote_only: false, ...(check.hold && { hold_text: HOLDS[check.hold] }), cars: cars.map(carOf) };
+  });
+}
+
+const checkForm = () => ({ live: pricesLive(), places: QUICK_PLACES.map(({ id, label }) => ({ id, label })), hours: Array.from({ length: HOURS.max - HOURS.min + 1 }, (_, i) => HOURS.min + i), date: pricingDay(new Date(Date.now() + 86400000)), time: "10:00", passengers: 2 });
 
 const CODE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 const TRIP_NAMES = { airport: "Airport rides", city: "City rides", hourly: "By the hour" };
@@ -982,6 +1209,8 @@ const OPS = {
   "prices-preview": { roles: ["owner"], run: async (ctx, d) => reviewOf(await staged(ctx, oneOf(d.kind, PRICE_KINDS, "edit"), d, d.base === undefined ? undefined : baseOf(d))) },
   "prices-save": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, d.kind === "reset" ? "reset" : "edit") },
   "prices-undo": { roles: ["owner"], run: (ctx, d) => savePrices(ctx, d, "undo") },
+  "prices-check-form": { roles: ["owner"], run: () => checkForm() },
+  "prices-check": { roles: ["owner"], run: (ctx, d) => priceCheck(ctx, d) },
   me: {
     roles: ALL,
     run: async (ctx) => {

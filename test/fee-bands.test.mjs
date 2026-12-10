@@ -198,11 +198,11 @@ await test("every priced ride shows one Service fee line of 12% of each ride's f
 
 await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.50 at Newark, $22.49 in First Class, Executive Sedan and Electric Class where a 12% fee to the cent cannot land on $22.50, and by the hour the owner's own rates take the fee on top with no credit", () => {
   assert.deepEqual(AIRPORT_TOTALS, {
-    suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700 },
-    premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000 },
-    first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300 },
-    sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 },
-    electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 },
+    suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
+    premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
+    first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
+    sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
+    electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
     "sprinter-executive": { jfk: 45000, lga: 45000, ewr: 48500, teb: 47500 },
     "sprinter-luxury-jet": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
     "sprinter-limo-10": { jfk: 57500, lga: 55000, ewr: 60500, teb: 59500 },
@@ -211,7 +211,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
     "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
   });
   assert.deepEqual([AIRPORT_TOTALS.suv.jfk, AIRPORT_TOTALS.suv.ewr], [18500, 19500], "the Business SUV flats stay $185 at JFK and $195 at Newark, while the owner's $190 between Manhattan and Newark is in OWNER_FLATS");
-  assert.deepEqual(RATES.OWNER_FLATS, { suv: { ewr: 19000 }, premium: { ewr: 22500 }, sedan: { jfk: 17000, ewr: 17500 }, first: { jfk: 31000 } });
+  assert.deepEqual(RATES.OWNER_FLATS, { suv: { ewr: 19000, hpn: 29000 }, premium: { ewr: 22500, hpn: 32500 }, sedan: { jfk: 17000, ewr: 17500, hpn: 25000 }, first: { jfk: 31000, hpn: 42000 } });
   assert.deepEqual(["sedan", "suv", "premium", "first"].map((key) => [AIRPORT_TOTALS[key].jfk, AIRPORT_TOTALS[key].lga, AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb]), [[17600, 15300, 19200, 18200], [20400, 17700, 21900, 20700], [23800, 20800, 25300, 24000], [30900, 26700, 32100, 30300]].map((row, i) => (i === 1 ? [18500, 16700, 19500, 19700] : row.map((cents) => cents - 1000))), "the other fallback flats are True North's printed Times Square price minus $10");
   for (const [key, row] of Object.entries(AIRPORT_TOTALS)) {
     for (const [airport, total] of Object.entries(row)) {
@@ -236,7 +236,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium"].map((vehicle) => hourlyLines(vehicle, 3).total), [28560, 31920, 33600, 33600, 35280]);
 });
 
-const OWN_FARES = { suv: { ewr: 14955 }, premium: { ewr: 18081 }, sedan: { jfk: 14039, ewr: 13617 }, first: { jfk: 26539 } };
+const OWN_FARES = { suv: { ewr: 14955, hpn: 24754 }, premium: { ewr: 18081, hpn: 27879 }, sedan: { jfk: 14039, ewr: 13617, hpn: 21182 }, first: { jfk: 26539, hpn: 36361 } };
 
 await test("a percent gratuity on a flat airport trip is that percent of the Fare line, so at 10, 15, 20 and 25% every class pays its AIRPORT_TOTALS value plus the gratuity, the Executive Sedan and First Class pay the owner's $170 and $310 between Manhattan and JFK and the Business SUV, Business Premium SUV and Executive Sedan the owner's $190, $225 and $175 between Manhattan and Newark, and the Business SUV at 25% pays $223.45 to JFK, $201.43 to LaGuardia and $227.39 to Newark", () => {
   for (const cls of Object.keys(CLASSES)) {
@@ -255,6 +255,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
   assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 20143, 22739]);
   assert.deepEqual(["sedan", "first"].map((cls) => priceTrip(airportTrip(cls, "jfk", { tip: 20 }), ON).total), [17000 + 2808, 31000 + 5308]);
   assert.deepEqual(["suv", "premium", "sedan"].map((cls) => priceTrip(airportTrip(cls, "ewr", { tip: 20 }), ON).total), [19000 + 2991, 22500 + 3616, 17500 + 2723]);
+  assert.deepEqual(["sedan", "suv", "premium", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {

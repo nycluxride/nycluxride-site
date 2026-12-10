@@ -155,7 +155,11 @@ for (const [file, p] of pages) {
   });
 }
 
-const rates = read(RATES, await renderRates(readFileSync(join(ROOT, RATES), "utf8"), FACTORY, pricingDay()));
+const ratesHtml = await renderRates(readFileSync(join(ROOT, RATES), "utf8"), FACTORY, pricingDay());
+const rates = read(RATES, ratesHtml);
+const cityText = read(RATES, ratesHtml.replace(/<p class="prose" id="airport-hpn">[^\n]*<\/p>\n/, "")).text;
+const westchester = rates.document.getElementById("airport-hpn").textContent.replace(/\s+/g, " ");
+const cityLd = JSON.stringify(rates.ld.map((block) => ({ ...block, "@graph": (block["@graph"] || []).map((node) => (node["@type"] === "OfferCatalog" ? { ...node, itemListElement: node.itemListElement.filter((offer) => !offer.name.startsWith("Airport transfer, Westchester, ")) } : node)) })));
 if (rates) {
   check(`${RATES}: carries the published airport and hourly rates`, () => {
     for (const fig of ["$185", "$190", "$197", "$167", "$228", "$225", "$230", "$198", "$310", "$304.52", "$293", "$257", "$170", "$175", "$172", "$143", "$250", "$215", "$450", "$475", "$485", "$95", "$100", "$285", "$300", "$105", "$315", "$157.74", "$473.21", "$85", "$255", "$125", "$375", "$285.60", "$218.54", "$290", "$377.36", "$286", "$25"]) assert.ok(rates.text.includes(fig), `${fig} missing`);
@@ -171,7 +175,7 @@ if (rates) {
   check(`${RATES}: the retired figures appear nowhere: the old $130 LaGuardia total, the old Electric Class $155 and $90 an hour, the hourly totals with the fee of the last round, $320, $380, $440, $530 and $420 for three hours, $110, $130, $150, $180 and $140 each extra hour and $430 for four hours, the $165.78 and $299 JFK prices, the $195, $237.99 and $178.07 Newark prices, and no distance card, base or minimum, while $375 is only the Electric Class three hours before the fee`, () => {
     assert.equal(rates.document.getElementById("distance-rates"), null);
     assert.equal(rates.document.getElementById("distance-premium"), null);
-    const all = [rates.title, rates.text, ...rates.attrs.map(([, v]) => v), JSON.stringify(rates.ld)].join(" ");
+    const all = [rates.title, cityText, ...rates.attrs.map(([, v]) => v), cityLd].join(" ");
     assert.doesNotMatch(all, /\$\s*(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299|195|237\.99|178\.07)(?![\d.])|"price":"(?:130|155|90|320|380|440|530|420|430|110|150|180|140|165\.78|299|195|237\.99|178\.07)"|\d+(?:\.\d+)? (?:base|minimum)\b/);
     const electric = rates.document.getElementById("electric-class").textContent.replace(/\s+/g, " ");
     assert.equal(all.split(/\$375(?![\d.])/).length - 1, 1, "$375 appears once");
@@ -237,9 +241,16 @@ if (rates) {
     const answers = [...rates.document.querySelectorAll("#q-jfk .acc__body, #q-laguardia .acc__body")].map((n) => n.textContent.replace(/\s+/g, " "));
     assert.ok(answers[0].includes(`Luxury Sprinter from $${far}.`), answers[0]);
     assert.ok(answers[1].includes(`Luxury Sprinter from $${lga}.`), answers[1]);
-    const all = [rates.title, rates.text, ...rates.attrs.map(([, v]) => v), JSON.stringify(rates.ld)].join(" ");
+    const all = [rates.title, cityText, ...rates.attrs.map(([, v]) => v), cityLd].join(" ");
     assert.equal(DISTANCE_RATES["sprinter-executive"].minimum, 35000);
     assert.doesNotMatch(all, /\$\s*(?:500|400|350)(?![\d.])|"price":"(?:500|400|350)"|minimum"/);
+  });
+  check(`${RATES}: the Westchester (HPN) line and its offers carry the owner's prices for any New York City address, $250, $290, $325, $350 and $420, and those are the only places $350 and $420 appear`, () => {
+    assert.equal(westchester, "Westchester (HPN) to or from any address in New York City, one way: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with tolls, airport fees and the service fee included. Sprinters show their total before you pay.");
+    const offers = rates.ld.flatMap((b) => b["@graph"] || [b]).find((n) => n["@type"] === "OfferCatalog").itemListElement.filter((o) => o.name.startsWith("Airport transfer, Westchester, "));
+    assert.deepEqual(offers.map((o) => [o.name.split(", ").at(-1), o.price, o.priceSpecification.price, o.areaServed.iataCode, o.url]), [["Business SUV", "290"], ["Business Premium SUV", "325"], ["First Class", "420"], ["Executive Sedan", "250"], ["Electric Class", "350"]].map(([name, price]) => [name, price, price, "HPN", "https://www.nycluxride.com/rates#airport-hpn"]));
+    const all = [rates.title, rates.text, ...rates.attrs.map(([, v]) => v)].join(" ");
+    assert.deepEqual([all.split(/\$350(?![\d.])/).length - 1, all.split(/\$420(?![\d.])/).length - 1], [1, 1]);
   });
   check(`${RATES}: the retired $85 to $175 range appears nowhere`, () => {
     const all = [rates.text, ...rates.attrs.map(([, v]) => v), JSON.stringify(rates.ld)].join(" ");

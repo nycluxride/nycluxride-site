@@ -3,6 +3,7 @@ import { DESCRIPTOR_CODES, TLC_BASE_LICENSE, STRIPE_VERSION, PAID_NOTICE_MINUTES
 import { CHECKOUT, LABELS, POLICY, CODE_COPY } from "./_copy.mjs";
 import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote } from "./_trip.mjs";
 import { production, clean } from "./_http.mjs";
+import { localById } from "./_places.mjs";
 
 const API = "https://api.stripe.com/v1";
 const SESSIONS = `${API}/checkout/sessions`;
@@ -175,7 +176,7 @@ export const withCodeNote = (text, note) => `${cut(text, MAX_LINE_DESCRIPTION - 
 
 function lineDescription(entry, i, trip, price, ref) {
   if (i === 0) return price.discount ? withCodeNote(fareDescription(trip, ref), fill(CODE_COPY.fare, { code: price.discount.code, saving: money(price.discount.cents) })) : fareDescription(trip, ref);
-  if (entry.label === LABELS.meet) return trip.ends && trip.ends.from && trip.ends.from.zone === "teb" ? LABELS.meetFbo : LABELS.meetDescription;
+  if (entry.label === LABELS.meet) return trip.ends && trip.ends.from && (trip.ends.from.zone === "teb" || (localById(trip.ends.from.place) || {}).kind === "fbo") ? LABELS.meetFbo : LABELS.meetDescription;
   if (price.seats && entry.label === price.seatLabel) return `${seatText(trip)}.`;
   if (price.dogs && price.dogLabels.includes(entry.label)) return LABELS.dogDescription;
   if (price.tip && price.discount && entry.label === fill(LABELS.gratuity, { rate: price.tipPercent })) return withCodeNote(LABELS.gratuityDescription, fill(CODE_COPY.gratuity, { rate: price.tipPercent }));

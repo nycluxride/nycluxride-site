@@ -151,7 +151,7 @@ await test("D1: a round trip out on Dec 9 and back on Dec 10, Dec 23, Dec 31 or 
   }
 });
 
-await test("D1: every OWNER_FLATS entry pays exactly its number on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, and with a Hamptons trip and a trip with stops keeps every invariant", async () => {
+await test("D1: every OWNER_FLATS entry, the four Westchester numbers included, pays exactly its number on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, and with a Hamptons trip and a trip with stops keeps every invariant", async () => {
   const table = P.tablesOf(P.factoryBook());
   let flats = 0;
   for (const [cls, row] of Object.entries(table.OWNER_FLATS)) {
@@ -165,7 +165,7 @@ await test("D1: every OWNER_FLATS entry pays exactly its number on Dec 9, Dec 10
       }
     }
   }
-  assert.equal(flats, 6 * DATES.length);
+  assert.equal(flats, 10 * DATES.length);
   const east = "27 Main St, East Hampton, NY 11937";
   const hamptons = await build({ trip_type: "one", from_text: MAN, to_text: east, class: "suv", date: "2026-12-09", route: routeOf(MAN, east, "2026-12-09", "10:00", 1050) });
   assert.ok(T.hamptonsTrip(hamptons.trip));

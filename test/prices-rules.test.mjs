@@ -34,7 +34,7 @@ const ON = T.readSettings({ PAYMENTS_ENABLED: "true" });
 const DATES = ["2026-12-09", "2026-12-10", "2026-12-23", "2026-12-31", "2027-06-01"];
 const STOP_FEE = R.STOP_FEE_CENTS;
 const factory = () => P.factoryBook();
-const AIRPORTS = ["jfk", "lga", "ewr", "teb"];
+const AIRPORTS = ["jfk", "lga", "ewr", "teb", "hpn"];
 const airport = (id) => ({ form: "airport", zone: id, text: PL.localById(id).label, id, point: { address: PL.localById(id).addr } });
 const typed = (text, zone, form = "typed") => ({ form, zone, text, point: { address: text } });
 const ticket = (id, label, area, zip) => ({ form: area ? "area" : "picked", zone: "manhattan", text: label, ticket: K.signTicket(id, "manhattan", label, NOW.getTime(), area, "8081", zip) });
@@ -92,7 +92,7 @@ const BASE_HOURS = hourly(FACTORY, { hours: 3 });
 
 function allowed(spec, entry) {
   const { row, car } = entry;
-  if (spec.group === "air") return car.key === spec.cls && row.ap === spec.airport && row.zone === "manhattan";
+  if (spec.group === "air") return car.key === spec.cls && row.ap === spec.airport && R.OWNER_PLACES[spec.airport].includes(row.zone);
   if (spec.group === "nyc") return car.key === spec.rate && row.ap === spec.airport;
   return false;
 }
@@ -116,12 +116,12 @@ function newValue(spec) {
   return Math.min(spec.max, Math.max(spec.min, Math.round((from * 0.9) / 100) * 100 + 37));
 }
 
-await test("P4: for each of the 57 prices, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
+await test("P4: for each of the 57 prices and the 5 Westchester prices, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
   assert.ok(BASE.size > 7500, String(BASE.size));
   assert.ok(sameOnEveryDate(BASE, "factory") > 1500);
   assert.ok(sameOnEveryDate(BASE_HOURS, "factory hourly") > 40);
   const original = P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group));
-  assert.deepEqual(original.map((k) => k.key), P.KEY_NAMES.slice(0, 57));
+  assert.deepEqual(original.map((k) => k.key), [...P.KEY_NAMES.slice(0, 57), ...P.AIRPORT_KEYS]);
   for (const spec of original) {
     const value = newValue(spec);
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
@@ -221,7 +221,7 @@ await test("R4: on every date each rates page airport figure is the Times Square
   assert.ok(kept >= 100, `kept ${kept}`);
 });
 
-await test("P5: with one and two stops a Manhattan trip pays the higher of the number plus $20 a stop and the route plus $20 a stop, and other boroughs keep their prices", async () => {
+await test("P5: with one and two stops a Manhattan trip pays the higher of the number plus $20 a stop and the route plus $20 a stop, and other boroughs keep their prices, apart from Westchester, whose number every borough pays", async () => {
   for (const spec of AIR) {
     const low = await priced(P.tablesOf({ ...factory(), [spec.key]: spec.min }), STOP_GRID);
     for (const value of [spec.reference, Math.min(spec.max, spec.reference + 4000)]) {
@@ -234,9 +234,10 @@ await test("P5: with one and two stops a Manhattan trip pays the higher of the n
         assert.equal(entry.total, Math.max(value + fees, route), `${spec.key} ${value} ${id}`);
       }
     }
-    const others = await priced(P.tablesOf({ ...factory(), [spec.key]: Math.min(spec.max, spec.reference + 2000) }), OTHER_GRID);
+    const raised = Math.min(spec.max, spec.reference + 2000);
+    const others = await priced(P.tablesOf({ ...factory(), [spec.key]: raised }), OTHER_GRID);
     const base = await priced(FACTORY, OTHER_GRID);
-    for (const [id, entry] of others) assert.equal(entry.total, base.get(id).total, `${spec.key} ${id}`);
+    for (const [id, entry] of others) assert.equal(entry.total, allowed(spec, entry) ? raised : base.get(id).total, `${spec.key} ${id}`);
   }
 });
 
@@ -278,9 +279,9 @@ async function oracle(cls, ap) {
 }
 
 await test("P6: Automatic on each of today's six numbered cells equals an oracle built from today's code with that cell removed from FLAT_KEEP and OWNER_FLATS, on every date", async () => {
-  const cells = AIR.filter((spec) => factory()[spec.key] !== null);
+  const cells = AIR.filter((spec) => factory()[spec.key] !== null && !P.AIRPORT_KEYS.includes(spec.key));
   assert.equal(cells.length, 6);
-  const grid = trips({ ends: [...MANHATTAN, CITY[0], OUTSIDE[1]], tenths: [0, 90, 179, 300], stops: [0, 1] });
+  const grid = trips({ airports: R.FLOOR_AIRPORTS, ends: [...MANHATTAN, CITY[0], OUTSIDE[1]], tenths: [0, 90, 179, 300], stops: [0, 1] });
   for (const spec of cells) {
     const old = await oracle(spec.cls, spec.airport);
     const mine = await priced(P.tablesOf({ ...factory(), [spec.key]: null }), grid, { drive: true });

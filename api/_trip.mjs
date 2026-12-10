@@ -7,6 +7,8 @@ import {
   CLASS_DEFAULT_VEHICLE,
   PLACES,
   AIRPORT_PLACES,
+  OWNER_PLACES,
+  FLOOR_AIRPORTS,
   AIRPORT_FARES,
   AIRPORT_TOTALS,
   AIRPORT_PAIRS,
@@ -371,6 +373,8 @@ function leg(from, to, back, salesTax) {
 }
 
 export const flatPair = (from, to) => !leg(from, to, false, null).reason;
+const flatForAll = (item) => !item.reason && RATE_KEYS.every((key) => has(AIRPORT_TOTALS[key], item.airport));
+export const flatRoute = (from, to) => flatForAll(leg(from, to, false, null));
 
 export function legsOf(trip) {
   if (trip.trip_type !== "one") return [];
@@ -538,11 +542,11 @@ async function driveTrip(trip, token, context) {
   const known = readRoute(token, now);
   const ends = points.map(waypointOf);
   const zones = points.map((end) => end.zone);
-  const back = trip.legs.filter((item) => item.back).map((item) => (item.reason ? item : { ...item, flat: true }));
+  const back = trip.legs.filter((item) => item.back).map((item) => (flatForAll(item) ? { ...item, flat: true } : item));
   const whole = { ...leg(zones[0], zones[zones.length - 1], false, legTax(points)), airport: zones.find((zone) => AIRPORT_ZONES.includes(zone)) || "", stops: stops.length, via: zones.slice(1, -1) };
   const legs = stops.length ? [whole, ...back] : trip.legs;
   const plain = legs[0] === whole ? leg(zones[0], zones[zones.length - 1], false, whole.salesTax) : null;
-  const direct = Boolean(plain) && ROUTED.includes(plain.reason);
+  const direct = Boolean(plain) && (ROUTED.includes(plain.reason) || (!plain.reason && !flatForAll(plain)));
   const routes = legs.filter((item) => item.back || !item.flat);
   const pathOf = (item) => (item.back ? [ends[ends.length - 1], ends[0]] : ends);
   const awareKey = (item) => {
@@ -615,9 +619,11 @@ export function classReason(trip, cls) {
   if (!bagsFit(trip, cls)) return "too-many-bags";
   if (cls === "electric" && longestTenths(trip) >= ELECTRIC_RANGE_MILES * 10) return "electric-range";
   if (areaFlat(trip, rateKey(cls, key))) return "street-address";
+  if (unflat(trip, rateKey(cls, key))) return "no-airport";
   return childReason(trip, cls);
 }
 
+const unflat = (trip, key) => trip.trip_type === "one" && (trip.legs || []).some((item) => !item.ride && flatLeg(item) && !has(tables().AIRPORT_TOTALS[key], item.airport));
 const areaFlat = (trip, key) => trip.trip_type === "one" && allIn(key) && ["from", "to"].some((name) => endsOf(trip)[name] && endsOf(trip)[name].area) && (trip.legs || []).some((item) => !item.ride && !item.flat && !keepFlat(key, item));
 
 const longestTenths = (trip) => (trip.trip_type === "one" && Array.isArray(trip.legs) ? Math.max(0, ...trip.legs.filter((item) => item.ride).map((item) => pricedTenths(item.ride))) : 0);
@@ -807,6 +813,7 @@ export function hourlyLines(vehicle, hours) {
 export const RATE_KEYS = Object.keys(CLASSES).flatMap((cls) => (has(AIRPORT_TOTALS, cls) ? [cls] : Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === cls)));
 for (const key of RATE_KEYS) {
   for (const airport of AIRPORT_PLACES) {
+    if (!allIn(key) && !FLOOR_AIRPORTS.includes(airport) && !has(AIRPORT_FARES[key], airport) && !has(AIRPORT_TOTALS[key], airport)) continue;
     const ok = Number.isInteger(AIRPORT_FARES[key] && AIRPORT_FARES[key][airport]) && Number.isInteger(AIRPORT_TOTALS[key] && AIRPORT_TOTALS[key][airport]);
     if (!ok || !has(AIRPORT_STATES, airport) || priceLeg(key, airport).tolls < 0) throw new Error(`airport-config ${key} ${airport}`);
   }
@@ -839,7 +846,7 @@ export function priceDistance(key, ride, ...airports) {
 export function priceRide(key, ride, airports = [], factor = 1) {
   const { tenths, minutes } = ride;
   const fares = tables().AIRPORT_FARES[key];
-  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => has(fares, airport)).map((airport) => fares[airport]));
+  const fare = Math.max(Math.round((distanceFare(key, tenths, minutes) * Math.round(factor * 100000)) / 100000), ...airports.filter((airport) => FLOOR_AIRPORTS.includes(airport) && has(fares, airport)).map((airport) => fares[airport]));
   const fee = feeOf(fare);
   const tolls = Number.isInteger(ride.tolls) ? ride.tolls : 0;
   return { fare, fee, tolls, total: fare + fee + tolls };
@@ -902,11 +909,16 @@ function capOf(trip, item, key, rules, fits) {
   const ends = trip.ends;
   if (!ends || ends.stop1 || ends.stop2 || !item.ride || item.flat || item.stops || item.feeStops) return null;
   const [a, b] = item.back ? [ends.to, ends.from] : [ends.from, ends.to];
-  const cap = Object.values(rules).find((rule) => has(rule.totals, key) && fits(rule) && (capFits(rule, a, b) || capFits(rule, b, a)));
-  return cap ? cap.totals[key] : null;
+  const cap = Object.keys(rules).find((name) => has(rules[name].totals, key) && fits(rules[name]) && (capFits(rules[name], a, b) || capFits(rules[name], b, a)));
+  return cap === undefined ? null : cap;
 }
 
-export const routeCap = (trip, item, key) => capOf(trip, item, key, tables().ROUTE_CAPS, (rule) => (allIn(key) ? pricedTenths(item.ride) : item.ride.tenths) <= rule.miles * 10);
+const routeOf = (trip, item, key) => capOf(trip, item, key, tables().ROUTE_CAPS, (rule) => (allIn(key) ? pricedTenths(item.ride) : item.ride.tenths) <= rule.miles * 10);
+
+export function routeCap(trip, item, key) {
+  const route = routeOf(trip, item, key);
+  return route === null ? null : tables().ROUTE_CAPS[route].totals[key];
+}
 
 export function northCap(trip, item, key) {
   const ends = trip.ends;
@@ -936,7 +948,7 @@ export function floorPrice(price, floor) {
   return { fare, fee, tolls: price.tolls, total: fare + fee + price.tolls };
 }
 
-const flatFloor = (key, item, totals = tables().AIRPORT_TOTALS) => ([item.from, item.to].every((zone) => AIRPORT_ZONES.includes(zone)) ? Math.max(0, ...[item.from, item.to].filter((zone) => has(totals[key] || {}, zone)).map((zone) => totals[key][zone])) : null);
+const flatFloor = (key, item, totals = tables().AIRPORT_TOTALS) => ([item.from, item.to].every((zone) => AIRPORT_ZONES.includes(zone)) ? Math.max(0, ...[item.from, item.to].filter((zone) => FLOOR_AIRPORTS.includes(zone) && has(totals[key] || {}, zone)).map((zone) => totals[key][zone])) : null);
 const hamptonsEnd = (end) => Boolean(end) && ["outside", "airport-other"].includes(end.zone) && (has(HAMPTONS_ZIPS, typedZip(end.text)) || Object.values(HAMPTONS_ZIPS).some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(NY|New York)\\b`, "i").test(end.text)));
 const cityEnd = (end) => Boolean(end) && zoneRegion(end.zone) === NYC_TAX_AREA;
 export const hamptonsTrip = (trip) => {
@@ -960,7 +972,7 @@ export function fixPrice(price, total) {
   return { fare, fee: total - price.tolls - fare, tolls: price.tolls, total };
 }
 const flatLeg = (item) => !item.stops && !item.feeStops && !(item.via || []).length && flatPair(item.from, item.to);
-export const keepFlat = (key, item, keep = tables().FLAT_KEEP) => flatLeg(item) && (!allIn(key) || (has(keep, key) && has(keep[key], item.airport) && keep[key][item.airport].includes(item.from === item.airport ? item.to : item.from)));
+export const keepFlat = (key, item, keep = tables().FLAT_KEEP) => flatLeg(item) && has(tables().AIRPORT_TOTALS[key], item.airport) && (!allIn(key) || (has(keep, key) && has(keep[key], item.airport) && keep[key][item.airport].includes(item.from === item.airport ? item.to : item.from)));
 const ownFlat = (key, item, owned = tables().OWNER_FLATS) => (has(owned, key) && has(owned[key], item.airport) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? owned[key][item.airport] : null);
 const flatTotal = (key, item) => (ownFlat(key, item) === null ? tables().AIRPORT_TOTALS[key][item.airport] : ownFlat(key, item));
 const ZIP_STATES = [[/^0[78]/, "NJ"], [/^06/, "CT"], [/^(?:1[0-4]|005)/, "NY"]];
@@ -1000,7 +1012,7 @@ export function allInTotal(key, tenths, states, factor = 1, raise = 0) {
 }
 
 function legPrice(key, item, cap = null, factor = 1, fixed = null, trip = {}) {
-  if (!allIn(key)) return item.ride && !item.flat && !flatLeg(item) ? (fixed === null ? capPrice(floorPrice(priceRide(key, item.ride, [item.from, ...(item.via || []), item.to], factor), flatFloor(key, item)), cap) : fixPrice(priceRide(key, item.ride), fixed)) : priceLeg(key, item.airport);
+  if (!allIn(key)) return item.ride && !item.flat && !keepFlat(key, item) ? (fixed === null ? capPrice(floorPrice(priceRide(key, item.ride, [item.from, ...(item.via || []), item.to], factor), flatFloor(key, item)), cap) : fixPrice(priceRide(key, item.ride), fixed)) : priceLeg(key, item.airport);
   const peak = peakLeg(trip, item);
   const routed = (ride) => allInTotal(key, pricedTenths(ride), legStates(trip, item), factor, peak ? PEAK_RAISE_CENTS : 0);
   const north = northCap(trip, item, key);
@@ -1016,11 +1028,93 @@ function legPrice(key, item, cap = null, factor = 1, fixed = null, trip = {}) {
   return fixPrice({ tolls: 0 }, Math.min(fixed !== null ? owner(fixed) : Math.min(tn, Number.isInteger(cap) ? owner(cap) : Infinity), most));
 }
 
+function allInBasis(trip, item, key, factor, cap, fixed) {
+  const peak = peakLeg(trip, item);
+  const north = northCap(trip, item, key);
+  const routed = (ride) => allInTotal(key, pricedTenths(ride), legStates(trip, item), factor, peak ? PEAK_RAISE_CENTS : 0);
+  const own = ownFlat(key, item);
+  const flatten = !item.ride || item.flat || keepFlat(key, item);
+  let found;
+  if (flatten) {
+    const ride = item.ride || item.keptRide || item.driven;
+    const flat = priceLeg(key, item.airport, peak && !ride, flatTotal(key, item)).total;
+    const driven = peak && ride ? routed(ride) : 0;
+    const kept = own !== null || keepFlat(key, { from: item.from, to: item.to, airport: item.airport });
+    found = driven > flat ? { basis: "distance", key: `trip.${key}`, total: driven } : { basis: kept ? "own-airport" : "no-route", key: kept ? `air.${key}.${item.airport}` : null, total: flat };
+  } else {
+    const tn = routed(item.ride);
+    const owner = (value) => (peak ? Math.max(value, tn) : value);
+    if (fixed !== null) found = { basis: "pair", key: `pair.${[item.from, item.to].sort().join("-")}.${key}`, total: owner(fixed) };
+    else if (cap !== null && owner(cap) < tn) found = { basis: "route", key: `route.${routeOf(trip, item, key)}.${key}`, total: owner(cap) };
+    else found = { basis: "distance", key: `trip.${key}`, total: tn };
+  }
+  if (north !== null && north < found.total) found = { basis: "north", key: peak ? null : "rule.north-less", total: north, north_total: north + (peak ? PEAK_LESS_CENTS : tables().NORTH.less), held: found };
+  if (flatten && own !== null && own > found.total) found = { basis: "own-airport", key: `air.${key}.${item.airport}`, total: own };
+  const states = legStates(trip, item);
+  const nynj = found.basis === "distance" && states.includes("NY") && states.includes("NJ");
+  return { ...found, ...(nynj && { nynj: NY_NJ_CENTS }) };
+}
+
+function rateBasis(trip, item, key, factor, cap, fixed) {
+  const book = tables();
+  if (!item.ride || item.flat || keepFlat(key, item)) return { basis: "city-airport", key: `nyc.${key}.${item.airport}`, total: priceLeg(key, item.airport).total };
+  if (fixed !== null) return { basis: "pair", key: `pair.${[item.from, item.to].sort().join("-")}.${key}`, total: fixed };
+  const zones = [item.from, ...(item.via || []), item.to];
+  const ride = priceRide(key, item.ride, zones, factor);
+  const floor = flatFloor(key, item);
+  const floored = floorPrice(ride, floor);
+  const capped = capPrice(floored, cap);
+  if (capped.total < floored.total) return { basis: "route", key: `route.${routeOf(trip, item, key)}.${key}`, total: capped.total };
+  const fares = book.AIRPORT_FARES[key];
+  const airport = floored.total > ride.total ? [item.from, item.to].find((zone) => (book.AIRPORT_TOTALS[key] || {})[zone] === floor) : ride.fare > priceRide(key, item.ride, [], factor).fare ? zones.find((zone) => FLOOR_AIRPORTS.includes(zone) && has(fares, zone) && fares[zone] === ride.fare) : "";
+  return airport ? { basis: "airport-floor", key: `nyc.${key}.${airport}`, total: floored.total } : { basis: "distance", key: `long.${key}`, total: floored.total, fixed: false };
+}
+
+function basisOf(trip, item, key, factor) {
+  const cap = routeCap(trip, item, key);
+  const fixed = pairTotal(trip, item, key);
+  const total = legPrice(key, item, cap, factor, fixed, trip).total;
+  const shown = allIn(key) ? allInBasis(trip, item, key, factor, cap, fixed) : rateBasis(trip, item, key, factor, cap, fixed);
+  const found = shown.total === total ? shown : { basis: "other", key: null, total };
+  const plain = { from: item.from, to: item.to, airport: item.airport };
+  const how = [
+    ...(found.basis === "distance" && factor !== 1 ? [{ kind: "hamptons", key: allIn(key) ? "rule.hamptons" : "rule.hamptons-long" }] : []),
+    ...(found.nynj ? [{ kind: "nynj", key: null, cents: found.nynj }] : []),
+    ...(item.feeStops ? [{ kind: "stops", key: "extra.stop", count: item.feeStops }] : []),
+  ];
+  const manhattan = allIn(key) && AIRPORT_PLACES.includes(item.airport) && [item.from, item.to].some((zone) => OWNER_PLACES[item.airport].includes(zone)) && found.basis !== "own-airport" && ownFlat(key, plain) === null && !keepFlat(key, plain);
+  const offers = [
+    ...(manhattan ? [{ kind: "manhattan", key: `air.${key}.${item.airport}`, airport: item.airport }] : []),
+    ...([item.from, item.to].includes("airport-other") ? [{ kind: "other-airport", key: allIn(key) ? `trip.${key}` : `long.${key}` }] : []),
+  ];
+  const { nynj, ...basis } = found;
+  return { rate: key, cls: trip.class, back: Boolean(item.back), airport: item.airport, fixed: true, ...basis, how, offers };
+}
+
+export function legBasis(input, key = rateKey(input.class, input.vehicle)) {
+  const trip = chargedTrip(input);
+  if (trip.trip_type !== "hour") return trip.legs.map((item) => basisOf(trip, item, key, tripFactor(trip, key)));
+  const book = tables();
+  const { vehicle } = trip;
+  const peak = peakLeg(trip);
+  const { fare, fee } = hourlyPrice(vehicle, trip.hours, peak);
+  const credit = !peak && !has(book.TRUE_NORTH_HOURLY, vehicle) && allIn(key) ? book.NORTH.credit : 0;
+  const north = peak && has(book.TRUE_NORTH_HOURLY, vehicle) && fare !== book.VEHICLES[vehicle].hourly * Number(trip.hours);
+  const how = [
+    ...(north ? [{ kind: "peak", key: null, cents: PEAK_LESS_CENTS }] : []),
+    ...(Number(trip.hours) === minHoursOf(vehicle) ? [{ kind: "shortest", key: VEHICLES[vehicle].cls === "sprinter" ? "hours.sprinter" : "hours.car", hours: Number(trip.hours) }] : []),
+    ...(credit ? [{ kind: "credit", key: "rule.north-less", cents: credit }] : []),
+  ];
+  return [{ rate: key, cls: trip.class, back: false, airport: "", basis: "hourly", key: north ? null : `hour.${vehicle}`, total: fare + fee, hours: Number(trip.hours), fixed: false, how, offers: [] }];
+}
+
 function flatLegs(legs, key, trip) {
   const kept = legs.map((item) => Boolean(item.ride) && flatLeg(item) && keepFlat(key, item));
   if (kept.every(Boolean)) return legs.map(({ ride, flat, ...item }) => (allIn(key) && peakLeg(trip, item) ? { ...item, keptRide: ride } : item));
   return legs.map((item, i) => (kept[i] ? { ...item, flat: true } : item.flat && flatLeg(item) && allIn(key) ? (({ flat, ...rest }) => rest)(item) : item));
 }
+
+const plainOf = (key, item) => (keepFlat(key, item.plain) ? (({ ride, ...rest }) => rest)(item.plain) : item.plain);
 
 export function chargedLegs(trip, cls = trip.class) {
   const given = trip.legs || legsOf(trip);
@@ -1030,13 +1124,13 @@ export function chargedLegs(trip, cls = trip.class) {
   const legs = given.some((item) => item.ride) ? flatLegs(given, key, trip) : given;
   if (allIn(key)) {
     const flatMore = (item) => item.plain && keepFlat(key, item.plain) && flatTotal(key, item.plain) > legPrice(key, item, null, factor, null, trip).total;
-    return legs.map((item) => (item.stops && item.ride && !item.reason ? (flatMore(item) ? { ...item.plain, feeStops: item.stops, driven: item.ride } : { ...item, feeStops: item.stops }) : item));
+    return legs.map((item) => (item.stops && item.ride && !item.reason ? (flatMore(item) ? { ...plainOf(key, item), feeStops: item.stops, driven: item.ride } : { ...item, feeStops: item.stops }) : item));
   }
   const feeRide = (item) => {
     const { total, tolls } = legPrice(key, item.plain, null, factor);
     return total - tolls + (Number.isInteger(item.ride.tolls) ? item.ride.tolls : 0) + item.stops * extraCents("stop");
   };
-  return legs.map((item) => (item.plain && item.ride && !item.reason && feeRide(item) > legPrice(key, item, null, factor).total ? { ...item.plain, feeStops: item.stops, driven: item.ride } : item));
+  return legs.map((item) => (item.plain && item.ride && !item.reason && feeRide(item) > legPrice(key, item, null, factor).total ? { ...plainOf(key, item), feeStops: item.stops, driven: item.ride } : item));
 }
 
 export const chargedTrip = (trip) => (trip.trip_type === "one" ? { ...trip, legs: chargedLegs(trip) } : trip);
@@ -1245,7 +1339,7 @@ export function pickupDay(date, time) {
 }
 
 export function shortPlace(words, zone) {
-  if (/^(jfk|lga|ewr|teb)$/.test(zone)) return PLACES[zone];
+  if (/^(jfk|lga|ewr|teb|hpn)$/.test(zone)) return PLACES[zone];
   return Array.from(headerText(placeText(words)).split(",")[0].trim()).slice(0, 60).join("");
 }
 

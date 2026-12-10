@@ -422,12 +422,12 @@ await test("builder: no line carries tax_rates, every line is quantity 1, names 
   }
 });
 
-await test("builder: NYCLUXRIDE* plus the suffix is at most 22 characters for every airport and for hourly, in every month, with the airport code on the Business SUV's flats at JFK and Newark and the ride code on its trips priced on the route", async () => {
+await test("builder: NYCLUXRIDE* plus the suffix is at most 22 characters for every airport and for hourly, in every month, with the airport code on the Business SUV's flats at JFK, Newark and Westchester and the ride code on its trips priced on the route", async () => {
   const cases = [];
-  const labels = { jfk: "John F. Kennedy (JFK)", lga: "LaGuardia (LGA)", ewr: "Newark Liberty (EWR)", teb: "Teterboro (TEB)" };
+  const labels = { jfk: "John F. Kennedy (JFK)", lga: "LaGuardia (LGA)", ewr: "Newark Liberty (EWR)", teb: "Teterboro (TEB)", hpn: "Westchester County (HPN)" };
   for (let month = 1; month <= 12; month++) {
     const date = `2027-${String(month).padStart(2, "0")}-28`;
-    for (const airport of AIRPORT_PLACES) cases.push([{ ...DROPOFF, to_text: labels[airport], to_id: airport, date }, ["jfk", "ewr"].includes(airport) ? DESCRIPTOR_CODES[airport] : DESCRIPTOR_CODES.distance]);
+    for (const airport of AIRPORT_PLACES) cases.push([{ ...DROPOFF, to_text: labels[airport], to_id: airport, date }, ["jfk", "ewr", "hpn"].includes(airport) ? DESCRIPTOR_CODES[airport] : DESCRIPTOR_CODES.distance]);
     cases.push([{ ...HOURLY, date }, DESCRIPTOR_CODES.hourly]);
     cases.push([{ ...DISTANCE, return: "", date }, DESCRIPTOR_CODES.distance]);
   }
@@ -1687,7 +1687,7 @@ await test("handler: by the hour from Newark Liberty, Teterboro with meet and gr
   }
   calls = [];
   const typed = await readJson(await post({ ...base, from_text: "Westchester County (HPN)", action: "options" }), 200);
-  assert.deepEqual([typed.kind, typed.reason, typed.meet, typed.price.total_cents], ["options", "", false, suv4.fare + suv4.fee]);
+  assert.deepEqual([typed.kind, typed.reason, typed.meet, typed.price.total_cents], ["options", "", true, suv4.fare + suv4.fee], "Westchester County Airport offers meet and greet like the other fixed-price airports");
   const frg = await readJson(await post({ ...base, from_text: "Republic (FRG)", from_id: "frg", action: "options" }), 200);
   assert.deepEqual([frg.kind, frg.reason, frg.meet, frg.price.total_cents], ["options", "", false, suv4.fare + suv4.fee], "Republic Airport, in New York State with no county, prices like Westchester");
   const between = await readJson(await post({ ...trip({ trip_type: "one", from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: "Teterboro (TEB)", to_id: "teb", passengers: "2", class: "suv" }), action: "options" }), 200);

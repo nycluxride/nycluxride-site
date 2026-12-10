@@ -13,11 +13,11 @@ const EWR_TOLLS = 2250;
 const EWR_CENT = ["first", "sedan", "electric", "premium"];
 const tollsAt = (zone, key) => (zone === "ewr" ? (EWR_CENT.includes(key) ? EWR_TOLLS - 1 : EWR_TOLLS) : TOLLS);
 const TABLE = {
-  suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13771, 1653, 1276, 16700], ewr: [15402, 1848, 2250, 19500], teb: [16450, 1974, 1276, 19700] },
-  premium: { name: "Business Premium SUV", jfk: [19218, 2306, 1276, 22800], lga: [16539, 1985, 1276, 19800], ewr: [19688, 2363, 2249, 24300], teb: [19396, 2328, 1276, 23000] },
-  first: { name: "First Class", jfk: [25557, 3067, 1276, 29900], lga: [21807, 2617, 1276, 25700], ewr: [25760, 3091, 2249, 31100], teb: [25021, 3003, 1276, 29300] },
-  sedan: { name: "Executive Sedan", jfk: [13682, 1642, 1276, 16600], lga: [11629, 1395, 1276, 14300], ewr: [14242, 1709, 2249, 18200], teb: [14218, 1706, 1276, 17200] },
-  electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20313, 2438, 2249, 25000], teb: [21182, 2542, 1276, 25000] },
+  suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13771, 1653, 1276, 16700], ewr: [15402, 1848, 2250, 19500], teb: [16450, 1974, 1276, 19700], hpn: [20352, 2442, 1276, 24070] },
+  premium: { name: "Business Premium SUV", jfk: [19218, 2306, 1276, 22800], lga: [16539, 1985, 1276, 19800], ewr: [19688, 2363, 2249, 24300], teb: [19396, 2328, 1276, 23000], hpn: [23743, 2849, 1276, 27868] },
+  first: { name: "First Class", jfk: [25557, 3067, 1276, 29900], lga: [21807, 2617, 1276, 25700], ewr: [25760, 3091, 2249, 31100], teb: [25021, 3003, 1276, 29300], hpn: [31767, 3812, 1276, 36855] },
+  sedan: { name: "Executive Sedan", jfk: [13682, 1642, 1276, 16600], lga: [11629, 1395, 1276, 14300], ewr: [14242, 1709, 2249, 18200], teb: [14218, 1706, 1276, 17200], hpn: [17254, 2070, 1276, 20600] },
+  electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20313, 2438, 2249, 25000], teb: [21182, 2542, 1276, 25000], hpn: [30111, 3613, 1276, 35000] },
   sprinter: { name: "Luxury Sprinter", jfk: [39039, 4685, 1276, 45000], lga: [39039, 4685, 1276, 45000], ewr: [41295, 4955, 2250, 48500], teb: [41271, 4953, 1276, 47500] },
 };
 const SPRINTERS = {
@@ -28,7 +28,7 @@ const SPRINTERS = {
   "sprinter-limo": { jfk: [61361, 7363, 1276, 70000], lga: [59129, 7095, 1276, 67500], ewr: [63616, 7634, 2250, 73500], teb: [63593, 7631, 1276, 72500] },
   "sprinter-white-limo": { jfk: [65825, 7899, 1276, 75000], lga: [61998, 7440, 1276, 70714], ewr: [68080, 8170, 2250, 78500], teb: [68057, 8167, 1276, 77500] },
 };
-const OWNER = { suv: { ewr: [14955, 1795, 2250, 19000] }, premium: { ewr: [18081, 2170, 2249, 22500] }, first: { jfk: [26539, 3185, 1276, 31000] }, sedan: { jfk: [14039, 1685, 1276, 17000], ewr: [13617, 1634, 2249, 17500] } };
+const OWNER = { suv: { ewr: [14955, 1795, 2250, 19000], hpn: [24754, 2970, 1276, 29000] }, premium: { ewr: [18081, 2170, 2249, 22500], hpn: [27879, 3345, 1276, 32500] }, first: { jfk: [26539, 3185, 1276, 31000], hpn: [36361, 4363, 1276, 42000] }, sedan: { jfk: [14039, 1685, 1276, 17000], ewr: [13617, 1634, 2249, 17500], hpn: [21182, 2542, 1276, 25000] } };
 const figures = (cls, zone, table = TABLE) => (table[cls] && table[cls][zone]) || TABLE[cls][zone];
 const legOf = (cls, zone, table) => {
   const [fare, fee, tolls] = figures(cls, zone, table);
@@ -85,9 +85,10 @@ await test("percentCents rounds the half cent up and is exact: 15379 at FEE_PERC
 await test("the owner's table: six classes in order, the fare plus its 12% service fee is the total less $12.76 of tolls and airport fees at JFK, LaGuardia and Teterboro and $22.50 at Newark in every class ($22.49 in First Class, Executive Sedan, Business Premium SUV and Electric Class, where a 12% fee to the cent cannot land on $22.50), the four True North classes at their Times Square fallback but the Business SUV's $185 and $195, Newark costs more than JFK in every class but the Electric Class, and the Electric Class is $250 at JFK, Newark and Teterboro and $215 at LaGuardia", () => {
   assert.deepEqual(Object.keys(CLASSES), ["suv", "premium", "first", "sedan", "electric", "sprinter"]);
   assert.deepEqual(Object.values(CLASSES).map((c) => c.name), Object.values(TABLE).map((c) => c.name));
-  assert.deepEqual(AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb"]);
+  assert.deepEqual(AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb", "hpn"]);
+  assert.deepEqual([Object.keys(TABLE.sprinter), Object.keys(AIRPORT_TOTALS[rateKey("sprinter")])], [["name", "jfk", "lga", "ewr", "teb"], ["jfk", "lga", "ewr", "teb"]], "Westchester has no Sprinter flat");
   for (const cls of Object.keys(TABLE)) {
-    for (const zone of AIRPORT_PLACES) {
+    for (const zone of AIRPORT_PLACES.filter((zone) => TABLE[cls][zone])) {
       const [fare, fee, tolls, total] = figures(cls, zone);
       assert.equal(AIRPORT_FARES[rateKey(cls)][zone], fare, `${cls} ${zone} fare`);
       assert.equal(AIRPORT_TOTALS[rateKey(cls)][zone], total, `${cls} ${zone} total`);
@@ -113,7 +114,7 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
     }
     assert.ok(cls === "electric" ? AIRPORT_TOTALS.electric.ewr === 25000 : AIRPORT_TOTALS[rateKey(cls)].ewr > AIRPORT_TOTALS[rateKey(cls)].jfk, cls);
   }
-  assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 });
+  assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 });
 });
 
 await test("Newark to Manhattan in a Business SUV is the owner's $190.00 fixed: Fare $149.55, Service fee $17.95 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions, while the rest of the city with no route keeps the $195.00 table total", async () => {
@@ -154,16 +155,16 @@ await test("the owner's Sprinter airport table: each of the five Sprinters has i
     }
   }
   assert.equal(AIRPORT_TOTALS["sprinter-white-limo"].lga, Math.round((AIRPORT_TOTALS["sprinter-executive"].lga * VEHICLES["sprinter-white-limo"].hourly) / VEHICLES["sprinter-executive"].hourly));
-  for (const key of Object.keys(SPRINTERS)) assert.deepEqual(Object.keys(AIRPORT_TOTALS[key]), AIRPORT_PLACES, key);
+  for (const key of Object.keys(SPRINTERS)) assert.deepEqual(Object.keys(AIRPORT_TOTALS[key]), AIRPORT_PLACES.filter((zone) => zone !== "hpn"), key);
 });
 
 for (const [key, row] of Object.entries(SPRINTERS)) {
   for (const zone of AIRPORT_PLACES) {
     for (const [direction, fields] of [["to", toAirport(zone, { class: "sprinter", sprinter: key, passengers: String(VEHICLES[key].seats) })], ["from", fromAirport(zone, { class: "sprinter", sprinter: key, passengers: String(VEHICLES[key].seats) })]]) {
-      await test(`${VEHICLES[key].name} ${direction} ${zone}: ${row[zone] ? `the three lines of one leg and a total of ${row[zone][3]}` : "no price online, we send a price"}`, async () => {
+      await test(`${VEHICLES[key].name} ${direction} ${zone}: ${row[zone] ? `the three lines of one leg and a total of ${row[zone][3]}` : "no flat price, so with no route to price it by distance we send a price"}`, async () => {
         if (!row[zone]) {
           const { check } = await build(fields);
-          assert.deepEqual(check, { kind: "price", reason: "sprinter-price", hold: "" });
+          assert.deepEqual(check, { kind: "price", reason: "no-airport", hold: "" });
           return;
         }
         const [fare, fee, tolls, total] = row[zone];
@@ -177,7 +178,7 @@ for (const [key, row] of Object.entries(SPRINTERS)) {
 }
 
 for (const cls of Object.keys(CLASSES)) {
-  for (const zone of AIRPORT_PLACES) {
+  for (const zone of AIRPORT_PLACES.filter((zone) => TABLE[cls][zone])) {
     for (const [direction, fields] of [["to", toAirport(zone, { class: cls })], ["from", fromAirport(zone, { class: cls })]]) {
       await test(`${CLASSES[cls].name} ${direction} ${zone}: the four lines of one leg and a total of ${totalOf(cls, zone, OWNER)}${OWNER[cls] && OWNER[cls][zone] ? ", the owner's own price from Manhattan" : ""}`, async () => {
         const { price } = await priced(fields);
@@ -222,9 +223,10 @@ await test("every class and airport has a fare and a total, and the tolls remain
   assert.deepEqual(Object.keys(AIRPORT_TOTALS), RATE_KEYS);
   assert.deepEqual(RATE_KEYS, [...Object.keys(CLASSES).filter((cls) => cls !== "sprinter"), ...Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter")]);
   for (const cls of Object.keys(CLASSES)) {
-    assert.deepEqual(Object.keys(AIRPORT_FARES[rateKey(cls)]), AIRPORT_PLACES);
-    assert.deepEqual(Object.keys(AIRPORT_TOTALS[rateKey(cls)]), AIRPORT_PLACES);
-    for (const zone of AIRPORT_PLACES) {
+    const zones = AIRPORT_PLACES.filter((zone) => cls !== "sprinter" || zone !== "hpn");
+    assert.deepEqual(Object.keys(AIRPORT_FARES[rateKey(cls)]), zones);
+    assert.deepEqual(Object.keys(AIRPORT_TOTALS[rateKey(cls)]), zones);
+    for (const zone of zones) {
       const leg = priceLeg(rateKey(cls), zone);
       assert.ok(leg.tolls >= 0, `${cls} ${zone}`);
       assert.equal(leg.fare + leg.fee + leg.tolls, leg.total);
@@ -372,8 +374,8 @@ await test("the Electric Class costs more because it is harder to find a driver:
   assert.deepEqual(VEHICLES.electric, { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 });
   assert.deepEqual(CLASSES.sedan, { name: "Executive Sedan", seats: 3, bags: "2 large plus 1 small bag" });
   assert.deepEqual(VEHICLES.sedan, { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 });
-  assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000 });
-  assert.deepEqual(AIRPORT_TOTALS.sedan, { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200 });
+  assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 });
+  assert.deepEqual(AIRPORT_TOTALS.sedan, { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 });
   const old = { base: 7647, mile: 318, minute: 53, minimum: 7647 };
   const oldLong = { base: 0, mile: 370, minute: 20 };
   assert.deepEqual(DISTANCE_RATES.electric, Object.fromEntries(Object.entries(old).map(([k, v]) => [k, Math.round((v * 250) / 180)])));

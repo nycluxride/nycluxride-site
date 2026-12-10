@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, TIP_PERCENTS } from "./_rates.mjs";
-import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES } from "./_trip.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS } from "./_rates.mjs";
+import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
 import { classifyText, localById, norm, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
 import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
@@ -265,7 +265,8 @@ export function planEdit(b, input, now = Date.now()) {
   if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - BEFORE_BOOKED_DAYS * DAY_MS) throw bad("bad-date");
   if (next.return_at && Date.parse(next.return_at) <= pickup) throw bad("return-before");
   if (next.return_at && Date.parse(next.return_at) > now + AHEAD_DAYS * DAY_MS) throw bad("bad-date");
-  if (!hourly && Object.keys(placed).length) {
+  const flatCar = (row) => Boolean(has(AIRPORT_TOTALS[rateKey(row.car_class, row.vehicle)], row.airport));
+  if (!hourly && (Object.keys(placed).length || flatCar(b) !== flatCar(next))) {
     const saved = { ...(b.ends || {}), ...ends };
     const from = zoneOf(next, "from", saved);
     const to = zoneOf(next, "to", saved);
@@ -274,7 +275,7 @@ export function planEdit(b, input, now = Date.now()) {
     next.direction = fromAirport && !toAirport ? "from-airport" : toAirport && !fromAirport ? "to-airport" : null;
     next.airport = fromAirport ? from : toAirport ? to : null;
     const other = fromAirport ? to : from;
-    const flat = next.direction && AIRPORT_PLACES.includes(next.airport) && !next.stop1_text && !next.stop2_text;
+    const flat = next.direction && AIRPORT_PLACES.includes(next.airport) && flatCar(next) && !next.stop1_text && !next.stop2_text;
     next.service = flat && BOROUGHS.includes(other) ? "airport" : flat && !other ? b.service : "distance";
   }
   const fields = {};

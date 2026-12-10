@@ -21,8 +21,8 @@ const BANNER_PAGES = [...SEARCH_HOSTS, "locations/jfk-airport.html", "locations/
 const AIRPORT_PAGES = { "locations/jfk-airport.html": ["John F. Kennedy (JFK)", "jfk"], "locations/laguardia-airport.html": ["LaGuardia (LGA)", "lga"], "locations/newark-airport.html": ["Newark Liberty (EWR)", "ewr"], "locations/teterboro-airport.html": ["Teterboro (TEB)", "teb"] };
 const START = '<form id="book-form" class="bk" method="post" action="/api/book" data-step="search" aria-label="Book a car">';
 const SEARCH_START = '<form id="book-form" class="bk bk--go" method="get" action="/book#from-search" data-step="search" aria-label="Book a car">';
-const VIEW = '<button class="btn bk-js-only" id="bk-view" type="submit" name="action" value="options">Book your ride<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow"></use></svg></button>';
-const SEARCH_VIEW = '<button class="btn" id="bk-view" type="submit" name="action" value="options">Book your ride<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow"></use></svg></button>';
+const VIEW = '<button class="btn bk-js-only" id="bk-view" type="submit" name="action" value="options">View prices<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow"></use></svg></button>';
+const SEARCH_VIEW = '<button class="btn" id="bk-view" type="submit" name="action" value="options">View prices<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow"></use></svg></button>';
 const CUT_FROM = '<div class="bk-sum" id="bk-sum" data-show="side">';
 const CUT_TO = '<input type="hidden" id="bk-nonce" name="nonce">';
 const PH = "Airport, hotel or address";
@@ -299,7 +299,7 @@ check("labels, qualifiers and texts of step 1 are exact", () => {
   assert.ok($("bk-ret-c").matches("div.field.bk-nojs") && $("bk-ret").matches('input[type=checkbox][name=return][value="1"]'));
   assert.ok($("bk-ret-f").matches('div.bk-ret[data-show="return"]') && $("bk-ret-sum").matches("p.bk-note"));
   assert.equal(nt($("bk-rmret").textContent), "Remove return trip");
-  assert.ok($("bk-view").matches("button.btn.bk-js-only[type=submit]") && nt($("bk-view").textContent) === "Book your ride");
+  assert.ok($("bk-view").matches("button.btn.bk-js-only[type=submit]") && nt($("bk-view").textContent) === "View prices");
   assert.ok($("bk-status").matches('p.bk-status.sr-only[role="status"]'));
   assert.ok(parts["book.html"].includes(`${VIEW}\n<p class="bk-status sr-only" id="bk-status" role="status"></p>`));
   assert.equal($("bk-assure").outerHTML, ASSURE);

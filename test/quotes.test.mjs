@@ -542,7 +542,7 @@ await test("a search snippet that says Book online names no airport on the long-
 
 await test("a far airport typed and not picked from the list is another airport, priced by distance like any ride both ways as options, pay and a form post with its signed route, Logan with the Boston cap and True North's Logan price, while a street named Airport Road and a hotel by a New York airport keep their own place", async () => {
   for (const text of FAR_AIRPORTS) assert.deepEqual(classifyText(text), { zone: "airport-other", id: "" }, text);
-  for (const [text, zone] of [["123 Airport Rd, Allentown, PA 18109", "outside"], ["Airport Rd, Hazleton, PA", "outside"], ["1 Airport Blvd, Pittsburgh, PA 15231", "outside"], ["Hilton Newark Airport, 1170 Spring St, Elizabeth, NJ 07201", "outside"], ["Crowne Plaza JFK Airport, 138-10 135th Ave, Queens, NY 11436", "queens"], ["Newark Liberty International Airport, Newark, NJ 07114", "ewr"], ["Westchester County Airport, White Plains, NY", "airport-other"], [PHILADELPHIA, "outside"]]) assert.equal(classifyText(text).zone, zone, text);
+  for (const [text, zone] of [["123 Airport Rd, Allentown, PA 18109", "outside"], ["Airport Rd, Hazleton, PA", "outside"], ["1 Airport Blvd, Pittsburgh, PA 15231", "outside"], ["Hilton Newark Airport, 1170 Spring St, Elizabeth, NJ 07201", "outside"], ["Crowne Plaza JFK Airport, 138-10 135th Ave, Queens, NY 11436", "queens"], ["Newark Liberty International Airport, Newark, NJ 07114", "ewr"], ["Westchester County Airport, White Plains, NY", "hpn"], [PHILADELPHIA, "outside"]]) assert.equal(classifyText(text).zone, zone, text);
   await mocked(async () => {
     let n = 0;
     for (const airport of FAR_AIRPORTS) {
@@ -623,9 +623,9 @@ await test("every Sprinter with a price pays online: an airport Sprinter pays it
   assert.equal(classReason({ ...trip, bags: { large: "11", medium: "", small: "" } }, "sprinter"), "too-many-bags");
 });
 
-await test("every airport with no flat price is priced by distance and time like any ride and pays online, picked from the list or typed: Long Island MacArthur, Westchester, Stewart, Republic, Philadelphia, Bradley, Logan, Dulles, BWI, Reagan, Atlantic City, Morristown and Trenton, both ways, with the route's tolls in the price, meet and greet only at the flat airports, and Long Island MacArthur to Midtown in a Business SUV is $310.30, True North minus $10 at 50.8 miles", async () => {
+await test("every airport with no flat price is priced by distance and time like any ride and pays online, picked from the list or typed: Long Island MacArthur, Stewart, Republic, Philadelphia, Bradley, Logan, Dulles, BWI, Reagan, Atlantic City, Morristown and Trenton, both ways, with the route's tolls in the price, meet and greet only at the flat airports, and Long Island MacArthur to Midtown in a Business SUV is $310.30, True North minus $10 at 50.8 miles", async () => {
   const { GET } = await import("../api/book.mjs");
-  const PICKED = [["Long Island MacArthur (ISP)", "isp"], ["Westchester County (HPN)", "hpn"], ["New York Stewart (SWF)", "swf"], ["Republic (FRG)", "frg"], ["Westchester County (HPN), Million Air", "hpn-million"]];
+  const PICKED = [["Long Island MacArthur (ISP)", "isp"], ["New York Stewart (SWF)", "swf"], ["Republic (FRG)", "frg"], ["Republic (FRG), Atlantic Aviation Long Island", "frg-atlantic"]];
   const TYPED = ["Philadelphia International Airport, Philadelphia, PA 19153", "Bradley International Airport, Windsor Locks, CT 06096", "Boston Logan International Airport, East Boston, MA 02128", "Washington Dulles International Airport, Dulles, VA 20166", "Baltimore/Washington International Thurgood Marshall Airport, Baltimore, MD 21240", "Ronald Reagan Washington National Airport, Arlington, VA 22202", "Atlantic City International Airport, Egg Harbor Township, NJ 08234", "Morristown Municipal Airport, Morristown, NJ 07960", "Trenton-Mercer Airport, West Trenton, NJ 08628"];
   for (const text of TYPED) assert.equal(classifyText(text).zone, "airport-other", text);
   assert.equal("other-airport" in REASONS, false);

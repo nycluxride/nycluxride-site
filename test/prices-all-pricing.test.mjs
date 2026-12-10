@@ -116,7 +116,7 @@ function changed(spec) {
 }
 
 await test("each of the 56 new prices, changed inside its bounds, moves only the prices it is for across a grid of every car on long trips, Hamptons, airport pairs, fixed routes, stops, extras and every hourly length, and moves some of them", () => {
-  const news = P.KEYS.filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key));
+  const news = P.KEYS.filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key) && !P.AIRPORT_KEYS.includes(spec.key));
   assert.equal(news.length, 56);
   assert.deepEqual(news.filter((spec) => (spec.rate || "") === "sprinter-limo-10").map((spec) => spec.key), ["long.sprinter-limo-10", "pair.ewr-jfk.sprinter-limo-10", "route.boston.sprinter-limo-10"]);
   for (const spec of news) {

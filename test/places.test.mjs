@@ -123,7 +123,7 @@ await test("ids are unique, zones are airport zones, kinds and parents are valid
       assert.ok(row.label.startsWith(`${parent.label}, `), row.id);
     }
   }
-  assert.deepEqual(PLACE_LIST.filter((row) => row.zone !== "airport-other").map((row) => row.zone).filter((zone, i, all) => all.indexOf(zone) === i), ["jfk", "lga", "ewr", "teb"]);
+  assert.deepEqual(PLACE_LIST.filter((row) => row.zone !== "airport-other").map((row) => row.zone).filter((zone, i, all) => all.indexOf(zone) === i), ["jfk", "lga", "ewr", "teb", "hpn"]);
 });
 
 await test("labels and aliases are unique across rows after norm, and keys are never server aliases", () => {
@@ -165,7 +165,7 @@ const EXAMPLES = [
   ["JFK", "jfk", "jfk"], ["jfk airport", "jfk", "jfk"], ["John F. Kennedy (JFK), Terminal 4", "jfk", "jfk-t4"], ["JFK Airport, Queens, NY 11430", "jfk", "jfk"],
   ["LaGuardia", "lga", "lga"], ["LaGuardia Place, New York, NY", "manhattan", ""], ["John F. Kennedy Blvd, Jersey City, NJ", "outside", ""],
   ["John F Kennedy Blvd", "unknown", ""], ["Kennedy", "unknown", ""], ["Newark", "unknown", ""], ["Newark airport", "ewr", "ewr"], ["Teterboro", "teb", "teb"],
-  ["HPN", "airport-other", "hpn"], ["350 5th Ave, New York, NY 10118", "manhattan", ""], ["350 5th Ave, 10118", "manhattan", ""], ["350 5th Ave", "unknown", ""],
+  ["HPN", "hpn", "hpn"], ["350 5th Ave, New York, NY 10118", "manhattan", ""], ["350 5th Ave, 10118", "manhattan", ""], ["350 5th Ave", "unknown", ""],
   ["The Plaza Hotel", "unknown", ""], ["The Plaza Hotel, 10019", "manhattan", ""], ["277 Bedford Ave, Brooklyn, NY 11211", "brooklyn", ""],
   ["Queens Blvd", "unknown", ""], ["Manhattan Ave, Brooklyn", "brooklyn", ""], ["Brooklyn, MI", "outside", ""], ["Hoboken, NJ 07030", "outside", ""],
   ["07030", "outside", ""], ["Great Neck, NY", "unknown", ""], ["Floral Park, NY 11001", "outside", ""], ["11005", "queens", ""], ["Flushing, NY", "queens", ""],
@@ -267,10 +267,10 @@ await test("NEIGHBORHOODS holds normalized names, no denylisted or multi-borough
 });
 
 await test("ZONES, AIRPORT_ZONES and AREA_LABELS", () => {
-  assert.deepEqual(ZONES, ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga", "ewr", "teb", "airport-other", "outside", "abroad", "unknown"]);
-  assert.deepEqual(AIRPORT_ZONES, ["jfk", "lga", "ewr", "teb", "airport-other"]);
+  assert.deepEqual(ZONES, ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga", "ewr", "teb", "hpn", "airport-other", "outside", "abroad", "unknown"]);
+  assert.deepEqual(AIRPORT_ZONES, ["jfk", "lga", "ewr", "teb", "hpn", "airport-other"]);
   assert.deepEqual(AREA_LABELS, { ...PLACES, "airport-other": "Other airport", abroad: "Outside the United States", unknown: "ZIP code needed" });
-  assert.deepEqual(ZONES.map((zone) => AREA_LABELS[zone]), ["Manhattan", "Brooklyn", "Queens", "The Bronx", "Staten Island", "JFK", "LaGuardia (LGA)", "Newark Liberty (EWR)", "Teterboro (TEB)", "Other airport", "Outside New York City", "Outside the United States", "ZIP code needed"]);
+  assert.deepEqual(ZONES.map((zone) => AREA_LABELS[zone]), ["Manhattan", "Brooklyn", "Queens", "The Bronx", "Staten Island", "JFK", "LaGuardia (LGA)", "Newark Liberty (EWR)", "Teterboro (TEB)", "Westchester (HPN)", "Other airport", "Outside New York City", "Outside the United States", "ZIP code needed"]);
 });
 
 await test("classifyPlace on synthetic Place Details objects", () => {
@@ -280,7 +280,9 @@ await test("classifyPlace on synthetic Place Details objects", () => {
     [details({ state: "NY", county: "Queens County", zip: "11371", types: ["airport", "international_airport"], address: "LaGuardia Airport, Queens, NY 11371, USA" }), "LaGuardia Airport", "lga"],
     [details({ state: "NJ", county: "Essex County", zip: "07114", types: ["international_airport", "airport"], address: "3 Brewster Rd, Newark, NJ 07114, USA" }), "Newark Liberty International Airport, Newark, NJ, USA", "ewr"],
     [details({ state: "NJ", county: "Bergen County", zip: "07608", types: ["point_of_interest"], address: "200 Fred Wehran Dr, Teterboro, NJ 07608, USA" }), "Signature Aviation, Fred Wehran Drive, Teterboro, NJ, USA", "teb"],
-    [details({ state: "NY", county: "Westchester County", zip: "10604", types: ["airport"], address: "240 Airport Rd, White Plains, NY 10604, USA" }), "Westchester County Airport", "airport-other"],
+    [details({ state: "NY", county: "Westchester County", zip: "10604", types: ["airport"], address: "240 Airport Rd, White Plains, NY 10604, USA" }), "Westchester County Airport", "hpn"],
+    [details({ state: "NY", county: "Westchester County", types: ["airport"], address: "Westchester County Airport, NY, USA" }), "Westchester County Airport", "airport-other"],
+    [details({ state: "NY", county: "Westchester County", zip: "10604", types: ["establishment"], address: "11 New King St, White Plains, NY 10604, USA" }), "11 New King St", "outside"],
     [details({ state: "NJ", county: "Hudson County", zip: "07030", types: ["locality", "political"], address: "Hoboken, NJ 07030, USA" }), "Hoboken, NJ, USA", "outside"],
     [details({ state: "NY", county: "Nassau County", zip: "11001", types: ["locality", "political"], address: "Floral Park, NY 11001, USA" }), "Floral Park, NY, USA", "outside"],
     [details({ state: "NY", county: "New York County", sub: "Manhattan", zip: "10010", types: ["lodging"] }), "The New York EDITION", "manhattan"],
@@ -501,7 +503,7 @@ await test("suggest without a key answers google false with the typed area and n
   assert.equal(calls.length, 0);
   assert.deepEqual((await call(suggest("350 5th Ave"))).body.typed, { zone: "unknown", area: "ZIP code needed" });
   assert.deepEqual((await call(suggest("Hoboken, NJ"))).body.typed, { zone: "outside", area: "Outside New York City" });
-  assert.deepEqual((await call(suggest("HPN"))).body.typed, { zone: "airport-other", area: "Other airport" });
+  assert.deepEqual((await call(suggest("HPN"))).body.typed, { zone: "hpn", area: "Westchester (HPN)" });
   assert.deepEqual((await call(suggest("Toronto, ON M5V 3L9"))).body.typed, { zone: "outside", area: "Outside New York City" });
   assert.deepEqual((await call(suggest("Vancouver, BC V6B 1A1"))).body.typed, { zone: "abroad", area: "Outside the United States" });
   assert.deepEqual((await call(suggest("Niagara Falls, NY 14303"))).body.typed, { zone: "outside", area: "Outside New York City" });
@@ -766,8 +768,8 @@ await test("pick signs the region and the spot of another airport too, so Westch
   process.env.GOOGLE_MOCK = "true";
   const label = "Westchester County Airport, White Plains, NY";
   const res = await call(pick("mock-hpn", label));
-  assert.deepEqual([res.body.kind, res.body.zone, res.body.airport], ["ok", "airport-other", true]);
-  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "airport-other", expired: false, region: "5581", zip: "10604", at: { lat: 41.06696, lng: -73.70758 } });
+  assert.deepEqual([res.body.kind, res.body.zone, res.body.airport], ["ok", "hpn", true]);
+  assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()), { id: "mock-hpn", zone: "hpn", expired: false, region: "5581", zip: "10604", at: { lat: 41.06696, lng: -73.70758 } });
   const trip = await resolveTrip(readInput({ trip_type: "hour", from_text: label, from_ticket: res.body.ticket, date: "2026-10-14", time: "07:30", passengers: "2", hours: "3", class: "sedan", tip: "0" }), { now: Date.now() });
   assert.deepEqual([checkTrip(trip, NOW, readSettings({ PAYMENTS_ENABLED: "true" })), trip.ends.from.region, priceTrip(trip).fee], [{ kind: "price", reason: "", hold: "" }, "5581", 3060]);
   const one = await resolveTrip(readInput({ trip_type: "one", from_text: label, from_ticket: res.body.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-10-14", time: "07:30", passengers: "2", class: "sedan", tip: "0" }), { now: Date.now() });
@@ -837,7 +839,7 @@ await test("GOOGLE_MOCK: the fixtures of 13.6, prefix and contains matching, pic
     assert.equal(res.body.map, true, id);
     assert.deepEqual(verifyTicket(res.body.ticket, label, Date.now()).zone, res.body.zone);
   }
-  assert.deepEqual(zones, { "mock-edition": "manhattan", "mock-bedford": "brooklyn", "mock-hoboken": "outside", "mock-hpn": "airport-other", "mock-jfk-t4": "jfk", "mock-cn-tower": "outside" });
+  assert.deepEqual(zones, { "mock-edition": "manhattan", "mock-bedford": "brooklyn", "mock-hoboken": "outside", "mock-hpn": "hpn", "mock-jfk-t4": "jfk", "mock-cn-tower": "outside" });
   assert.deepEqual((await call(pick("mock-unknown", "x"))).body, { kind: "error" });
   assert.equal(calls.length, 0);
 });
@@ -846,7 +848,7 @@ await test("placeFits: a zone's pin must sit inside its box, so the Manhattan re
   const at = ([latitude, longitude]) => ({ latitude, longitude });
   assert.equal(placeFits("manhattan", at([41.01182, -73.69933])), false);
   assert.equal(placeFits("manhattan", at([40.748441, -73.985664])), true);
-  for (const [id, zone] of [["mock-edition", "manhattan"], ["mock-bedford", "brooklyn"], ["mock-williamsburg", "brooklyn"], ["mock-bronx", "bronx"], ["mock-arthur", "bronx"], ["mock-jfk-t4", "jfk"], ["mock-hoboken", "outside"], ["mock-hpn", "airport-other"], ["mock-faneuil", "outside"]]) {
+  for (const [id, zone] of [["mock-edition", "manhattan"], ["mock-bedford", "brooklyn"], ["mock-williamsburg", "brooklyn"], ["mock-bronx", "bronx"], ["mock-arthur", "bronx"], ["mock-jfk-t4", "jfk"], ["mock-hoboken", "outside"], ["mock-hpn", "hpn"], ["mock-faneuil", "outside"]]) {
     assert.equal(classifyPlace(mockDetails(id), ""), zone, id);
     assert.equal(placeFits(zone, mockDetails(id).location), true, id);
   }

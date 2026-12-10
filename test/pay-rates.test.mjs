@@ -9,6 +9,7 @@ import {
   AIRPORT_FARES,
   AIRPORT_TOTALS,
   AIRPORT_PLACES,
+  FLOOR_AIRPORTS,
   FEE_PERCENT,
   TIP_PERCENTS,
   percentCents,
@@ -35,6 +36,8 @@ import {
   HOURLY_CREDIT_CENTS,
   TRUE_NORTH_HOURLY,
   OWNER_FLATS,
+  FLAT_KEEP,
+  OWNER_PLACES,
   TRUE_NORTH_CAPS,
   TRUE_NORTH_LESS_CENTS,
 } from "../api/_rates.mjs";
@@ -104,8 +107,9 @@ test("AIRPORT_FARES and AIRPORT_TOTALS cover every car class at every priced air
   assert.deepEqual(Object.keys(AIRPORT_FARES), [...CAR_KEYS, ...SPRINTER_KEYS]);
   assert.deepEqual(Object.keys(AIRPORT_TOTALS), [...CAR_KEYS, ...SPRINTER_KEYS]);
   assert.deepEqual(CAR_KEYS, ["suv", "premium", "first", "sedan", "electric"]);
+  assert.deepEqual([AIRPORT_PLACES, FLOOR_AIRPORTS], [["jfk", "lga", "ewr", "teb", "hpn"], ["jfk", "lga", "ewr", "teb"]]);
   for (const key of SPRINTER_KEYS) {
-    const places = AIRPORT_PLACES;
+    const places = FLOOR_AIRPORTS;
     assert.deepEqual(Object.keys(AIRPORT_FARES[key]), places, key);
     assert.deepEqual(Object.keys(AIRPORT_TOTALS[key]), places, key);
     assert.equal(AIRPORT_TOTALS[key].ewr, AIRPORT_TOTALS[key].teb + 1000, key);
@@ -120,8 +124,9 @@ test("AIRPORT_FARES and AIRPORT_TOTALS cover every car class at every priced air
     assert.ok(AIRPORT_PLACES.every((airport) => AIRPORT_TOTALS[cls].lga <= AIRPORT_TOTALS[cls][airport]) && AIRPORT_TOTALS[cls].lga < AIRPORT_TOTALS[cls].jfk, `${cls} lga`);
     for (const airport of AIRPORT_PLACES) fitsTolls(cls, airport);
   }
-  const TIMES_SQUARE = { sedan: [176, 153, 192, 182], suv: [204, 177, 219, 207], premium: [238, 208, 253, 240], first: [309, 267, 321, 303] };
-  for (const [cls, printed] of Object.entries(TIMES_SQUARE)) assert.deepEqual(AIRPORT_PLACES.map((a) => AIRPORT_TOTALS[cls][a]), printed.map((d, i) => (cls === "suv" && [0, 2].includes(i) ? [18500, null, 19500][i] : (d - 10) * 100)), cls);
+  const TIMES_SQUARE = { sedan: [176, 153, 192, 182, 216], suv: [204, 177, 219, 207, 250.7], premium: [238, 208, 253, 240, 288.68], first: [309, 267, 321, 303, 378.55] };
+  for (const [cls, printed] of Object.entries(TIMES_SQUARE)) assert.deepEqual(AIRPORT_PLACES.map((a) => AIRPORT_TOTALS[cls][a]), printed.map((d, i) => (cls === "suv" && [0, 2].includes(i) ? [18500, null, 19500][i] : Math.round((d - 10) * 100))), cls);
+  assert.deepEqual(Object.fromEntries(CAR_KEYS.map((cls) => [cls, cls === "electric" ? AIRPORT_TOTALS.electric.hpn : OWNER_FLATS[cls].hpn])), { suv: 29000, premium: 32500, first: 42000, sedan: 25000, electric: 35000 });
 });
 
 test("the airport table has one row per class in CLASSES order with the JFK, Newark, Teterboro and LaGuardia totals from Times Square, each the lower of AIRPORT_TOTALS and the lowest price True North prints from Times Square to that airport minus $10, and the Luxury Sprinter row gives the lowest Sprinter totals, says so and is booked online", () => {
@@ -233,7 +238,7 @@ for (const [id, cls, vehicle] of hourlyRows) {
 test("the rates page lists the Executive Sedan and then the Electric Class in every table: $170, $175, $172 and $143, $85 an hour and $255 for three hours, and $250, $250, $250 and $215, $125 an hour and $375 for three hours, each row booking its own class", () => {
   assert.deepEqual([squash(row("airport-sedan").querySelector("th small")), squash(row("airport-electric").querySelector("th small"))], ["Mercedes-Benz E-Class or similar", "Cadillac Lyriq or similar"]);
   assert.deepEqual([...row("airport-sedan").querySelectorAll("td")].map((td) => cents(squash(td))), [[17000], [17500], [17200], [14300]]);
-  assert.deepEqual(AIRPORT_PLACES.map((airport) => shownAt("sedan", airport)), [17000, 14300, 17500, 17200], "the owner's $170 to JFK and $175 to Newark");
+  assert.deepEqual(AIRPORT_PLACES.map((airport) => shownAt("sedan", airport)), [17000, 14300, 17500, 17200, 25000], "the owner's $170 to JFK, $175 to Newark and $250 to Westchester");
   assert.deepEqual([...row("airport-electric").querySelectorAll("td")].map((td) => cents(squash(td))), [[25000], [25000], [25000], [21500]]);
   assert.deepEqual([...row("executive-sedan").querySelectorAll("td")].map(squash).map((t, i) => (i ? cents(t) : t)), ["3", [8500], [25500]]);
   assert.equal(row("airport-sedan").nextElementSibling, row("airport-electric"));
@@ -364,7 +369,9 @@ test("the three hour minimum equals HOURS.min", () => {
 });
 
 test("the flat airport fares are for New York City, the five boroughs that ADDRESS_PLACES lists with Outside New York City, and for Manhattan in the Business SUV and Executive Sedan at JFK and Newark, in First Class at JFK and in the Business Premium SUV at Newark, as FLAT_KEEP and OWNER_FLATS say", () => {
-  assert.deepEqual(OWNER_FLATS, { suv: { ewr: 19000 }, premium: { ewr: 22500 }, sedan: { jfk: 17000, ewr: 17500 }, first: { jfk: 31000 } });
+  assert.deepEqual(OWNER_FLATS, { suv: { ewr: 19000, hpn: 29000 }, premium: { ewr: 22500, hpn: 32500 }, sedan: { jfk: 17000, ewr: 17500, hpn: 25000 }, first: { jfk: 31000, hpn: 42000 } });
+  assert.deepEqual(OWNER_PLACES, { jfk: ["manhattan"], lga: ["manhattan"], ewr: ["manhattan"], teb: ["manhattan"], hpn: ADDRESS_PLACES.filter((p) => p !== "outside") });
+  for (const cls of Object.keys(OWNER_FLATS)) assert.deepEqual(FLAT_KEEP[cls].hpn, OWNER_PLACES.hpn, `${cls} at Westchester keeps its price for all five boroughs`);
   assert.ok(squash(page.body).includes("The Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."));
   assert.deepEqual(ADDRESS_PLACES.filter((p) => p !== "outside").length, 5);
   assert.ok(ADDRESS_PLACES.includes("outside"));
@@ -430,7 +437,8 @@ test("the airport section says that a trip between JFK, LaGuardia, Newark or Tet
   ]);
   assert.deepEqual([...page.querySelectorAll("#airport .prose p")[2].querySelectorAll("a")].map((a) => [a.getAttribute("href"), squash(a)]), [["#routes", "fixed price"]]);
   for (const cls of DISTANCE_KEYS.filter((cls) => !allInKey(rateKey(cls)))) {
-    for (const airport of AIRPORT_PLACES) {
+    assert.equal(trip.priceDistance(rateKey(cls), { tenths: 0, minutes: 0 }, "hpn").fare, trip.distanceFare(rateKey(cls), 0, 0), `${cls} hpn is no floor`);
+    for (const airport of FLOOR_AIRPORTS) {
       assert.equal(trip.priceDistance(rateKey(cls), { tenths: 0, minutes: 0 }, airport).fare, AIRPORT_FARES[rateKey(cls)][airport], `${cls} ${airport}`);
       assert.equal(trip.priceDistance(rateKey(cls), { tenths: 600, minutes: 180 }, airport).fare, trip.distanceFare(rateKey(cls), 600, 180), `${cls} ${airport}`);
       assert.equal(trip.priceDistance(rateKey(cls), { tenths: 600, minutes: 180 }, airport).tolls, 0, `${cls} ${airport}`);
@@ -474,8 +482,12 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   assert.deepEqual([SMALL_DOG_CENTS, LARGE_DOG_CENTS], [2000, 4500]);
   const airport = catalog.itemListElement.filter((o) => o.name.startsWith("Airport transfer, "));
   const AIRPORT_NAMES = [["jfk", "JFK", "JFK"], ["ewr", "Newark", "EWR"], ["teb", "Teterboro", "TEB"], ["lga", "LaGuardia", "LGA"]];
-  assert.deepEqual(airport.map((o) => [o.name, new URL(o.url).hash.slice(1)]), [...CAR_KEYS.flatMap((k) => AIRPORT_NAMES.map(([, name]) => [`Airport transfer, ${name}, ${CLASSES[k].name}`, `airport-${k}`])), ...sprinters.map(([, v]) => [`Airport transfer, ${v.name}`, "sprinter-airport"])]);
-  for (const [i, offer] of airport.slice(4 * CAR_KEYS.length).entries()) {
+  assert.deepEqual(airport.map((o) => [o.name, new URL(o.url).hash.slice(1)]), [...CAR_KEYS.flatMap((k) => AIRPORT_NAMES.map(([, name]) => [`Airport transfer, ${name}, ${CLASSES[k].name}`, `airport-${k}`])), ...CAR_KEYS.map((k) => [`Airport transfer, Westchester, ${CLASSES[k].name}`, "airport-hpn"]), ...sprinters.map(([, v]) => [`Airport transfer, ${v.name}`, "sprinter-airport"])]);
+  for (const [i, offer] of airport.slice(4 * CAR_KEYS.length, 5 * CAR_KEYS.length).entries()) {
+    assert.deepEqual([Math.round(Number(offer.price) * 100), offer.priceSpecification, [].concat(offer.areaServed).map((a) => a.iataCode)], [shownAt(CAR_KEYS[i], "hpn"), { "@type": "PriceSpecification", priceCurrency: "USD", price: offer.price }, ["HPN"]], offer.name);
+    assert.equal(offer.description, "One way to or from any New York City address, with tolls, airport fees and the service fee included.", offer.name);
+  }
+  for (const [i, offer] of airport.slice(5 * CAR_KEYS.length).entries()) {
     const [key] = sprinters[i];
     const totals = Object.values(AIRPORT_TOTALS[key]);
     assert.deepEqual(offer.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: String(Math.min(...totals) / 100), maxPrice: String(Math.max(...totals) / 100) }, offer.name);
@@ -527,8 +539,8 @@ test("the reasons drop class-airport and first-lga, and the class and stop sente
   assert.equal(REASONS["first-lga"], undefined);
   assert.equal(REASONS["sprinter-hourly"], undefined);
   assert.ok(sprinters.length === 6 && sprinters.every(([, v]) => Number.isInteger(v.hourly)));
-  const names = AIRPORT_PLACES.map((p) => ({ jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro" })[p]);
-  assert.equal(names.length, 4);
+  const names = AIRPORT_PLACES.map((p) => ({ jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester" })[p]);
+  assert.equal(names.length, 5);
   assert.equal(REASONS["stop-leg"].text, "We can't price this trip with stops online. Send it to us and we'll reply with a price.");
   assert.ok(REASONS["outside-city"].text.startsWith("For this address, we'll send you a price."), REASONS["outside-city"].text);
 });

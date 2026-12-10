@@ -24,10 +24,10 @@ const START = { sedan: 135, suv: 155, premium: 185, first: 235 };
 const NEAR = { sedan: 2.5, suv: 3, premium: 3.25, first: 4.5 };
 const FAR = { sedan: 4.5, suv: 4.75, premium: 5.5, first: 6.5 };
 const HOURLY = { sedan: 110, suv: 130, premium: 150, first: 180 };
-const PRINTED = { sedan: { jfk: 176, lga: 153, ewr: 192, teb: 182 }, suv: { jfk: 204, lga: 177, ewr: 219, teb: 207 }, premium: { jfk: 238, lga: 208, ewr: 253, teb: 240 }, first: { jfk: 309, lga: 267, ewr: 321, teb: 303 } };
+const PRINTED = { sedan: { jfk: 176, lga: 153, ewr: 192, teb: 182, hpn: 216 }, suv: { jfk: 204, lga: 177, ewr: 219, teb: 207, hpn: 250.7 }, premium: { jfk: 238, lga: 208, ewr: 253, teb: 240, hpn: 288.68 }, first: { jfk: 309, lga: 267, ewr: 321, teb: 303, hpn: 378.55 } };
 const FLATS = { jfk: 18500, ewr: 19500 };
 const KEPT = { jfk: { suv: 18500, sedan: 17000, first: 31000 }, ewr: { suv: 19000, premium: 22500, sedan: 17500 } };
-const OWNER = { jfk: { sedan: 17000, first: 31000 }, ewr: { suv: 19000, premium: 22500, sedan: 17500 } };
+const OWNER = { jfk: { sedan: 17000, first: 31000 }, ewr: { suv: 19000, premium: 22500, sedan: 17500 }, hpn: { sedan: 25000, suv: 29000, premium: 32500, first: 42000 } };
 const OWN_HOURLY = { sedan: 8500, "suv-suburban": 9500, "suv-denali": 10000, "suv-navigator": 10000, premium: 10500 };
 const PAIR = { sedan: 22400, suv: 25000, premium: 29000, first: 38700 };
 const CAPS = {
@@ -141,12 +141,12 @@ const gridTrip = async (row, date) => {
 
 await test("the rise is off: PEAK_START_DATE and PEAK_END_DATE in api/_rates.mjs are null, so no date gets True North minus $5, while True North minus $10, PEAK_LESS_CENTS, True North's printed airport prices and the owner's numbers stay in api/_rates.mjs, and no date or price is written in api/_trip.mjs", () => {
   assert.deepEqual([RATES.PEAK_START_DATE, RATES.PEAK_END_DATE, RATES.PEAK_LESS_CENTS, RATES.TRUE_NORTH_LESS_CENTS, RATES.HOURLY_CREDIT_CENTS], [null, null, 500, 1000, 1000]);
-  assert.deepEqual(RATES.OWNER_FLATS, { suv: { ewr: OWNER.ewr.suv }, premium: { ewr: OWNER.ewr.premium }, sedan: { jfk: OWNER.jfk.sedan, ewr: OWNER.ewr.sedan }, first: { jfk: OWNER.jfk.first } });
+  assert.deepEqual(RATES.OWNER_FLATS, { suv: { ewr: OWNER.ewr.suv, hpn: OWNER.hpn.suv }, premium: { ewr: OWNER.ewr.premium, hpn: OWNER.hpn.premium }, sedan: { jfk: OWNER.jfk.sedan, ewr: OWNER.ewr.sedan, hpn: OWNER.hpn.sedan }, first: { jfk: OWNER.jfk.first, hpn: OWNER.hpn.first } });
   assert.deepEqual(Object.fromEntries(Object.keys(OWN_HOURLY).map((key) => [key, RATES.VEHICLES[key].hourly])), OWN_HOURLY);
-  assert.deepEqual(RATES.TRUE_NORTH_AIRPORTS, Object.fromEntries(Object.entries(PRINTED).map(([cls, row]) => [cls, Object.fromEntries(Object.entries(row).map(([zone, dollars]) => [zone, dollars * 100]))])));
+  assert.deepEqual(RATES.TRUE_NORTH_AIRPORTS, Object.fromEntries(Object.entries(PRINTED).map(([cls, row]) => [cls, Object.fromEntries(Object.entries(row).map(([zone, dollars]) => [zone, Math.round(dollars * 100)]))])));
   for (const cls of ALL_IN) {
     for (const zone of RATES.AIRPORT_PLACES) {
-      const own = cls === "suv" && Object.hasOwn(FLATS, zone) ? FLATS[zone] : (PRINTED[cls][zone] - 10) * 100;
+      const own = cls === "suv" && Object.hasOwn(FLATS, zone) ? FLATS[zone] : Math.round((PRINTED[cls][zone] - 10) * 100);
       assert.equal(RATES.AIRPORT_TOTALS[cls][zone], own, `${cls} ${zone}: the rates page total is True North's printed price minus $10, or the owner's flat`);
     }
   }
@@ -248,7 +248,7 @@ await test("with no route, the airport rides from and to Times Square cost the s
             assert.deepEqual([was.total, now.total, now.tolls, now.lines.reduce((sum, item) => sum + item.cents, 0)], [want, want, was.tolls, now.total], `${cls} ${zone} ${date}`);
             if (flat) assert.equal(now.total, flat, `${cls} ${zone} ${date}: the owner's price`);
           }
-          for (const car of KEPT_CARS) assert.equal(priceOf(later, car).total, RATES.AIRPORT_TOTALS[car.key][zone], `${car.key} ${zone} ${date}`);
+          for (const car of KEPT_CARS.filter((car) => Object.hasOwn(RATES.AIRPORT_TOTALS[car.key], zone))) assert.equal(priceOf(later, car).total, RATES.AIRPORT_TOTALS[car.key][zone], `${car.key} ${zone} ${date}`);
         }
       }
     }
@@ -387,8 +387,8 @@ await test("rates.html says nothing about a price change: no December 10, Dec 10
   assert.ok(!Object.hasOwn(catalog, "description"), catalog.description);
   const ALL_IN_NAMES = ["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan"];
   const offers = catalog.itemListElement.filter((o) => ALL_IN_NAMES.includes(o.name.split(", ").at(-1)));
-  assert.equal(offers.length, 4 * 4 + 4 + 4 + 4);
-  for (const offer of offers) assert.ok(["One way to or from Times Square, with tolls, airport fees and the service fee included.", "One way to or from any Manhattan address, with tolls, airport fees and the service fee included.", "A 12% service fee is added at booking.", "Highest one-way total in either direction with no stops, with tolls and the service fee included.", "One-way total in either direction with no stops, with tolls, airport fees and the service fee included."].includes(offer.description), `${offer.name}: ${offer.description}`);
+  assert.equal(offers.length, 4 * 4 + 4 + 4 + 4 + 4);
+  for (const offer of offers) assert.ok(["One way to or from Times Square, with tolls, airport fees and the service fee included.", "One way to or from any Manhattan address, with tolls, airport fees and the service fee included.", "One way to or from any New York City address, with tolls, airport fees and the service fee included.", "A 12% service fee is added at booking.", "Highest one-way total in either direction with no stops, with tolls and the service fee included.", "One-way total in either direction with no stops, with tolls, airport fees and the service fee included."].includes(offer.description), `${offer.name}: ${offer.description}`);
   const faq = nodes.find((n) => n["@type"] === "FAQPage").mainEntity;
   assert.deepEqual(faq.map((q) => q.acceptedAnswer.text), [...doc.querySelectorAll("#faq .acc__body, .acc__body")].map((el) => squash(el.textContent)).slice(0, faq.length));
   for (const q of faq) assert.doesNotMatch(q.acceptedAnswer.text, CHANGE, q.name);
