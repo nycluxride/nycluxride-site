@@ -381,7 +381,7 @@ await test("R3: vercel.json rewrites /rates to the function, cleanUrls redirects
   assert.deepEqual(hit("/pricing"), [[301, "/rates"]]);
   assert.deepEqual(hit("/prices"), [[301, "/rates"]]);
   assert.deepEqual(hit("/rates"), []);
-  const headers = (path) => Object.assign({}, ...routes.filter((r) => r.continue && r.headers && new RegExp(r.src).test(path)).map((r) => r.headers));
+  const headers = (path) => Object.assign({}, ...routes.filter((r) => r.continue && r.headers && !r.has && new RegExp(r.src).test(path)).map((r) => r.headers));
   assert.deepEqual(headers("/rates"), { "Speculation-Rules": '"/assets/speculation.json"', "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin", "X-Frame-Options": "SAMEORIGIN" });
   assert.equal(headers("/api/rates-page")["Cache-Control"], "no-store");
   const ignored = readFileSync(join(ROOT, ".vercelignore"), "utf8").split("\n").map((l) => l.trim());

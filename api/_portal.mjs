@@ -1,4 +1,5 @@
 import { production } from "./_http.mjs";
+import { DRIVER_GUEST } from "./_driver-host.mjs";
 
 const PROJECT_URL = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
 const LOCAL_URL = /^http:\/\/127\.0\.0\.1:\d{2,5}$/;
@@ -26,7 +27,8 @@ export const TRIP_BASE_NAME = "Mayfair-NY LLC";
 export const TRIP_BASE_LICENSE = "B03730";
 export const STAFF = ["owner", "dispatcher"];
 export const GUEST_DOMAIN = "guest.nycluxride.com";
-export const guestEmail = (id) => `ride-${id}@${GUEST_DOMAIN}`;
+export const guestEmail = (id, domain = GUEST_DOMAIN) => `ride-${id}@${domain}`;
+export const guestEmails = (id) => [GUEST_DOMAIN, DRIVER_GUEST].map((domain) => guestEmail(id, domain));
 export const isUuid = (value) => typeof value === "string" && UUID.test(value);
 
 const text = (value) => String(value ?? "").trim();

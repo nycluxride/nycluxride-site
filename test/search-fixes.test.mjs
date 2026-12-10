@@ -174,7 +174,7 @@ const { routes } = getTransformedRoutes(JSON.parse(readFileSync(join(ROOT, "verc
 const hops = (path) => {
   const out = [];
   for (let p = path, i = 0; i < 10; i++) {
-    const r = routes.find((x) => x.status >= 300 && x.status < 400 && !x.has && !x.missing && new RegExp(x.src).test(p));
+    const r = routes.find((x) => x.status >= 300 && x.status < 400 && !x.has && !(x.missing || []).some((c) => c.value === "www.nycluxride.com") && new RegExp(x.src).test(p));
     if (!r) break;
     const m = new RegExp(r.src).exec(p);
     p = r.headers.Location.replace(/\$(\d)/g, (_, n) => m[n] ?? "");

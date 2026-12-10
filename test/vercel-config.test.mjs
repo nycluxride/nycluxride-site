@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { getTransformedRoutes } from "@vercel/routing-utils";
 import { pathToRegexp } from "path-to-regexp";
 import { CHECKOUT_ORIGINS } from "../api/_rates.mjs";
+import { DRIVER_RULES } from "../api/_driver-host.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const config = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8"));
@@ -110,8 +111,11 @@ test("vercel's transformed routes redirect nothing on /book", () => {
 
 test("the production alias nycluxride-site.vercel.app sends every path to the same path on www with 301, and no other host is redirected", () => {
   const { routes } = getTransformedRoutes(config);
-  const hosted = routes.filter((r) => r.has);
+  const driver = getTransformedRoutes({ headers: DRIVER_RULES }).routes.map((r) => JSON.stringify(r));
+  const hosted = routes.filter((r) => r.has && !driver.includes(JSON.stringify(r)));
   assert.equal(hosted.length, 1);
+  assert.equal(routes.filter((r) => r.has).length, 1 + driver.length);
+  assert.deepEqual(routes.filter((r) => r.has && r.status).map((r) => r.has), [[{ type: "host", value: "nycluxride-site.vercel.app" }]]);
   assert.deepEqual(hosted[0].has, [{ type: "host", value: "nycluxride-site.vercel.app" }]);
   assert.equal(hosted[0].status, 301);
   assert.equal(hosted[0].headers.Location, "https://www.nycluxride.com/$1");

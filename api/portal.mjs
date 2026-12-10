@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
-  endGuests, guestEmail, isUuid, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
+  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS } from "./_rates.mjs";
 import { FACTORY, withTables } from "./_book.mjs";
@@ -23,6 +23,7 @@ import { REASONS } from "./_copy.mjs";
 import { localById } from "./_places.mjs";
 import { googleUp } from "./_google.mjs";
 import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
+import { DRIVER_OPS as HOST_OPS, DRIVER_GUEST, DRIVER_ORIGIN, driverOn, onDriverHost } from "./_driver-host.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -206,7 +207,8 @@ async function sendDetails(ctx, d) {
 async function issueLink(ctx, input) {
   const link = await user(ctx, "issue_link", { p_assignment: needId(input.assignment) });
   if (link.previous) await endGuests(ctx.settings, [link.previous], "replaced");
-  const email = guestEmail(link.guest_id);
+  const driverLink = driverOn(production(), process.env.DRIVER_HOST);
+  const email = guestEmail(link.guest_id, driverLink ? DRIVER_GUEST : GUEST_DOMAIN);
   const made = await adminCall(ctx.settings, "POST", "users", { id: link.guest_id, email, email_confirm: true, app_metadata: { portal_role: "driver" } });
   if (!made.ok) {
     console.error("portal-guest-create", made.status);
@@ -226,7 +228,7 @@ async function issueLink(ctx, input) {
     await endGuests(ctx.settings, [link.guest_id], "failed");
     throw new Refusal(502, "auth");
   }
-  const url = `${origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
+  const url = `${driverLink ? DRIVER_ORIGIN : origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
   const issued = Date.now();
   const codeEnds = Math.min(issued + CODE_HOURS * 3600000, new Date(link.ends_at).getTime());
   const message = rideMessage(link, url);
@@ -1368,9 +1370,9 @@ async function driverSignin(request, settings, d) {
     await rpc(settings, "guest_result", { p_guest: guest, p_ok: null });
     return fail(status, reason);
   };
-  const email = guestEmail(guest);
+  const { email } = gate.body;
   const lifetime = (new Date(gate.body.ends_at).getTime() - Date.now()) / 1000;
-  if (gate.body.email !== email || !(lifetime > 0)) return untried(410, "ended");
+  if (!guestEmails(guest).includes(email) || !(lifetime > 0)) return untried(410, "ended");
   if (gate.body.used === true) return untried(409, "code-used");
   const result = await authCall(settings, "verify", { type: "email", email, token: code });
   if (result.status === 429) return untried(429, "slow-down");
@@ -1482,6 +1484,7 @@ async function handle(request) {
   if (parsed.response) return parsed.response;
   const d = parsed.data;
   const op = typeof d.op === "string" ? d.op : "";
+  if (onDriverHost(request.url) && !HOST_OPS.includes(op)) return unknown();
   const wave = portalWave();
   if (wave < 2 && WAVE_2_OPS.includes(op)) return fail(404, "drivers-off");
   if (op === "signin") return staffSignin(request, settings, d);

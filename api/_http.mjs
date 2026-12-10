@@ -1,3 +1,5 @@
+import { onDriverHost } from "./_driver-host.mjs";
+
 const SITE_ORIGINS = ["https://www.nycluxride.com", "https://nycluxride.com"];
 const PREVIEW_ORIGIN = /^https:\/\/[a-z0-9-]+\.vercel\.app$/;
 const WINDOW_MS = 60000;
@@ -33,6 +35,7 @@ export function originAllowed(request) {
   const site = request.headers.get("sec-fetch-site");
   if (site === "cross-site" || site === "same-site") return false;
   const origin = request.headers.get("origin");
+  if (onDriverHost(request.url)) return origin === null || origin === `https://${new URL(request.url).host}` || (!production() && origin === new URL(request.url).origin);
   if (origin === null || SITE_ORIGINS.includes(origin)) return true;
   if (production()) return false;
   return origin === new URL(request.url).origin || PREVIEW_ORIGIN.test(origin);

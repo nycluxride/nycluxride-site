@@ -29,117 +29,140 @@
     {
       "source": "/fleet/cadillac-escalade-v.webp",
       "destination": "/fleet/cadillac-xt6-showroom.webp",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/fleet/cadillac-escalade-v-:file(\\d{3,4}\\.(?:avif|webp))",
       "destination": "/fleet/cadillac-xt6-showroom-:file",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/fleet/sprinter-limo:size(|-\\d{3,4}).webp",
       "destination": "/fleet/sprinter-limo-black-lot-450.webp",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/fleet/sprinter-limo:size(|-\\d{3,4}).avif",
       "destination": "/fleet/sprinter-limo-black-lot-450.avif",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/fleet/:name.jpg",
       "destination": "/fleet/:name.webp",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/home.webp",
       "destination": "/hero-new.webp",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/home.png",
       "destination": "/hero-new.webp",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/blog/brooklyn-black-car-service-local-guide-april-28",
       "destination": "/black-car-service-brooklyn",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/pricing",
       "destination": "/rates",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/prices",
       "destination": "/rates",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/booking",
       "destination": "/book",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/book-now",
       "destination": "/book",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/reserve",
       "destination": "/book",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/reservations",
       "destination": "/book",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/quote",
       "destination": "/book",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/contact-us",
       "destination": "/contact",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/about-us",
       "destination": "/about",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/airport-transfers",
       "destination": "/services#airport-transfers",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/jfk",
       "destination": "/locations/jfk-airport",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/lga",
       "destination": "/locations/laguardia-airport",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/newark",
       "destination": "/locations/newark-airport",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/airports/jfk-limo",
       "destination": "/locations/jfk-airport",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/airports/ewr-limo",
       "destination": "/locations/newark-airport",
-      "statusCode": 301
+      "statusCode": 301,
+      "missing": [{ "type": "host", "value": "dispatchbooking.com" }, { "type": "host", "value": "dispatchbooking.com." }, { "type": "host", "value": "www.dispatchbooking.com" }, { "type": "host", "value": "www.dispatchbooking.com." }]
     },
     {
       "source": "/:path(.*)",
@@ -1025,6 +1048,46 @@
         {
           "key": "Cache-Control",
           "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/((?!portal(?:/|$)).*)",
+      "has": [{ "type": "host", "value": "dispatchbooking.com" }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/((?!portal(?:/|$)).*)",
+      "has": [{ "type": "host", "value": "dispatchbooking.com." }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/((?!portal(?:/|$)).*)",
+      "has": [{ "type": "host", "value": "www.dispatchbooking.com" }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
+    {
+      "source": "/((?!portal(?:/|$)).*)",
+      "has": [{ "type": "host", "value": "www.dispatchbooking.com." }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     }
