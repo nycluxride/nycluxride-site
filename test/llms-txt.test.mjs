@@ -12,6 +12,8 @@ const WORDS = JSON.parse(readFileSync(join(ROOT, "test/fixtures/prose-words.json
 const SITEMAP = [...readFileSync(join(ROOT, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const lines = TXT.split("\n");
 const line = (start) => lines.filter((l) => l.startsWith(start));
+const PRICED = TXT.indexOf("\n## Fixed airport prices\n");
+const OUTSIDE = TXT.slice(0, PRICED) + TXT.slice(TXT.indexOf("\n## ", PRICED + 1));
 
 let failures = 0;
 function check(name, fn) {
@@ -32,7 +34,7 @@ check("llms.txt follows the llms.txt shape: one H1 with the business name, a quo
   assert.equal(lines[0], "# NYC LUX RIDE");
   assert.equal(lines.filter((l) => l.startsWith("# ")).length, 1);
   assert.match(lines[2], /^> NYC LUX RIDE is a chauffeur and black car service in New York City\. /);
-  assert.deepEqual(line("## "), ["## Services", "## Areas", "## Cars", "## Child seats, dogs and extra luggage", "## How to book", "## Main pages"]);
+  assert.deepEqual(line("## "), ["## Services", "## Fixed airport prices", "## Areas", "## Cars", "## Child seats, dogs and extra luggage", "## How to book", "## Main pages"]);
   assert.ok(TXT.endsWith("\n") && !TXT.endsWith("\n\n"));
 });
 
@@ -80,7 +82,7 @@ check("the luggage, child seat and dog lines come from LUGGAGE_FITS, CHILD_SEAT_
   assert.ok(rates.includes("<dt>Bags</dt><dd>Free. We accommodate and help with extra luggage</dd>"), "the rates page still says bags are free");
 });
 
-check("the hourly line names no minimum, since the owner sets it on the Prices screen and llms.txt is not rewritten, and the online notice comes from NOTICE_MINUTES", () => {
+check("the hourly line names no minimum, since the owner sets it on the Prices screen and a build rewrites only the airport price section of llms.txt, and the online notice comes from NOTICE_MINUTES", () => {
   const book = readFileSync(join(ROOT, "api", "_prices.mjs"), "utf8");
   assert.ok(book.includes('keyOf("hours.car"') && book.includes('keyOf("hours.sprinter"'), "the shortest bookings are owner prices");
   assert.deepEqual(line("- By the hour:"), ["- By the hour: any class, with the shortest booking shown when you book."]);
@@ -88,13 +90,16 @@ check("the hourly line names no minimum, since the owner sets it on the Prices s
   assert.ok(TXT.includes(`at least ${R.MIN_NOTICE_MINUTES} minutes ahead, ${R.NOTICE_MINUTES.first} for First Class and ${R.SPRINTER_NOTICE_HOURS} hours for a Sprinter.`));
 });
 
-check("the airports with a fixed price are the FLOOR_AIRPORTS", () => {
-  assert.deepEqual(R.FLOOR_AIRPORTS, ["jfk", "lga", "ewr", "teb"]);
-  assert.ok(line("- Airport transfers:")[0].startsWith("- Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class"));
+check("the airports with a fixed price are the AIRPORT_PLACES, and Westchester is not listed with the other airports", () => {
+  assert.deepEqual(R.AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb", "hpn"]);
+  assert.ok(line("- Airport transfers:")[0].startsWith("- Airport transfers: JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price by vehicle class"));
+  assert.ok(!line("- Other airports and airfields:")[0].includes("Westchester"));
 });
 
-check("no price that can go stale: no dollar figure, prices link to /rates", () => {
-  assert.doesNotMatch(TXT, /\$\s*\d|\d+ ?(dollars|USD)\b/i);
+check("no price that can go stale: no dollar figure outside the airport price section a build rewrites, prices link to /rates", () => {
+  assert.ok(PRICED > 0 && OUTSIDE.length < TXT.length);
+  assert.match(TXT.slice(PRICED), /\$\d/);
+  assert.doesNotMatch(OUTSIDE, /\$\s*\d|\d+ ?(dollars|USD)\b/i);
   assert.ok(TXT.includes(`Prices: ${ORIGIN}/rates`));
 });
 

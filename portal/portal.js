@@ -1379,6 +1379,16 @@ function failure(main, error, retry) {
   }));
 }
 
+const twinRefs = (twins) => (Array.isArray(twins) ? twins.map((t) => `#${t.ref}`).join(", ") : "");
+const twinText = (twins) => (twinRefs(twins) ? `Possible duplicate of ${twinRefs(twins)}` : "");
+
+function twinNote(b) {
+  if (!Array.isArray(b.twins) || !b.twins.length) return null;
+  const links = b.twins.map((t, i) => [i ? ", " : "", h("a", { class: "link", href: `#/booking/${t.booking_id}` }, `#${t.ref}`)]);
+  return h("p", { class: "notice notice--warn", "data-key": "twins", "data-twins": "" }, icon("alert"),
+    h("span", {}, `Possible duplicate. ${b.twins.length > 1 ? "Trips" : "Trip"} `, links, ` ${b.twins.length > 1 ? "have" : "has"} the same phone and a pickup within an hour. Check with the rider before the ride. If they paid twice, refund one.`));
+}
+
 function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
   const state = legState(leg);
   const warning = alert ? alertFor(leg) : "";
@@ -1398,14 +1408,16 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
     : state === "open" ? h("span", { class: "ride__cta" }, "Assign a driver", icon("arrow")) : null;
   const status = { open: "needs a driver", refunded: "refunded", "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
   const from = place(leg.from).split(",")[0].trim();
-  const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linked.toLowerCase(), warning.toLowerCase()].filter(Boolean).join(", ");
+  const twin = twinText(leg.twins);
+  const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linked.toLowerCase(), warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
   return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-key": key ? `${key}-${leg.booking_id}-${leg.leg}` : null },
     h("span", { class: "ride__time" }, h("b", {}, clock(leg.starts_at)), h("span", {}, showDay ? shortWhen(leg.starts_at) : leg.leg === 2 ? "Return" : leg.service === "hourly" ? "Start" : "Pickup")),
     h("span", { class: "ride__route" },
       h("span", { class: "ride__line" }, h("i", { class: "dot", "aria-hidden": "true" }), h("span", {}, place(leg.from) || "Pickup to be confirmed")),
       h("span", { class: "ride__line" }, h("i", { class: "dot dot--to", "aria-hidden": "true" }), h("span", {}, leg.service === "hourly" && !leg.to ? "By the hour" : place(leg.to) || "As directed")),
       h("span", { class: "ride__meta" }, meta),
-      warning ? h("span", { class: "ride__alert" }, icon("alert"), warning) : null),
+      warning ? h("span", { class: "ride__alert" }, icon("alert"), warning) : null,
+      twin ? h("span", { class: "ride__alert", "data-twin": "" }, icon("alert"), twin) : null),
     h("span", { class: "ride__side" }, statusChip(leg), side, linked ? h("span", { class: `ride__link${leg.link_issued_at ? "" : " ride__link--none"}` }, icon("link"), linked) : null));
 }
 
@@ -3335,6 +3347,7 @@ function linkSheet(result, { returnTo } = {}) {
       h("div", { class: "code", role: "img", "aria-label": `Code ${code.split("").join(" ")}` }, code.split("").map((d) => h("span", { "aria-hidden": "true" }, d))),
       h("span", { class: "eyebrow" }, "Ride link"),
       h("code", { class: "url" }, result.url)),
+    result.replaced ? h("p", { class: "link-state link-state--warn", "data-replaced": "" }, icon("alert"), h("span", {}, `The old link for this ride stopped working, also on a phone where it is open. Tell ${firstName(result.driver) || "the driver"} to use only this new link and this code.`)) : null,
     h("p", { class: "until" }, icon("clock"), h("span", {}, until)),
     farLink(Date.now(), result.ends_at) ? farNote(result.driver) : null,
     step(1, "Send the link",
@@ -4615,7 +4628,9 @@ function detailBody(b, drivers, refresh) {
             b.state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded") : h("span", { class: "chip" }, icon("check"), "Paid"),
             roundTrip ? h("span", { class: "chip" }, "Round trip") : null,
             b.short_notice ? h("span", { class: "chip" }, icon("clock"), "Short notice") : null,
+            b.twins && b.twins.length ? h("span", { class: "chip chip--open" }, icon("alert"), "Possible duplicate") : null,
             b.livemode ? null : h("span", { class: "chip" }, "Test booking"))),
+        twinNote(b),
         canEdit() && b.edit_version && lastFollowup(b) === "failed" ? mailAgain(b, refresh) : null,
         h("section", { class: "card", "aria-labelledby": "h-driver", "data-key": "driver" },
           h("div", { class: "card__head" }, h("h2", { id: "h-driver" }, roundTrip ? "Drivers" : "Driver")),

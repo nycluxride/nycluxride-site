@@ -181,7 +181,7 @@ test("the airport columns are JFK, Newark, Teterboro and LaGuardia, and the #jfk
 
 test("the airport table caption says by vehicle class and the footer names both directions and what is included", () => {
   const table = row("airport-rates");
-  assert.equal(squash(table.querySelector("caption")), "One way airport transfers to or from Times Square, by vehicle class.");
+  assert.equal(squash(table.querySelector("caption")), "One way airport transfers to or from Times Square in Manhattan, per car, by vehicle class.");
   assert.deepEqual([...table.querySelectorAll("tfoot td")].map(squash), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. The Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
   assert.equal(table.querySelector("tfoot td").getAttribute("colspan"), "5");
 });
@@ -482,10 +482,11 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
   assert.deepEqual([SMALL_DOG_CENTS, LARGE_DOG_CENTS], [2000, 4500]);
   const airport = catalog.itemListElement.filter((o) => o.name.startsWith("Airport transfer, "));
   const AIRPORT_NAMES = [["jfk", "JFK", "JFK"], ["ewr", "Newark", "EWR"], ["teb", "Teterboro", "TEB"], ["lga", "LaGuardia", "LGA"]];
+  const PLACES = { jfk: "JFK Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", lga: "LaGuardia Airport" };
   assert.deepEqual(airport.map((o) => [o.name, new URL(o.url).hash.slice(1)]), [...CAR_KEYS.flatMap((k) => AIRPORT_NAMES.map(([, name]) => [`Airport transfer, ${name}, ${CLASSES[k].name}`, `airport-${k}`])), ...CAR_KEYS.map((k) => [`Airport transfer, Westchester, ${CLASSES[k].name}`, "airport-hpn"]), ...sprinters.map(([, v]) => [`Airport transfer, ${v.name}`, "sprinter-airport"])]);
   for (const [i, offer] of airport.slice(4 * CAR_KEYS.length, 5 * CAR_KEYS.length).entries()) {
     assert.deepEqual([Math.round(Number(offer.price) * 100), offer.priceSpecification, [].concat(offer.areaServed).map((a) => a.iataCode)], [shownAt(CAR_KEYS[i], "hpn"), { "@type": "PriceSpecification", priceCurrency: "USD", price: offer.price }, ["HPN"]], offer.name);
-    assert.equal(offer.description, "One way to or from any New York City address, with tolls, airport fees and the service fee included.", offer.name);
+    assert.equal(offer.description, "Westchester Airport (HPN) to or from any New York City address, Manhattan included, one way, with tolls, airport fees and the service fee included.", offer.name);
   }
   for (const [i, offer] of airport.slice(5 * CAR_KEYS.length).entries()) {
     const [key] = sprinters[i];
@@ -499,14 +500,14 @@ test("every Offer price in the rates JSON-LD is reproducible from the config", (
     assert.equal(Math.round(Number(offer.price) * 100), shownAt(cls, zone), offer.name);
     assert.deepEqual(offer.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", price: offer.price }, offer.name);
     assert.deepEqual([].concat(offer.areaServed).map((a) => a.iataCode), [code], offer.name);
-    const where = (cls === "suv" && ["jfk", "ewr"].includes(zone)) || ownerAt(cls, zone) ? "any Manhattan address" : cls === "electric" ? "any New York City address" : "Times Square";
-    assert.equal(offer.description, `One way to or from ${where}, with tolls, airport fees and the service fee included.`, offer.name);
+    const where = (cls === "suv" && ["jfk", "ewr"].includes(zone)) || ownerAt(cls, zone) ? "any Manhattan address" : cls === "electric" ? "any New York City address, Manhattan included" : "Times Square in Manhattan";
+    assert.equal(offer.description, `${PLACES[zone]} to or from ${where}, one way, with tolls, airport fees and the service fee included.`, offer.name);
   }
   const hourly = catalog.itemListElement.filter((o) => o.name.startsWith("Hourly and as directed, ") && !o.name.endsWith("Sprinter"));
   const perHour = (cls) => (cls === "suv" ? { minPrice: String(Math.min(...suvVehicles.map(([, v]) => v.hourly)) / 100), maxPrice: String(Math.max(...suvVehicles.map(([, v]) => v.hourly)) / 100) } : { price: String(Math.round(hourFare(cls, HOURS.min) / HOURS.min) / 100) });
   assert.deepEqual(hourly.map((o) => [o.name.split(", ").at(-1), o.price, o.priceSpecification, o.description]), CAR_KEYS.map((cls) => [CLASSES[cls].name, perHour(cls).price, { "@type": "UnitPriceSpecification", priceCurrency: "USD", ...perHour(cls), unitCode: "HUR", eligibleQuantity: { "@type": "QuantitativeValue", minValue: HOURS.min, unitCode: "HUR" } }, "A 12% service fee is added at booking."]));
   assert.deepEqual(hourly.map((o) => [o.price, o.priceSpecification.minPrice, o.priceSpecification.maxPrice]), [[undefined, "95", "100"], ["105", undefined, undefined], ["157.74", undefined, undefined], ["85", undefined, undefined], ["125", undefined, undefined]]);
-  const pairs = catalog.itemListElement.filter((o) => o.name.startsWith("Fixed-price route, Newark and JFK, "));
+  const pairs = catalog.itemListElement.filter((o) => o.name.startsWith("Fixed-price route, Newark Airport (EWR) to JFK, either direction, "));
   assert.deepEqual(pairs.map((o) => [o.name.split(", ").at(-1), new URL(o.url).hash, o.priceSpecification]), [...CAR_KEYS.map((cls) => [CLASSES[cls].name, `#pair-${cls}`, { "@type": "PriceSpecification", priceCurrency: "USD", price: String(pairShown(cls) / 100) }]), [CLASSES.sprinter.name, "#pair-sprinter", { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: String(Math.min(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100), maxPrice: String(Math.max(...SPRINTER_KEYS.map((k) => AIRPORT_PAIRS["ewr-jfk"][k])) / 100) }]]);
   const routes = catalog.itemListElement.filter((o) => o.name.startsWith("Fixed-price route, ") && o.url.endsWith("#routes"));
   assert.deepEqual(routes.map((o) => [o.name.split(", ").at(-1), o.url, o.priceSpecification]), CAR_KEYS.map((cls) => [CLASSES[cls].name, "https://www.nycluxride.com/rates#routes", { "@type": "PriceSpecification", priceCurrency: "USD", maxPrice: String(ROUTE_CAPS.hudson.totals[cls] / 100) }]));

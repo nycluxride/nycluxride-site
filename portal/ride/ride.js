@@ -5,7 +5,7 @@ const TZ = "America/New_York";
 const SVG = "http://www.w3.org/2000/svg";
 const APP_NAME = "Dispatch & Booking";
 const DISPATCH_PHONE = "";
-const GUEST = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const GUEST = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/;
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const ACTIONS = [
@@ -29,17 +29,18 @@ const HOLD_MS = 1200;
 const LINK_DAYS = 6;
 const DAY_MS = 86400000;
 
+document.documentElement.classList.add("rd-js");
 const app = document.getElementById("app");
 const say = document.getElementById("say");
 const fmt = {
   time: new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" }),
   day: new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" }),
-  key: new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }),
+  key: new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }),
   stamp: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "2-digit", day: "2-digit", year: "2-digit", hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "", unsent: "" };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "", unsent: "", signed: "" };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -51,8 +52,18 @@ const ENDS = { 1: { from_text: ["pickup", "pickup"], to_text: ["drop-off", "drop
 
 const digits = (value) => String(value || "").replace(/\D/g, "");
 const place = (value) => String(value || "").replace(/, USA$/, "");
-const time = (value) => fmt.time.format(new Date(value));
-const dayKey = (value) => fmt.key.format(new Date(value));
+const toDate = (value) => new Date(typeof value === "string" ? value.replace(/(\.\d{3})\d+/, "$1") : value);
+const valid = (value) => !Number.isNaN(toDate(value).getTime());
+const time = (value) => (valid(value) ? fmt.time.format(toDate(value)) : "");
+const partsOf = (format, value) => {
+  const out = {};
+  for (const part of format.formatToParts(toDate(value))) out[part.type] = part.value;
+  return out;
+};
+const dayKey = (value) => {
+  const part = partsOf(fmt.key, value);
+  return `${part.year}-${part.month}-${part.day}`;
+};
 const firstName = (value) => String(value || "").trim().split(/\s+/)[0] || "";
 const terminalText = (terminals, end) => {
   const found = terminals && terminals[end];
@@ -68,12 +79,13 @@ const shiftKey = (key, days) => {
 };
 
 function dayLabel(value) {
+  if (!valid(value)) return "";
   const key = dayKey(value);
   const today = dayKey(Date.now());
   if (key === today) return "Today";
   if (key === shiftKey(today, 1)) return "Tomorrow";
   if (key === shiftKey(today, -1)) return "Yesterday";
-  return fmt.day.format(new Date(value));
+  return fmt.day.format(toDate(value));
 }
 
 function midDay(value) {
@@ -97,7 +109,7 @@ function e164(value) {
 }
 
 function waybillTime(value) {
-  const part = Object.fromEntries(fmt.stamp.formatToParts(new Date(value)).map(({ type, value: text }) => [type, text]));
+  const part = partsOf(fmt.stamp, value);
   return `${part.month}/${part.day}/${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
 }
 
@@ -116,7 +128,7 @@ function serviceText(ride) {
 }
 
 function relative(value) {
-  const minutes = Math.round((new Date(value).getTime() - Date.now()) / 60000);
+  const minutes = Math.round((toDate(value).getTime() - Date.now()) / 60000);
   const span = (m) => {
     const abs = Math.abs(m);
     if (abs < 60) return `${abs} min`;
@@ -247,48 +259,76 @@ class Failure extends Error {
 
 async function api(op, data = {}) {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), TIMEOUT_MS);
-  let res;
-  let body = {};
-  try {
-    res = await fetch("/api/portal", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      credentials: "same-origin",
-      cache: "no-store",
-      signal: stop.signal,
-      body: JSON.stringify({ op, ...data }),
-    });
+  let late = false;
+  let timer = 0;
+  const limit = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      late = true;
+      stop.abort();
+      reject(new Failure("timeout", 0));
+    }, TIMEOUT_MS);
+  });
+  const call = async () => {
+    let res;
+    let body = {};
     try {
-      body = await res.json();
-    } catch (err) {
-      if (stop.signal.aborted) throw err;
+      res = await fetch("/api/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: stop.signal,
+        body: JSON.stringify({ op, ...data }),
+      });
+      try {
+        body = await res.json();
+      } catch (err) {
+        if (stop.signal.aborted) throw err;
+      }
+    } catch {
+      throw new Failure(late ? "timeout" : navigator.onLine === false ? "offline" : "network", 0);
     }
-  } catch {
-    throw new Failure("network", 0);
+    if (res.ok && body && body.kind === "ok") return body.data;
+    throw new Failure((body && body.code) || (res.status >= 500 ? "server" : "error"), res.status, body);
+  };
+  const running = call();
+  running.catch(() => {});
+  limit.catch(() => {});
+  try {
+    return await Promise.race([running, limit]);
   } finally {
     clearTimeout(timer);
   }
-  if (res.ok && body && body.kind === "ok") return body.data;
-  throw new Failure((body && body.code) || "error", res.status, body);
 }
 
 const closedFailure = (err) => err.status === 401 || err.status === 403 || err.code === "other-ride" || err.code === "leg-closed";
 
 const MESSAGES = {
   network: "No connection. Check your signal and try again.",
+  offline: "No connection. Check your signal and try again.",
+  timeout: "Dispatch did not answer in time. Check your signal and try again.",
   "slow-down": "Too many tries. Wait a minute and try again.",
   auth: "Sign in did not answer. Try again.",
   database: "Dispatch did not answer. Try again.",
+  server: "Dispatch had a problem. Wait a minute and try again.",
   off: "The driver page is not switched on yet. Call dispatch.",
   config: "The driver page is not set up yet. Call dispatch.",
   "drivers-off": "Driver links are not on yet. Call dispatch.",
+  page: "This page hit a problem. Close it and open the ride link again.",
 };
-const message = (err) => MESSAGES[err && err.code] || "Something went wrong. Try again.";
+const CODES = { network: "NETWORK", offline: "OFFLINE", timeout: "TIMEOUT", "slow-down": "BUSY", auth: "SIGNIN", database: "DATABASE", server: "SERVER", off: "OFF", config: "SETUP", "drivers-off": "LINKS-OFF", page: "PAGE" };
+const failureOf = (err) => (err instanceof Failure ? err : new Failure("page", 0));
+const message = (err) => MESSAGES[failureOf(err).code] || "Something went wrong. Try again.";
+function codeOf(err) {
+  const failure = failureOf(err);
+  const base = CODES[failure.code] || String(failure.code || "error").toUpperCase().replace(/[^A-Z0-9]+/g, "-");
+  return failure.status ? `${base}-${failure.status}` : base;
+}
+const codeLine = (code) => h("p", { class: "rd-code" }, "Error code ", h("b", {}, code));
 
 function guestId() {
-  const value = (new URLSearchParams(location.hash.slice(1)).get("g") || "").toLowerCase();
-  return GUEST.test(value) ? value : "";
+  const found = (new URLSearchParams(location.hash.slice(1)).get("g") || "").toLowerCase().match(GUEST);
+  return found ? found[0] : "";
 }
 
 function stopTimers() {
@@ -302,6 +342,7 @@ function show(view, node) {
   state.view = view;
   document.body.dataset.view = view;
   document.querySelector(".rd-bar")?.remove();
+  document.body.classList.remove("rd-has-bar");
   if (view !== "ride") {
     clearTimeout(state.toastTimer);
     dropToasts();
@@ -320,25 +361,28 @@ function gate(view, kids, extra = "") {
 }
 
 const NOTICES = {
-  incomplete: ["This link is not complete", "Open the full link from dispatch, or ask for a new one."],
-  ended: ["This ride link has ended", "The ride is closed. Ask dispatch if you need a new link."],
-  locked: ["Too many tries", "This link is locked to keep the ride safe. Ask dispatch for a new link."],
-  expired: ["This code has expired", "Ask dispatch for a new link."],
-  used: ["This code was already used", "It opened the ride on another phone or browser. Call dispatch for a new link."],
-  closed: ["This ride has ended", "The ride is closed, so the details are hidden now. Thank you."],
-  changed: ["Dispatch changed this ride", "This link no longer works. Call dispatch if nobody told you."],
-  off: ["Driver links are not on yet", "Call dispatch for the ride details."],
+  incomplete: ["This link is not complete", "Open the full link from dispatch, or ask for a new one.", "LINK-CUT"],
+  ended: ["This ride link has ended", "The ride is closed. Ask dispatch if you need a new link.", "ENDED"],
+  replaced: ["Dispatch sent a newer link", "This link was replaced by a newer link from dispatch. Open the newest ride link from dispatch and use the newest code.", "REPLACED"],
+  locked: ["Too many tries", "This link is locked to keep the ride safe. Ask dispatch for a new link.", "LOCKED"],
+  expired: ["This code has expired", "Ask dispatch for a new link.", "CODE-EXPIRED"],
+  used: ["This code was already used", "It opened the ride on another phone or browser. Call dispatch for a new link.", "CODE-USED"],
+  cookies: ["This browser did not keep you signed in", "The code worked, but this browser blocks sign in. Open the link in Safari or Chrome, not inside another app, and ask dispatch for a new link.", "COOKIES"],
+  closed: ["This ride has ended", "The ride is closed, so the details are hidden now. Thank you.", "CLOSED"],
+  changed: ["Dispatch changed this ride", "This link no longer works. Call dispatch if nobody told you.", "CHANGED"],
+  off: ["Driver links are not on yet", "Call dispatch for the ride details.", "LINKS-OFF"],
 };
 
-function notice(kind) {
+function notice(kind, code = NOTICES[kind][2]) {
   stopTimers();
   closeSheet();
   dropSheet(false);
   const [title, text] = NOTICES[kind];
   show(kind, gate(kind, [
-    h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" ? "shield" : "clock")),
+    h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" || kind === "cookies" ? "shield" : "clock")),
     h("h1", { tabindex: "-1" }, title),
     h("p", { class: "rd-muted rd-gap" }, text),
+    codeLine(code),
     DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
   ], "rd-gate__card--notice"));
   app.querySelector("h1").focus();
@@ -346,16 +390,40 @@ function notice(kind) {
 
 function failed(err) {
   stopTimers();
+  const again = h("button", { class: "rd-btn rd-btn--dark rd-btn--block", type: "button" }, "Try again");
+  again.addEventListener("click", () => {
+    if (again.disabled) return;
+    again.disabled = true;
+    again.textContent = "Trying again";
+    start();
+  });
   show("error", gate("error", [
     h("h1", { tabindex: "-1" }, "Could not open the ride"),
     h("p", { class: "rd-muted rd-gap" }, message(err)),
-    h("button", { class: "rd-btn rd-btn--dark rd-btn--block", type: "button", onclick: () => start() }, "Try again"),
+    codeLine(codeOf(err)),
+    again,
     dispatchLine(),
   ]));
   app.querySelector("h1").focus();
 }
 
 const LINK_NOTICE = { ended: "ended", locked: "locked", "code-expired": "expired", used: "used" };
+const reasonCode = (reason) => String(reason || "").toUpperCase().replace(/[^A-Z0-9]+/g, "-");
+
+function linkNotice(link) {
+  if (!link) return false;
+  if (link.reason === "replaced") {
+    notice("replaced");
+    return true;
+  }
+  if (link.reason) {
+    notice("changed", reasonCode(link.reason));
+    return true;
+  }
+  if (!LINK_NOTICE[link.state]) return false;
+  notice(LINK_NOTICE[link.state]);
+  return true;
+}
 
 async function closedNotice(mine = false) {
   const guest = guestId();
@@ -365,7 +433,31 @@ async function closedNotice(mine = false) {
   } catch {}
   if (guest !== guestId()) return;
   if (link && link.done && !link.reason && state.ride) return finished("", !mine);
-  notice(link && link.reason ? "changed" : "closed");
+  if (link && link.reason) return linkNotice(link);
+  notice("closed");
+}
+
+async function lostSignin(guest) {
+  let link = null;
+  try {
+    link = await api("link-state", { guest });
+  } catch {}
+  if (guest !== guestId()) return;
+  if (link && link.state !== "used" && linkNotice(link)) return;
+  notice("cookies");
+}
+
+async function codeCheck() {
+  if (state.view !== "code" || state.busy || state.refreshing) return;
+  const guest = guestId();
+  state.refreshing = true;
+  let link = null;
+  try {
+    link = await api("link-state", { guest });
+  } catch {}
+  state.refreshing = false;
+  if (!link || guest !== guestId() || state.view !== "code" || state.busy) return;
+  if (link.state !== "used") linkNotice(link);
 }
 
 async function codeView() {
@@ -375,8 +467,7 @@ async function codeView() {
   try {
     const link = await api("link-state", { guest });
     if (guest !== guestId()) return;
-    if (link && link.reason) return notice("changed");
-    if (link && LINK_NOTICE[link.state]) return notice(LINK_NOTICE[link.state]);
+    if (linkNotice(link)) return;
   } catch {}
   const error = h("p", { class: "rd-error", id: "code-error", role: "alert" });
   const input = h("input", {
@@ -401,22 +492,23 @@ async function codeView() {
     try {
       await api("driver-signin", { guest, code: input.value });
       state.busy = false;
+      state.signed = guest;
       await start();
     } catch (err) {
       state.busy = false;
       button.disabled = false;
       button.textContent = "Open ride";
-      if (err.code === "ended") return notice("ended");
+      if (err.code === "ended") return linkNotice({ state: "ended", reason: err.body && err.body.reason });
       if (err.code === "locked") return notice("locked");
       if (err.code === "code-expired") return notice("expired");
       if (err.code === "code-used") return notice("used");
       input.setAttribute("aria-invalid", "true");
       if (err.code === "wrong-code") {
         const left = Number(err.body.left) || 0;
-        error.textContent = left ? `That code did not work. ${left} ${left === 1 ? "try" : "tries"} left.` : "That code did not work.";
+        error.textContent = left ? `That code did not work. ${left} ${left === 1 ? "try" : "tries"} left. Use the newest code from dispatch.` : "That code did not work.";
         input.value = "";
         last = 0;
-      } else error.textContent = message(err);
+      } else error.textContent = `${message(err)} Error code ${codeOf(err)}.`;
       input.focus();
     }
   };
@@ -435,7 +527,7 @@ async function codeView() {
   show("code", gate("code", [
     h("p", { class: "rd-eyebrow" }, "Private ride link"),
     h("h1", {}, "Your ride"),
-    h("p", { class: "rd-muted", id: "code-help" }, "Enter the code dispatch sent with this link."),
+    h("p", { class: "rd-muted", id: "code-help" }, "Enter the code dispatch sent with this link. It comes in its own message. No code? Ask dispatch for a new link and code."),
     form,
     h("p", { class: "rd-gate__foot" }, icon("shield"), "This link works for one ride only."),
   ], "rd-gate__card--code"));
@@ -610,8 +702,8 @@ function changedOf(ride) {
   return words.length ? { at: changes.at, words: ORDER.filter((word) => (newest.length ? newest : words).includes(word)), parts } : null;
 }
 
-const listWords = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
-const changedWhen = (at) => (dayKey(at) === dayKey(new Date()) ? `at ${time(at)}` : `${fmt.short.format(new Date(at))}, ${time(at)}`);
+const listWords = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+const changedWhen = (at) => (dayKey(at) === dayKey(new Date()) ? `at ${time(at)}` : `${fmt.short.format(toDate(at))}, ${time(at)}`);
 const changedTag = (ride, part) => {
   const changed = changedOf(ride);
   return changed && changed.parts.has(part) && state.okAt !== changed.at ? h("span", { class: "rd-tag" }, "Changed") : null;
@@ -651,7 +743,7 @@ function showTrip(trip, opener = null) {
       h("h2", { class: "rd-ts-head__title", tabindex: "-1", "data-autofocus": true }, "Trip sheet"),
       trip.base ? h("h3", { class: "rd-ts-head__base" }, trip.base) : null,
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
-      trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(new Date(trip.changed))}, ${time(trip.changed)}`) : null),
+      trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(toDate(trip.changed))}, ${time(trip.changed)}`) : null),
     box("Trip",
       row("Trip number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true }),
       row("Time", waybillTime(trip.starts_at)),
@@ -764,7 +856,7 @@ function confirmFinish() {
       state.busy = false;
       close();
       if (closedFailure(err)) return closedNotice(true);
-      toast(`${message(err)} Ride Completed was not sent.`, "rd-toast--warn");
+      toast(`${message(err)} Ride Completed was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
     }
   });
 }
@@ -799,7 +891,7 @@ async function mark(action, button) {
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
     state.unsent = action.status;
-    toast(`${message(err)} ${action.label} was not sent.`, "rd-toast--warn");
+    toast(`${message(err)} ${action.label} was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
   }
 }
 
@@ -841,7 +933,7 @@ async function recheck() {
   } catch {}
   state.refreshing = false;
   if (!link || guest !== guestId() || state.view !== "finished" || !state.sheet) return;
-  if (link.reason) return notice("changed");
+  if (link.reason) return linkNotice(link);
   if (!link.done) dropSheet();
 }
 
@@ -849,7 +941,7 @@ function finishedView(focus = true) {
   const done = state.done || {};
   const name = firstName(done.driver);
   const keep = sheetLive();
-  show("finished", h("main", { class: "rd-gate" }, h("div", { class: "rd-gate__card rd-done" },
+  show("finished", h("main", { class: "rd-gate rd-gate--center" }, h("div", { class: "rd-gate__card rd-done" },
     h("span", { class: "rd-seal", "aria-hidden": "true" }, icon("check")),
     h("h1", { tabindex: "-1" }, "Ride completed"),
     h("p", { class: "rd-muted" }, done.dispatch ? "Dispatch marked this ride completed. This link is now closed." : `Thank you${name ? `, ${name}` : ""}. This link is now closed.`),
@@ -911,7 +1003,7 @@ function hero(ride) {
   const live = LIVE.includes(ride.status);
   const hours = ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : "";
   const rel = ride.status === "assigned" ? relative(ride.starts_at) : "";
-  const [clock, meridiem] = time(ride.starts_at).split(" ");
+  const [clock, meridiem = ""] = time(ride.starts_at).split(/\s+/);
   return h("section", { class: "rd-hero", "aria-label": "Pickup time" },
     h("div", { class: "rd-hero__top" },
       h("span", { class: "rd-eyebrow rd-eyebrow--gold" }, label),
@@ -1049,7 +1141,7 @@ function draw() {
     detailsCard(ride),
     goButtons(ride),
     h("footer", { class: "rd-foot" },
-      h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.${Date.parse(ride.ends_at) - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
+      h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.${toDate(ride.ends_at).getTime() - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
       DISPATCH_PHONE ? h("p", {}, icon("phone"), h("span", {}, "Dispatch ", dispatchLink())) : null));
   const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
   const old = document.querySelector(".rd-bar");
@@ -1063,6 +1155,7 @@ function draw() {
     show("ride", page);
     if (bar) document.body.append(bar);
   }
+  document.body.classList.toggle("rd-has-bar", Boolean(bar));
   window.scrollTo(0, scroll);
   const wait = state.hold - Date.now();
   const held = wait > 0 ? [...document.querySelectorAll(".rd-bar__go, .rd-go .is-next")] : [];
@@ -1138,8 +1231,9 @@ async function start() {
     draw();
     startTimers();
   } catch (err) {
+    if (guest !== guestId()) return;
     if (err.code === "drivers-off") return notice("off");
-    if (closedFailure(err)) return codeView();
+    if (closedFailure(err)) return state.signed === guest && err.status === 401 ? lostSignin(guest) : codeView();
     failed(err);
   }
 }
@@ -1174,7 +1268,13 @@ document.addEventListener("visibilitychange", () => {
   wakeUp();
   refresh();
   recheck();
+  codeCheck();
 });
+const crashed = () => {
+  if (!state.view) failed(new Failure("page", 0));
+};
+window.addEventListener("error", crashed);
+window.addEventListener("unhandledrejection", crashed);
 window.addEventListener("online", () => (state.view === "error" ? start() : refresh()));
 window.addEventListener("hashchange", () => {
   state.ride = null;

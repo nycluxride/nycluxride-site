@@ -98,9 +98,13 @@ function ratesHourlyRow(key) {
   return `<tr id="hourly-${rowId(key)}" role="row" data-seats="${v.seats}">\n<th scope="row" role="rowheader">${v.name}<span class="fits-yes">Fits your group</span><span class="fits-no">Seats ${v.seats}</span></th>\n<td role="cell">${v.seats}</td>\n<td class="num" role="cell">${dollars(v.hourly)}</td>\n<td class="num" role="cell">${dollars(fare)}<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=${v.minHours}&amp;class=sprinter&amp;sprinter=${key}">Book by the hour<span class="sr-only">, ${v.name}</span></a></td>\n</tr>\n`;
 }
 
+const PLACES = { jfk: "JFK Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", lga: "LaGuardia Airport" };
+const places = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names.join(""));
+
 const airportOffer = (key) => {
   const totals = AIRPORTS.map(([airport]) => AIRPORT_TOTALS[key][airport]);
-  return { "@type": "Offer", name: `Airport transfer, ${VEHICLES[key].name}`, url: `${ORIGIN}/rates#sprinter-airport`, priceCurrency: "USD", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: plain(Math.min(...totals)), maxPrice: plain(Math.max(...totals)) }, areaServed: AIRPORT_JSON };
+  const description = `${places(AIRPORTS.filter(([airport]) => Object.hasOwn(AIRPORT_TOTALS[key], airport)).map(([airport]) => PLACES[airport]))} to or from any New York City address, Manhattan included, one way, with tolls, airport fees and the service fee included.`;
+  return { "@type": "Offer", name: `Airport transfer, ${VEHICLES[key].name}`, url: `${ORIGIN}/rates#sprinter-airport`, description, priceCurrency: "USD", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", minPrice: plain(Math.min(...totals)), maxPrice: plain(Math.max(...totals)) }, areaServed: AIRPORT_JSON };
 };
 
 function ratesGraph(body) {

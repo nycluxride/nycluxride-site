@@ -204,7 +204,7 @@ await test("run as Vercel runs it, the build exits 0 and fills dist when the sit
     const run = () => spawnSync(process.execPath, ["scripts/pages-build.mjs", "http://127.0.0.1:9"], { cwd: dir, encoding: "utf8", timeout: 60000 });
     const first = run();
     assert.equal(first.status, 0, first.stderr);
-    assert.match(first.stdout, /^prices snapshot not pulled: no answer from the site\. Kept the committed snapshot\. page prices already current\n\d+ files in dist\n$/);
+    assert.match(first.stdout, /^prices snapshot not pulled: no answer from the site\. Kept the committed snapshot\. page prices already current\nllms\.txt prices already current\n\d+ files in dist\n$/);
     const listed = B.staticFiles(dir);
     for (const file of listed) assert.ok(readFileSync(join(dir, "dist", file)).equals(readFileSync(join(dir, file))), file);
     const second = run();

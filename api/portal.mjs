@@ -1,6 +1,6 @@
 import { jsonRequest, clientBudget, instanceBudget, production } from "./_http.mjs";
 import {
-  portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies,
+  portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies,
   endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
@@ -52,6 +52,9 @@ const ALL = ["owner", "dispatcher", "driver"];
 const DRIVER_OPS = ["ride", "ride-status"];
 const WAVE_2_OPS = ["link", "driver-signin", "link-state", ...DRIVER_OPS];
 const PICKUP = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const NY_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+const TWIN_MS = 3600000;
+const TWIN_WINDOWS = 8;
 const DRIVER_APP = "Dispatch & Booking";
 const TRIP_BASE = TRIP_BASE_NAME && TRIP_BASE_LICENSE ? `${TRIP_BASE_NAME} (${TRIP_BASE_LICENSE})` : "";
 
@@ -235,7 +238,7 @@ async function issueLink(ctx, input) {
   const wa = String(link.driver_whatsapp || link.driver_phone || "").replace(/\D/g, "");
   return {
     url, code, message, code_message: codeMessage(code), ends_at: link.ends_at, code_ends_at: new Date(codeEnds).toISOString(), driver: link.driver,
-    whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)),
+    whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)), ...(link.previous && { replaced: true }),
   };
 }
 
@@ -950,6 +953,67 @@ const keep = (run) => mailSoon(run, 0);
 const priceRelevant = (plan) => plan.added || plan.removed || plan.changed.some((key) => PRICE_KEYS.includes(key));
 const priceShown = (plan) => plan.added || plan.removed || plan.changed.some((key) => PRICE_KEYS.includes(key) && !plan.kept.includes(key));
 const withTerminals = (b) => (b && typeof b === "object" ? { ...b, terminals: terminalsOf(b, true) } : b);
+function nyDay(ms) {
+  const part = Object.fromEntries(NY_DAY.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  return `${part.year}-${part.month}-${part.day}`;
+}
+
+const dayAfter = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+function phoneKey(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  const key = digits.length === 11 && digits[0] === "1" ? digits.slice(1) : digits;
+  return key.length >= 7 ? key : "";
+}
+
+const twinable = (leg) => Boolean(leg && leg.state === "confirmed" && leg.booking_id && phoneKey(leg.rider_phone) && Number.isFinite(Date.parse(leg.starts_at)));
+
+async function twinsOf(ctx, legs) {
+  const mine = legs.filter(twinable);
+  const found = new Map();
+  if (!mine.length) return found;
+  const windows = [];
+  for (const day of [...new Set(mine.map((leg) => nyDay(Date.parse(leg.starts_at))))].sort()) {
+    if (!windows.length || day >= dayAfter(windows[windows.length - 1], 7)) windows.push(day);
+  }
+  const near = await Promise.all(windows.slice(0, TWIN_WINDOWS).map((start) => user(ctx, "calendar_rides", { p_start: start, p_days: 7, p_q: "", p_status: "any" })
+    .then((result) => (result && Array.isArray(result.rows) ? result.rows : []), (error) => {
+      if (error instanceof Refusal && error.status === 401) throw error;
+      return [];
+    })));
+  const pool = [...legs, ...near.flat()].filter(twinable);
+  for (const leg of mine) {
+    const at = Date.parse(leg.starts_at);
+    const phone = phoneKey(leg.rider_phone);
+    const day = nyDay(at);
+    const twins = [];
+    for (const other of pool) {
+      const when = Date.parse(other.starts_at);
+      if (other.booking_id === leg.booking_id || other.leg !== leg.leg || Boolean(other.livemode) !== Boolean(leg.livemode)) continue;
+      if (phoneKey(other.rider_phone) !== phone || Math.abs(when - at) > TWIN_MS || nyDay(when) !== day) continue;
+      if (!twins.some((twin) => twin.booking_id === other.booking_id)) twins.push({ booking_id: other.booking_id, ref: other.ref });
+    }
+    if (twins.length) found.set(`${leg.booking_id}:${leg.leg}`, twins);
+  }
+  return found;
+}
+
+async function bookingList(ctx, d) {
+  const list = await user(ctx, "list_bookings", { p_q: str(d.q, 80), p_when: oneOf(d.when, WHEN, "upcoming"), p_status: oneOf(d.status, FILTERS, "any"), p_limit: whole(d.limit, 1, 200, 50), p_offset: whole(d.offset, 0, 100000, 0) });
+  const rows = list && Array.isArray(list.rows) ? list.rows : [];
+  const twins = await twinsOf(ctx, rows);
+  if (!twins.size) return list;
+  return { ...list, rows: rows.map((row) => (twins.has(`${row.booking_id}:${row.leg}`) ? { ...row, twins: twins.get(`${row.booking_id}:${row.leg}`) } : row)) };
+}
+
+async function bookingWithTwins(ctx, id) {
+  const b = await bookingView(ctx, id);
+  const twins = await twinsOf(ctx, Array.isArray(b.legs) ? b.legs : []);
+  const all = [];
+  for (const list of twins.values()) for (const twin of list) if (!all.some((seen) => seen.booking_id === twin.booking_id)) all.push(twin);
+  return all.length ? { ...b, twins: all } : b;
+}
+
 const bookingView = async (ctx, id) => withTerminals(await user(ctx, "get_booking", { p_id: id }));
 const SWAPPED = { "from-airport": "to-airport", "to-airport": "from-airport" };
 const rideTerminals = (ride) => terminalsOf({ from_text: ride.from, to_text: ride.to, direction: ride.leg === 2 ? SWAPPED[ride.direction] || ride.direction : ride.direction, airport: ride.airport });
@@ -1269,7 +1333,7 @@ const OPS = {
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
   bookings: {
     roles: STAFF,
-    run: (ctx, d) => user(ctx, "list_bookings", { p_q: str(d.q, 80), p_when: oneOf(d.when, WHEN, "upcoming"), p_status: oneOf(d.status, FILTERS, "any"), p_limit: whole(d.limit, 1, 200, 50), p_offset: whole(d.offset, 0, 100000, 0) }),
+    run: (ctx, d) => bookingList(ctx, d),
   },
   calendar: {
     roles: STAFF,
@@ -1279,7 +1343,7 @@ const OPS = {
     roles: STAFF,
     run: (ctx, d) => user(ctx, "calendar_rides", { p_start: isoDay(d.start), p_days: whole(d.days, 1, 7, 7), p_q: str(d.q, 80), p_status: oneOf(d.status, FILTERS, "any") }),
   },
-  booking: { roles: STAFF, run: (ctx, d) => bookingView(ctx, needId(d.id)) },
+  booking: { roles: STAFF, run: (ctx, d) => bookingWithTwins(ctx, needId(d.id)) },
   drivers: { roles: STAFF, run: (ctx, d) => user(ctx, "list_drivers", { p_q: str(d.q, 80), p_all: d.all === true }) },
   driver: { roles: STAFF, run: (ctx, d) => user(ctx, "get_driver", { p_id: needId(d.id) }) },
   "driver-save": {
@@ -1411,7 +1475,10 @@ async function driverSignin(request, settings, d) {
   if (!CODE.test(code)) return fail(400, "wrong-code");
   const gate = await rpc(settings, "guest_gate", { p_guest: guest });
   if (!gate.ok || !gate.body) return fail(502, "database");
-  if (!gate.body.ok) return fail(gate.body.reason === "locked" ? 423 : 410, ["locked", "code-expired"].includes(gate.body.reason) ? gate.body.reason : "ended");
+  if (!gate.body.ok) {
+    if (["locked", "code-expired"].includes(gate.body.reason)) return fail(gate.body.reason === "locked" ? 423 : 410, gate.body.reason);
+    return fail(410, "ended", [], await endedWhy(settings, guest));
+  }
   const untried = async (status, reason) => {
     await rpc(settings, "guest_result", { p_guest: guest, p_ok: null });
     return fail(status, reason);
@@ -1441,6 +1508,11 @@ async function driverSignin(request, settings, d) {
   return fail(left > 0 ? 401 : 423, left > 0 ? "wrong-code" : "locked", [], { left });
 }
 
+async function endedWhy(settings, guest) {
+  const why = await rpc(settings, "guest_reason", { p_guest: guest });
+  return why.ok && CHANGED.includes(why.body) ? { reason: why.body } : {};
+}
+
 async function linkState(request, settings, d) {
   if (!clientBudget(request, "portal-link", LINK_CHECKS_PER_MINUTE)) return fail(429, "slow-down");
   if (!isUuid(d.guest)) return respond(200, { kind: "ok", data: { state: "ended" } });
@@ -1454,6 +1526,22 @@ async function linkState(request, settings, d) {
   const why = await rpc(settings, "guest_reason", { p_guest: d.guest });
   const reason = why.ok && CHANGED.includes(why.body) ? why.body : "";
   return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(why.ok && why.body === "completed" && { done: true }) } });
+}
+
+async function driverFailure(request, op, d, response) {
+  let body = null;
+  try {
+    body = await response.clone().json();
+  } catch {}
+  let code = "";
+  if (response.status >= 400) code = (body && typeof body.code === "string" && body.code) || "no-body";
+  else if (op === "link-state" && body && body.data && body.data.state !== "open" && !body.data.done) code = body.data.reason || body.data.state || "";
+  if (!code) return;
+  if (op === "ride" && code === "signed-out") {
+    const held = readCookies(request, isUuid(d.guest) ? d.guest : null);
+    code = held.access || held.refresh ? "signed-out" : "no-cookie";
+  }
+  console.error("driver-op", op, response.status, String(code).slice(0, 40));
 }
 
 async function passwordAgain(ctx, email, password) {
@@ -1530,6 +1618,19 @@ async function handle(request) {
   if (parsed.response) return parsed.response;
   const d = parsed.data;
   const op = typeof d.op === "string" ? d.op : "";
+  if (!HOST_OPS.includes(op)) return route(request, settings, d, op);
+  let response;
+  try {
+    response = await route(request, settings, d, op);
+  } catch {
+    console.error("driver-op", op, 500, "server");
+    return fail(500, "server");
+  }
+  await driverFailure(request, op, d, response);
+  return response;
+}
+
+async function route(request, settings, d, op) {
   if (onDriverHost(request.url) && !HOST_OPS.includes(op)) return unknown();
   const wave = portalWave();
   if (wave < 2 && WAVE_2_OPS.includes(op)) return fail(404, "drivers-off");

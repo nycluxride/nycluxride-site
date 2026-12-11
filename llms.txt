@@ -4,12 +4,24 @@
 
 ## Services
 
-- Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class from any New York City address, with tolls, airport fees and the service fee included.
-- Other airports and airfields: Westchester, Long Island MacArthur, Stewart, Republic, Morristown, Philadelphia and Bradley. The price shows when you book.
+- Airport transfers: JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price by vehicle class to or from Manhattan, with tolls, airport fees and the service fee included.
+- Other airports and airfields: Long Island MacArthur, Stewart, Republic, Morristown, Philadelphia and Bradley. The price shows when you book.
 - By the hour: any class, with the shortest booking shown when you book.
 - Long distance: one-way trips anywhere in the US, Ontario or Quebec, priced when you book and paid online.
 - Corporate accounts with monthly billing, roadshows, weddings, proms and events, cruise terminals and private jet FBOs.
 - Groups: six Luxury Sprinters for 8 to 14 passengers, booked online, and coach buses for larger groups.
+
+## Fixed airport prices
+
+One way, per car, in either direction, with tolls, airport fees and the service fee included. Each price is to or from Times Square in Manhattan, and some classes cost the same from any Manhattan address.
+
+- JFK to or from Manhattan: Executive Sedan $170, Business SUV $187, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $460.
+- LaGuardia (LGA) to or from Manhattan: Executive Sedan $155, Business SUV $166.99, Business Premium SUV $198, Electric Class $215, First Class $257, Luxury Sprinter from $395.
+- Newark (EWR) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $450.
+- Teterboro (TEB) to or from Manhattan: Executive Sedan $170, Business SUV $187, Business Premium SUV $230, Electric Class $250, First Class $310, Luxury Sprinter from $450.
+- Westchester (HPN) to or from Manhattan: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350, First Class $420.
+
+Newark Airport (EWR) to JFK, in either direction, has its own price. Other one-way trips are priced by distance. Every price: https://www.nycluxride.com/rates
 
 ## Areas
 

@@ -70,8 +70,26 @@ export async function renderPages({ root = SITE, origin = ORIGIN } = {}) {
   }
 }
 
+export async function writeLlms({ root = SITE, date } = {}) {
+  const file = join(root, "llms.txt");
+  try {
+    const { snapshotBook } = await import("./prices-pull.mjs");
+    const { tablesOf, pricingDay } = await import("../api/_prices.mjs");
+    const { rateModel, llmsBlock, withLlms } = await import("../api/_rates-page.mjs");
+    const book = snapshotBook(pathToFileURL(join(root, "api", "_prices-snapshot.mjs")));
+    const text = readFileSync(file, "utf8");
+    const next = withLlms(text, llmsBlock(await rateModel(tablesOf(book), date || pricingDay())));
+    if (next === text) return { ok: true, message: "llms.txt prices already current" };
+    writeFileSync(file, next);
+    return { ok: true, message: "llms.txt prices written" };
+  } catch {
+    return { ok: false, message: "llms.txt prices not written: kept the committed file" };
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const rendered = await renderPages({ origin: process.argv[2] || ORIGIN }).catch(() => ({ message: "page prices not written" }));
   console.log(rendered.message);
+  console.log((await writeLlms()).message);
   console.log(`${publish().length} files in ${OUT}`);
 }

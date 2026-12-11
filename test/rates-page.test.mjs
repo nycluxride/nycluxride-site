@@ -105,6 +105,7 @@ const EDGE = {
 const CLASSES = ["suv", "premium", "first", "sedan"];
 const COLUMNS = ["jfk", "ewr", "teb", "lga"];
 const AIRPORT = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia" };
+const PLACE = { jfk: "JFK Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", lga: "LaGuardia Airport" };
 const CLASS_NAMES = { suv: "Business SUV", premium: "Business Premium SUV", first: "First Class", sedan: "Executive Sedan" };
 const SPRINTERS = { "luxury-jet": "sprinter-luxury-jet", "limo-10": "sprinter-limo-10", presidential: "sprinter-presidential", executive: "sprinter-executive", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
 const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
@@ -141,7 +142,7 @@ async function checkPage(table, date, label) {
   for (const cls of CLASSES) for (const ap of COLUMNS) {
     const o = offer(`Airport transfer, ${AIRPORT[ap]}, ${CLASS_NAMES[cls]}`);
     assert.deepEqual([o.price, o.priceSpecification.price], [plain(model.air[cls][ap]), plain(model.air[cls][ap])], `${label} offer ${cls} ${ap}`);
-    assert.equal(o.description, `One way to or from ${model.flat(cls, ap) ? "any Manhattan address" : "Times Square"}, with tolls, airport fees and the service fee included.`, `${label} offer ${cls} ${ap}`);
+    assert.equal(o.description, `${PLACE[ap]} to or from ${model.flat(cls, ap) ? "any Manhattan address" : "Times Square in Manhattan"}, one way, with tolls, airport fees and the service fee included.`, `${label} offer ${cls} ${ap}`);
   }
   const answer = (name) => graph.find((n) => n["@type"] === "FAQPage").mainEntity.find((q) => q.name === name).acceptedAnswer.text;
   for (const name of ["How much does a car service to the airport cost?", "How much is a car from Manhattan to JFK?", "How much is a car to LaGuardia?", "How much is a car service by the hour in NYC?"]) assert.ok(answer(name).startsWith("It's $"), `${label} ${name}`);
@@ -152,7 +153,7 @@ async function checkPage(table, date, label) {
   for (const cls of CLASSES) {
     assert.ok(westchester.includes(`${CLASS_NAMES[cls]} ${money(model.air[cls].hpn)}`), `${label} Westchester ${cls}`);
     const o = offer(`Airport transfer, Westchester, ${CLASS_NAMES[cls]}`);
-    assert.deepEqual([o.price, o.priceSpecification.price, o.description], [plain(model.air[cls].hpn), plain(model.air[cls].hpn), `One way to or from ${model.flat(cls, "hpn") ? "any New York City address" : "Times Square"}, with tolls, airport fees and the service fee included.`], `${label} Westchester offer ${cls}`);
+    assert.deepEqual([o.price, o.priceSpecification.price, o.description], [plain(model.air[cls].hpn), plain(model.air[cls].hpn), `Westchester Airport (HPN) to or from ${model.flat(cls, "hpn") ? "any New York City address, Manhattan included" : "Times Square in Manhattan"}, one way, with tolls, airport fees and the service fee included.`], `${label} Westchester offer ${cls}`);
   }
   assert.ok(westchester.includes(`Electric Class ${money(model.nyc.electric.hpn)}`) && westchester.endsWith("Sprinters show their total before you pay."), `${label} Westchester electric`);
   assert.equal(offer("Airport transfer, Westchester, Electric Class").price, plain(model.nyc.electric.hpn));

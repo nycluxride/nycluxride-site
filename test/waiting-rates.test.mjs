@@ -34,6 +34,9 @@ const { TEMPLATE } = await import("../api/_rates-template.mjs");
 const BOOK = await import("../api/book.mjs");
 const LIVE_RATES = await import(`${REL3}/_rates-page.mjs`);
 const LIVE_BOOK = await import(`${REL3}/_book.mjs`);
+const LIVE_TEMPLATE = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
+const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
+const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
 
 let failures = 0;
 async function test(name, fn) {
@@ -67,9 +70,19 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, with the same prices on those lines, and every waiting row and the range line show today's rates", async () => {
   const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
-  assert.equal(now, await LIVE_RATES.renderRates(TEMPLATE, LIVE_BOOK.FACTORY));
+  const live = (await LIVE_RATES.renderRates(LIVE_TEMPLATE, LIVE_BOOK.FACTORY)).split("\n");
+  const template = TEMPLATE.split("\n");
+  const labelled = template.map((line, i) => line !== LIVE_TEMPLATE.split("\n")[i]);
+  assert.equal(now.split("\n").length, live.length);
+  assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 10);
+  for (const [i, line] of now.split("\n").entries()) {
+    if (!labelled[i]) assert.equal(line, live[i], `line ${i + 1}`);
+    else if (line.startsWith("{")) assert.deepEqual(unlabel(JSON.parse(line)), unlabel(JSON.parse(live[i])), `line ${i + 1}`);
+    else assert.equal(line, template[i], `line ${i + 1}`);
+    assert.deepEqual(moneyOf(line), moneyOf(live[i]), `line ${i + 1} prices`);
+  }
   assert.equal(now, await renderRates(TEMPLATE, FACTORY));
   assert.deepEqual(rows(now), { cells: { suv: "$1.50", premium: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $4.00 a minute after the free waiting, by vehicle class" });
 });
