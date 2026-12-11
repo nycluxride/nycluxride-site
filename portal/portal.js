@@ -5090,11 +5090,13 @@ const PRICE_WORDS = {
   sprinter: "van jet limo presidential executive white", jfk: "kennedy", lga: "laguardia", ewr: "newark", teb: "teterboro", hpn: "westchester white plains",
   brooklyn: "brooklyn", queens: "queens", bronx: "bronx", staten: "staten island", seat: "car seat child baby booster infant toddler", dog: "pet", stop: "stop",
   meet: "greet sign inside", hour: "hourly", hours: "minimum shortest lowest base fare", low: "minimum shortest lowest base fare", fee: "service", north: "true north tn",
-  hamptons: "hamptons", wait: "waiting minute", nynj: "nj new jersey",
+  hamptons: "hamptons", wait: "waiting minute", nynj: "nj new jersey", airlow: "lowest minimum airport", outside: "outside westchester",
 };
 const FIND_MAX = 40;
 const STARTING_LINE = "Starting prices are the website's prices from before you used this screen, not your own earlier prices.";
 const BOOKED_LINE = "Booked rides keep their price. When you change a ride later, its website price uses the new prices.";
+const HPN_ON = "A trip between Westchester and a place outside New York City costs at least your Westchester price for that car. Sprinters stay by distance.";
+const NO_LOW = "No lowest price";
 const NORTH_ON = "Sedan, SUV, Premium and First Class trips with no stops never cost more than True North less your dollars: trips by distance, airport rides without your own price, Airport to airport and Fixed routes. First Class by the hour on Automatic gets your dollars off. Your own airport prices are not limited.";
 const PRICE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
 const findWords = (text) => String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
@@ -5116,6 +5118,7 @@ function priceValue(row, value) {
   if (value === null && row.group === "air") return `By distance, about ${shortMoney(row.figure)} from Times Square`;
   if (value === null && row.group === "boro") return row.follows_set ? `Same as New York City, ${shortMoney(row.figure)}` : `By distance, about ${shortMoney(row.figure)} from ${row.place}`;
   if (value === null && row.group === "low") return `Automatic, ${money(row.figure)}, moves with the price above`;
+  if (value === null && row.group === "airlow") return NO_LOW;
   if (value === null) return `Automatic, ${shortMoney(row.figure)} from Times Square`;
   if (row.group === "wait") return `${money(value)} a minute`;
   if (row.unit === "hours") return plural(value, "hour");
@@ -5161,8 +5164,8 @@ function rangeText(row) {
 }
 
 const ALL_IN = "Tolls, airport fees and the service fee included. ";
-const LEADS = { air: ALL_IN, nyc: ALL_IN, boro: ALL_IN, pair: ALL_IN, route: ALL_IN, trip: ALL_IN, long: "Before the service fee and tolls. ", low: "Before the service fee and tolls. ", hour: "Before the service fee. ", wait: "Shown on the rates page and at checkout. Nothing is charged online. " };
-const FIELD_LABELS = { long: "Fare in dollars", low: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars", wait: "Price per minute in dollars" };
+const LEADS = { air: ALL_IN, nyc: ALL_IN, boro: ALL_IN, airlow: ALL_IN, pair: ALL_IN, route: ALL_IN, trip: ALL_IN, long: "Before the service fee and tolls. ", low: "Before the service fee and tolls. ", hour: "Before the service fee. ", wait: "Shown on the rates page and at checkout. Nothing is charged online. " };
+const FIELD_LABELS = { airlow: "Lowest price in dollars", long: "Fare in dollars", low: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars", wait: "Price per minute in dollars" };
 const UNIT_LABELS = { hours: "Hours", factor: "Percent more", fee: "Percent of the fare" };
 const PATTERNS = { hours: /^\d{1,2}$/, factor: /^\d{1,2}(\.\d{1,3})?$/, fee: /^\d{1,2}(\.\d{1,2})?$/ };
 
@@ -5188,8 +5191,14 @@ function shareText(now, next) {
   return share === 0 ? "Every trip by distance in this car: no change." : `Every trip by distance in this car: ${Math.abs(share)}% ${share > 0 ? "more" : "less"}.`;
 }
 
+const SWITCH_NOTES = {
+  "rule.north": [NORTH_ON, "Only your own prices. Some trips can cost more than True North."],
+  "hpn.outside": [HPN_ON, "Those trips are priced by distance."],
+};
+
 function switchSheet(row, current, onDone) {
-  const choices = [[1, "On", NORTH_ON], [0, "Off", "Only your own prices. Some trips can cost more than True North."]].map(([value, label, note]) => {
+  const [on, off] = SWITCH_NOTES[row.key];
+  const choices = [[1, "On", on], [0, "Off", off]].map(([value, label, note]) => {
     const radio = h("input", { type: "radio", name: "p-switch", value: String(value), checked: current === value, "data-autofocus": current === value });
     return { radio, el: h("label", { class: "choice price-choice" }, radio, h("span", {}, h("b", {}, label), h("span", { class: "small muted" }, note))) };
   });
@@ -5212,13 +5221,14 @@ function lastChanged(row, history) {
   const item = history.find((entry) => entry.changes.some((change) => change.key === row.key));
   if (!item) return "";
   const change = item.changes.find((one) => one.key === row.key);
-  const text = (value) => (value === null ? (row.group === "air" || row.group === "boro" ? "no fixed price" : "Automatic") : priceValue(row, value));
+  const text = (value) => (value === null ? (row.group === "air" || row.group === "boro" ? "no fixed price" : row.group === "airlow" ? "no lowest price" : "Automatic") : priceValue(row, value));
   return `Last changed ${PRICE_DAY.format(new Date(item.at))}, from ${text(change.old)} to ${text(change.new)}.`;
 }
 
 function autoLabel(row) {
   if (row.group === "boro" && row.follows_set) return `No borough price, same as New York City (${shortMoney(row.auto)})`;
   if (row.group === "air" || row.group === "boro") return `No fixed price, by distance (about ${shortMoney(row.auto)})`;
+  if (row.group === "airlow") return NO_LOW;
   return "Use automatic price";
 }
 
@@ -5594,7 +5604,12 @@ async function pricesView(ctx, { query }) {
       const missing = airView === "airport" && rows.some((row) => row.group === "nyc") && !rows.some((row) => /^sprinter/.test(row.rate || "")) ? `Sprinters to and from ${name} are priced by distance.` : "";
       return h("section", { class: "card price-card", "aria-label": title, "data-key": `air-card-${id}`, hidden: id !== shown }, h("h3", { class: "price-card__title" }, title), parts, missing ? h("p", { class: "price-card__note" }, missing) : null);
     };
-    return [views, chips, choices.map(cardOf)];
+    const more = data.rows.filter((row) => row.section === "airport" && !row.airport);
+    const moreCards = [...new Set(more.map((row) => row.card))].map((title) => {
+      const rows = more.filter((row) => row.card === title);
+      return card(title, rows, rows[0].card_note || "");
+    });
+    return [views, chips, choices.map(cardOf), moreCards];
   };
   const sectionOf = (section) => {
     const n = changedIn(section.id);

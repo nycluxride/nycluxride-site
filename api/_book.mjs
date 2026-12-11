@@ -28,6 +28,8 @@ export const FACTORY = deepFreeze(structuredClone({
   LOW_FARES: {},
   NY_NJ: NY_NJ_CENTS,
   WAIT: WAIT_CENTS_PER_MINUTE,
+  HPN_OUT: false,
+  AIR_LOW: {},
 }));
 
 export function withTables(tables, fn) {

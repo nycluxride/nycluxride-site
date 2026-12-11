@@ -49,14 +49,14 @@ const loader = (snapshot = null) => {
   return { clock, load: P.priceLoader({ env: () => ({ PRICES_LIVE: "on", ...SUPABASE }), clock: () => clock.t, snapshot }) };
 };
 
-await test("the book has 212 keys, the 57 on today's Prices screen first, then the 56 of December 6, then the 5 Westchester prices, then the 94 borough, lowest fare, New York and New Jersey and waiting keys, every key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
-  assert.equal(P.KEYS.length, 212);
-  assert.equal(new Set(P.KEY_NAMES).size, 212);
+await test("the book has 217 keys, the 57 on today's Prices screen first, then the 56 of December 6, then the 5 Westchester prices, then the 94 borough, lowest fare, New York and New Jersey and waiting keys, then the Westchester switch and 4 lowest airport prices, every key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
+  assert.equal(P.KEYS.length, 217);
+  assert.equal(new Set(P.KEY_NAMES).size, 217);
   assert.deepEqual(P.KEY_NAMES.slice(0, 57), P.SAVED_SHAPES[1]);
   assert.equal(NEW.length, 56);
   assert.deepEqual(P.KEY_NAMES.slice(57, 113), NEW.map((spec) => spec.key));
   assert.deepEqual(P.KEY_NAMES.slice(113, 118), P.AIRPORT_KEYS);
-  assert.deepEqual(P.KEY_NAMES.slice(118), [...P.BOROUGH_KEYS, ...P.LOWEST_KEYS, ...P.WAIT_KEYS]);
+  assert.deepEqual(P.KEY_NAMES.slice(118), [...P.BOROUGH_KEYS, ...P.LOWEST_KEYS, ...P.WAIT_KEYS, ...P.FLOOR_KEYS]);
   assert.deepEqual(Object.keys(P.FACTORY_BOOK), P.KEY_NAMES);
   const sprinters = Object.keys(R.VEHICLES).filter((key) => R.VEHICLES[key].cls === "sprinter");
   assert.deepEqual(P.KEYS.filter((k) => k.group === "long").map((k) => k.rate), ["electric", ...sprinters]);
@@ -123,7 +123,7 @@ await test("fillBook adds every missing key from the factory book and keeps ever
   const saved = today(OWNER.book);
   assert.equal(Object.keys(saved).length, 52);
   assert.deepEqual(codes(saved).filter((c) => !c.endsWith(" missing")), []);
-  assert.equal(codes(saved).length, 160);
+  assert.equal(codes(saved).length, 165);
   const filled = P.fillBook(saved);
   assert.deepEqual(Object.keys(filled).sort(), [...P.KEY_NAMES].sort());
   for (const key of TODAY) assert.equal(filled[key], saved[key], key);
@@ -216,7 +216,7 @@ await test("fillBook drops the boro, low and wait keys of a later release that t
     assert.deepEqual(P.checkBook(later), []);
   }
   assert.equal(P.fillBook(FULL), FULL);
-  assert.deepEqual([Object.keys(LIVE).length, Object.keys(P.fillBook({ ...LIVE, ...LATER })).length], [113, 212]);
+  assert.deepEqual([Object.keys(LIVE).length, Object.keys(P.fillBook({ ...LIVE, ...LATER })).length], [113, 217]);
   assert.deepEqual(P.fillBook({ ...LIVE, ...LATER }), { ...LIVE, ...Object.fromEntries(P.KEY_NAMES.slice(113).map((key) => [key, P.FACTORY_BOOK[key]])) });
   const odd = { "boros.suv": 1, boro: 1, "low-electric": 1, "rule.nynj-later": 1, "rule.wait": 1, "air.suv.isp": 1, "Boro.suv.jfk.queens": 1 };
   assert.deepEqual(codes(P.fillBook({ ...FULL, ...LATER, ...odd })), Object.keys(odd).map((key) => `${key} unknown`));

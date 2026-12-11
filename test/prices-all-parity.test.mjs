@@ -175,17 +175,23 @@ const NEW_ROWS = [
     { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", to_text: localById("teb").label, to_id: "teb", class: cls },
     { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "200 Park Ave, New York, NY 10166", to_text: localById("jfk").label, to_id: "jfk", class: cls },
     { trip_type: "one", from_text: MAN, to_text: localById("lga").label, to_id: "lga", class: cls, return: "1", return_time: "18:00" },
+    { trip_type: "one", from_text: localById("hpn").label, from_id: "hpn", stop1_text: "Scarsdale, NY 10583", to_text: "Ardsley, NY 10502", class: cls },
+    { trip_type: "one", from_text: "Ardsley, NY 10502", to_text: localById("hpn").label, to_id: "hpn", class: cls, return: "1", return_time: "18:00" },
+    { trip_type: "one", from_text: localById("hpn").label, from_id: "hpn", to_text: localById("ewr").label, to_id: "ewr", class: cls },
+    { trip_type: "one", from_text: localById("isp").label, from_id: "isp", to_text: localById("hpn").label, to_id: "hpn", class: cls },
   ].map((row) => ({ ...row, ...(cls === "sprinter" && { sprinter: "sprinter-presidential" }) }))),
+  ...["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: "Ardsley, NY 10502", to_text: localById("hpn-atlantic").label, to_id: "hpn-atlantic", class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-executive" }) })),
   ...[3, 4, 12].flatMap((hours) => VEHICLE_ROWS.map(([cls, vehicle]) => ({ trip_type: "hour", from_text: MAN, hours: String(hours), class: cls, ...(cls === "suv" && { suv: vehicle }), ...(cls === "sprinter" && { sprinter: vehicle }), tip: "0" }))),
 ];
 const LIVE_STATES = {
   "the factory book": () => Object.assign(db, { version: 0, book: null }),
   "the 113 key book the live database holds": () => Object.assign(db, { version: 40, book: LIVE_BOOK }),
   "the 118 key book this release saves today": () => Object.assign(db, { version: 41, book: Object.fromEntries(P.KEY_NAMES.slice(0, 118).map((key) => [key, P.fillBook(LIVE_BOOK)[key]])) }),
+  "the 212 key book the live site saves today": () => Object.assign(db, { version: 43, book: Object.fromEntries(P.KEY_NAMES.slice(0, 212).map((key) => [key, P.fillBook(LIVE_BOOK)[key]])) }),
   "the owner's book with every new key at its starting value": () => Object.assign(db, { version: 42, book: P.fillBook(LIVE_BOOK) }),
 };
 
-await test("with every borough price, lowest fare, New York and New Jersey amount and waiting rate at its starting value, every option, price line, extra and Stripe parameter equals the live release for Times Square to every airport, each borough example, Queens to LaGuardia, Newark to JFK, JFK to Jersey City, LaGuardia to Westfield, Westchester to Greenwich, Islip, Philadelphia, Albany, East Hampton, stops, a round trip and every vehicle by the hour", async () => {
+await test("with every borough price, lowest fare, New York and New Jersey amount, waiting rate, the Westchester switch and lowest airport price at its starting value, every option, price line, extra and Stripe parameter equals the live release for Times Square to every airport, each borough example, Queens to LaGuardia, Newark to JFK, JFK to Jersey City, LaGuardia to Westfield, Westchester to Greenwich, Islip, Philadelphia, Albany, East Hampton, stops, a round trip, Ardsley to Westchester one way, with a stop and round trip, Westchester to Newark, Islip to Westchester and every vehicle by the hour", async () => {
   process.env.PRICES_LIVE = "on";
   let compared = 0;
   try {

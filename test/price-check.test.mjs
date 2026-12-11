@@ -48,6 +48,9 @@ async function suite(api, named) {
     ["Westchester to Times Square with meet and greet", { ...airportEnd("from", "hpn"), to_text: MAN, meet: "1" }],
     ["Brooklyn to Westchester", { from_text: "100 Court St, Brooklyn, NY 11201", ...airportEnd("to", "hpn") }],
     ["Westchester to Greenwich", { ...airportEnd("from", "hpn"), to_text: "10 Elm St, Greenwich, CT 06830" }],
+    ["Ardsley to Atlantic Aviation at Westchester", { from_text: "Ardsley, NY 10502", ...airportEnd("to", "hpn-atlantic") }],
+    ["Atlantic Aviation at Westchester to Ardsley with a stop", { ...airportEnd("from", "hpn-atlantic"), stop1_text: "Scarsdale, NY 10583", to_text: "Ardsley, NY 10502" }],
+    ["round trip Ardsley to Westchester", { from_text: "Ardsley, NY 10502", ...airportEnd("to", "hpn"), return: "1", return_time: "18:00" }],
     ["JFK to Times Square with meet and greet, seats and dogs", { ...airportEnd("from", "jfk"), to_text: MAN, meet: "1", infant_seats: "1", small_dogs: "1", large_dogs: "1", passengers: "3" }],
     ["Brooklyn to JFK", { from_text: "100 Court St, Brooklyn, NY 11201", ...airportEnd("to", "jfk") }],
     ["Queens to LaGuardia", { from_text: "30-30 Steinway St, Astoria, NY 11103", ...airportEnd("to", "lga") }],
@@ -82,6 +85,7 @@ async function suite(api, named) {
     ["Times Square to Westchester, 33 miles", MAN, label("hpn"), 33, 50],
     ["Brooklyn to Westchester, 42 miles", "100 Court St, Brooklyn, NY 11201", label("hpn"), 42, 65],
     ["Westchester to Greenwich, 9 miles", label("hpn"), "10 Elm St, Greenwich, CT 06830", 9, 18],
+    ["Ardsley to Westchester, 15.7 miles", "Ardsley, NY 10502", label("hpn"), 15.7, 25],
   ];
 
   async function fixtures(date) {
@@ -101,7 +105,8 @@ async function suite(api, named) {
 
   const owner = P.fillBook(Object.fromEntries(P.SAVED_SHAPES[0].map((key) => [key, OWNER.book[key]])));
   const later = { ...P.FACTORY_BOOK, ...Object.fromEntries(P.BOROUGH_KEYS.map((key, i) => [key, 19000 + (i % 5) * 1500])), ...Object.fromEntries(P.LOWEST_KEYS.map((key) => [key, key === "rule.nynj" ? 3500 : key === "low.electric" ? 15000 : 45000])) };
-  const BOOKS = [["the starting prices", null, FACTORY], ["the full factory book", P.FACTORY_BOOK, P.tablesOf(P.FACTORY_BOOK)], ["the owner's book", owner, P.tablesOf(owner)], ["a book with every borough price and lowest fare set", later, P.tablesOf(later)]];
+  const floors = { ...P.FACTORY_BOOK, "hpn.outside": 1, "airlow.sedan": 20000, "airlow.suv": 24000, "airlow.premium": 26000, "airlow.first": 33000 };
+  const BOOKS = [["the starting prices", null, FACTORY], ["the full factory book", P.FACTORY_BOOK, P.tablesOf(P.FACTORY_BOOK)], ["the owner's book", owner, P.tablesOf(owner)], ["a book with every borough price and lowest fare set", later, P.tablesOf(later)], ["a book with Westchester prices outside NYC on and every lowest airport price set", floors, P.tablesOf(floors)]];
   const cars = (trip) => (trip.trip_type === "hour" ? Object.keys(R.VEHICLES).map((vehicle) => [R.VEHICLES[vehicle].cls, vehicle]) : T.RATE_KEYS.map(carOf));
   const priced = (table, trip, cls, vehicle) => withTables(table, () => {
     const car = { ...trip, class: cls, vehicle };
@@ -136,9 +141,9 @@ async function suite(api, named) {
       }
     }
     assert.ok(legs > 3000, `${legs} legs`);
-    assert.deepEqual([...seen.basis].sort(), ["airport-floor", "borough-airport", "city-airport", "distance", "hourly", "lowest-fare", "no-route", "north", "own-airport", "pair", "route"]);
-    assert.deepEqual([...seen.how].sort(), ["credit", "hamptons", "nynj", ...(DATES.some(peakOn) ? ["peak"] : []), "shortest", "stops"]);
-    assert.deepEqual([...seen.offers].sort(), ["borough", "lowest", "manhattan", "other-airport"]);
+    assert.deepEqual([...seen.basis].sort(), ["airport-floor", "airport-lowest", "borough-airport", "city-airport", "distance", "hourly", "lowest-fare", "no-route", "north", "own-airport", "pair", "route", "westchester"]);
+    assert.deepEqual([...seen.how].sort(), ["credit", "hamptons", "nynj", ...(DATES.some(peakOn) ? ["peak"] : []), "shortest", "stops", "westchester"]);
+    assert.deepEqual([...seen.offers].sort(), ["borough", "lowest", "manhattan", "other-airport", "westchester"]);
     assert.deepEqual([...seen.held].sort(), [...(DATES.some(peakOn) ? ["borough-airport"] : []), "distance", "no-route", ...(DATES.some(peakOn) ? ["own-airport"] : []), "pair", "route"]);
   });
 

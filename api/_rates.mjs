@@ -360,6 +360,7 @@ const BOROUGH_DRIVES = {
   "staten-island": { jfk: [25, 40], lga: [24, 45], ewr: [14, 25], teb: [27, 45], hpn: [45, 70] },
 };
 export const BOROUGH_EXAMPLES = Object.keys(BOROUGH_FROM).flatMap((zone) => AIRPORT_PLACES.map((airport) => (zone === "brooklyn" && airport === "jfk" ? { ...TRIP_AIRPORT_PREVIEW, zone, airport } : { id: `${zone}-${airport}`, zone, airport, from: BOROUGH_FROM[zone], to: airport.toUpperCase(), miles: BOROUGH_DRIVES[zone][airport][0], minutes: BOROUGH_DRIVES[zone][airport][1] })));
+export const HPN_EXAMPLE = { id: "ardsley-hpn", from: "Ardsley, NY 10502", to: "hpn-atlantic", miles: 15.7, minutes: 25 };
 export const PASSENGERS = { min: 1, max: 14 };
 export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };
 export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, first: 280, sprinter: 400 };

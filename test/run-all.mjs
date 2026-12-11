@@ -45,7 +45,6 @@ const STATIC = [
   "tolls",
   "seo-weekly",
   "ride-reminders",
-  "owner-guide",
   "release1",
   "sprinter",
   "search-fixes",
@@ -92,7 +91,9 @@ const STATIC = [
   "waiting-rates",
   "rates-ai-labels",
   "llms-prices",
+  "backup-link",
   "terminals-more",
+  "airport-floors",
 ];
 const BROWSER = ["redesign-browser", "book-browser", "sprinter-browser", "sprinter-note-browser", "meet-reserve-browser", "parity-browser", "lcp-budget", "motion-browser", "banners-browser", "pages-core-browser", "hero-browser", "landing-browser", "panel-browser", "map-browser", "trust-browser", "bags-browser", "compat-browser", "device-browser", "owner-points-browser", "codes-browser", "frontend-a-browser", "frontend-b-browser", "frontend-b2-browser", "frontend-f2-browser", "sprinters-page-browser", "prices-all-browser", "terminals-browser", "meet-first-browser", "terminals-more-browser"];
 

@@ -3,12 +3,12 @@ import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies,
   endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
 import { FACTORY, withTables } from "./_book.mjs";
 import {
   KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
-  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS,
+  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS, hpnFigures, HPN_RATES, HPN_LABEL,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
@@ -353,8 +353,8 @@ const TRIPS_HELD = "True North is lower on some of these trips, so customers pay
 async function viewOf(book) {
   const table = tablesOf(book);
   const day = pricingDay();
-  const [figures, examples, boro] = await Promise.all([timesSquare(table, day), exampleFigures(table, day), boroughFigures(table, day)]);
-  return { ...figures, examples, boro };
+  const [figures, examples, boro, hpn] = await Promise.all([timesSquare(table, day), exampleFigures(table, day), boroughFigures(table, day), hpnFigures(table, day)]);
+  return { ...figures, examples, boro, hpn };
 }
 
 const cleared = (book, groups) => ({ ...book, ...Object.fromEntries(KEYS.filter((spec) => groups.includes(spec.group)).map((spec) => [spec.key, null])) });
@@ -365,12 +365,16 @@ async function openFigures(book) {
 }
 
 const exampleAt = (view, id, key) => (view.examples[id] && view.examples[id][key]) || null;
+const cheapest = (view, cls) => AIRPORTS.reduce((low, airport) => (view.air[cls][airport] < view.air[cls][low] ? airport : low), AIRPORTS[0]);
+const HPN_NAME = `${exampleName(HPN_EXAMPLE.id)}, ${rateName("suv")}`;
 
 function figureOf(view, spec, book = null) {
   if (spec.group === "air") return view.air[spec.cls][spec.airport];
   if (spec.group === "nyc") return view.nyc[spec.rate][spec.airport];
   if (spec.group === "boro") return view.boro[spec.cls][spec.airport][spec.zone];
   if (spec.group === "low") return view.low[spec.rate];
+  if (spec.group === "airlow") return view.air[spec.cls][cheapest(view, spec.cls)];
+  if (spec.group === "hpn") return view.hpn.suv;
   if (spec.group === "hour") return view.hour[spec.vehicle].total;
   if (spec.group === "long" || spec.group === "trip") return exampleAt(view, LONG_EXAMPLE.id, spec.rate || spec.cls).total;
   if (spec.group === "pair" && exampleAt(view, spec.pair, spec.rate)) return exampleAt(view, spec.pair, spec.rate).total;
@@ -393,15 +397,22 @@ function noteOf(view, spec, book) {
   if (spec.rule === "hamptons") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("sedan")}: ${cents(figureOf(view, spec))}.`;
   if (spec.rule === "hamptons-long") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("electric")}: ${cents(figureOf(view, spec))}.`;
   if (spec.rule === "fee") return "Added to hourly rides and to Electric Class and Sprinter trips by distance. Your airport, sedan and SUV trip and fixed route prices stay the same.";
+  if (spec.group === "hpn") return `${HPN_NAME}, about ${shortCents(view.hpn.suv)}.`;
+  if (spec.group === "airlow") return `Cheapest from Times Square: ${AIRPORT_LABELS[cheapest(view, spec.cls)]}, about ${shortCents(figureOf(view, spec))}.`;
   if (spec.rule === "nynj") return "Added inside Sedan, SUV, Premium and First Class trips by distance between New York and New Jersey. Fixed prices do not add it.";
   return "";
 }
 
-const CARD_NOTES = { low: "Short trips never cost less than this, before the service fee and tolls.", wait: "After the free waiting. Shown on the rates page and at checkout. Nothing is charged online." };
+const CARD_NOTES = {
+  hpn: "When on, a trip between Westchester and a place outside New York City costs at least your Westchester price for that car. Sprinters stay by distance.",
+  airlow: "A trip to or from any airport never costs less than this for that car, tolls and fees included. Empty means no lowest price.",
+  low: "Short trips never cost less than this, before the service fee and tolls.", wait: "After the free waiting. Shown on the rates page and at checkout. Nothing is charged online." };
 
 function cardOf(spec) {
   if (spec.group === "air" || spec.group === "nyc" || spec.group === "boro") return spec.airport;
   if (spec.group === "low") return "Lowest fare";
+  if (spec.group === "airlow") return "Lowest airport price";
+  if (spec.group === "hpn") return "Outside New York City";
   if (spec.group === "wait") return "Extra waiting, each minute";
   if (spec.group === "hour") return "Every vehicle";
   if (spec.group === "hours") return "Shortest booking";
@@ -426,6 +437,7 @@ async function priceRows(book) {
       ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport], auto: open.air[spec.cls][spec.airport] }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport] }), ...(spec.group === "hour" && { vehicle: spec.vehicle }),
       ...(spec.group === "boro" && { cls: spec.cls, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport], auto: open.boro[spec.cls][spec.airport][spec.zone], zone: spec.zone, zone_name: BOROUGH_NAMES[spec.zone], place: BOROUGH_TOWNS[spec.zone], ...(OWNER_PLACES[spec.airport].includes(spec.zone) && { follows: `air.${spec.cls}.${spec.airport}`, follows_set: book[`air.${spec.cls}.${spec.airport}`] !== null }) }),
       ...(spec.group === "low" && { rate: spec.rate }), ...(spec.group === "wait" && { cls: spec.cls }),
+      ...(spec.group === "airlow" && { cls: spec.cls, cheapest: AIRPORT_LABELS[cheapest(view, spec.cls)] }),
     };
   });
 }
@@ -558,6 +570,9 @@ function examplesOf(spec, was, will, book) {
     : example(`${name} by the hour, shortest booking`, hourly(was, vehicle), hourly(will, vehicle)));
   if (spec.group === "air") return boroughs(Object.keys(BOROUGH_NAMES).filter((zone) => !OWNER_PLACES[spec.airport].includes(zone)), (zone) => (book[`boro.${spec.cls}.${spec.airport}.${zone}`] === null ? "By distance. Your airport price does not change it." : "Your borough price. Your airport price does not change it."));
   if (spec.group === "boro") return boroughs([spec.zone], () => "");
+  const ardsley = (key) => example(`${rateName(key)}, ${exampleName(HPN_EXAMPLE.id)}`, cents(was.hpn[key]), cents(will.hpn[key]));
+  if (spec.group === "hpn") return HPN_RATES.map(ardsley);
+  if (spec.group === "airlow") return [...AIRPORTS.map((airport) => example(`${CLASS_NAMES[spec.cls]}, Times Square to ${AIRPORT_LABELS[airport]}`, cents(was.air[spec.cls][airport]), cents(will.air[spec.cls][airport]))), ardsley(spec.cls)];
   if (spec.group === "long") return trips(LONG_SHOWN, spec.rate, true);
   if (spec.group === "trip") return trips(TRIP_SHOWN, spec.cls, false);
   if (spec.group === "hours") {
@@ -634,7 +649,7 @@ async function savePrices(ctx, d, kind) {
   return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
 }
 
-const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES, boro: await boroughFigures(FACTORY, pricingDay()) };
+const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES, boro: await boroughFigures(FACTORY, pricingDay()), hpn: await hpnFigures(FACTORY, pricingDay()) };
 
 const CHECK_TRIPS = ["one", "round", "hour"];
 const CHECKS_PER_MINUTE = 20;
@@ -672,7 +687,7 @@ const HOLDS = {
   "short-notice": `Pickups in the next ${MIN_NOTICE_MINUTES} minutes are sent to you, not booked online.`,
   "far-ahead": "Pickups more than a year ahead are sent to you, not booked online.",
 };
-const CHECK_TAGS = { "own-airport": "Your price", "borough-airport": "Your borough price", "lowest-fare": "Lowest fare", "city-airport": "Your price", pair: "Airport to airport", route: "Fixed route", north: "True North limit", distance: "By distance", "airport-floor": "Lowest airport price", "no-route": "No route found", hourly: "By the hour", other: "Website price" };
+const CHECK_TAGS = { "own-airport": "Your price", "borough-airport": "Your borough price", "lowest-fare": "Lowest fare", "city-airport": "Your price", pair: "Airport to airport", route: "Fixed route", north: "True North limit", distance: "By distance", "airport-floor": "Lowest airport price", westchester: "Westchester price", "airport-lowest": "Your lowest airport price", "no-route": "No route found", hourly: "By the hour", other: "Website price" };
 const shortCents = (value) => cents(value).replace(/\.00$/, "");
 
 function checkBad(code) {
@@ -760,6 +775,8 @@ function basisLine(item) {
   if (item.basis === "lowest-fare") return item.key.startsWith("low.") ? `Your lowest fare for ${rateName(item.rate)}. Short trips never cost less.` : `Lowest fare for ${rateName(item.rate)}. It moves with ${keyLabel(item.key)}.`;
   if (item.basis === "route") return `Fixed route price for ${keyLabel(item.key)}. The trip never costs more.`;
   if (item.basis === "distance") return `Priced by distance from ${keyLabel(item.key)}.`;
+  if (item.basis === "westchester") return `Your price for ${keyLabel(item.key)}. A trip between Westchester and a place outside New York City never costs less.`;
+  if (item.basis === "airport-lowest") return `Your lowest airport price for ${rateName(item.rate)}. A trip to or from an airport never costs less.`;
   if (item.basis === "airport-floor") return `Lowest airport price from ${keyLabel(item.key)}. A trip by distance never costs less.`;
   if (item.basis === "no-route") return "No route was found, so this is the standard airport price.";
   if (item.basis === "hourly") return item.key ? `${keyLabel(item.key)}, ${item.hours} hours.` : `By the hour, ${item.hours} hours.`;
@@ -774,6 +791,7 @@ function howLines(item) {
     if (step.kind === "peak") out.push({ text: `Peak date. The price is True North's hourly price less ${shortCents(step.cents)}.`, key: null });
     if (step.kind === "hamptons") out.push({ text: "Includes the Hamptons extra.", key: step.key });
     if (step.kind === "nynj") out.push({ text: `Includes ${shortCents(step.cents)} for a trip between New York and New Jersey.`, key: step.key });
+    if (step.kind === "westchester") out.push({ text: `${HPN_LABEL} is on.`, key: step.key });
     if (step.kind === "stops") out.push({ text: step.count === 1 ? "The stop is added at the extra stop price." : "Each stop is added at the extra stop price.", key: step.key });
     if (step.kind === "shortest") out.push({ text: `${step.hours} hours is the shortest booking for ${step.key === "hours.sprinter" ? "Sprinters" : "cars"}.`, key: step.key });
     if (step.kind === "credit") out.push({ text: `Automatic includes your True North dollars off (${shortCents(step.cents)}).`, key: step.key });
@@ -785,6 +803,7 @@ const OFFERS = {
   manhattan: (offer, item) => `Set a ${AIRPORT_LABELS[offer.airport]} and ${OWNER_PLACES[offer.airport].length > 1 ? "New York City" : "Manhattan"} price for ${CLASSES[item.cls].name}.`,
   borough: (offer, item) => `Set a ${BOROUGH_NAMES[offer.zone].replace(/^The /, "")} and ${AIRPORT_LABELS[offer.airport]} price for ${CLASSES[item.cls].name}.`,
   lowest: (offer, item) => `Set a lowest fare for ${rateName(item.rate)}.`,
+  westchester: (offer, item) => `Turn on ${HPN_LABEL} to charge at least ${shortCents(offer.cents)} for ${rateName(item.rate)}.`,
 };
 const offerLines = (item) => item.offers.map((offer) => ({ text: OFFERS[offer.kind] ? OFFERS[offer.kind](offer, item) : "No fixed price for this airport. Priced by distance.", key: offer.key }));
 

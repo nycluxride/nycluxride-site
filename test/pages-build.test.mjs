@@ -249,11 +249,11 @@ await test("the ship pull writes only the snapshot, leaves every page as committ
   }
 });
 
-await test("once this release is live the site answers the owner's saved version as a filled 212 key book, which this release's pull takes and today's production pull refuses, so a back out cannot be shipped from the previous folder", async () => {
+await test("once this release is live the site answers the owner's saved version as a filled 217 key book, which this release's pull takes and today's production pull refuses, so a back out cannot be shipped from the previous folder", async () => {
   const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/scripts/prices-pull.mjs");
   const OLD_P = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_prices.mjs");
   const answer = { version: 35, source: "database", book: P.fillBook(OWNER.book) };
-  assert.equal(Object.keys(answer.book).length, 212);
+  assert.equal(Object.keys(answer.book).length, 217);
   const dir = mkdtempSync(join(tmpdir(), "nlr-old-pull-"));
   const file = pathToFileURL(join(dir, "snapshot.mjs"));
   const real = globalThis.fetch;
@@ -262,7 +262,7 @@ await test("once this release is live the site answers the owner's saved version
     writeFileSync(file, "export const SNAPSHOT = {\"version\":0,\"book\":null};\n");
     assert.deepEqual(await OLD.pull({ origin: "http://127.0.0.1:9", file }), { ok: false, message: "prices snapshot not pulled: the price book is not valid" });
     assert.equal(readFileSync(file, "utf8"), "export const SNAPSHOT = {\"version\":0,\"book\":null};\n");
-    assert.equal(OLD_P.checkBook(OLD_P.fillBook(answer.book)).filter((p) => p.code === "unknown").length, 155);
+    assert.equal(OLD_P.checkBook(OLD_P.fillBook(answer.book)).filter((p) => p.code === "unknown").length, 160);
     const pulled = await (await import("../scripts/prices-pull.mjs")).pull({ origin: "http://127.0.0.1:9", file });
     assert.deepEqual(pulled, { ok: true, version: 35, message: "prices snapshot written, version 35" });
   } finally {
