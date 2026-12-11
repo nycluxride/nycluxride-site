@@ -321,6 +321,9 @@ export const NORTH_LESS_LIMITS = [0, 5000];
 export const HAMPTONS_LIMITS = [100000, 160000];
 export const FEE_LIMITS = [500, 2000];
 export const SWITCH_LIMITS = [0, 1];
+export const LOW_LIMITS = { electric: [5000, 100000], sprinter: [10000, 300000] };
+export const NY_NJ_LIMITS = [0, 5000];
+export const WAIT_LIMITS = [50, 1000];
 export const MAX_STOPS = 2;
 export const percentCents = (cents, percent) => Math.round((cents * Math.round(Number(percent) * 10000)) / 1000000);
 export const MEET_AND_GREET = 2500;
@@ -349,6 +352,14 @@ export const LONG_PREVIEWS = [
 export const TRIP_AIRPORT_PREVIEW = { id: "brooklyn-jfk", from: "Brooklyn, NY 11201", to: "JFK", miles: 17, minutes: 35 };
 export const HAMPTONS_EXAMPLE = { id: "east-hampton", to: "East Hampton, NY 11937", miles: 105, minutes: 150 };
 export const PAIR_EXAMPLE = { id: "ewr-jfk", from: "EWR", to: "JFK", miles: 49, minutes: 60 };
+export const BOROUGH_FROM = { brooklyn: TRIP_AIRPORT_PREVIEW.from, queens: "Long Island City, NY 11101", bronx: "Bronx, NY 10451", "staten-island": "Staten Island, NY 10301" };
+const BOROUGH_DRIVES = {
+  brooklyn: { lga: [12, 30], ewr: [17, 40], teb: [19, 45], hpn: [38, 60] },
+  queens: { jfk: [14, 30], lga: [6, 15], ewr: [18, 40], teb: [15, 35], hpn: [30, 45] },
+  bronx: { jfk: [17, 30], lga: [7, 17], ewr: [22, 40], teb: [11, 25], hpn: [25, 35] },
+  "staten-island": { jfk: [25, 40], lga: [24, 45], ewr: [14, 25], teb: [27, 45], hpn: [45, 70] },
+};
+export const BOROUGH_EXAMPLES = Object.keys(BOROUGH_FROM).flatMap((zone) => AIRPORT_PLACES.map((airport) => (zone === "brooklyn" && airport === "jfk" ? { ...TRIP_AIRPORT_PREVIEW, zone, airport } : { id: `${zone}-${airport}`, zone, airport, from: BOROUGH_FROM[zone], to: airport.toUpperCase(), miles: BOROUGH_DRIVES[zone][airport][0], minutes: BOROUGH_DRIVES[zone][airport][1] })));
 export const PASSENGERS = { min: 1, max: 14 };
 export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };
 export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, first: 280, sprinter: 400 };

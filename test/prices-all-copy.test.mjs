@@ -171,7 +171,7 @@ await test("the release pull writes the filled snapshot and then the page copy f
   const snap = join(mkdtempSync(join(tmpdir(), "nlr-snap-")), "_prices-snapshot.mjs");
   const real = globalThis.fetch;
   try {
-    const saved = Object.fromEntries(Object.entries(BOOK).filter(([key]) => !/^(long|trip|pair|route|rule)\./.test(key)));
+    const saved = Object.fromEntries(Object.entries(BOOK).filter(([key]) => !/^(long|trip|pair|route|rule|boro|low|wait)\./.test(key)));
     globalThis.fetch = async () => Response.json({ version: 36, source: "database", book: saved });
     const result = await PULL.release({ origin: "http://127.0.0.1:9", file: pathToFileURL(snap), root: dir });
     assert.equal(result.ok, true, result.message);

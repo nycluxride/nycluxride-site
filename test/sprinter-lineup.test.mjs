@@ -167,7 +167,7 @@ const latest = history.at(-1).book;
 
 await test("the price book gains exactly the new vehicle's 4 airports and its hourly rate, at its factory prices, and today's 52 keys keep their factory price and every value their old bounds took", () => {
   assert.deepEqual(P.ADDED_KEYS, ["nyc.sprinter-limo-10.jfk", "nyc.sprinter-limo-10.lga", "nyc.sprinter-limo-10.ewr", "nyc.sprinter-limo-10.teb", "hour.sprinter-limo-10"]);
-  assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [118, 57, 52]);
+  assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [212, 57, 52]);
   assert.deepEqual([...P.SAVED_SHAPES[1]].sort(), [...LEGACY, ...P.ADDED_KEYS].sort());
   assert.deepEqual(P.ADDED_KEYS.map((k) => P.FACTORY_BOOK[k]), [57500, 55000, 60500, 59500, 21500]);
   const sql = readFileSync(join(ROOT, "..", "supabase/migrations/20261206000000_prices_and_codes.sql"), "utf8");

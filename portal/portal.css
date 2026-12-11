@@ -1228,3 +1228,8 @@ html:has(.edit__foot){scroll-padding-block-end:calc(var(--tabbar) + 104px)}
 .price-fixed__row{display:grid;gap:2px}
 .price-fixed dt{font-weight:600}
 .price-fixed dd{margin:0;color:var(--ink-2)}
+.price-boro{padding:4px 16px 12px}
+.price-boro__fold{min-block-size:44px}
+.price-boro__label{display:grid}
+.price-boro__body{margin-block-start:8px;border:1px solid var(--line-soft);border-radius:var(--radius-lg)}
+.price-boro__body > .price:first-child{border-block-start:0}

@@ -6,7 +6,7 @@ import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters, bookingText, bookingEvents, reminderLetter } from "../api/_mail.mjs";
 import { POST as bookPost, GET as bookGet } from "../api/book.mjs";
 import { routeKey, signRoute } from "../api/_ticket.mjs";
-import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_NOTES } from "../api/_copy.mjs";
+import { ERRORS, REASONS, LABELS, MAIL, POLICY, HEADINGS, SPRINTER_AHEAD, SPRINTER_NOTES, waitPrice } from "../api/_copy.mjs";
 const SPRINTER_SWAP = "If no Sprinter is free, we send two SUVs.";
 const SPRINTER_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
 import { VEHICLES, RETIRED_VEHICLES, CLASSES, CLASS_DEFAULT_VEHICLE, AIRPORT_TOTALS, AIRPORT_FARES, DISTANCE_RATES, LONG_RATES, HOURS, PASSENGERS, FEE_PERCENT, HOURLY_CREDIT_CENTS, TRUE_NORTH_HOURLY, percentCents, SPRINTER_NOTICE_HOURS, MIN_NOTICE_MINUTES, NOTICE_MINUTES } from "../api/_rates.mjs";
@@ -321,7 +321,7 @@ await test("Stripe: the line items, the Checkout description in the owner's subj
     const transfer = await priced({ ...AIRPORT, to_text: "Newark Liberty (EWR)", to_id: "ewr", sprinter: key });
     const t = built(transfer.trip, transfer.price);
     assert.deepEqual([t.metadata.vehicle, t.metadata.event, t.items[0][2].split(". ")[0], t.metadata.total_cents], [key, undefined, `To Newark Liberty (EWR), ${VEHICLES[key].name}`, String(AIRPORT_TOTALS[key].ewr)], key);
-    assert.ok(t.items[0][2].endsWith(` ${POLICY.waitRate.replace("{price}", POLICY.waitPrices.sprinter)}`), `${key}: ${t.items[0][2]}`);
+    assert.ok(t.items[0][2].endsWith(` ${POLICY.waitRate.replace("{price}", waitPrice("sprinter"))}`), `${key}: ${t.items[0][2]}`);
     assert.equal(t.items[0][2].split("Extra waiting").length, 2, key);
     assert.ok(t.description.startsWith(`New booking ${REF}: Wed Oct 14, 7:30 AM, ${VEHICLES[key].name}, 350 5th Ave to Newark Liberty (EWR).`), t.description);
   }

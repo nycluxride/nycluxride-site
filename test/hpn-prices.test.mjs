@@ -170,14 +170,14 @@ await test("meet and greet, flights and codes work at Westchester as at the othe
 
 await test("a price book with no Westchester keys, like the live 113 key book, is filled with the owner's numbers, a book with only some of them is refused, and the five keys are new at the end of the book", async () => {
   assert.deepEqual(P.AIRPORT_KEYS, ["air.suv.hpn", "air.premium.hpn", "air.first.hpn", "air.sedan.hpn", "nyc.electric.hpn"]);
-  assert.deepEqual(P.KEY_NAMES.slice(-5), P.AIRPORT_KEYS);
+  assert.deepEqual(P.KEY_NAMES.slice(113, 118), P.AIRPORT_KEYS);
   assert.deepEqual(P.AIRPORT_KEYS.map((key) => P.FACTORY_BOOK[key]), [HPN.suv, HPN.premium, HPN.first, HPN.sedan, HPN.electric]);
   assert.deepEqual(P.AIRPORT_KEYS.map((key) => [P.keySpec(key).min, P.keySpec(key).max, P.keySpec(key).nullable]), [[9000, 100000, true], [9000, 100000, true], [9000, 100000, true], [9000, 100000, true], [9000, 100000, false]]);
   const live = LIVE.book;
   assert.equal(P.AIRPORT_KEYS.some((key) => Object.hasOwn(live, key)), false);
   const filled = P.fillBook(live);
   assert.deepEqual([P.checkBook(filled), P.AIRPORT_KEYS.map((key) => filled[key]), Object.keys(live).every((key) => filled[key] === live[key])], [[], P.AIRPORT_KEYS.map((key) => P.FACTORY_BOOK[key]), true]);
-  assert.deepEqual(P.checkBook(P.fillBook({ ...live, "air.suv.hpn": 30000 })).map((p) => p.code), ["missing", "missing", "missing", "missing"]);
+  assert.deepEqual(P.checkBook(P.fillBook({ ...live, "air.suv.hpn": 30000 })).map((p) => `${p.key} ${p.code}`), [...P.AIRPORT_KEYS.slice(1), ...P.KEY_NAMES.slice(118)].map((key) => `${key} missing`));
   assert.deepEqual(P.checkBook({ ...filled, "nyc.sprinter-executive.hpn": 45000 }).map((p) => `${p.key} ${p.code}`), ["nyc.sprinter-executive.hpn unknown"]);
   const loader = P.priceLoader({ env: () => ({}), snapshot: LIVE });
   assert.equal((await loader.load()).source, "defaults");

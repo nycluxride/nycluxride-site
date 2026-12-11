@@ -1,4 +1,5 @@
-import { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS, ELECTRIC_RANGE_MILES } from "./_rates.mjs";
+import { tables } from "./_book.mjs";
+import { FREE_WAIT_MINUTES, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS, ELECTRIC_RANGE_MILES } from "./_rates.mjs";
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
 export const FIRST_AHEAD = `Book ${CLASSES.first.name} at least ${NOTICE_MINUTES.first} minutes ahead.`;
@@ -128,12 +129,12 @@ const [FREE, LATE, LATER] = CANCEL_TIERS;
 const FREE_WAIT = `You get ${FREE_WAIT_MINUTES.domestic} minutes of free waiting after a domestic landing, ${FREE_WAIT_MINUTES.international} minutes after an international landing, and ${FREE_WAIT_MINUTES.local} minutes at any other pickup.`;
 const EXTRA_WAIT = "After the free waiting, we charge by the minute at the rate for your vehicle.";
 const FREE_CANCEL = `Free cancellation up to ${FREE.hours} hours before pickup.`;
+export const waitPrice = (cls) => `$${(tables().WAIT[cls] / 100).toFixed(2)}`;
 export const POLICY = {
   freeWait: FREE_WAIT,
   extraWait: EXTRA_WAIT,
   waiting: `${FREE_WAIT} ${EXTRA_WAIT}`,
   waitRate: "Extra waiting is {price} a minute.",
-  waitPrices: Object.fromEntries(Object.entries(WAIT_CENTS_PER_MINUTE).map(([cls, cents]) => [cls, `$${(cents / 100).toFixed(2)}`])),
   cancelShort: FREE_CANCEL,
   cancel: `${FREE_CANCEL} Under ${FREE.hours} hours, the charge is ${LATE.percent}% of the price. Under ${LATE.hours} hours, it's ${LATER.percent}%. Under ${LATER.hours} hours, it's the full price.`,
   howTo: "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference.",

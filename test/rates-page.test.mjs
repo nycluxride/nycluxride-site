@@ -291,8 +291,8 @@ await test("R2: the default render carries only today's figures, and every other
     for (const cls of CLASSES) for (const ap of [...COLUMNS, "hpn"]) own.add(model.air[cls][ap]);
     for (const key of Object.keys(model.nyc)) for (const ap of [...COLUMNS, "hpn"]) own.add(model.nyc[key][ap]);
     for (const key of Object.keys(model.hour)) for (const field of ["rate", "fare", "total"]) own.add(model.hour[key][field]);
-    for (const group of [model.routes, model.pairs, model.extras]) for (const cents of Object.values(group)) own.add(cents);
-    const allowed = new Set([...own].map((c) => money(c)));
+    for (const group of [model.routes, model.pairs, model.extras, model.wait]) for (const cents of Object.values(group)) own.add(cents);
+    const allowed = new Set([...[...own].map((c) => money(c)), ...Object.values(model.wait).map((c) => `$${(c / 100).toFixed(2)}`)]);
     const { document } = new JSDOM(await renderRates(TEMPLATE, table, date)).window;
     const area = ["#airport-rates", "#sprinter-airport", "#hourly"].map((sel) => squash(document.querySelector(sel).textContent)).join(" ") + [...document.querySelectorAll("details.acc .acc__body")].slice(0, 5).map((n) => squash(n.textContent)).join(" ");
     for (const shown of prices(area)) assert.ok(allowed.has(shown) || ["$1.20", "$25", "$20"].includes(shown), `book ${i}: ${shown} is not one of its figures`);

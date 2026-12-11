@@ -41,7 +41,7 @@ async function test(name, fn) {
 }
 
 const TODAY = P.SAVED_SHAPES[0];
-const NEW = P.KEYS.filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key) && !P.AIRPORT_KEYS.includes(spec.key));
+const NEW = P.KEYS.slice(0, 113).filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key));
 const today = (book) => Object.fromEntries(TODAY.map((key) => [key, book[key]]));
 const codes = (book) => P.checkBook(book).map((p) => `${p.key} ${p.code}`);
 const loader = (snapshot = null) => {
@@ -49,13 +49,14 @@ const loader = (snapshot = null) => {
   return { clock, load: P.priceLoader({ env: () => ({ PRICES_LIVE: "on", ...SUPABASE }), clock: () => clock.t, snapshot }) };
 };
 
-await test("the book has 118 keys, the 57 on today's Prices screen first, then the 56 of December 6, then the 5 Westchester prices, every new key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
-  assert.equal(P.KEYS.length, 118);
-  assert.equal(new Set(P.KEY_NAMES).size, 118);
+await test("the book has 212 keys, the 57 on today's Prices screen first, then the 56 of December 6, then the 5 Westchester prices, then the 94 borough, lowest fare, New York and New Jersey and waiting keys, every key has a section, a unit, a name and integer bounds, and the factory book is today's constants", () => {
+  assert.equal(P.KEYS.length, 212);
+  assert.equal(new Set(P.KEY_NAMES).size, 212);
   assert.deepEqual(P.KEY_NAMES.slice(0, 57), P.SAVED_SHAPES[1]);
   assert.equal(NEW.length, 56);
   assert.deepEqual(P.KEY_NAMES.slice(57, 113), NEW.map((spec) => spec.key));
-  assert.deepEqual(P.KEY_NAMES.slice(113), P.AIRPORT_KEYS);
+  assert.deepEqual(P.KEY_NAMES.slice(113, 118), P.AIRPORT_KEYS);
+  assert.deepEqual(P.KEY_NAMES.slice(118), [...P.BOROUGH_KEYS, ...P.LOWEST_KEYS, ...P.WAIT_KEYS]);
   assert.deepEqual(Object.keys(P.FACTORY_BOOK), P.KEY_NAMES);
   const sprinters = Object.keys(R.VEHICLES).filter((key) => R.VEHICLES[key].cls === "sprinter");
   assert.deepEqual(P.KEYS.filter((k) => k.group === "long").map((k) => k.rate), ["electric", ...sprinters]);
@@ -122,7 +123,7 @@ await test("fillBook adds every missing key from the factory book and keeps ever
   const saved = today(OWNER.book);
   assert.equal(Object.keys(saved).length, 52);
   assert.deepEqual(codes(saved).filter((c) => !c.endsWith(" missing")), []);
-  assert.equal(codes(saved).length, 66);
+  assert.equal(codes(saved).length, 160);
   const filled = P.fillBook(saved);
   assert.deepEqual(Object.keys(filled).sort(), [...P.KEY_NAMES].sort());
   for (const key of TODAY) assert.equal(filled[key], saved[key], key);
@@ -202,12 +203,12 @@ await test("the snapshot pull at ship accepts the 57-key book production answers
   }
 });
 
-const LATER = { "boro.suv.jfk.brooklyn": 20000, "boro.first.ewr.staten-island": null, "low.sprinter-executive": 40000, "low.electric": null, "wait.suv": 175, "wait.sprinter": 400, "rule.nynj": 4000 };
+const LATER = { "boro.suv.isp.brooklyn": 20000, "boro.electric.jfk.staten-island": null, "low.coach": 40000, "low.sedan": null, "wait.coach": 175, "wait.sprinter-coach": 400 };
 const SCREEN = Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(today(OWNER.book))[key]]));
 const FULL = { ...P.fillBook(today(OWNER.book)), "extra.stop": 2200, "rule.fee": 1300 };
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/live-book-113.json", import.meta.url), "utf8")).book;
 
-await test("fillBook drops the boro, low and wait keys and rule.nynj of a later release before the check, fills the rest as before, and leaves every other unknown key for checkBook to refuse", () => {
+await test("fillBook drops the boro, low and wait keys of a later release that this one does not know before the check, fills the rest as before, and leaves every other unknown key for checkBook to refuse", () => {
   for (const saved of [P.FACTORY_BOOK, FULL, today(OWNER.book), SCREEN, LIVE]) {
     const later = P.fillBook({ ...saved, ...LATER });
     assert.deepEqual(later, P.fillBook(saved));
@@ -215,13 +216,13 @@ await test("fillBook drops the boro, low and wait keys and rule.nynj of a later 
     assert.deepEqual(P.checkBook(later), []);
   }
   assert.equal(P.fillBook(FULL), FULL);
-  assert.deepEqual([Object.keys(LIVE).length, Object.keys(P.fillBook({ ...LIVE, ...LATER })).length], [113, 118]);
-  assert.deepEqual(P.fillBook({ ...LIVE, ...LATER }), { ...LIVE, ...Object.fromEntries(P.AIRPORT_KEYS.map((key) => [key, P.FACTORY_BOOK[key]])) });
+  assert.deepEqual([Object.keys(LIVE).length, Object.keys(P.fillBook({ ...LIVE, ...LATER })).length], [113, 212]);
+  assert.deepEqual(P.fillBook({ ...LIVE, ...LATER }), { ...LIVE, ...Object.fromEntries(P.KEY_NAMES.slice(113).map((key) => [key, P.FACTORY_BOOK[key]])) });
   const odd = { "boros.suv": 1, boro: 1, "low-electric": 1, "rule.nynj-later": 1, "rule.wait": 1, "air.suv.isp": 1, "Boro.suv.jfk.queens": 1 };
   assert.deepEqual(codes(P.fillBook({ ...FULL, ...LATER, ...odd })), Object.keys(odd).map((key) => `${key} unknown`));
 });
 
-await test("a stored book with the boro, low, wait and rule.nynj keys of a later release loads from the database with no prices-invalid log and prices exactly as the book without them", async () => {
+await test("a stored book with boro, low and wait keys of a later release that this one does not know loads from the database with no prices-invalid log and prices exactly as the book without them", async () => {
   for (const [version, saved] of [[41, FULL], [42, today(OWNER.book)], [43, SCREEN], [44, LIVE]]) {
     Object.assign(db, { version, book: { ...saved, ...LATER }, calls: 0 });
     logged.length = 0;

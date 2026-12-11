@@ -100,7 +100,8 @@ async function suite(api, named) {
   }
 
   const owner = P.fillBook(Object.fromEntries(P.SAVED_SHAPES[0].map((key) => [key, OWNER.book[key]])));
-  const BOOKS = [["the starting prices", null, FACTORY], ["the full factory book", P.FACTORY_BOOK, P.tablesOf(P.FACTORY_BOOK)], ["the owner's book", owner, P.tablesOf(owner)]];
+  const later = { ...P.FACTORY_BOOK, ...Object.fromEntries(P.BOROUGH_KEYS.map((key, i) => [key, 19000 + (i % 5) * 1500])), ...Object.fromEntries(P.LOWEST_KEYS.map((key) => [key, key === "rule.nynj" ? 3500 : key === "low.electric" ? 15000 : 45000])) };
+  const BOOKS = [["the starting prices", null, FACTORY], ["the full factory book", P.FACTORY_BOOK, P.tablesOf(P.FACTORY_BOOK)], ["the owner's book", owner, P.tablesOf(owner)], ["a book with every borough price and lowest fare set", later, P.tablesOf(later)]];
   const cars = (trip) => (trip.trip_type === "hour" ? Object.keys(R.VEHICLES).map((vehicle) => [R.VEHICLES[vehicle].cls, vehicle]) : T.RATE_KEYS.map(carOf));
   const priced = (table, trip, cls, vehicle) => withTables(table, () => {
     const car = { ...trip, class: cls, vehicle };
@@ -135,10 +136,10 @@ async function suite(api, named) {
       }
     }
     assert.ok(legs > 3000, `${legs} legs`);
-    assert.deepEqual([...seen.basis].sort(), ["airport-floor", "city-airport", "distance", "hourly", "no-route", "north", "own-airport", "pair", "route"]);
+    assert.deepEqual([...seen.basis].sort(), ["airport-floor", "borough-airport", "city-airport", "distance", "hourly", "lowest-fare", "no-route", "north", "own-airport", "pair", "route"]);
     assert.deepEqual([...seen.how].sort(), ["credit", "hamptons", "nynj", ...(DATES.some(peakOn) ? ["peak"] : []), "shortest", "stops"]);
-    assert.deepEqual([...seen.offers].sort(), ["manhattan", "other-airport"]);
-    assert.deepEqual([...seen.held].sort(), ["distance", "no-route", ...(DATES.some(peakOn) ? ["own-airport"] : []), "pair"]);
+    assert.deepEqual([...seen.offers].sort(), ["borough", "lowest", "manhattan", "other-airport"]);
+    assert.deepEqual([...seen.held].sort(), [...(DATES.some(peakOn) ? ["borough-airport"] : []), "distance", "no-route", ...(DATES.some(peakOn) ? ["own-airport"] : []), "pair", "route"]);
   });
 
   const moved = (spec, value) => {
@@ -178,7 +179,7 @@ async function suite(api, named) {
             }
             if (item.basis === "north" && item.held.key) {
               const up = Math.min(P.keySpec(item.held.key).max, Math.round(book[item.held.key] * 1.1));
-              assert.equal(legTotal({ [item.held.key]: up }), item.held.basis === "own-airport" ? Math.max(item.total, up) : item.total, `${at} held ${item.held.key}`);
+              assert.equal(legTotal({ [item.held.key]: up }), ["own-airport", "borough-airport"].includes(item.held.basis) ? Math.max(item.total, up) : item.total, `${at} held ${item.held.key}`);
               assert.ok(legTotal({ "rule.north": 0 }) > item.total, `${at} north off`);
               held += 1;
             }
@@ -254,7 +255,10 @@ async function suite(api, named) {
       const own = ["sedan", "suv", "premium", "first"].map((cls) => withTables(table, () => T.legBasis({ ...made, class: cls, vehicle: "" }, cls)).map((item) => [item.basis, item.key, item.total]));
       assert.deepEqual(own, [[["own-airport", "air.sedan.hpn", 25000]], [["own-airport", "air.suv.hpn", 29000]], [["own-airport", "air.premium.hpn", 32500]], [["own-airport", "air.first.hpn", 42000]]], name);
       assert.deepEqual(withTables(table, () => T.legBasis({ ...made, class: "electric", vehicle: "" }, "electric")).map((item) => [item.basis, item.key, item.total]), [["city-airport", "nyc.electric.hpn", 35000]], name);
-      for (const vehicle of SPRINTERS) assert.deepEqual(withTables(table, () => T.legBasis({ ...made, class: "sprinter", vehicle }, vehicle)).map((item) => [item.basis, item.key]), [["distance", `long.${vehicle}`]], `${name} ${vehicle}`);
+      for (const vehicle of SPRINTERS) {
+        const floored = made.legs[0].ride && withTables(table, () => T.distanceParts(vehicle, made.legs[0].ride.tenths, made.legs[0].ride.minutes).floor);
+        assert.deepEqual(withTables(table, () => T.legBasis({ ...made, class: "sprinter", vehicle }, vehicle)).map((item) => [item.basis, item.key]), [[floored ? "lowest-fare" : "distance", `long.${vehicle}`]], `${name} ${vehicle}`);
+      }
       const cleared = withTables(P.tablesOf({ ...P.FACTORY_BOOK, "air.sedan.hpn": null }), () => T.legBasis({ ...made, class: "sedan", vehicle: "" }, "sedan"));
       assert.deepEqual(cleared[0].offers, [{ kind: "manhattan", key: "air.sedan.hpn", airport: "hpn" }], name);
     }

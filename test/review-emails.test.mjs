@@ -270,7 +270,6 @@ const EXPECTED_TEXT = [
   "If you have a minute, please share how it went in a Google review. It helps other riders find us.",
   "",
   "Leave a Google review: https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY",
-  "Book your next ride: https://www.nycluxride.com/book",
   "",
   "Call +1 (646) 775-0556 or message us on WhatsApp. We answer calls and messages 24 hours a day, every day.",
   "",
@@ -294,7 +293,7 @@ await test("with the switch off nothing new happens: unset, off, ON, true, 1 and
   }
 });
 
-await test("with the switch on, a rider's first finished ride gets one review email the day after, with the exact text, the Google review link and one Book your next ride link", async () => {
+await test("with the switch on, a rider's first finished ride gets one review email the day after, with the exact text, the Google review link and no booking link", async () => {
   setEnv(liveEnv());
   const ride = paid(ARRIVED);
   assert.equal((await run()).status, 200);
@@ -310,13 +309,16 @@ await test("with the switch on, a rider's first finished ride gets one review em
   assert.equal(document.querySelector("h1").textContent, "Thank you for choosing NYC LUX RIDE");
   assert.deepEqual([...document.querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]), [
     ["Leave a Google review", REVIEW_URL],
-    ["Book your next ride", BOOK_URL],
     ["+1 (646) 775-0556", "tel:+16467750556"],
     ["WhatsApp", "https://wa.me/16467750556"],
     ["+1 (646) 775-0556", "tel:+16467750556"],
     ["www.nycluxride.com", "https://www.nycluxride.com"],
   ]);
   assert.equal(REVIEW_URL, "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY");
+  assert.equal(BOOK_URL, "https://www.nycluxride.com/book");
+  assert.ok(!mail.html.includes(BOOK_URL) && !mail.text.includes(BOOK_URL), "no booking link");
+  assert.doesNotMatch(`${mail.headers.get("subject")}\n${mail.text}`, /\bbook/i, "no booking words");
+  assert.deepEqual(Object.keys(LATER.review), ["subject", "preheader", "heading", "lead", "ask", "leave"]);
   assert.equal(document.querySelectorAll("img, script, form, iframe, style").length, 0);
   assert.doesNotMatch(`${mail.headers.get("subject")}\n${mail.text}`, /[—–;]/, "no dash or semicolon");
   assert.doesNotMatch(mail.text, /\b(star|stars|5|five|reward|discount|coupon|gift)\b/i, "no reward and no asking for stars or words");

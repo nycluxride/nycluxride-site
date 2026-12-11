@@ -4227,6 +4227,8 @@ function tellSheet(b, drivers, warns = []) {
   });
 }
 
+const tellLater = (told) => setTimeout(() => toast(told.warns.join(" ") || told.message, { warn: told.warns.length > 0 }), 350);
+
 function tellRows(b, leg) {
   const shown = b.legs.map((x) => x.leg);
   const still = (x) => x.off || legsOf(x).every((n) => b.legs.some((y) => y.leg === n && y.driver === x.driver));
@@ -4281,13 +4283,11 @@ function editReview(b, check, fields, returnTo) {
       const message = saved.check ? "Saved. If the price changes, the owner will check it." : saved.record ? "Record fixed" : "Ride changed";
       draftWrite(b.id, 0, null);
       tellKeep(b.id, saved.edit_version, saved.drivers || []);
-      const home = `#/booking/${b.id}`;
-      go(home);
-      setTimeout(() => {
-        const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
-        if (saved.drivers && saved.drivers.length && location.hash === home) tellSheet({ ...b, edit_version: saved.edit_version }, saved.drivers, warns);
-        else toast(warns.join(" ") || message, { warn: warns.length > 0 });
-      }, 350);
+      const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
+      const told = { id: b.id, b: { ...b, edit_version: saved.edit_version }, drivers: saved.drivers || [], warns, message };
+      session.tell = told.drivers.length ? told : null;
+      go(`#/booking/${b.id}`);
+      if (!session.tell) tellLater(told);
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       await release();
@@ -4580,9 +4580,12 @@ async function bookingView(ctx, { id }) {
     refresh({ silent: true });
   };
   fill(main, ...detailBody(b, drivers, refresh));
+  const told = session.tell && session.tell.id === id ? session.tell : null;
+  if (told) session.tell = null;
   await commit(ctx, () => {
     document.title = `Trip ${b.ref} | NYC LUX RIDE Dispatch`;
     watchLive(main);
+    if (told && ctx.mine === renderToken) tellSheet(told.b, told.drivers, told.warns);
   });
   session.refresh = tick;
   poll = setInterval(tick, 30000);
@@ -5081,7 +5084,10 @@ const EACH = ["extra.seat", "extra.stop"];
 function priceValue(row, value) {
   if (row.group === "hour") return value === null ? `Automatic, ${shortMoney(row.rate)} an hour` : `${shortMoney(value)} an hour`;
   if (value === null && row.group === "air") return `By distance, about ${shortMoney(row.figure)} from Times Square`;
+  if (value === null && row.group === "boro") return row.follows_set ? `Same as New York City, ${shortMoney(row.figure)}` : `By distance, about ${shortMoney(row.figure)} from ${row.place}`;
+  if (value === null && row.group === "low") return `Automatic, ${money(row.figure)}, moves with the price above`;
   if (value === null) return `Automatic, ${shortMoney(row.figure)} from Times Square`;
+  if (row.group === "wait") return `${money(value)} a minute`;
   if (row.unit === "hours") return plural(value, "hour");
   if (row.unit === "switch") return value === 1 ? "On" : "Off";
   if (row.unit === "factor") return `${percentText(value)}% more`;
@@ -5104,7 +5110,7 @@ function guardText(row, value) {
 
 function termsOf(row, title) {
   const tags = row.key.split(/[.-]/);
-  return [...new Set([row.name, row.label, row.card, row.airport_name, title, ...tags, ...tags.map((tag) => PRICE_WORDS[tag] || "")].flatMap(findWords))];
+  return [...new Set([row.name, row.label, row.card, row.airport_name, row.zone_name, row.place, title, ...tags, ...tags.map((tag) => PRICE_WORDS[tag] || "")].flatMap(findWords))];
 }
 
 const findsRow = (terms, typed) => typed.every((word) => terms.some((term) => term.startsWith(word)));
@@ -5125,8 +5131,8 @@ function rangeText(row) {
 }
 
 const ALL_IN = "Tolls, airport fees and the service fee included. ";
-const LEADS = { air: ALL_IN, nyc: ALL_IN, pair: ALL_IN, route: ALL_IN, trip: ALL_IN, long: "Before the service fee and tolls. ", hour: "Before the service fee. " };
-const FIELD_LABELS = { long: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars" };
+const LEADS = { air: ALL_IN, nyc: ALL_IN, boro: ALL_IN, pair: ALL_IN, route: ALL_IN, trip: ALL_IN, long: "Before the service fee and tolls. ", low: "Before the service fee and tolls. ", hour: "Before the service fee. ", wait: "Shown on the rates page and at checkout. Nothing is charged online. " };
+const FIELD_LABELS = { long: "Fare in dollars", low: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars", wait: "Price per minute in dollars" };
 const UNIT_LABELS = { hours: "Hours", factor: "Percent more", fee: "Percent of the fare" };
 const PATTERNS = { hours: /^\d{1,2}$/, factor: /^\d{1,2}(\.\d{1,3})?$/, fee: /^\d{1,2}(\.\d{1,2})?$/ };
 
@@ -5176,8 +5182,14 @@ function lastChanged(row, history) {
   const item = history.find((entry) => entry.changes.some((change) => change.key === row.key));
   if (!item) return "";
   const change = item.changes.find((one) => one.key === row.key);
-  const text = (value) => (value === null ? (row.group === "air" ? "no fixed price" : "Automatic") : priceValue(row, value));
+  const text = (value) => (value === null ? (row.group === "air" || row.group === "boro" ? "no fixed price" : "Automatic") : priceValue(row, value));
   return `Last changed ${PRICE_DAY.format(new Date(item.at))}, from ${text(change.old)} to ${text(change.new)}.`;
+}
+
+function autoLabel(row) {
+  if (row.group === "boro" && row.follows_set) return `No borough price, same as New York City (${shortMoney(row.auto)})`;
+  if (row.group === "air" || row.group === "boro") return `No fixed price, by distance (about ${shortMoney(row.auto)})`;
+  return "Use automatic price";
 }
 
 function priceSheet(row, current, onDone, history = []) {
@@ -5249,7 +5261,7 @@ function priceSheet(row, current, onDone, history = []) {
   h("p", { class: "muted", "data-key": "price-now" }, `Now: ${priceValue(row, current)}.`),
   last ? h("p", { class: "small muted", "data-key": "price-last" }, last) : null,
   careful,
-  auto ? h("label", { class: "check" }, auto, row.group === "air" ? `No fixed price, by distance (about ${shortMoney(row.figure)})` : "Use automatic price") : null,
+  auto ? h("label", { class: "check" }, auto, autoLabel(row)) : null,
   h("div", { class: "field" }, h("label", { class: "field__label", for: "p-value" }, UNIT_LABELS[row.unit] || FIELD_LABELS[row.group] || "Price in dollars"), input, hint),
   share,
   later,
@@ -5364,7 +5376,10 @@ async function pricesView(ctx, { query }) {
   const opened = openRead();
   const linked = data.rows.find((row) => row.key === query.get("key")) || null;
   if (linked) opened.add(linked.section);
-  const airRows = data.rows.filter((row) => row.section === "airport" && row.airport);
+  const airRows = data.rows.filter((row) => row.section === "airport" && row.airport && row.group !== "boro");
+  const boroRows = data.rows.filter((row) => row.group === "boro");
+  const boroOf = (row) => (row.group === "air" ? boroRows.filter((one) => one.cls === row.cls && one.airport === row.airport) : []);
+  const boroOpen = new Set(linked && linked.group === "boro" ? [`${linked.cls}.${linked.airport}`] : []);
   const airports = [...new Map(airRows.map((row) => [row.airport, row.airport_name])).entries()];
   const cars = CAR_ORDER.filter((car) => airRows.some((row) => carOf(row) === car));
   let airView = storeGet(AIR_VIEW_KEY) === "car" ? "car" : "airport";
@@ -5516,7 +5531,7 @@ async function pricesView(ctx, { query }) {
     const picked = airView === "airport" ? airAt : carAt;
     const shown = choices.some(([id]) => id === picked) ? picked : (choices[0] || [""])[0];
     const chips = h("div", { class: "pills price-chips", role: "group", "aria-label": airView === "airport" ? "Airports" : "Cars" }, choices.map(([id, name, rows]) => {
-      const n = movedIn(rows);
+      const n = movedIn([...rows, ...rows.flatMap(boroOf)]);
       return h("button", {
         type: "button", "aria-pressed": String(id === shown), "data-focus": `air-chip-${id}`, "data-key": `air-chip-${id}`,
         onclick: () => {
@@ -5526,10 +5541,26 @@ async function pricesView(ctx, { query }) {
         },
       }, name, n ? h("span", { class: "chip chip--assigned price-chips__n" }, h("span", { "aria-hidden": "true" }, String(n)), h("span", { class: "sr-only" }, `, ${n} changed`)) : null);
     }));
+    const others = (row) => {
+      const rows = boroOf(row);
+      if (!rows.length) return null;
+      const id = `${row.cls}.${row.airport}`;
+      const set = rows.filter((one) => staged[one.key] !== null).length;
+      const moved = movedIn(rows);
+      const open = boroOpen.has(id) || moved > 0;
+      const state = set ? `${set} set` : rows[0].follows_set ? "All at the New York City price" : "All by distance";
+      return h("div", { class: "price-boro", "data-key": `boro-${id}` },
+        h("button", { class: "fold price-boro__fold", type: "button", "aria-expanded": String(open), "aria-controls": `boro-${id}`, "data-focus": `boro-${id}`, onclick: () => {
+          if (open && !moved) boroOpen.delete(id);
+          else boroOpen.add(id);
+          redraw(`boro-${id}`);
+        } }, h("span", { class: "price-boro__label" }, h("span", {}, "Other boroughs"), h("span", { class: "small muted" }, state)), icon("chevron")),
+        h("div", { class: "price-boro__body", id: `boro-${id}`, hidden: !open }, rows.map((one) => priceRow(one))));
+    };
     const cardOf = ([id, name, rows]) => {
       const title = airView === "car" ? nameOf(rows[0]) : name;
       const sorted = airView === "car" ? rows : byCar(rows);
-      const parts = airView === "car" ? rows.map((row) => priceRow(row, { name: row.airport_name, where: placeOf(row) })) : sorted.flatMap((row, i) => [i === 0 || placeOf(sorted[i - 1]) !== placeOf(row) ? h("p", { class: "price-card__sub" }, placeOf(row)) : null, priceRow(row)]);
+      const parts = airView === "car" ? rows.flatMap((row) => [priceRow(row, { name: row.airport_name, where: placeOf(row) }), others(row)]) : sorted.flatMap((row, i) => [i === 0 || placeOf(sorted[i - 1]) !== placeOf(row) ? h("p", { class: "price-card__sub" }, placeOf(row)) : null, priceRow(row), others(row)]);
       const missing = airView === "airport" && rows.some((row) => row.group === "nyc") && !rows.some((row) => /^sprinter/.test(row.rate || "")) ? `Sprinters to and from ${name} are priced by distance.` : "";
       return h("section", { class: "card price-card", "aria-label": title, "data-key": `air-card-${id}`, hidden: id !== shown }, h("h3", { class: "price-card__title" }, title), parts, missing ? h("p", { class: "price-card__note" }, missing) : null);
     };
@@ -6349,6 +6380,10 @@ async function render({ focus = false } = {}) {
   const mine = ++renderToken;
   stopPolling();
   closeSheets();
+  if (session.tell && location.hash !== `#/booking/${session.tell.id}`) {
+    tellLater(session.tell);
+    session.tell = null;
+  }
   if (routeWait) routeWait();
   routeWait = null;
   if (!session.me) return signinView();

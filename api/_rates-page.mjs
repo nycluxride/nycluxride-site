@@ -41,7 +41,7 @@ export async function rateModel(table, date = pricingDay()) {
   const hour = Object.fromEntries(Object.entries(figures.hour).map(([key, figure]) => [key, { ...figure, rate: hourRate(figure) }]));
   const hours = withTables(table, () => ({ car: minHoursOf("sedan"), sprinter: minHoursOf(SPRINTERS[0]) }));
   const pairs = Object.fromEntries(RATE_KEYS.map((key) => [key, examples[PAIR][key].total]));
-  return { ...figures, hour, flat, lowest, hours, pairs, routes: table.ROUTE_CAPS[ROUTE].totals, extras: table.EXTRAS, fee: table.FEE_PERCENT };
+  return { ...figures, hour, flat, lowest, hours, pairs, routes: table.ROUTE_CAPS[ROUTE].totals, extras: table.EXTRAS, fee: table.FEE_PERCENT, wait: table.WAIT };
 }
 
 const TIP_TAIL = ` A tip is optional and ${TIP_SHARE.field}.`;
@@ -295,6 +295,10 @@ function liveText(source, model) {
   html = every(html, /with a name sign, \$[\d.]+, or \$[\d.]+ in a Sprinter/, `with a name sign, ${money(extras.meet)}, or ${money(extras["meet-sprinter"])} in a Sprinter`);
   html = every(html, /booster seats<\/a>, \$[\d.]+ per seat/, `booster seats</a>, ${money(extras.seat)} per seat`);
   html = every(html, /\$[\d.]+ per small dog and \$[\d.]+ per large dog/, `${money(extras["dog-small"])} per small dog and ${money(extras["dog-large"])} per large dog`);
+  for (const [cls, cents] of Object.entries(model.wait)) html = once(html, new RegExp(`(<tr id="waiting-${cls}"><th scope="row">[^\\n]*?</th><td class="num">)\\$[\\d,.]+(</td></tr>)`), (_, a, b) => `${a}${money2(cents)}${b}`);
+  const waits = Object.values(model.wait);
+  const [least, most] = [Math.min(...waits), Math.max(...waits)];
+  html = once(html, /(<a href="#waiting">)\$[\d,.]+(?: to \$[\d,.]+)? a minute after the free waiting/, (_, a) => `${a}${least === most ? money2(least) : `${money2(least)} to ${money2(most)}`} a minute after the free waiting`);
   html = every(html, /Hourly minimums start at \d+ hours/, `Hourly minimums start at ${car} hours`);
   html = every(html, /by the hour, with a <span class="nowrap">\d+-hour<\/span> minimum\. Sprinters have a <span class="nowrap">\d+-hour<\/span> minimum/, `by the hour, with a <span class="nowrap">${car}-hour</span> minimum. Sprinters have a <span class="nowrap">${sprinter}-hour</span> minimum`);
   html = every(html, /the cost of the <span class="nowrap">\d+-hour<\/span> minimum/, `the cost of the <span class="nowrap">${car}-hour</span> minimum`);

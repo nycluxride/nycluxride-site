@@ -824,7 +824,7 @@ const cardFare = (rate, tenths, minutes) => rate.base + Math.round((tenths * rat
 
 export const billedMinutes = (tenths, minutes) => Math.min(minutes, Math.floor((TIME_CAP_PER_MILE * tenths) / 10 + TIME_CAP_BASE));
 
-export function distanceFare(key, tenths, driven) {
+export function distanceParts(key, tenths, driven) {
   const book = tables();
   const minutes = billedMinutes(tenths, driven);
   const short = (at) => cardFare(book.DISTANCE_RATES[key], at, minutes);
@@ -835,9 +835,20 @@ export function distanceFare(key, tenths, driven) {
   for (let at = from + 1; at <= Math.min(tenths, to - 1); at++) fare = Math.max(fare, blend(at));
   if (tenths >= to) fare = Math.max(fare, long(tenths));
   const scale = has(book.DISTANCE_SCALE, key) ? book.DISTANCE_SCALE[key] : null;
-  const found = Math.max(book.DISTANCE_RATES[key].minimum, fare);
-  return scale ? Math.round((found * scale[0]) / scale[1]) : found;
+  const scaled = (cents) => (scale ? Math.round((cents * scale[0]) / scale[1]) : cents);
+  const low = has(book.LOW_FARES, key) ? book.LOW_FARES[key] : null;
+  if (low !== null) return { fare: Math.max(scaled(fare), low), floor: low > scaled(fare) ? "low" : "" };
+  const minimum = book.DISTANCE_RATES[key].minimum;
+  return { fare: scaled(Math.max(minimum, fare)), floor: minimum > fare ? "minimum" : "" };
 }
+
+export const distanceFare = (key, tenths, driven) => distanceParts(key, tenths, driven).fare;
+export const lowestFare = (key) => (has(tables().LOW_FARES, key) ? tables().LOW_FARES[key] : null);
+export const automaticLowest = (key) => {
+  const scale = has(tables().DISTANCE_SCALE, key) ? tables().DISTANCE_SCALE[key] : null;
+  const minimum = tables().DISTANCE_RATES[key].minimum;
+  return scale ? Math.round((minimum * scale[0]) / scale[1]) : minimum;
+};
 
 export function priceDistance(key, ride, ...airports) {
   return priceRide(key, ride, airports);
@@ -973,7 +984,16 @@ export function fixPrice(price, total) {
 }
 const flatLeg = (item) => !item.stops && !item.feeStops && !(item.via || []).length && flatPair(item.from, item.to);
 export const keepFlat = (key, item, keep = tables().FLAT_KEEP) => flatLeg(item) && has(tables().AIRPORT_TOTALS[key], item.airport) && (!allIn(key) || (has(keep, key) && has(keep[key], item.airport) && keep[key][item.airport].includes(item.from === item.airport ? item.to : item.from)));
-const ownFlat = (key, item, owned = tables().OWNER_FLATS) => (has(owned, key) && has(owned[key], item.airport) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? owned[key][item.airport] : null);
+const cityZone = (item) => (item.from === item.airport ? item.to : item.from);
+const zoneFlat = (key, item, zones = tables().ZONE_FLATS) => {
+  const zone = cityZone(item);
+  return has(zones, key) && has(zones[key], item.airport) && has(zones[key][item.airport], zone) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? zones[key][item.airport][zone] : null;
+};
+const ownFlat = (key, item, owned = tables().OWNER_FLATS) => {
+  const zone = zoneFlat(key, item);
+  if (zone !== null) return zone;
+  return has(owned, key) && has(owned[key], item.airport) && (OWNER_PLACES[item.airport] || []).includes(cityZone(item)) && keepFlat(key, { from: item.from, to: item.to, airport: item.airport }) ? owned[key][item.airport] : null;
+};
 const flatTotal = (key, item) => (ownFlat(key, item) === null ? tables().AIRPORT_TOTALS[key][item.airport] : ownFlat(key, item));
 const ZIP_STATES = [[/^0[78]/, "NJ"], [/^06/, "CT"], [/^(?:1[0-4]|005)/, "NY"]];
 
@@ -1007,7 +1027,7 @@ export function allInTotal(key, tenths, states, factor = 1, raise = 0) {
   const near = home ? Math.min(at, tier) - included : 0;
   const far = home ? Math.max(at - tier, 0) : at - included;
   const base = rate.start + Math.round((rate.near * near + rate.far * far) / 10);
-  const total = (scale ? Math.round((base * scale[0]) / scale[1]) : base) + raise + (states.includes("NY") && states.includes("NJ") ? NY_NJ_CENTS : 0);
+  const total = (scale ? Math.round((base * scale[0]) / scale[1]) : base) + raise + (states.includes("NY") && states.includes("NJ") ? book.NY_NJ : 0);
   return Math.round((total * Math.round(factor * 100000)) / 100000);
 }
 
@@ -1033,14 +1053,18 @@ function allInBasis(trip, item, key, factor, cap, fixed) {
   const north = northCap(trip, item, key);
   const routed = (ride) => allInTotal(key, pricedTenths(ride), legStates(trip, item), factor, peak ? PEAK_RAISE_CENTS : 0);
   const own = ownFlat(key, item);
+  const zoned = zoneFlat(key, item) !== null;
+  const mine = zoned ? { basis: "borough-airport", key: `boro.${key}.${item.airport}.${cityZone(item)}` } : { basis: "own-airport", key: `air.${key}.${item.airport}` };
   const flatten = !item.ride || item.flat || keepFlat(key, item);
   let found;
   if (flatten) {
     const ride = item.ride || item.keptRide || item.driven;
-    const flat = priceLeg(key, item.airport, peak && !ride, flatTotal(key, item)).total;
+    const base = flatTotal(key, item);
+    const flat = priceLeg(key, item.airport, peak && !ride, base).total;
     const driven = peak && ride ? routed(ride) : 0;
     const kept = own !== null || keepFlat(key, { from: item.from, to: item.to, airport: item.airport });
-    found = driven > flat ? { basis: "distance", key: `trip.${key}`, total: driven } : { basis: kept ? "own-airport" : "no-route", key: kept ? `air.${key}.${item.airport}` : null, total: flat };
+    const raised = kept && flat > base ? { basis: "north", key: null, total: flat, north_total: flat + PEAK_LESS_CENTS, held: { basis: mine.basis, key: null, total: base } } : null;
+    found = driven > flat ? { basis: "distance", key: `trip.${key}`, total: driven } : raised || (kept ? { ...mine, total: flat } : { basis: "no-route", key: null, total: flat });
   } else {
     const tn = routed(item.ride);
     const owner = (value) => (peak ? Math.max(value, tn) : value);
@@ -1048,11 +1072,11 @@ function allInBasis(trip, item, key, factor, cap, fixed) {
     else if (cap !== null && owner(cap) < tn) found = { basis: "route", key: `route.${routeOf(trip, item, key)}.${key}`, total: owner(cap) };
     else found = { basis: "distance", key: `trip.${key}`, total: tn };
   }
-  if (north !== null && north < found.total) found = { basis: "north", key: peak ? null : "rule.north-less", total: north, north_total: north + (peak ? PEAK_LESS_CENTS : tables().NORTH.less), held: found };
-  if (flatten && own !== null && own > found.total) found = { basis: "own-airport", key: `air.${key}.${item.airport}`, total: own };
+  if (north !== null && north < found.total) found = { basis: "north", key: peak ? null : "rule.north-less", total: north, north_total: north + (peak ? PEAK_LESS_CENTS : tables().NORTH.less), held: found.basis === "north" ? found.held : found };
+  if (flatten && own !== null && own > found.total) found = { ...mine, total: own };
   const states = legStates(trip, item);
   const nynj = found.basis === "distance" && states.includes("NY") && states.includes("NJ");
-  return { ...found, ...(nynj && { nynj: NY_NJ_CENTS }) };
+  return { ...found, ...(nynj && { nynj: tables().NY_NJ }) };
 }
 
 function rateBasis(trip, item, key, factor, cap, fixed) {
@@ -1067,7 +1091,10 @@ function rateBasis(trip, item, key, factor, cap, fixed) {
   if (capped.total < floored.total) return { basis: "route", key: `route.${routeOf(trip, item, key)}.${key}`, total: capped.total };
   const fares = book.AIRPORT_FARES[key];
   const airport = floored.total > ride.total ? [item.from, item.to].find((zone) => (book.AIRPORT_TOTALS[key] || {})[zone] === floor) : ride.fare > priceRide(key, item.ride, [], factor).fare ? zones.find((zone) => FLOOR_AIRPORTS.includes(zone) && has(fares, zone) && fares[zone] === ride.fare) : "";
-  return airport ? { basis: "airport-floor", key: `nyc.${key}.${airport}`, total: floored.total } : { basis: "distance", key: `long.${key}`, total: floored.total, fixed: false };
+  if (airport) return { basis: "airport-floor", key: `nyc.${key}.${airport}`, total: floored.total };
+  const least = distanceParts(key, item.ride.tenths, item.ride.minutes).floor;
+  if (least) return { basis: "lowest-fare", key: least === "low" ? `low.${key}` : `long.${key}`, total: floored.total, fixed: false, ...(least === "minimum" && { lowest: true }) };
+  return { basis: "distance", key: `long.${key}`, total: floored.total, fixed: false };
 }
 
 function basisOf(trip, item, key, factor) {
@@ -1078,16 +1105,20 @@ function basisOf(trip, item, key, factor) {
   const found = shown.total === total ? shown : { basis: "other", key: null, total };
   const plain = { from: item.from, to: item.to, airport: item.airport };
   const how = [
-    ...(found.basis === "distance" && factor !== 1 ? [{ kind: "hamptons", key: allIn(key) ? "rule.hamptons" : "rule.hamptons-long" }] : []),
-    ...(found.nynj ? [{ kind: "nynj", key: null, cents: found.nynj }] : []),
+    ...(["distance", "lowest-fare"].includes(found.basis) && factor !== 1 ? [{ kind: "hamptons", key: allIn(key) ? "rule.hamptons" : "rule.hamptons-long" }] : []),
+    ...(found.nynj ? [{ kind: "nynj", key: "rule.nynj", cents: found.nynj }] : []),
     ...(item.feeStops ? [{ kind: "stops", key: "extra.stop", count: item.feeStops }] : []),
   ];
   const manhattan = allIn(key) && AIRPORT_PLACES.includes(item.airport) && [item.from, item.to].some((zone) => OWNER_PLACES[item.airport].includes(zone)) && found.basis !== "own-airport" && ownFlat(key, plain) === null && !keepFlat(key, plain);
+  const zone = cityZone(plain);
+  const borough = allIn(key) && AIRPORT_PLACES.includes(item.airport) && BOROUGHS.includes(zone) && !OWNER_PLACES[item.airport].includes(zone) && !["own-airport", "borough-airport"].includes(found.basis) && zoneFlat(key, plain) === null;
   const offers = [
     ...(manhattan ? [{ kind: "manhattan", key: `air.${key}.${item.airport}`, airport: item.airport }] : []),
+    ...(borough ? [{ kind: "borough", key: `boro.${key}.${item.airport}.${zone}`, airport: item.airport, zone }] : []),
+    ...(found.lowest ? [{ kind: "lowest", key: `low.${key}` }] : []),
     ...([item.from, item.to].includes("airport-other") ? [{ kind: "other-airport", key: allIn(key) ? `trip.${key}` : `long.${key}` }] : []),
   ];
-  const { nynj, ...basis } = found;
+  const { nynj, lowest, ...basis } = found;
   return { rate: key, cls: trip.class, back: Boolean(item.back), airport: item.airport, fixed: true, ...basis, how, offers };
 }
 

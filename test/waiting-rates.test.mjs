@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+
+const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
+const BASE = "http://127.0.0.1:54396";
+const SUPABASE = { SUPABASE_URL: BASE, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_waitingWaitingWaiting01", SUPABASE_SECRET_KEY: "sb_secret_testwaitingWaitingWaiting01" };
+Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: KEY, BOOKING_REF_SECRET: "waiting-ref-secret-0123456789abcdef", PLACE_TICKET_SECRET: "waiting-ticket-secret-0123456789abcdef", ...SUPABASE });
+delete process.env.PRICES_LIVE;
+delete process.env.DISCOUNT_CODES;
+
+const REL3 = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
+const db = { version: 0, book: null };
+const sent = [];
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (u === `${BASE}/rest/v1/rpc/price_book`) return Response.json({ version: db.version, book: db.book });
+  if (u.startsWith("https://api.stripe.com/v1/checkout/sessions")) {
+    sent.push(new URLSearchParams(init.body));
+    return new Response(JSON.stringify({ id: "cs_test_w1A2b3C4d5E6f7G8h9I0", object: "checkout.session", url: "https://checkout.stripe.com/c/pay/cs_test_w1A2b3C4d5E6f7G8h9I0", amount_total: 1 }), { status: 200 });
+  }
+  throw new Error(`no network in this test: ${u}`);
+};
+const quiet = console.error;
+console.error = (...args) => {
+  if (!/^(route-tolls|prices-)/.test(String(args[0]))) quiet(...args);
+};
+
+const R = await import("../api/_rates.mjs");
+const P = await import("../api/_prices.mjs");
+const { FACTORY, withTables, tables } = await import("../api/_book.mjs");
+const { waitPrice, POLICY } = await import("../api/_copy.mjs");
+const { renderRates } = await import("../api/_rates-page.mjs");
+const { TEMPLATE } = await import("../api/_rates-template.mjs");
+const BOOK = await import("../api/book.mjs");
+const LIVE_RATES = await import(`${REL3}/_rates-page.mjs`);
+const LIVE_BOOK = await import(`${REL3}/_book.mjs`);
+
+let failures = 0;
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`  ok   ${name}`);
+  } catch (err) {
+    failures++;
+    quiet(`  FAIL ${name}\n       ${String(err.message).split("\n").slice(0, 14).join("\n       ")}`);
+  }
+}
+
+const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 9 * 86400000));
+const MAN = "1535 Broadway, New York, NY 10036";
+const book = (changes) => P.tablesOf({ ...P.FACTORY_BOOK, ...changes });
+const rows = (html) => {
+  const { document } = new JSDOM(html).window;
+  return {
+    cells: Object.fromEntries([...document.querySelectorAll("#waiting-rates tbody tr")].map((tr) => [tr.id.replace("waiting-", ""), tr.querySelector("td").textContent])),
+    line: document.querySelector('a[href="#waiting"]').textContent,
+  };
+};
+let n = 0;
+async function pay(fields) {
+  n += 1;
+  const body = { trip_type: "one", from_text: MAN, to_text: "350 5th Ave, New York, NY 10118", date: DATE, time: "10:00", passengers: "2", name: "Pat Rider", email: "pat.rider@example.com", phone: "2125550123", tip: "0", ...fields, action: "pay", nonce: `nonce-waiting-${String(n).padStart(12, "0")}` };
+  const before = sent.length;
+  const res = await BOOK.POST(new Request("http://127.0.0.1:4173/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "http://127.0.0.1:4173", "x-real-ip": `10.7.0.${n % 250}` }, body: JSON.stringify(body) }));
+  await res.json();
+  assert.ok(sent.length > before, "a payment reached Stripe");
+  return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
+}
+
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders, and every waiting row and the range line show today's rates", async () => {
+  const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
+  assert.equal(now, await LIVE_RATES.renderRates(TEMPLATE, LIVE_BOOK.FACTORY));
+  assert.equal(now, await renderRates(TEMPLATE, FACTORY));
+  assert.deepEqual(rows(now), { cells: { suv: "$1.50", premium: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $4.00 a minute after the free waiting, by vehicle class" });
+});
+
+await test("with wait.suv at $1.75 the rates page row waiting-suv shows $1.75, the other rows stay, and the range line follows the lowest and highest rates", async () => {
+  assert.deepEqual(rows(await renderRates(TEMPLATE, book({ "wait.suv": 175 }))).cells, { suv: "$1.75", premium: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" });
+  assert.equal(rows(await renderRates(TEMPLATE, book({ "wait.sedan": 90, "wait.electric": 95, "wait.sprinter": 525 }))).line, "$0.90 to $5.25 a minute after the free waiting, by vehicle class");
+  const same = Object.fromEntries(P.WAIT_KEYS.map((key) => [key, 200]));
+  assert.equal(rows(await renderRates(TEMPLATE, book(same))).line, "$2.00 a minute after the free waiting, by vehicle class");
+  const other = await renderRates(TEMPLATE, book({ "wait.suv": 175 }));
+  const base = await renderRates(TEMPLATE, FACTORY);
+  assert.equal(other.replace('<td class="num">$1.75</td>', '<td class="num">$1.50</td>'), base);
+});
+
+await test("waitPrice reads the price book: today's rates outside a request, the book's rate inside one, and the Stripe fare description says Extra waiting is $1.75 a minute", async () => {
+  assert.deepEqual(Object.fromEntries(Object.keys(R.WAIT_CENTS_PER_MINUTE).map((cls) => [cls, waitPrice(cls)])), { sedan: "$1.20", electric: "$1.20", suv: "$1.50", premium: "$1.80", first: "$2.80", sprinter: "$4.00" });
+  assert.equal(withTables(book({ "wait.suv": 175 }), () => waitPrice("suv")), "$1.75");
+  assert.equal(Object.hasOwn(POLICY, "waitPrices"), false);
+  process.env.PRICES_LIVE = "on";
+  try {
+    Object.assign(db, { version: 7, book: { ...P.FACTORY_BOOK, "wait.suv": 175 } });
+    assert.match(await pay({ class: "suv" }), /Extra waiting is \$1\.75 a minute\./);
+    assert.match(await pay({ class: "sedan" }), /Extra waiting is \$1\.20 a minute\./);
+    Object.assign(db, { version: 8, book: { ...P.FACTORY_BOOK, "wait.sprinter": 450 } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    P.dropBook();
+    assert.match(await pay({ class: "sprinter", sprinter: "sprinter-executive" }), /Extra waiting is \$4\.50 a minute\./);
+    assert.doesNotMatch(await pay({ trip_type: "hour", hours: "3", class: "suv", to_text: "" }), /Extra waiting/);
+  } finally {
+    delete process.env.PRICES_LIVE;
+    Object.assign(db, { version: 0, book: null });
+  }
+  assert.equal(tables(), FACTORY);
+});
+
+await test("the six waiting keys are $0.50 to $10.00 a minute, start at today's rates, are not page keys, and sit in Extras on their own card", () => {
+  assert.deepEqual(P.WAIT_KEYS, ["wait.sedan", "wait.electric", "wait.suv", "wait.premium", "wait.first", "wait.sprinter"]);
+  for (const key of P.WAIT_KEYS) {
+    const spec = P.keySpec(key);
+    assert.deepEqual([spec.min, spec.max, spec.nullable, spec.section, spec.unit, Boolean(spec.pages), P.FACTORY_BOOK[key]], [50, 1000, false, "extras", "money", false, R.WAIT_CENTS_PER_MINUTE[spec.cls]], key);
+    assert.deepEqual(P.checkBook({ ...P.FACTORY_BOOK, [key]: 1001 }).map((p) => p.code), ["bounds"], key);
+    assert.deepEqual(P.checkBook({ ...P.FACTORY_BOOK, [key]: null }).map((p) => p.code), ["type"], key);
+  }
+  assert.deepEqual(P.tablesOf(P.FACTORY_BOOK).WAIT, R.WAIT_CENTS_PER_MINUTE);
+  assert.equal(P.valueText(175, "wait.suv"), "$1.75 a minute");
+  assert.equal(P.keyLabel("wait.sprinter"), "Sprinters, extra waiting");
+  assert.equal(P.changeLine({ key: "wait.suv", old: 150, new: 175 }), "Business SUV, extra waiting, $1.50 a minute to $1.75 a minute.");
+  assert.equal(P.boundsText(P.keySpec("wait.suv")), "Use a price between $0.50 and $10.");
+});
+
+console.error = quiet;
+if (failures) {
+  console.error(`\n${failures} test(s) failed`);
+  process.exit(1);
+}
+console.log("\nAll waiting rate tests passed");
+process.exit(0);

@@ -9,6 +9,7 @@ delete process.env.PRICES_LIVE;
 delete process.env.DISCOUNT_CODES;
 
 const PROD = "/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api";
+const REL3 = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
 const realNow = Date.now;
 let shift = 0;
 Date.now = () => realNow() + shift;
@@ -35,6 +36,10 @@ const OLD = await import(`${PROD}/book.mjs`);
 const OLD_T = await import(`${PROD}/_trip.mjs`);
 const OLD_P = await import(`${PROD}/_prices.mjs`);
 const OLD_B = await import(`${PROD}/_book.mjs`);
+const LIVE_B = await import(`${REL3}/book.mjs`);
+const LIVE_T = await import(`${REL3}/_trip.mjs`);
+const LIVE_P = await import(`${REL3}/_prices.mjs`);
+const LIVE_BK = await import(`${REL3}/_book.mjs`);
 const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
@@ -65,6 +70,7 @@ async function ask(M, fields, action) {
   const answer = await res.json();
   return { answer, call: sent.length > before ? sent[before] : null };
 }
+const described = (call) => (call ? [...call.form].filter(([k]) => /description/.test(k)).map(([k, v]) => `${k}=${v.replace(/\b[1-9]\d{7}\b/g, "REF")}`) : null);
 const params = (call) => (call ? [...call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`) : null);
 const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: answer.price || null, extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
 
@@ -98,7 +104,7 @@ const STATES = {
   "the factory book": () => Object.assign(db, { version: 0, book: null }),
   "today's 52 keys at their factory values": () => Object.assign(db, { version: 1, book: TODAY(P.FACTORY_BOOK) }),
   "today's 57 keys at their factory values": () => Object.assign(db, { version: 2, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.FACTORY_BOOK[key]])) }),
-  "a full 113-key factory book": () => Object.assign(db, { version: 3, book: P.FACTORY_BOOK }),
+  "a full factory book with every key": () => Object.assign(db, { version: 3, book: P.FACTORY_BOOK }),
   "a book shaped like the owner's 35 live versions": () => Object.assign(db, { version: 35, book: TODAY(OWNER.book) }),
   "the owner's book as today's Prices screen saves it, with 57 keys": () => Object.assign(db, { version: 36, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(TODAY(OWNER.book))[key]])) }),
 };
@@ -138,7 +144,7 @@ await test("the engine prices the airport figures, the hourly rates and long tri
   };
   const cases = [["Philadelphia, PA 19103", 95, 115], ["Boston, MA 02116", 215, 270], ["East Hampton, NY 11937", 105, 150], ["Albany, NY 12207", 150, 165], ["10 Elm St, Greenwich, CT 06830", 35, 60]];
   for (const [name, oldTable, newTable] of [["factory", OLD_B.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", OLD_P.tablesOf(OLD_P.fillBook(TODAY(OWNER.book))), P.tablesOf(P.fillBook(TODAY(OWNER.book)))]]) {
-    const four = (figures) => ({ ...figures, ...Object.fromEntries(["air", "nyc"].map((group) => [group, Object.fromEntries(Object.entries(figures[group]).map(([key, row]) => [key, Object.fromEntries(Object.entries(row).filter(([airport]) => airport !== "hpn"))]))])) });
+    const four = ({ low, ...figures }) => ({ ...figures, ...Object.fromEntries(["air", "nyc"].map((group) => [group, Object.fromEntries(Object.entries(figures[group]).map(([key, row]) => [key, Object.fromEntries(Object.entries(row).filter(([airport]) => airport !== "hpn"))]))])) });
     for (const date of DATES) assert.deepEqual(four(await P.timesSquare(newTable, date)), await OLD_P.timesSquare(oldTable, date), `${name} ${date}: every figure but the new Westchester ones`);
     for (const [to, miles, minutes] of cases) {
       const [o, w] = [await trip(OLD_T, to, miles, minutes), await trip(T, to, miles, minutes)];
@@ -147,6 +153,76 @@ await test("the engine prices the airport figures, the hourly rates and long tri
         const before = OLD_B.withTables(oldTable, () => OLD_T.priceTrip({ ...o, class: cls, vehicle }));
         const after = B.withTables(newTable, () => T.priceTrip({ ...w, class: cls, vehicle }));
         assert.deepEqual([after.total, after.lines], [before.total, before.lines], `${name} ${to} ${key}`);
+      }
+    }
+  }
+});
+
+const LIVE_BOOK = JSON.parse(readFileSync(new URL("./fixtures/live-book-113.json", import.meta.url), "utf8")).book;
+const R = await import("../api/_rates.mjs");
+const VEHICLE_ROWS = Object.keys(R.VEHICLES).map((vehicle) => [R.VEHICLES[vehicle].cls, vehicle]);
+const NEW_ROWS = [
+  ...["jfk", "lga", "ewr", "teb", "hpn"].flatMap((ap) => ["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: MAN, to_text: localById(ap).label, to_id: ap, class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-executive" }) }))),
+  ...R.BOROUGH_EXAMPLES.flatMap((example) => ["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: example.from, to_text: localById(example.airport).label, to_id: example.airport, class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-luxury-jet" }) }))),
+  ...["suv", "first", "sprinter"].flatMap((cls) => [
+    { trip_type: "one", from_text: "30-30 Steinway St, Astoria, NY 11103", to_text: localById("lga").label, to_id: "lga", class: cls },
+    { trip_type: "one", from_text: localById("ewr").label, from_id: "ewr", to_text: localById("jfk").label, to_id: "jfk", class: cls },
+    { trip_type: "one", from_text: localById("jfk").label, from_id: "jfk", to_text: "30 Hudson St, Jersey City, NJ 07302", class: cls },
+    { trip_type: "one", from_text: localById("lga").label, from_id: "lga", to_text: "100 Elm St, Westfield, NJ 07090", class: cls },
+    { trip_type: "one", from_text: localById("hpn").label, from_id: "hpn", to_text: "10 Elm St, Greenwich, CT 06830", class: cls },
+    { trip_type: "one", from_text: localById("isp").label, from_id: "isp", to_text: MAN, class: cls },
+    ...["Philadelphia, PA 19103", "Albany, NY 12207", "East Hampton, NY 11937"].map((to) => ({ trip_type: "one", from_text: MAN, to_text: to, class: cls })),
+    { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", to_text: localById("teb").label, to_id: "teb", class: cls },
+    { trip_type: "one", from_text: MAN, stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "200 Park Ave, New York, NY 10166", to_text: localById("jfk").label, to_id: "jfk", class: cls },
+    { trip_type: "one", from_text: MAN, to_text: localById("lga").label, to_id: "lga", class: cls, return: "1", return_time: "18:00" },
+  ].map((row) => ({ ...row, ...(cls === "sprinter" && { sprinter: "sprinter-presidential" }) }))),
+  ...[3, 4, 12].flatMap((hours) => VEHICLE_ROWS.map(([cls, vehicle]) => ({ trip_type: "hour", from_text: MAN, hours: String(hours), class: cls, ...(cls === "suv" && { suv: vehicle }), ...(cls === "sprinter" && { sprinter: vehicle }), tip: "0" }))),
+];
+const LIVE_STATES = {
+  "the factory book": () => Object.assign(db, { version: 0, book: null }),
+  "the 113 key book the live database holds": () => Object.assign(db, { version: 40, book: LIVE_BOOK }),
+  "the 118 key book this release saves today": () => Object.assign(db, { version: 41, book: Object.fromEntries(P.KEY_NAMES.slice(0, 118).map((key) => [key, P.fillBook(LIVE_BOOK)[key]])) }),
+  "the owner's book with every new key at its starting value": () => Object.assign(db, { version: 42, book: P.fillBook(LIVE_BOOK) }),
+};
+
+await test("with every borough price, lowest fare, New York and New Jersey amount and waiting rate at its starting value, every option, price line, extra and Stripe parameter equals the live release for Times Square to every airport, each borough example, Queens to LaGuardia, Newark to JFK, JFK to Jersey City, LaGuardia to Westfield, Westchester to Greenwich, Islip, Philadelphia, Albany, East Hampton, stops, a round trip and every vehicle by the hour", async () => {
+  process.env.PRICES_LIVE = "on";
+  let compared = 0;
+  try {
+    for (const [state, enter] of Object.entries(LIVE_STATES)) {
+      enter();
+      shift += 31000;
+      for (const row of NEW_ROWS.map((r) => onDate(r, DATES[1]))) {
+        const [was, now] = [await ask(LIVE_B, row, "options"), await ask(NEW, row, "options")];
+        assert.deepEqual(priced(now.answer), priced(was.answer), `${state} options ${JSON.stringify(row)}`);
+        const [paidWas, paidNow] = [await ask(LIVE_B, row, "pay"), await ask(NEW, row, "pay")];
+        assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} pay ${JSON.stringify(row)}`);
+        assert.deepEqual(params(paidNow.call), params(paidWas.call), `${state} stripe ${JSON.stringify(row)}`);
+        assert.deepEqual(described(paidNow.call), described(paidWas.call), `${state} description ${JSON.stringify(row)}`);
+        compared += 1;
+      }
+    }
+  } finally {
+    delete process.env.PRICES_LIVE;
+  }
+  assert.equal(compared, Object.keys(LIVE_STATES).length * NEW_ROWS.length);
+});
+
+await test("the Times Square figures and every borough example trip price exactly as the live release under the starting prices and the owner's book", async () => {
+  const placed = async (M, example) => {
+    const made = await M.placeTrip(M.readInput({ trip_type: "one", from_text: example.from, to_text: localById(example.airport).label, to_id: example.airport, date: DATES[1], time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options" }), {});
+    return { ...made, legs: made.legs.map((item) => ({ ...item, reason: "", ride: { tenths: example.miles * 10, minutes: example.minutes, tolls: 0 } })) };
+  };
+  for (const [name, oldTable, newTable] of [["factory", LIVE_BK.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", LIVE_P.tablesOf(LIVE_P.fillBook(LIVE_BOOK)), P.tablesOf(P.fillBook(LIVE_BOOK))]]) {
+    const { low, ...figures } = await P.timesSquare(newTable, DATES[1]);
+    assert.deepEqual(figures, await LIVE_P.timesSquare(oldTable, DATES[1]), `${name} Times Square`);
+    for (const example of R.BOROUGH_EXAMPLES) {
+      const [o, w] = [await placed(LIVE_T, example), await placed(T, example)];
+      for (const key of T.RATE_KEYS) {
+        const [cls, vehicle] = key.startsWith("sprinter") ? ["sprinter", key] : [key, ""];
+        const before = LIVE_BK.withTables(oldTable, () => LIVE_T.priceTrip({ ...o, class: cls, vehicle }));
+        const after = B.withTables(newTable, () => T.priceTrip({ ...w, class: cls, vehicle }));
+        assert.deepEqual([after.total, after.lines], [before.total, before.lines], `${name} ${example.id} ${key}`);
       }
     }
   }

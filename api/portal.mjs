@@ -8,7 +8,7 @@ import { FACTORY, withTables } from "./_book.mjs";
 import {
   KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
-  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState,
+  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
@@ -341,8 +341,7 @@ const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", mon
 const LARGE_CHANGE = 0.25;
 const LONG_SHOWN = [LONG_EXAMPLE, ...LONG_PREVIEWS].map((example) => example.id);
 const TRIP_SHOWN = [...LONG_SHOWN, TRIP_AIRPORT_PREVIEW.id];
-const BOROUGH_TRIPS = { [TRIP_AIRPORT_PREVIEW.id]: { to: TRIP_AIRPORT_PREVIEW.to, zone: "brooklyn" } };
-const BOROUGH_SHOWN = Object.keys(BOROUGH_TRIPS);
+const BOROUGH_NAMES = { brooklyn: "Brooklyn", queens: "Queens", bronx: "The Bronx", "staten-island": "Staten Island" };
 const EXAMPLE_SPRINTER = CLASS_DEFAULT_VEHICLE.sprinter;
 const cents = (value) => `$${(value / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const HELD = { route: "Fixed route", north: "True North is lower, so customers pay this." };
@@ -351,8 +350,15 @@ const TRIPS_HELD = "True North is lower on some of these trips, so customers pay
 async function viewOf(book) {
   const table = tablesOf(book);
   const day = pricingDay();
-  const [figures, examples] = await Promise.all([timesSquare(table, day), exampleFigures(table, day)]);
-  return { ...figures, examples };
+  const [figures, examples, boro] = await Promise.all([timesSquare(table, day), exampleFigures(table, day), boroughFigures(table, day)]);
+  return { ...figures, examples, boro };
+}
+
+const cleared = (book, groups) => ({ ...book, ...Object.fromEntries(KEYS.filter((spec) => groups.includes(spec.group)).map((spec) => [spec.key, null])) });
+async function openFigures(book) {
+  const day = pricingDay();
+  const [figures, boro] = await Promise.all([timesSquare(tablesOf(cleared(book, ["air", "boro"])), day), boroughFigures(tablesOf(cleared(book, ["boro"])), day)]);
+  return { air: figures.air, boro };
 }
 
 const exampleAt = (view, id, key) => (view.examples[id] && view.examples[id][key]) || null;
@@ -360,6 +366,8 @@ const exampleAt = (view, id, key) => (view.examples[id] && view.examples[id][key
 function figureOf(view, spec, book = null) {
   if (spec.group === "air") return view.air[spec.cls][spec.airport];
   if (spec.group === "nyc") return view.nyc[spec.rate][spec.airport];
+  if (spec.group === "boro") return view.boro[spec.cls][spec.airport][spec.zone];
+  if (spec.group === "low") return view.low[spec.rate];
   if (spec.group === "hour") return view.hour[spec.vehicle].total;
   if (spec.group === "long" || spec.group === "trip") return exampleAt(view, LONG_EXAMPLE.id, spec.rate || spec.cls).total;
   if (spec.group === "pair" && exampleAt(view, spec.pair, spec.rate)) return exampleAt(view, spec.pair, spec.rate).total;
@@ -382,11 +390,16 @@ function noteOf(view, spec, book) {
   if (spec.rule === "hamptons") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("sedan")}: ${cents(figureOf(view, spec))}.`;
   if (spec.rule === "hamptons-long") return `${exampleName(HAMPTONS_EXAMPLE.id)}, ${rateName("electric")}: ${cents(figureOf(view, spec))}.`;
   if (spec.rule === "fee") return "Added to hourly rides and to Electric Class and Sprinter trips by distance. Your airport, sedan and SUV trip and fixed route prices stay the same.";
+  if (spec.rule === "nynj") return "Added inside Sedan, SUV, Premium and First Class trips by distance between New York and New Jersey. Fixed prices do not add it.";
   return "";
 }
 
+const CARD_NOTES = { low: "Short trips never cost less than this, before the service fee and tolls.", wait: "After the free waiting. Shown on the rates page and at checkout. Nothing is charged online." };
+
 function cardOf(spec) {
-  if (spec.group === "air" || spec.group === "nyc") return spec.airport;
+  if (spec.group === "air" || spec.group === "nyc" || spec.group === "boro") return spec.airport;
+  if (spec.group === "low") return "Lowest fare";
+  if (spec.group === "wait") return "Extra waiting, each minute";
   if (spec.group === "hour") return "Every vehicle";
   if (spec.group === "hours") return "Shortest booking";
   if (spec.group === "long" || spec.group === "trip") return exampleCard();
@@ -399,15 +412,17 @@ const feeText = (book) => valueText(book["rule.fee"], "rule.fee");
 const sectionsOf = (book) => SECTIONS.map((section) => ({ ...section, line: section.line.replace("{fee}", feeText(book)) }));
 
 async function priceRows(book) {
-  const view = await viewOf(book);
+  const [view, open] = await Promise.all([viewOf(book), openFigures(book)]);
   return KEYS.map((spec) => {
     const row = { key: spec.key, group: spec.group, section: spec.section, card: cardOf(spec), name: rowName(spec), label: keyLabel(spec.key), unit: spec.unit, value: book[spec.key] };
     const hours = spec.group === "hour" ? { hours: view.hour[spec.vehicle].hours, rate: hourRate(view.hour[spec.vehicle]), fare: view.hour[spec.vehicle].fare } : {};
     const note = noteOf(view, spec, book);
     return {
       ...row, min: spec.min, max: spec.max, nullable: spec.nullable, figure: figureOf(view, spec, book), ...hours,
-      ...(note && { note }), ...(spec.pages && { pages: true, ...(pagesFollow() && { pages_soon: true }) }), ...(spec.group === "route" && { card_note: routeNote(spec.route) }),
-      ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport] }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport] }), ...(spec.group === "hour" && { vehicle: spec.vehicle }),
+      ...(note && { note }), ...(spec.pages && { pages: true, ...(pagesFollow() && { pages_soon: true }) }), ...(spec.group === "route" && { card_note: routeNote(spec.route) }), ...(CARD_NOTES[spec.group] && { card_note: CARD_NOTES[spec.group] }),
+      ...(spec.group === "air" && { cls: spec.cls, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport], auto: open.air[spec.cls][spec.airport] }), ...(spec.group === "nyc" && { rate: spec.rate, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport] }), ...(spec.group === "hour" && { vehicle: spec.vehicle }),
+      ...(spec.group === "boro" && { cls: spec.cls, airport: spec.airport, airport_name: AIRPORT_LABELS[spec.airport], auto: open.boro[spec.cls][spec.airport][spec.zone], zone: spec.zone, zone_name: BOROUGH_NAMES[spec.zone], place: BOROUGH_TOWNS[spec.zone], ...(OWNER_PLACES[spec.airport].includes(spec.zone) && { follows: `air.${spec.cls}.${spec.airport}`, follows_set: book[`air.${spec.cls}.${spec.airport}`] !== null }) }),
+      ...(spec.group === "low" && { rate: spec.rate }), ...(spec.group === "wait" && { cls: spec.cls }),
     };
   });
 }
@@ -504,7 +519,7 @@ function warningsOf(change, spec, was, will, book) {
   const out = [];
   const totals = change.old === null && spec.group === "hour";
   const reference = change.old === null ? figureOf(was, spec) : change.old;
-  const moved = ((totals ? figureOf(will, spec) : change.new) - reference) / reference;
+  const moved = reference > 0 ? ((totals ? figureOf(will, spec) : change.new) - reference) / reference : 0;
   if (spec.unit !== "switch" && Math.abs(moved) > LARGE_CHANGE) out.push(`This is ${Math.round(Math.abs(moved) * 100)}% ${moved < 0 ? "lower" : "higher"} than now.`);
   if (spec.group === "air") {
     const at = (cls) => will.air[cls][spec.airport];
@@ -513,9 +528,6 @@ function warningsOf(change, spec, was, will, book) {
         if ([LADDER[low], LADDER[high]].includes(spec.cls) && at(LADDER[high]) < at(LADDER[low])) out.push(`${CLASS_NAMES[LADDER[high]]} costs less than ${CLASS_NAMES[LADDER[low]]} here.`);
       }
     }
-    const borough = FACTORY.AIRPORT_TOTALS[spec.cls][spec.airport];
-    const shown = BOROUGH_SHOWN.some((id) => BOROUGH_TRIPS[id].to === spec.airport.toUpperCase());
-    if (!shown && Number.isInteger(borough) && change.new < borough && !OWNER_PLACES[spec.airport].includes("brooklyn")) out.push(`Brooklyn and Queens would cost ${valueText(borough)}, more than Manhattan.`);
   }
   out.push(...orderWarnings(spec, will, book));
   if (spec.rule === "fee") out.push("The service fee changes many prices. Check the examples.");
@@ -531,16 +543,18 @@ const airMoved = (was, will) => {
 };
 const tripText = (found, tolls) => `${cents(found.total)}${tolls && found.held !== "route" ? " plus tolls" : ""}`;
 
-function examplesOf(spec, was, will) {
+function examplesOf(spec, was, will, book) {
   const trips = (ids, key, tolls) => ids.filter((id) => exampleAt(will, id, key)).map((id) => {
     const after = exampleAt(will, id, key);
     return example(exampleName(id), tripText(exampleAt(was, id, key), tolls), tripText(after, tolls), HELD[after.held] || "");
   });
   const hourly = (view, vehicle) => `${view.hour[vehicle].hours} hours ${cents(view.hour[vehicle].total)}`;
+  const boroughs = (zones, note) => zones.map((zone) => example(`${CLASS_NAMES[spec.cls]}, ${BOROUGH_TOWNS[zone]} to ${AIRPORT_LABELS[spec.airport]}`, cents(was.boro[spec.cls][spec.airport][zone]), cents(will.boro[spec.cls][spec.airport][zone]), note(zone)));
   const byHour = (name, vehicle) => (was.hour[vehicle].hours === will.hour[vehicle].hours
     ? example(`${name} by the hour, ${was.hour[vehicle].hours} hours`, cents(was.hour[vehicle].total), cents(will.hour[vehicle].total))
     : example(`${name} by the hour, shortest booking`, hourly(was, vehicle), hourly(will, vehicle)));
-  if (spec.group === "air") return trips(BOROUGH_SHOWN.filter((id) => BOROUGH_TRIPS[id].to === spec.airport.toUpperCase() && !OWNER_PLACES[spec.airport].includes(BOROUGH_TRIPS[id].zone)), spec.cls, false).map((item) => ({ ...item, name: `${CLASS_NAMES[spec.cls]}, ${item.name}`, note: item.note || "By distance. Your airport price does not change it." }));
+  if (spec.group === "air") return boroughs(Object.keys(BOROUGH_NAMES).filter((zone) => !OWNER_PLACES[spec.airport].includes(zone)), (zone) => (book[`boro.${spec.cls}.${spec.airport}.${zone}`] === null ? "By distance. Your airport price does not change it." : "Your borough price. Your airport price does not change it."));
+  if (spec.group === "boro") return boroughs([spec.zone], () => "");
   if (spec.group === "long") return trips(LONG_SHOWN, spec.rate, true);
   if (spec.group === "trip") return trips(TRIP_SHOWN, spec.cls, false);
   if (spec.group === "hours") {
@@ -580,7 +594,7 @@ async function reviewOf({ now, book, entry }) {
   const rows = changes.map((change) => {
     const spec = keySpec(change.key);
     const again = entry && entry.changes.some((c) => c.key === change.key && c.new !== now.book[change.key]) ? later.find((item) => item.changes.some((c) => c.key === change.key)) : null;
-    const shown = examplesOf(spec, was, will);
+    const shown = examplesOf(spec, was, will, book);
     const before = spec.group === "hour" && wasAtNewHours ? wasAtNewHours : was;
     return {
       key: change.key, label: keyLabel(change.key), old: change.old, new: change.new, old_text: reviewText(spec, change.old, was), new_text: reviewText(spec, change.new, will),
@@ -617,7 +631,7 @@ async function savePrices(ctx, d, kind) {
   return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
 }
 
-const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES };
+const FACTORY_VIEW = { ...(await timesSquare(FACTORY, pricingDay())), examples: FACTORY_EXAMPLES, boro: await boroughFigures(FACTORY, pricingDay()) };
 
 const CHECK_TRIPS = ["one", "round", "hour"];
 const CHECKS_PER_MINUTE = 20;
@@ -655,7 +669,7 @@ const HOLDS = {
   "short-notice": `Pickups in the next ${MIN_NOTICE_MINUTES} minutes are sent to you, not booked online.`,
   "far-ahead": "Pickups more than a year ahead are sent to you, not booked online.",
 };
-const CHECK_TAGS = { "own-airport": "Your price", "city-airport": "Your price", pair: "Airport to airport", route: "Fixed route", north: "True North limit", distance: "By distance", "airport-floor": "Lowest airport price", "no-route": "No route found", hourly: "By the hour", other: "Website price" };
+const CHECK_TAGS = { "own-airport": "Your price", "borough-airport": "Your borough price", "lowest-fare": "Lowest fare", "city-airport": "Your price", pair: "Airport to airport", route: "Fixed route", north: "True North limit", distance: "By distance", "airport-floor": "Lowest airport price", "no-route": "No route found", hourly: "By the hour", other: "Website price" };
 const shortCents = (value) => cents(value).replace(/\.00$/, "");
 
 function checkBad(code) {
@@ -739,7 +753,8 @@ function checkCars(hour) {
 }
 
 function basisLine(item) {
-  if (item.basis === "own-airport" || item.basis === "city-airport" || item.basis === "pair") return `Your price for ${keyLabel(item.key)}.`;
+  if (["own-airport", "borough-airport", "city-airport", "pair"].includes(item.basis)) return `Your price for ${keyLabel(item.key)}.`;
+  if (item.basis === "lowest-fare") return item.key.startsWith("low.") ? `Your lowest fare for ${rateName(item.rate)}. Short trips never cost less.` : `Lowest fare for ${rateName(item.rate)}. It moves with ${keyLabel(item.key)}.`;
   if (item.basis === "route") return `Fixed route price for ${keyLabel(item.key)}. The trip never costs more.`;
   if (item.basis === "distance") return `Priced by distance from ${keyLabel(item.key)}.`;
   if (item.basis === "airport-floor") return `Lowest airport price from ${keyLabel(item.key)}. A trip by distance never costs less.`;
@@ -755,7 +770,7 @@ function howLines(item) {
   for (const step of item.how) {
     if (step.kind === "peak") out.push({ text: `Peak date. The price is True North's hourly price less ${shortCents(step.cents)}.`, key: null });
     if (step.kind === "hamptons") out.push({ text: "Includes the Hamptons extra.", key: step.key });
-    if (step.kind === "nynj") out.push({ text: `Includes ${shortCents(step.cents)} for a trip between New York and New Jersey.`, key: null });
+    if (step.kind === "nynj") out.push({ text: `Includes ${shortCents(step.cents)} for a trip between New York and New Jersey.`, key: step.key });
     if (step.kind === "stops") out.push({ text: step.count === 1 ? "The stop is added at the extra stop price." : "Each stop is added at the extra stop price.", key: step.key });
     if (step.kind === "shortest") out.push({ text: `${step.hours} hours is the shortest booking for ${step.key === "hours.sprinter" ? "Sprinters" : "cars"}.`, key: step.key });
     if (step.kind === "credit") out.push({ text: `Automatic includes your True North dollars off (${shortCents(step.cents)}).`, key: step.key });
@@ -763,7 +778,12 @@ function howLines(item) {
   return out;
 }
 
-const offerLines = (item) => item.offers.map((offer) => ({ text: offer.kind === "manhattan" ? `Set a ${AIRPORT_LABELS[offer.airport]} and ${OWNER_PLACES[offer.airport].length > 1 ? "New York City" : "Manhattan"} price for ${CLASSES[item.cls].name}.` : "No fixed price for this airport. Priced by distance.", key: offer.key }));
+const OFFERS = {
+  manhattan: (offer, item) => `Set a ${AIRPORT_LABELS[offer.airport]} and ${OWNER_PLACES[offer.airport].length > 1 ? "New York City" : "Manhattan"} price for ${CLASSES[item.cls].name}.`,
+  borough: (offer, item) => `Set a ${BOROUGH_NAMES[offer.zone].replace(/^The /, "")} and ${AIRPORT_LABELS[offer.airport]} price for ${CLASSES[item.cls].name}.`,
+  lowest: (offer, item) => `Set a lowest fare for ${rateName(item.rate)}.`,
+};
+const offerLines = (item) => item.offers.map((offer) => ({ text: OFFERS[offer.kind] ? OFFERS[offer.kind](offer, item) : "No fixed price for this airport. Priced by distance.", key: offer.key }));
 
 function legLines(basis, lines) {
   const going = new Set(basis.filter((item) => !item.back).flatMap((item) => lines(item).map((line) => line.text)));

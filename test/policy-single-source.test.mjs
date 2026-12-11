@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { POLICY, NOTES, CHECKOUT, MAIL, SEATS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const { POLICY, NOTES, CHECKOUT, MAIL, SEATS, waitPrice } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const { FREE_WAIT_MINUTES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, CLASSES } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const FULL = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const nt = (s) => s.replace(/\s+/g, " ").trim();
@@ -55,8 +55,9 @@ check("every POLICY sentence is the owner's policy, filled from api/_rates.mjs, 
   assert.equal(POLICY.freeWait, `You get ${FREE_WAIT_MINUTES.domestic} minutes of free waiting after a domestic landing, ${FREE_WAIT_MINUTES.international} minutes after an international landing, and ${FREE_WAIT_MINUTES.local} minutes at any other pickup.`);
   assert.equal(POLICY.extraWait, "After the free waiting, we charge by the minute at the rate for your vehicle.");
   assert.equal(POLICY.waiting, `${POLICY.freeWait} ${POLICY.extraWait}`);
-  assert.deepEqual(POLICY.waitPrices, Object.fromEntries(Object.entries(WAIT_CENTS_PER_MINUTE).map(([k, c]) => [k, `$${(c / 100).toFixed(2)}`])));
-  assert.deepEqual(POLICY.waitPrices, { sedan: "$1.20", electric: "$1.20", suv: "$1.50", premium: "$1.80", first: "$2.80", sprinter: "$4.00" });
+  const waitPrices = Object.fromEntries(Object.keys(WAIT_CENTS_PER_MINUTE).map((k) => [k, waitPrice(k)]));
+  assert.deepEqual(waitPrices, Object.fromEntries(Object.entries(WAIT_CENTS_PER_MINUTE).map(([k, c]) => [k, `$${(c / 100).toFixed(2)}`])));
+  assert.deepEqual(waitPrices, { sedan: "$1.20", electric: "$1.20", suv: "$1.50", premium: "$1.80", first: "$2.80", sprinter: "$4.00" });
   assert.equal(POLICY.waitRate, "Extra waiting is {price} a minute.");
   assert.equal(POLICY.cancelShort, `Free cancellation up to ${free.hours} hours before pickup.`);
   assert.equal(POLICY.cancel, "Free cancellation up to 24 hours before pickup. Under 24 hours, the charge is 25% of the price. Under 12 hours, it's 50%. Under 2 hours, it's the full price.");
@@ -79,7 +80,7 @@ check("rates.html #policies carries POLICY.waiting, the waiting table, POLICY.ca
   const d = doc("rates.html");
   assert.ok(d.getElementById("policies"), "no #policies");
   assert.equal(nt(d.querySelector("#waiting > p").textContent), POLICY.waiting);
-  assert.deepEqual([...d.querySelectorAll("#waiting-rates tbody td")].map((td) => td.textContent), Object.keys(CLASSES).map((k) => POLICY.waitPrices[k]));
+  assert.deepEqual([...d.querySelectorAll("#waiting-rates tbody td")].map((td) => td.textContent), Object.keys(CLASSES).map((k) => waitPrice(k)));
   assert.equal([...d.querySelectorAll("#cancellation li")].map((li) => nt(li.textContent)).join(" "), POLICY.cancel);
   assert.equal(nt(d.querySelector("#cancellation > p").textContent), POLICY.howTo);
   assert.equal(nt(d.querySelector("#no-show > p").textContent), POLICY.noShow);

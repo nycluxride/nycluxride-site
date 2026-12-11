@@ -21,7 +21,6 @@ export const LATER = {
     lead: "We hope your ride on {day} went well.",
     ask: "If you have a minute, please share how it went in a Google review. It helps other riders find us.",
     leave: "Leave a Google review",
-    next: "Book your next ride",
   },
 };
 const BOOK_CLASS = /^(suv|premium|first|sedan|electric|sprinter)$/;
@@ -375,7 +374,7 @@ export function reviewLetter(session, day) {
     { h1: R.heading },
     ...(when ? [{ p: fill(R.lead, { day: when }) }] : []),
     { p: R.ask },
-    { links: [[R.leave, REVIEW_URL], [R.next, BOOK_URL]] },
+    { links: [[R.leave, REVIEW_URL]] },
     { help: true },
     { footer: true },
   ];
