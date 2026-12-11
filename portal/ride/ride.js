@@ -12,7 +12,7 @@ const ACTIONS = [
   { status: "on_the_way", label: "On the Way", hint: "Leaving for the pickup now" },
   { status: "arrived", label: "On location", hint: "Waiting at the pickup spot" },
   { status: "onboard", label: "Passenger Onboard", hint: "Rider is in the car" },
-  { status: "completed", label: "Ride Completed", hint: "Rider is out, closes this link" },
+  { status: "completed", label: "Ride Completed", hint: "Rider is out, ends the steps" },
 ];
 const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Passenger onboard", completed: "Ride completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
@@ -20,7 +20,7 @@ const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro"
 const AIRLINES = { aal: "aa", aar: "oz", aca: "ac", aea: "ux", afr: "af", aic: "ai", amx: "am", ana: "nh", anz: "nz", arg: "ar", asa: "as", aua: "os", ava: "av", baw: "ba", bel: "sn", bwa: "bw", cal: "ci", cay: "kx", cca: "ca", ces: "mu", cmp: "cm", cpa: "cx", csn: "cz", dal: "dl", dlh: "lh", ein: "ei", ely: "ly", etd: "ey", eth: "et", eva: "br", fbu: "bf", fft: "f9", fin: "ay", hal: "ha", ibe: "ib", ice: "fi", ity: "az", jal: "jl", jbu: "b6", kac: "ku", kal: "ke", klm: "kl", kqa: "kq", lan: "la", lot: "lo", msr: "ms", nks: "nk", pal: "pr", poe: "pd", qfa: "qf", qtr: "qr", ram: "at", rja: "rj", sas: "sk", sia: "sq", sva: "sv", swa: "wn", swr: "lx", tap: "tp", thy: "tk", uae: "ek", ual: "ua", vir: "vs", voi: "y4", wja: "ws" };
 const PASSENGER_MESSAGE = "This is your chauffeur for NYC LUX RIDE. I'm on my way.";
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
-const SHEET_MS = 3600000;
+const SHEET_MS = 48 * 3600000;
 const SIGN_MIN_PX = 120;
 const REFRESH_MS = 60000;
 const TICK_MS = 30000;
@@ -40,7 +40,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, done: null, sheet: null, sheetTimer: 0, seen: 0, okAt: "", unsent: "", signed: "" };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "" };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -109,6 +109,7 @@ function e164(value) {
 }
 
 function waybillTime(value) {
+  if (!valid(value)) return "";
   const part = partsOf(fmt.stamp, value);
   return `${part.month}/${part.day}/${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
 }
@@ -373,10 +374,16 @@ const NOTICES = {
   off: ["Driver links are not on yet", "Call dispatch for the ride details.", "LINKS-OFF"],
 };
 
+function forgetFinished() {
+  clearTimeout(state.endTimer);
+  state.endTimer = 0;
+  state.finished = null;
+}
+
 function notice(kind, code = NOTICES[kind][2]) {
   stopTimers();
   closeSheet();
-  dropSheet(false);
+  forgetFinished();
   const [title, text] = NOTICES[kind];
   show(kind, gate(kind, [
     h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" || kind === "cookies" ? "shield" : "clock")),
@@ -425,16 +432,20 @@ function linkNotice(link) {
   return true;
 }
 
-async function closedNotice(mine = false) {
+async function closedNotice(ask = false) {
   const guest = guestId();
   let link = null;
+  try {
+    const mine = ask && guest ? await api("ride", { guest }) : null;
+    if (guest !== guestId()) return;
+    if (mine && mine.state === "finished") return showFinished(mine);
+  } catch {}
   try {
     link = guest ? await api("link-state", { guest }) : null;
   } catch {}
   if (guest !== guestId()) return;
-  if (link && link.done && !link.reason && state.ride) return finished("", !mine);
   if (link && link.reason) return linkNotice(link);
-  notice("closed");
+  notice(link && link.done ? "ended" : "closed");
 }
 
 async function lostSignin(guest) {
@@ -717,19 +728,26 @@ function changedBanner(ride) {
     h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-ok": changed.at }, "OK"));
 }
 
-function sheetOf(ride, timeline, completed = "") {
-  const stamp = (status) => (timeline.find((entry) => entry.status === status) || {}).at || "";
+const stampOf = (timeline, status) => (Array.isArray(timeline) ? timeline.find((entry) => entry.status === status) : null) || null;
+const actual = (stamp) => (stamp && valid(stamp.at) ? `${waybillTime(stamp.at)}${stamp.by === "dispatch" ? ", by dispatch" : ""}` : "");
+
+function sheetOf(ride, timeline) {
   return {
-    ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, hourly: ride.service === "hourly", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
-    passenger: ride.passenger || ride.rider || "", passengers: ride.passengers, driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "",
-    service: serviceText(ride), arrived: stamp("arrived"), onboard: stamp("onboard"), completed, flight: ride.flight, bags: ride.bags, child_seats: ride.child_seats,
-    dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
+    ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, booked_at: ride.booked_at || "", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
+    addresses: ride.addresses && typeof ride.addresses === "object" ? ride.addresses : {}, passenger: ride.passenger || ride.rider || "", passengers: ride.passengers,
+    driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "", service: serviceText(ride),
+    arrived: stampOf(timeline, "arrived"), onboard: stampOf(timeline, "onboard"), completed: stampOf(timeline, "completed"), flight: ride.flight, bags: ride.bags,
+    child_seats: ride.child_seats, dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
   };
 }
 
-let tripOpen = null;
+function placeValue(trip, end) {
+  const found = trip.addresses[end];
+  if (!found || !found.address) return place(trip[end]);
+  return [found.name ? h("span", { class: "rd-ts__place" }, found.name) : null, h("span", { class: "rd-ts__addr" }, place(found.address))];
+}
 
-function showTrip(trip, opener = null) {
+function tripBody(trip, inline = false) {
   const row = (label, value, { key = false, wide = false, end = "" } = {}) => {
     if (value === null || value === undefined || value === "") return null;
     const terminal = terminalText(trip.terminals, end);
@@ -737,22 +755,24 @@ function showTrip(trip, opener = null) {
       terminal ? h("dd", { class: "rd-ts__value rd-ts__term" }, terminal) : null);
   };
   const box = (title, ...rows) => (rows.some(Boolean) ? h("section", { class: "rd-ts-box" }, h("h3", { class: "rd-ts-box__title" }, title), h("dl", { class: "rd-ts" }, rows)) : null);
-  const done = trip.completed === "dispatch" ? "Marked by dispatch" : trip.completed ? time(trip.completed) : "";
-  const body = h("div", { class: "rd-ts-page" },
+  return h("div", { class: "rd-ts-page" },
     h("header", { class: "rd-ts-head" },
-      h("h2", { class: "rd-ts-head__title", tabindex: "-1", "data-autofocus": true }, "Trip sheet"),
+      h("h2", { class: "rd-ts-head__title", ...(inline ? {} : { tabindex: "-1", "data-autofocus": true }) }, "Trip sheet"),
       trip.base ? h("h3", { class: "rd-ts-head__base" }, trip.base) : null,
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
       trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(toDate(trip.changed))}, ${time(trip.changed)}`) : null),
     box("Trip",
       row("Trip number", trip.leg === 2 ? `${trip.ref}, return ride` : trip.ref, { key: true }),
-      row("Time", waybillTime(trip.starts_at)),
+      row("Scheduled pickup", waybillTime(trip.starts_at)),
+      row("On location", actual(trip.arrived)),
+      row("Picked up", actual(trip.onboard)),
+      row("Dropped off", actual(trip.completed)),
       row("Passenger name", trip.passenger),
       row("Via", trip.base),
-      row("From", place(trip.from), { wide: true, end: "from" }),
-      row("Stop 1", place(trip.stop1), { wide: true }),
-      row("Stop 2", place(trip.stop2), { wide: true }),
-      row("To", place(trip.to) || "As directed", { wide: true, end: trip.to ? "to" : "" })),
+      row("From", placeValue(trip, "from"), { wide: true, end: "from" }),
+      row("Stop 1", placeValue(trip, "stop1"), { wide: true }),
+      row("Stop 2", placeValue(trip, "stop2"), { wide: true }),
+      row("To", trip.to ? placeValue(trip, "to") : "As directed", { wide: true, end: trip.to ? "to" : "" })),
     box("Driver",
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
@@ -760,15 +780,18 @@ function showTrip(trip, opener = null) {
       row("Car", trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle)),
     box("Details",
       row("Service", trip.service),
-      row("On location", trip.arrived ? time(trip.arrived) : ""),
-      row("Passenger onboard", trip.onboard ? time(trip.onboard) : ""),
-      row("Ride completed", done),
+      row("Booked", waybillTime(trip.booked_at)),
       row("Passengers", trip.passengers ? String(trip.passengers) : ""),
       row("Flight", trip.flight),
       row("Bags", trip.bags),
       row("Child seats", trip.child_seats),
       row("Pets", trip.dogs)));
-  tripOpen = fullView({ label: "Trip sheet", className: "rd-sheet--trip", body, opener, onClose: () => {
+}
+
+let tripOpen = null;
+
+function showTrip(trip, opener = null) {
+  tripOpen = fullView({ label: "Trip sheet", className: "rd-sheet--trip", body: tripBody(trip), opener, onClose: () => {
     tripOpen = null;
   } });
 }
@@ -836,7 +859,7 @@ function confirmFinish() {
   const no = h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button" }, "Not yet");
   const close = sheet({
     title: "Finish this ride?",
-    body: h("p", { class: "rd-muted" }, "Press this only when the rider is out of the car. This link stops working, and the trip sheet stays on this screen for 1 hour."),
+    body: h("p", { class: "rd-muted" }, "Press this only when the rider is out of the car. The steps close, and this link shows only the trip sheet for 48 hours."),
     actions: [yes, no],
   });
   no.addEventListener("click", () => close());
@@ -851,7 +874,7 @@ function confirmFinish() {
       const result = await api("ride-status", { guest: guestId(), status: "completed" });
       state.busy = false;
       close();
-      finished(result && result.at);
+      await afterFinish(result && result.at);
     } catch (err) {
       state.busy = false;
       close();
@@ -887,7 +910,7 @@ async function mark(action, button) {
     toast(`${action.label} sent to dispatch`);
   } catch (err) {
     state.busy = false;
-    if (closedFailure(err)) return closedNotice();
+    if (closedFailure(err)) return closedNotice(true);
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
     state.unsent = action.status;
@@ -899,6 +922,7 @@ async function passed(status) {
   try {
     const fresh = await api("ride", { guest: guestId() });
     state.busy = false;
+    if (fresh && fresh.state === "finished") return showFinished(fresh);
     if (!fresh || fresh.state !== "live") return closedNotice();
     state.ride = fresh.ride;
     state.timeline = Array.isArray(fresh.timeline) ? fresh.timeline : [];
@@ -911,67 +935,87 @@ async function passed(status) {
   toast(`Dispatch already marked ${CHIP[status]}`);
 }
 
-const sheetLive = () => Boolean(state.sheet && Date.now() < state.sheet.until);
+const sheetLeft = () => (state.finished ? toDate(state.finished.ends).getTime() - Date.now() : 0);
 
-function dropSheet(redraw = true) {
-  clearTimeout(state.sheetTimer);
-  state.sheetTimer = 0;
-  if (!state.sheet) return;
-  state.sheet = null;
-  if (tripOpen) tripOpen();
-  if (state.view === "finished") stopTimers();
-  if (redraw && state.view === "finished") finishedView(false);
+function sheetEnded() {
+  if (state.view === "finished") notice("ended");
+}
+
+function finishedPage() {
+  const f = state.finished;
+  const trip = sheetOf(f.ride, f.timeline);
+  const name = firstName(f.ride.driver);
+  const dispatch = Boolean(trip.completed && trip.completed.by === "dispatch");
+  return h("main", { class: "rd-ride rd-finished" },
+    h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${f.ride.ref}`)),
+    h("section", { class: "rd-card rd-done", "aria-labelledby": "done-title" },
+      h("span", { class: "rd-seal", "aria-hidden": "true" }, icon("check")),
+      h("h1", { id: "done-title", tabindex: "-1" }, "Ride completed"),
+      h("p", { class: "rd-muted" }, `${dispatch ? "Dispatch marked this ride completed." : `Thank you${name ? `, ${name}` : ""}.`} This link now shows only the trip sheet.`),
+      trip.completed ? h("p", { class: "rd-done__ref" }, `Dropped off ${actual(trip.completed)}`) : null,
+      h("div", { class: "rd-done__sheet" },
+        h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
+        h("p", { class: "rd-small rd-muted" }, `For the police or TLC. It stays here until ${midDay(f.ends)} at ${time(f.ends)}.`))),
+    h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
+}
+
+function showFinished(result, focus = true) {
+  const again = state.view === "finished";
+  stopTimers();
+  if (!again) closeSheet();
+  clearTimeout(state.endTimer);
+  state.ride = null;
+  state.timeline = [];
+  state.finished = { ride: result.ride, timeline: Array.isArray(result.timeline) ? result.timeline : [], ends: result.sheet_ends_at };
+  if (!(sheetLeft() > 0)) {
+    state.view = "finished";
+    return sheetEnded();
+  }
+  const shown = again && app.firstElementChild && app.firstElementChild.matches(".rd-finished") ? app.firstElementChild : null;
+  if (shown) morph(shown, finishedPage());
+  else {
+    show("finished", finishedPage());
+    if (focus) app.querySelector("h1").focus();
+  }
+  state.endTimer = setTimeout(sheetEnded, Math.min(sheetLeft(), 2147483000));
+  state.poll = setInterval(() => {
+    if (document.visibilityState === "visible") recheck();
+  }, REFRESH_MS);
+}
+
+async function afterFinish(at) {
+  const ride = state.ride;
+  const done = at || new Date().toISOString();
+  const local = ride ? {
+    ride: { ...ride, status: "completed" },
+    timeline: [...state.timeline.filter((entry) => entry.status !== "completed"), { status: "completed", at: done, by: "driver" }],
+    sheet_ends_at: new Date(toDate(done).getTime() + SHEET_MS).toISOString(),
+  } : null;
+  try {
+    const result = await api("ride", { guest: guestId() });
+    if (result && result.state === "finished") return showFinished(result);
+  } catch {}
+  if (local) return showFinished(local);
+  return closedNotice();
 }
 
 async function recheck() {
-  if (state.view !== "finished" || !sheetLive() || state.refreshing) return;
+  if (state.view !== "finished" || state.refreshing) return;
+  if (!(sheetLeft() > 0)) return sheetEnded();
   state.refreshing = true;
   const guest = guestId();
-  let link = null;
   try {
-    link = await api("link-state", { guest });
-  } catch {}
-  state.refreshing = false;
-  if (!link || guest !== guestId() || state.view !== "finished" || !state.sheet) return;
-  if (link.reason) return linkNotice(link);
-  if (!link.done) dropSheet();
-}
-
-function finishedView(focus = true) {
-  const done = state.done || {};
-  const name = firstName(done.driver);
-  const keep = sheetLive();
-  show("finished", h("main", { class: "rd-gate rd-gate--center" }, h("div", { class: "rd-gate__card rd-done" },
-    h("span", { class: "rd-seal", "aria-hidden": "true" }, icon("check")),
-    h("h1", { tabindex: "-1" }, "Ride completed"),
-    h("p", { class: "rd-muted" }, done.dispatch ? "Dispatch marked this ride completed. This link is now closed." : `Thank you${name ? `, ${name}` : ""}. This link is now closed.`),
-    done.ref ? h("p", { class: "rd-done__ref" }, `Trip #${done.ref}`, done.dispatch ? null : h("span", {}, ` finished at ${time(done.at)}`)) : null,
-    keep ? h("div", { class: "rd-done__sheet" },
-      h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
-      h("p", { class: "rd-small rd-muted" }, "You can show the trip sheet here for 1 hour.")) : null,
-    h("div", { class: "rd-done__brand" }, brand()))));
-  if (focus) app.querySelector("h1").focus();
-}
-
-function finished(at = "", dispatch = false) {
-  stopTimers();
-  closeSheet();
-  const ride = state.ride;
-  const when = at || new Date().toISOString();
-  const from = dispatch ? state.seen : Date.now();
-  const left = from + SHEET_MS - Date.now();
-  state.done = ride ? { ref: ride.ref, driver: ride.driver, at: when, dispatch } : null;
-  clearTimeout(state.sheetTimer);
-  state.sheet = ride && left > 0 ? { ...sheetOf(ride, state.timeline, dispatch ? "dispatch" : when), until: from + SHEET_MS } : null;
-  if (state.sheet) {
-    state.sheetTimer = setTimeout(dropSheet, left);
-    state.poll = setInterval(() => {
-      if (document.visibilityState === "visible") recheck();
-    }, REFRESH_MS);
+    const result = await api("ride", { guest });
+    if (guest !== guestId() || state.view !== "finished") return;
+    if (result && result.state === "live") return start();
+    if (!result || result.state !== "finished") return closedNotice();
+    const same = JSON.stringify([result.ride, result.timeline, result.sheet_ends_at]) === JSON.stringify([state.finished.ride, state.finished.timeline, state.finished.ends]);
+    if (!same && !sheetClose && !viewShut) showFinished(result, false);
+  } catch (err) {
+    if (closedFailure(err)) await closedNotice();
+  } finally {
+    state.refreshing = false;
   }
-  state.ride = null;
-  state.timeline = [];
-  finishedView();
 }
 
 function statusTime(status) {
@@ -1141,7 +1185,7 @@ function draw() {
     detailsCard(ride),
     goButtons(ride),
     h("footer", { class: "rd-foot" },
-      h("p", {}, icon("shield"), h("span", {}, `This link closes at Ride Completed, or ${midDay(ride.ends_at)} at ${time(ride.ends_at)} at the latest.${toDate(ride.ends_at).getTime() - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
+      h("p", {}, icon("shield"), h("span", {}, `After Ride Completed this link shows only the trip sheet, for 48 hours. If the ride is not completed, it closes ${midDay(ride.ends_at)} at ${time(ride.ends_at)}.${toDate(ride.ends_at).getTime() - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
       DISPATCH_PHONE ? h("p", {}, icon("phone"), h("span", {}, "Dispatch ", dispatchLink())) : null));
   const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
   const old = document.querySelector(".rd-bar");
@@ -1189,6 +1233,7 @@ async function refresh() {
     const guest = guestId();
     const result = await api("ride", guest ? { guest } : {});
     if (gen !== state.gen) return;
+    if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
     if (viewShut) return;
@@ -1224,6 +1269,7 @@ async function start() {
   if (!guest) return notice("incomplete");
   try {
     const result = await api("ride", { guest });
+    if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
     state.ride = result.ride;
@@ -1253,8 +1299,8 @@ document.addEventListener("click", (event) => {
   }
   if (target.hasAttribute("data-trip")) {
     if (state.view === "ride" && state.ride) return showTrip(sheetOf(state.ride, state.timeline), target);
-    if (state.view === "finished" && sheetLive()) return showTrip(state.sheet, target);
-    return dropSheet();
+    if (state.view === "finished" && state.finished) return showTrip(sheetOf(state.finished.ride, state.finished.timeline), target);
+    return;
   }
   if (state.view !== "ride") return;
   if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign, target);
@@ -1264,7 +1310,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  if (state.sheet && !sheetLive()) dropSheet();
+  if (state.view === "finished" && !(sheetLeft() > 0)) sheetEnded();
   wakeUp();
   refresh();
   recheck();
@@ -1279,7 +1325,7 @@ window.addEventListener("online", () => (state.view === "error" ? start() : refr
 window.addEventListener("hashchange", () => {
   state.ride = null;
   closeSheet();
-  dropSheet(false);
+  forgetFinished();
   start();
 });
 

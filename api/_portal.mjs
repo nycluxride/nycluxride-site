@@ -23,6 +23,7 @@ export const COOKIE_PATH = "/api/portal";
 export const STAFF_DAYS = 14;
 export const DRIVER_HOURS = 168;
 export const CODE_HOURS = 24;
+export const SHEET_HOURS = 48;
 export const TRIP_BASE_NAME = "Mayfair-NY LLC";
 export const TRIP_BASE_LICENSE = "B03730";
 export const STAFF = ["owner", "dispatcher"];
@@ -176,7 +177,7 @@ export async function resolveSession(request, settings, guest) {
   const { access, refresh } = readCookies(request, guest);
   if (access) {
     const claims = await verifyAccess(access, settings);
-    if (claims) return { claims, token: access, cookies: [] };
+    if (claims) return { claims, token: access, refresh: refresh || "", cookies: [] };
   }
   if (!refresh || !/^[A-Za-z0-9_-]{8,512}$/.test(refresh)) return null;
   const result = await authCall(settings, "token?grant_type=refresh_token", { refresh_token: refresh });
@@ -187,7 +188,7 @@ export async function resolveSession(request, settings, guest) {
   const cookies = sessionCookies(session, left, guest);
   const claims = await verifyAccess(session.access_token, settings);
   if (!claims) return keyFetched.get(settings.url) === false ? { transient: true, cookies, token: session.access_token } : null;
-  return { claims, token: session.access_token, cookies };
+  return { claims, token: session.access_token, refresh: session.refresh_token, cookies };
 }
 
 export async function staffOff(request, settings) {

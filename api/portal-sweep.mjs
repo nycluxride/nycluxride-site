@@ -10,6 +10,7 @@ import { isDifference, differencePaid, priceSweep, pricesOn } from "./_price-ste
 import { overlay } from "./_edits.mjs";
 import { moveChanges } from "./_mail.mjs";
 import { calendarSettings, moveEvents } from "./_calendar.mjs";
+import { addressesFor } from "./_addresses.mjs";
 
 const MIN_SECRET = 32;
 const LOOKBACK_S = 3 * 86400;
@@ -119,7 +120,8 @@ export async function GET(request) {
     const holds = await releaseHolds(settings, imported);
     const edits = await syncEdits(settings, request.headers.get("x-vercel-oidc-token") || "");
     const prices = pricesOn() ? await priceSweep(settings) : { off: true };
-    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds, "edits", JSON.stringify(edits), "prices", JSON.stringify(prices));
+    const addresses = await addressesFor(settings, { stripe: false });
+    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds, "edits", JSON.stringify(edits), "prices", JSON.stringify(prices), "addresses", addresses);
     await snapshotCheck(settings);
     if (!purged) return json(500, { kind: "error" });
     return json(200, { kind: "done", ended, purged: { bookings: purged.bookings, events: purged.events }, imported });

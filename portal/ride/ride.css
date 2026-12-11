@@ -239,6 +239,10 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-ts__value{font:500 22px/30px var(--font-sans);color:var(--ink);overflow-wrap:break-word;word-break:break-word}
 .rd-ts__value--key{font-size:28px;line-height:36px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .rd-ts__term{font-weight:700;line-height:28px}
+.rd-ts__place{display:block;font-weight:700}
+.rd-ts__addr{display:block}
+.rd-ts-card{padding:20px 16px 4px}
+.rd-finished .rd-done{padding:32px 20px 24px}
 @media (min-width:720px){.rd-ts{grid-template-columns:1fr 1fr}.rd-ts__row--wide{grid-column:1/-1}}
 .rd-trip__who{display:grid;gap:2px}
 .rd-trip__who b{font:500 19px/26px var(--font-sans)}

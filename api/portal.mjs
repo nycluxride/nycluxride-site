@@ -1,8 +1,9 @@
 import { jsonRequest, clientBudget, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies,
-  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
+  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
+import { addressesFor, placesOf } from "./_addresses.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
 import { FACTORY, withTables } from "./_book.mjs";
 import {
@@ -130,6 +131,19 @@ const caller = (claims) => ({ id: claims.sub, email: claims.email });
 const stopFlag = (me, claims, stop = stopSettings()) => (me && me.set_password === false && me.id === claims.sub && mayStop(stop, me, me.role) && mayStop(stop, caller(claims), roleOf(claims)) ? { site_stop: true } : {});
 const flagsOf = (me) => (me && STAFF.includes(me.role) ? { ...(editsOn() && { edits: true }), ...(pricesOn() && (editsOn() || me.role === "owner") && { prices: true }) } : {});
 
+function keepFor(ctx, seconds) {
+  const refresh = ctx.refresh || readCookies(ctx.request, ctx.guest).refresh;
+  if (ctx.token && refresh && seconds > 0) ctx.cookies = sessionCookies({ access_token: ctx.token, refresh_token: refresh }, seconds, ctx.guest);
+}
+
+const sheetOf = (ride) => ({ ...ride, ...(TRIP_BASE && { base: TRIP_BASE }), terminals: rideTerminals(ride) });
+
+async function tripRecord(ctx, d) {
+  const assignment = needId(d.assignment);
+  const found = await user(ctx, "trip_record", { p_assignment: assignment });
+  return sheetOf((await addressesFor(ctx.settings, { assignment })) ? await user(ctx, "trip_record", { p_assignment: assignment }) : found);
+}
+
 async function revokeFrom(ctx, result, reason) {
   const ids = Array.isArray(result && result.revoke) ? result.revoke : [];
   if (ids.length) await endGuests(ctx.settings, ids, reason);
@@ -142,7 +156,7 @@ function origin(request) {
 
 function rideMessage(link, url) {
   const when = PICKUP.format(new Date(link.starts_at));
-  return [`${DRIVER_APP} trip ${link.ref}${link.leg === 2 ? " (return)" : ""}`, `Pickup ${when}`, `Open ${url}`, "The code comes in a separate message.", "The link stops working after Ride Completed."].join("\n");
+  return [`${DRIVER_APP} trip ${link.ref}${link.leg === 2 ? " (return)" : ""}`, `Pickup ${when}`, `Open ${url}`, "The code comes in a separate message.", "After Ride Completed the link shows only the trip sheet, for 48 hours."].join("\n");
 }
 
 const codeMessage = (code) => `${DRIVER_APP} code for your ride link: ${code}`;
@@ -231,14 +245,18 @@ async function issueLink(ctx, input) {
     await endGuests(ctx.settings, [link.guest_id], "failed");
     throw new Refusal(502, "auth");
   }
+  await addressesFor(ctx.settings, { assignment: input.assignment });
   const url = `${driverLink ? DRIVER_ORIGIN : origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
   const issued = Date.now();
   const codeEnds = Math.min(issued + CODE_HOURS * 3600000, new Date(link.ends_at).getTime());
   const message = rideMessage(link, url);
   const wa = String(link.driver_whatsapp || link.driver_phone || "").replace(/\D/g, "");
+  const backupUrl = `${SITE}/portal/ride#g=${link.guest_id}`;
+  const backupMessage = rideMessage(link, backupUrl);
   return {
     url, code, message, code_message: codeMessage(code), ends_at: link.ends_at, code_ends_at: new Date(codeEnds).toISOString(), driver: link.driver,
     whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)), ...(link.previous && { replaced: true }),
+    ...(driverLink && { backup: { url: backupUrl, message: backupMessage, whatsapp: waUrl(wa, backupMessage) } }),
   };
 }
 
@@ -1161,6 +1179,7 @@ async function saveEdit(ctx, d) {
   if (Array.isArray(result.revoke) && result.revoke.length) await endGuests(ctx.settings, result.revoke, "ride-changed");
   console.log("ride-edit", result.ref, result.edit_version, result.record ? "record" : "live");
   const session = await stripeSession(result.session);
+  await addressesFor(ctx.settings, { booking: b.id, places: session ? placesOf(session.metadata) : null, stripe: false });
   const row = { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) }, session: result.session, ref: result.ref, livemode: result.livemode };
   const view = overlay(session, row);
   const live = result.record ? [] : result.legs.filter((n) => legOf(b, n).status !== "completed" && (n === 1 || row.return_at));
@@ -1404,6 +1423,7 @@ const OPS = {
     },
   },
   details: { roles: STAFF, run: async (ctx, d) => detailsOf(await user(ctx, "driver_details", { p_assignment: needId(d.assignment) })) },
+  "trip-record": { roles: STAFF, run: (ctx, d) => tripRecord(ctx, d) },
   "details-send": { roles: STAFF, run: (ctx, d) => sendDetails(ctx, d) },
   "booking-check": { roles: STAFF, run: (ctx, d) => checkEdit(ctx, d) },
   "booking-save": { roles: STAFF, run: (ctx, d) => saveEdit(ctx, d) },
@@ -1439,7 +1459,8 @@ const OPS = {
     run: async (ctx, d) => {
       if (d.guest !== ctx.claims.sub) throw new Refusal(409, "other-ride");
       const mine = await user(ctx, "my_ride");
-      return mine && mine.state === "live" ? { ...mine, ride: { ...mine.ride, ...(TRIP_BASE && { base: TRIP_BASE }), terminals: rideTerminals(mine.ride) } } : mine;
+      if (mine && mine.state === "finished") keepFor(ctx, (Date.parse(mine.sheet_ends_at) - Date.now()) / 1000);
+      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: sheetOf(mine.ride) } : mine;
     },
   },
   "ride-status": {
@@ -1449,7 +1470,7 @@ const OPS = {
       const status = oneOf(d.status, STATUSES, "");
       if (!status) throw new Refusal(400, "bad-status");
       const result = await revokeFrom(ctx, await user(ctx, "driver_status", { p_status: status }), "completed");
-      if (result.status === "completed") ctx.cookies = clearCookies(ctx.guest);
+      if (result.status === "completed") keepFor(ctx, SHEET_HOURS * 3600);
       return result;
     },
   },
@@ -1665,7 +1686,7 @@ async function route(request, settings, d, op) {
   const session = await resolveSession(request, settings, guest);
   if (session && session.transient) return fail(503, "auth", session.cookies);
   if (!session) return fail(401, !guest && (await staffOff(request, settings)) ? "access-off" : "signed-out", clearCookies(guest));
-  const ctx = { request, settings, guest, wave, token: session.token, claims: session.claims, cookies: [...session.cookies] };
+  const ctx = { request, settings, guest, wave, token: session.token, refresh: session.refresh, claims: session.claims, cookies: [...session.cookies] };
   const role = roleOf(session.claims);
   if (!spec.roles.includes(role) || (wave < 2 && !STAFF.includes(role))) return fail(403, "forbidden", ctx.cookies);
   try {

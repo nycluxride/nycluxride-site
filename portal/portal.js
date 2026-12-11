@@ -137,6 +137,7 @@ const formats = {
   hour: new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }),
   month: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "long" }),
   date: new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }),
+  stamp: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "2-digit", day: "2-digit", year: "2-digit", hour: "numeric", minute: "2-digit", timeZoneName: "short" }),
 };
 
 const at = (value) => new Date(value);
@@ -3300,7 +3301,7 @@ function resetSheet(leg, refresh, events = []) {
   const error = h("p", { class: "error-text", role: "alert" });
   const s = sheet("Reset this ride?", [
     h("p", {}, "Use this when a step was pressed by mistake. Pick the step the ride goes back to."),
-    completed && links ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "The driver link closed at Ride completed. After the reset, make a new driver link and send it.")) : null,
+    completed && links ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "The reset ends the driver link, which shows only the trip sheet now. After the reset, make a new driver link and send it.")) : null,
     h("fieldset", { class: "field choices" }, h("legend", { class: "field__label" }, "Go back to"), choices.map((c) => c.el)),
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
     error,
@@ -3331,24 +3332,14 @@ function resetSheet(leg, refresh, events = []) {
 const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
 const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${firstName(driver) || "The driver"}'s link may stop before the ride. Make a new link on the day.`));
 
-const BACKUP_HOST = /^https:\/\/(www\.)?dispatchbooking\.com\//;
-const backupLink = (result) => {
-  const url = String(result.url || "");
-  if (!BACKUP_HOST.test(url)) return null;
-  const backup = url.replace(BACKUP_HOST, "https://www.nycluxride.com/");
-  const message = String(result.message || "").split(url).join(backup);
-  const whatsapp = result.whatsapp ? String(result.whatsapp).split(encodeURIComponent(url)).join(encodeURIComponent(backup)) : "";
-  return { url: backup, message, whatsapp: whatsapp && whatsapp !== result.whatsapp ? whatsapp : "" };
-};
-
 function linkSheet(result, { returnTo } = {}) {
   const code = String(result.code || "");
-  const backup = backupLink(result);
+  const backup = result.backup || null;
   const wa = (href, label) => h("a", { class: "btn wa", href, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp", "icon--fill"), label);
   const sameEnd = Date.parse(result.code_ends_at) === Date.parse(result.ends_at);
   const until = sameEnd
-    ? `The code and link work until Ride Completed, or ${when(result.ends_at)} at the latest.`
-    : `The code works until ${when(result.code_ends_at)}. The link stops at Ride Completed, or ${when(result.ends_at)} at the latest.`;
+    ? `The code and link work until Ride Completed, or ${when(result.ends_at)} at the latest. After Ride Completed the link shows only the trip sheet, for 48 hours.`
+    : `The code works until ${when(result.code_ends_at)}. The link works until Ride Completed, or ${when(result.ends_at)} at the latest. After Ride Completed it shows only the trip sheet, for 48 hours.`;
   const step = (n, title, ...actions) => h("div", { class: "send" },
     h("p", { class: "send__title" }, h("span", { class: "send__n", "aria-hidden": "true" }, String(n)), title),
     h("div", { class: "sheet__actions" }, actions));
@@ -3561,9 +3552,10 @@ function legPanel(b, leg, drivers, refresh) {
         h("span", { class: "num", "data-plate": "" }, leg.plate ? `Plate ${leg.plate}` : "No plate saved"))),
     stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`));
   const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh, b.events) }, "Reset ride");
+  const tripLink = h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}/trip/${leg.leg}`, "data-trip": "" }, icon("doc"), "Trip sheet");
   if (leg.status === "completed") {
-    box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link is closed and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")),
-      h("div", { class: "leg__foot" }, resetLink()));
+    box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link shows only the trip sheet for 48 hours, and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")),
+      h("div", { class: "leg__foot" }, tripLink, resetLink()));
     return box;
   }
   const blocked = state === "driver-off" || state === "unclosed";
@@ -3588,7 +3580,7 @@ function legPanel(b, leg, drivers, refresh) {
     toast(result.unchanged ? `Already ${(STATUS[result.status] || "").toLowerCase()}` : `Marked ${STATUS[next].toLowerCase()}`);
     await refresh({ focus: `[data-focus="leg${leg.leg}-next"]` });
   }));
-  const finish = state === "driver-off" ? null : h("button", { class: next === "completed" || state === "unclosed" ? "btn" : "btn btn--quiet", type: "button", "data-focus": `leg${leg.leg}-finish`, onclick: () => confirmSheet("Complete this ride?", links && state !== "unclosed" ? "The driver link stops working right away. The trip stays in the history." : "The trip stays in the history.", async () => {
+  const finish = state === "driver-off" ? null : h("button", { class: next === "completed" || state === "unclosed" ? "btn" : "btn btn--quiet", type: "button", "data-focus": `leg${leg.leg}-finish`, onclick: () => confirmSheet("Complete this ride?", links && state !== "unclosed" ? "The driver's steps close right away, and the link shows only the trip sheet for 48 hours. The trip stays in the history." : "The trip stays in the history.", async () => {
     try {
       await api("status", { assignment: leg.assignment_id, status: "completed" });
     } catch (err) {
@@ -3604,7 +3596,7 @@ function legPanel(b, leg, drivers, refresh) {
     unclosed: links ? "The driver link has ended. Complete the ride to close it." : "This ride was not marked completed. Complete it to close it.",
   }[state] || (links && leg.link_locked ? "The link is locked after 5 wrong codes. Make a new link and send it." : "");
   const linkNote = leg.link_issued_at
-    ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It stops at Ride Completed, or ${when(leg.access_ends_at)} at the latest. A new link stops the old one.`
+    ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It works until Ride Completed, or ${when(leg.access_ends_at)} at the latest, then shows only the trip sheet for 48 hours. A new link stops the old one.`
     : "Make a link, then send it to the driver on WhatsApp. It works for this ride only.";
   const warning = blocked ? "" : alertFor(leg);
   const changePick = picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink);
@@ -3627,7 +3619,7 @@ function legPanel(b, leg, drivers, refresh) {
     !stateNote && links && leg.status === "assigned" && leg.link_issued_at && farLink(Date.parse(leg.link_issued_at), leg.access_ends_at) ? farNote(leg.driver) : null,
     MESSAGE_STEPS.includes(leg.status) ? detailsNote(b, leg) : null,
     error,
-    h("div", { class: "leg__foot" }, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
+    h("div", { class: "leg__foot" }, tripLink, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
     changeBox].filter(Boolean));
   return box;
 }
@@ -4617,6 +4609,94 @@ async function bookingView(ctx, { id }) {
   });
   session.refresh = tick;
   poll = setInterval(tick, 30000);
+}
+
+const stampText = (value) => {
+  if (!value || Number.isNaN(at(value).getTime())) return "";
+  const part = Object.fromEntries(formats.stamp.formatToParts(at(value)).map(({ type, value: text }) => [type, text]));
+  return `${part.month}/${part.day}/${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
+};
+const tripStamp = (timeline, status) => (Array.isArray(timeline) ? timeline.find((entry) => entry.status === status) : null) || null;
+const tripTime = (stamp) => (stamp ? `${stampText(stamp.at)}${stamp.by === "dispatch" ? ", by dispatch" : ""}` : "");
+
+function tripService(t) {
+  if (t.service === "hourly") return t.hours ? `${SERVICE.hourly}, ${plural(t.hours, "hour")}` : SERVICE.hourly;
+  const airport = t.airport ? AIRPORTS[t.airport] || String(t.airport).toUpperCase() : "";
+  const toAirport = t.direction === "to-airport" || t.direction === "to";
+  if (airport && (t.service === "airport" || /-airport$/.test(t.direction || ""))) return `${SERVICE.airport}, ${toAirport ? "to" : "from"} ${airport}`;
+  return SERVICE[t.service] || "";
+}
+
+function tripPlace(t, end) {
+  const found = t.addresses && t.addresses[end];
+  if (!found || !found.address) return place(t[end]);
+  return [found.name ? h("span", { class: "trip-sheet__place" }, found.name) : null, h("span", { class: "trip-sheet__addr" }, place(found.address))];
+}
+
+function tripSheet(t) {
+  const row = (label, value, { key = false, end = "", wide = false } = {}) => {
+    if (value === null || value === undefined || value === "") return null;
+    const terminal = end ? terminalText(t, end) : "";
+    return h("div", { class: `trip-sheet__row${wide ? " trip-sheet__row--wide" : ""}` }, h("dt", {}, label), h("dd", { class: key ? "num trip-sheet__key" : "" }, value), terminal ? h("dd", { class: "trip-sheet__term" }, terminal) : null);
+  };
+  const box = (title, ...rows) => (rows.some(Boolean) ? h("section", { class: "trip-sheet__box" }, h("h2", {}, title), h("dl", {}, rows)) : null);
+  return h("article", { class: "trip-sheet", "aria-labelledby": "trip-title" },
+    h("header", { class: "trip-sheet__head" },
+      h("span", { class: "eyebrow" }, "Trip sheet"),
+      h("h1", { class: "title", id: "trip-title", tabindex: "-1" }, t.base || "Trip sheet"),
+      h("p", { class: "trip-sheet__line" }, "Prearranged ride"),
+      t.state === "refunded" ? h("p", { class: "trip-sheet__line" }, "Refunded") : null,
+      t.livemode === false ? h("p", { class: "trip-sheet__line" }, "Test booking") : null),
+    box("Trip",
+      row("Trip number", t.leg === 2 ? `${t.ref}, return ride` : t.ref, { key: true }),
+      row("Scheduled pickup", stampText(t.starts_at)),
+      row("On location", tripTime(tripStamp(t.timeline, "arrived"))),
+      row("Picked up", tripTime(tripStamp(t.timeline, "onboard"))),
+      row("Dropped off", tripTime(tripStamp(t.timeline, "completed"))),
+      row("Passenger name", t.passenger || t.rider),
+      row("Via", t.base),
+      row("From", tripPlace(t, "from"), { end: "from", wide: true }),
+      row("Stop 1", tripPlace(t, "stop1"), { wide: true }),
+      row("Stop 2", tripPlace(t, "stop2"), { wide: true }),
+      row("To", t.to ? tripPlace(t, "to") : "As directed", { end: t.to ? "to" : "", wide: true })),
+    box("Driver",
+      row("Driver", t.driver),
+      row("Driver TLC license", t.tlc, { key: true }),
+      row("Plate", t.plate || "Not saved", { key: Boolean(t.plate) }),
+      row("Car", t.vehicle)),
+    box("Details",
+      row("Service", tripService(t)),
+      row("Booked", stampText(t.booked_at)),
+      row("Passengers", t.passengers ? String(t.passengers) : ""),
+      row("Flight", t.flight),
+      row("Bags", t.bags),
+      row("Child seats", t.child_seats),
+      row("Pets", t.dogs)),
+    h("p", { class: "trip-sheet__foot small muted" }, `Printed ${stampText(new Date())}`));
+}
+
+async function tripView(ctx, { id }) {
+  const main = ctx.view;
+  const n = route().parts[3] === "2" ? 2 : 1;
+  const b = await api("booking", { id });
+  if (ctx.mine !== renderToken) return;
+  const leg = (b.legs || []).find((item) => item.leg === n);
+  const back = h("a", { class: "back", href: `#/booking/${id}` }, icon("chevron"), "Booking");
+  if (!leg || !leg.assignment_id) {
+    fill(main, back, empty("No trip sheet yet", "Assign a driver to this ride first. The trip sheet follows the driver.", { glyph: "case" }));
+    await commit(ctx);
+    return;
+  }
+  const t = await api("trip-record", { assignment: leg.assignment_id });
+  if (ctx.mine !== renderToken) return;
+  fill(main, back,
+    h("div", { class: "trip-actions" },
+      h("button", { class: "btn", type: "button", "data-print": "", onclick: () => window.print() }, icon("doc"), "Print"),
+      h("p", { class: "small muted" }, "Print it or save it as a PDF to send to the TLC or the police.")),
+    tripSheet(t));
+  await commit(ctx, () => {
+    document.title = `Trip sheet ${t.ref}${t.leg === 2 ? " return" : ""}${t.base ? ` | ${t.base}` : ""}`;
+  });
 }
 
 function detailBody(b, drivers, refresh) {
@@ -6326,6 +6406,7 @@ function pageFor(top, id, extra) {
   if (top === "bookings") return bookingsView;
   if (top === "booking" && id && extra === "edit") return editView;
   if (top === "booking" && id && !extra) return bookingView;
+  if (top === "booking" && id && extra === "trip") return tripView;
   if (top === "drivers" && id === "new") return driverForm;
   if (top === "drivers" && !id) return driversView;
   if (top === "driver" && id && extra === "edit") return driverForm;
@@ -6359,7 +6440,7 @@ function frameFor(top, id, extra) {
   if (top === "prices" && id === "check") return [codesHead("check", "Check a price", CHECK_NOTE)];
   if (top === "prices" && (id === "codes" || (storeGet(SHOW_KEY) === "codes" && !route().query.has("key")))) return [codesHead("codes", "Codes", CODES_NOTE)];
   if (top === "prices") return [codesHead("prices", "Prices", "Changes show on the website within a minute.")];
-  if (top === "booking" && extra === "edit") return [back(`#/booking/${id}`, "Booking")];
+  if (top === "booking" && (extra === "edit" || extra === "trip")) return [back(`#/booking/${id}`, "Booking")];
   if (top === "booking") return [back(session.list, "Bookings")];
   if (top === "driver" && !extra) return [back("#/drivers", "Drivers")];
   return [];
@@ -6441,7 +6522,7 @@ async function render({ focus = false } = {}) {
   document.title = `${TITLES[active]} | NYC LUX RIDE Dispatch`;
   const enter = !shellReady();
   const boot = enter && Boolean(document.querySelector(".gate__card--loading"));
-  const to = { tab: active, depth: (top === "driver" || top === "booking") && extra === "edit" ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) || (top === "prices" && extra) ? 1 : 0 };
+  const to = { tab: active, depth: (top === "driver" || top === "booking") && (extra === "edit" || extra === "trip") ? 2 : top === "booking" || top === "driver" || (top === "drivers" && id) || (top === "prices" && extra) ? 1 : 0 };
   const ctx = { mine, view: h("div", { class: "view" }), to, focus, enter, boot, types: boot ? [] : enter ? ["enter"] : typesFor(shown, to) };
   const old = enter ? null : document.querySelector("#main > .view");
   ctx.wait = routeWait = pending(() => {
