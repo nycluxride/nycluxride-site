@@ -11,6 +11,7 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const config = JSON.parse(readFileSync(join(ROOT, "vercel.json"), "utf8"));
 
 const HASHED = /\.[A-Za-z0-9_-]{6,}\.(?:js|css|webp|webmanifest)$/;
+const INDEXNOW = "36d0159f27b612bc1f7d8ffbdd34f30d";
 
 let failures = 0;
 function test(name, fn) {
@@ -139,12 +140,23 @@ test("vercel's transformed routes give /api/book only Cache-Control: no-store", 
 
 test("vercel's transformed routes send nosniff, SAMEORIGIN framing and the referrer policy on every kind of response", () => {
   const { routes } = getTransformedRoutes(config);
-  for (const path of ["/", "/book", "/booking-confirmed", "/rates", "/api/book", "/fleet/gmc-denali-300.webp", "/assets/tracking.js"]) {
+  for (const path of ["/", "/book", "/booking-confirmed", "/rates", "/api/book", "/fleet/gmc-denali-300.webp", "/assets/tracking.js", `/${INDEXNOW}.txt`]) {
     const headers = Object.assign({}, ...routes.filter((r) => r.headers && new RegExp(r.src).test(path)).map((r) => r.headers));
     assert.equal(headers["X-Content-Type-Options"], "nosniff", path);
     assert.equal(headers["X-Frame-Options"], "SAMEORIGIN", path);
     assert.equal(headers["Referrer-Policy"], "strict-origin-when-cross-origin", path);
   }
+});
+
+test("vercel's transformed routes hand the IndexNow key file on www to the filesystem with no redirect, rewrite or Content-Type, so it is served as the text file it is", () => {
+  const { routes } = getTransformedRoutes(config);
+  const path = `/${INDEXNOW}.txt`;
+  assert.ok(existsSync(join(ROOT, path)));
+  const before = routes.slice(0, routes.findIndex((r) => r.handle === "filesystem")).filter((r) => r.src && !r.has && new RegExp(r.src).test(path));
+  assert.ok(before.length > 0);
+  assert.deepEqual(before.filter((r) => r.status || r.dest || !r.continue || Object.keys(r.headers || {}).some((key) => /^content-type$/i.test(key))), []);
+  assert.deepEqual((config.rewrites || []).filter((rule) => pathToRegexp(rule.source).test(path)), []);
+  assert.deepEqual((config.redirects || []).filter((rule) => !rule.has && pathToRegexp(rule.source).test(path)), []);
 });
 
 const policiesFor = (path) =>

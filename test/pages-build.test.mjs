@@ -86,7 +86,7 @@ await test("the static output is the files the site serves today: every page, as
   const files = B.staticFiles();
   const set = new Set(files);
   for (const page of C.pages()) assert.ok(set.has(page), page);
-  for (const file of ["index.html", "book.html", "sitemap.xml", "robots.txt", "favicon.ico", "portal/portal.js", "portal/index.html", "fleet/bmw-7-series-1100.avif"]) assert.ok(set.has(file), file);
+  for (const file of ["index.html", "book.html", "sitemap.xml", "robots.txt", "36d0159f27b612bc1f7d8ffbdd34f30d.txt", "favicon.ico", "portal/portal.js", "portal/index.html", "fleet/bmw-7-series-1100.avif"]) assert.ok(set.has(file), file);
   assert.ok(files.some((file) => /^assets\/pay\.[A-Za-z0-9]{8}\.js$/.test(file)));
   assert.deepEqual(files.filter((file) => /^(api|scripts|test|dist|node_modules)\//.test(file) || /(^|\/)\./.test(file) || ["vercel.json", "rates.html", "assets/icons.svg.html", "fleet/MANIFEST.json", "fleet/twins.json"].includes(file)), []);
   const rules = B.ignoreRules();

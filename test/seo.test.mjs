@@ -45,6 +45,14 @@ test("robots.txt allows crawling and names the sitemap", () => {
   assert.match(robots, new RegExp(`^Sitemap: ${ORIGIN}/sitemap\\.xml$`, "m"));
 });
 
+const INDEXNOW = "36d0159f27b612bc1f7d8ffbdd34f30d";
+test("the IndexNow key file is the only 32 hex digit text file at the root, holds exactly its own name, and the sitemap and robots.txt leave it out", () => {
+  assert.deepEqual(readdirSync(ROOT).filter((name) => /^[0-9a-f]{32}\.txt$/i.test(name)), [`${INDEXNOW}.txt`]);
+  assert.equal(readFileSync(join(ROOT, `${INDEXNOW}.txt`), "utf8"), INDEXNOW);
+  assert.doesNotMatch(readFileSync(join(ROOT, "sitemap.xml"), "utf8"), new RegExp(INDEXNOW));
+  assert.doesNotMatch(robots, new RegExp(INDEXNOW));
+});
+
 const pages = htmlFiles(ROOT);
 test("the page scan finds every page and both noindex pages", () => {
   assert.ok(pages.length >= 40, `${pages.length} pages`);
