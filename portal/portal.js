@@ -3331,8 +3331,19 @@ function resetSheet(leg, refresh, events = []) {
 const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
 const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${firstName(driver) || "The driver"}'s link may stop before the ride. Make a new link on the day.`));
 
+const BACKUP_HOST = /^https:\/\/(www\.)?dispatchbooking\.com\//;
+const backupLink = (result) => {
+  const url = String(result.url || "");
+  if (!BACKUP_HOST.test(url)) return null;
+  const backup = url.replace(BACKUP_HOST, "https://www.nycluxride.com/");
+  const message = String(result.message || "").split(url).join(backup);
+  const whatsapp = result.whatsapp ? String(result.whatsapp).split(encodeURIComponent(url)).join(encodeURIComponent(backup)) : "";
+  return { url: backup, message, whatsapp: whatsapp && whatsapp !== result.whatsapp ? whatsapp : "" };
+};
+
 function linkSheet(result, { returnTo } = {}) {
   const code = String(result.code || "");
+  const backup = backupLink(result);
   const wa = (href, label) => h("a", { class: "btn wa", href, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp", "icon--fill"), label);
   const sameEnd = Date.parse(result.code_ends_at) === Date.parse(result.ends_at);
   const until = sameEnd
@@ -3357,6 +3368,10 @@ function linkSheet(result, { returnTo } = {}) {
       result.whatsapp_code ? wa(result.whatsapp_code, "Send code on WhatsApp") : null,
       copyButton("Copy code", code, "Code copied", { cls: result.whatsapp_code ? "btn btn--ghost" : "btn" })),
     h("p", { class: "small muted" }, "Send the link and the code in two separate messages. The code is shown once. If it gets lost, make a new link and the old one stops."),
+    backup ? step(3, "If the link does not open on the driver's phone",
+      backup.whatsapp ? wa(backup.whatsapp, "Send backup link on WhatsApp") : null,
+      copyButton("Copy backup link message", backup.message, "Message copied", { cls: backup.whatsapp ? "btn btn--ghost" : "btn" })) : null,
+    backup ? h("p", { class: "small muted", "data-backup": "" }, "The backup link opens the same ride with the same code. It shows nycluxride.com, so send it only when the first link does not open.") : null,
   ], { returnTo });
 }
 
