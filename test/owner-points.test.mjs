@@ -152,7 +152,7 @@ check("faq.html: the extra luggage question closes the Fleet and amenities group
   const want = "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs and Sprinters take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.";
   const ld = Object.fromEntries(graph(doc).filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).map((x) => [x.name, x.acceptedAnswer.text]));
   assert.deepEqual([norm(q.querySelector("summary").textContent), norm(q.querySelector(".acc__body").textContent), ld["Do you help with extra luggage?"]], ["Do you help with extra luggage?", want, want]);
-  assert.equal(q.querySelector("a").getAttribute("href"), "#q-passengers-and-bags");
+  assert.deepEqual([...q.querySelectorAll("a")].map((a) => a.getAttribute("href")), ["/extra-luggage-car-service-nyc", "#q-passengers-and-bags"]);
   const tolls = norm(doc.querySelector("#q-tolls-and-gratuity .acc__body").textContent);
   assert.ok(tolls.endsWith(`Tips are optional, and ${TIP_SHARE.field}.`) && ld["Are tolls and tips included in the rate?"] === tolls);
   assert.equal(content(doc, 'meta[name="description"]'), "Answers on booking notice, cancellation, meet and greet, flight tracking, waiting time, vehicle capacity, tolls, tips and corporate accounts.");

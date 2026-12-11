@@ -88,21 +88,21 @@ await test("P1: checkBook refuses an unknown key, a missing key, a string, a flo
   assert.deepEqual(codes(with_({ "air.suv.lga": Infinity })), ["air.suv.lga type"]);
 });
 
-await test("P1: every price accepts both ends of its bounds and refuses one cent outside each end, with 50% to 200% of the factory price inside the absolute limits", () => {
+await test("P1: every price accepts both ends of its bounds and refuses one cent outside each end, with the whole absolute limits as its bounds", () => {
   const absolute = { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000], long: [20000, 1000000], trip: [20000, 500000], route: [9000, 1000000], extra: [500, 20000], hours: [3, 8], "north-less": [0, 5000], hamptons: [100000, 160000], "hamptons-long": [100000, 160000], fee: [500, 2000], north: [0, 1] };
   const sprinter = (key) => Object.hasOwn(RATES.VEHICLES, key) && RATES.VEHICLES[key].cls === "sprinter";
   for (const spec of KEYS) {
     const limits = spec.group === "air" ? absolute.air : spec.group === "nyc" ? (spec.rate === "electric" ? absolute.electric : absolute.sprinter) : spec.group === "hour" ? (RATES.VEHICLES[spec.vehicle].cls === "sprinter" ? absolute.van : absolute.car) : spec.group === "pair" ? (sprinter(spec.rate) ? absolute.sprinter : absolute.air) : spec.group === "rule" ? absolute[spec.rule] : absolute[spec.group];
     assert.deepEqual(spec.absolute, limits, spec.key);
-    assert.equal(spec.min, spec.key === "rule.north" ? 0 : Math.max(limits[0], Math.ceil(spec.reference / 2)), spec.key);
-    assert.equal(spec.max, spec.key === "rule.north" ? 1 : Math.min(limits[1], spec.reference * 2), spec.key);
+    assert.equal(spec.min, spec.key === "rule.north" ? 0 : limits[0], spec.key);
+    assert.equal(spec.max, spec.key === "rule.north" ? 1 : limits[1], spec.key);
     assert.deepEqual(codes(with_({ [spec.key]: spec.min })), [], `${spec.key} at ${spec.min}`);
     assert.deepEqual(codes(with_({ [spec.key]: spec.max })), [], `${spec.key} at ${spec.max}`);
     assert.deepEqual(codes(with_({ [spec.key]: spec.min - 1 })), [`${spec.key} bounds`], spec.key);
     assert.deepEqual(codes(with_({ [spec.key]: spec.max + 1 })), [`${spec.key} bounds`], spec.key);
   }
   const sedan = KEYS.find((k) => k.key === "air.sedan.jfk");
-  assert.deepEqual([sedan.min, sedan.max], [9000, 34000]);
+  assert.deepEqual([sedan.min, sedan.max], [9000, 100000]);
 });
 
 await test("P1: an Automatic cell's bounds come from its Times Square price with the defaults, the same on every date, and null is allowed only for the 16 airport cells and First Class by the hour", async () => {

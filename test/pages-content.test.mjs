@@ -22,7 +22,7 @@ const COUNTIES = { "locations/hudson-county-nj.html": "Hudson County", "location
 Object.assign(OUTSIDE, COUNTIES);
 const ROUTES = { "long-distance-car-service/nyc-to-philadelphia.html": "NYC to Philadelphia", "long-distance-car-service/nyc-to-boston.html": "NYC to Boston", "long-distance-car-service/nyc-to-washington-dc.html": "NYC to Washington, DC", "long-distance-car-service/nyc-to-atlantic-city.html": "NYC to Atlantic City", "long-distance-car-service/nyc-to-connecticut.html": "NYC to Connecticut" };
 const MONEY = { "chauffeur-service-nyc.html": ["/services", "Services", "Chauffeur service"], "limousine-service-nyc.html": ["/services", "Services", "Limousine service"], "black-car-service-brooklyn.html": ["/locations", "Service areas", "Black car service, Brooklyn"], "car-service-with-car-seat-nyc.html": ["/services", "Services", "Car seats"], "long-distance-car-service.html": ["/services", "Services", "Long-distance car service"],
-  "pet-friendly-car-service-nyc.html": ["/services", "Services", "Pet friendly car service"], "private-jet-car-service-nyc.html": ["/services", "Services", "Private jet car service"], "roadshow-transportation-nyc.html": ["/services", "Services", "Roadshow transportation"],
+  "pet-friendly-car-service-nyc.html": ["/services", "Services", "Pet friendly car service"], "extra-luggage-car-service-nyc.html": ["/services", "Services", "Extra luggage car service"], "private-jet-car-service-nyc.html": ["/services", "Services", "Private jet car service"], "roadshow-transportation-nyc.html": ["/services", "Services", "Roadshow transportation"],
   "sprinter-van-service-nyc.html": ["/services", "Services", "Sprinter van service"], "cruise-terminal-car-service-nyc.html": ["/services", "Services", "Cruise terminal car service"], "wedding-car-service-nyc.html": ["/services", "Services", "Wedding car service"] };
 
 const PHOTO = {
@@ -102,6 +102,7 @@ const PHOTO = {
   "long-distance-car-service/nyc-to-connecticut.html": "/fleet/page-queens-900.webp",
   "long-distance-car-service/nyc-to-washington-dc.html": "/fleet/page-about-900.webp",
   "pet-friendly-car-service-nyc.html": "/fleet/page-contact-900.webp",
+  "extra-luggage-car-service-nyc.html": "/fleet/page-schedule-900.webp",
   "private-jet-car-service-nyc.html": "/fleet/page-laguardia-airport-900.webp",
   "roadshow-transportation-nyc.html": "/fleet/page-manhattan-900.webp",
   "sprinter-van-service-nyc.html": "/fleet/page-fleet-900.webp",
@@ -185,6 +186,7 @@ const GOLD = {
   "long-distance-car-service/nyc-to-connecticut.html": "NYC to Connecticut",
   "long-distance-car-service/nyc-to-washington-dc.html": "NYC to Washington, DC",
   "pet-friendly-car-service-nyc.html": "Pet friendly",
+  "extra-luggage-car-service-nyc.html": "extra luggage",
   "private-jet-car-service-nyc.html": "Private jet",
   "roadshow-transportation-nyc.html": "Roadshow transportation",
   "sprinter-van-service-nyc.html": "Sprinter van with a driver",
@@ -457,6 +459,7 @@ RAILS["long-distance-car-service/nyc-to-washington-dc.html"] = [["Distance", "Ab
 RAILS["long-distance-car-service/nyc-to-atlantic-city.html"] = [["Distance", "About 128 miles from Midtown to the Boardwalk."], ["Drive", "Close to 2 hours 45 minutes with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 RAILS["long-distance-car-service/nyc-to-connecticut.html"] = [["Distance", "About 31 miles to Greenwich, 78 miles to New Haven and 138 miles to Foxwoods."], ["Drive", "About 50 minutes to Greenwich and close to 2 hours to New Haven with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 RAILS["pet-friendly-car-service-nyc.html"] = [["Dogs", "Up to 3 small and 3 large dogs on one booking, in any class."], ["Dog price", `${DOG_PRICE}, charged once per booking.`], ["Service animals", "Free on every trip, as the law requires."], CHILD, AHEAD];
+RAILS["extra-luggage-car-service-nyc.html"] = [["Bags", "Free. Up to 14 of each size on one booking."], ["Cars", "Executive Sedan, Electric Class and First Class: 3 passengers with 2 large and 1 small bag."], ["SUVs", "Business SUV and Business Premium SUV: 6 passengers with 3 large and 2 small bags."], ["Sprinters", "Luxury Sprinter: up to 14 passengers with 10 large and 2 small bags."], AHEAD];
 RAILS["private-jet-car-service-nyc.html"] = [["Airfields", "Six private airfields around New York"], ["Teterboro price", PRICE("New York City address")[1]], ["Other airfields", "For these airports, you see the price when you book."], ["For a passenger", "Add their name and mobile number, and the receipt comes to you."], CHILD, AHEAD];
 RAILS["roadshow-transportation-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Where it starts", "Any address in the five boroughs, JFK or LaGuardia."], ["Between meetings", "The same car and chauffeur stay with you all day."], ["Accounts", "Monthly billing for companies that book often."], AHEAD];
 RAILS["sprinter-van-service-nyc.html"] = [["Seats", "Up to 14 passengers in one van."], ["Bags", "10 large and 2 small bags."], ["Your price", "Airport transfers have a flat price. Other Sprinter trips show their price when you book."], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Booking ahead", "Book a Sprinter at least 3 hours ahead."]];

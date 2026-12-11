@@ -1,0 +1,60 @@
+# NYC LUX RIDE
+
+> NYC LUX RIDE is a chauffeur and black car service in New York City. It drives riders to and from the airports at a fixed price, books any car by the hour, and takes one-way trips out of town. Riders book and pay online and see the total before they pay.
+
+## Services
+
+- Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class from any New York City address, with tolls, airport fees and the service fee included.
+- Other airports and airfields: Westchester, Long Island MacArthur, Stewart, Republic, Morristown, Philadelphia and Bradley. The price shows when you book.
+- By the hour: any class, with the shortest booking shown when you book.
+- Long distance: one-way trips anywhere in the US, Ontario or Quebec, priced when you book and paid online.
+- Corporate accounts with monthly billing, roadshows, weddings, proms and events, cruise terminals and private jet FBOs.
+- Groups: six Luxury Sprinters for 8 to 14 passengers, booked online, and coach buses for larger groups.
+
+## Areas
+
+Manhattan, Brooklyn, Queens, the Bronx and Staten Island, plus Long Island and the Hamptons, Westchester County, New Jersey, Connecticut and Philadelphia.
+
+## Cars
+
+- Executive Sedan: Mercedes-Benz E-Class or similar. Up to 3 passengers.
+- Electric Class: Cadillac Lyriq or similar. Up to 3 passengers.
+- First Class: Mercedes-Benz S-Class or BMW 7 Series. Up to 3 passengers.
+- Business SUV: GMC Denali, Chevrolet Suburban or similar, or Lincoln Navigator. Up to 6 passengers.
+- Business Premium SUV: Cadillac Escalade ESV. Up to 6 passengers.
+- Luxury Sprinter: Jet Sprinter, Limo Sprinter, Presidential Sprinter, Executive Luxury Sprinter and White Limo Sprinter. 8 to 14 passengers.
+
+## Child seats, dogs and extra luggage
+
+- Child seats: child, infant and booster seats, chosen when you book and fitted before the car leaves. An Executive Sedan, Electric Class or First Class car takes 1 child seat, and a Business SUV or Business Premium SUV up to 3.
+- Dogs: up to 3 small and 3 large dogs on one booking, in any class. Service animals ride free.
+- Extra luggage: bags are free. An Executive Sedan, Electric Class or First Class car takes 2 large and 1 small bag, a Business SUV or Business Premium SUV 3 large and 2 small, and a Luxury Sprinter 10 large and 2 small. The booking form shows if your bags fit the car you pick.
+
+## How to book
+
+- Online at https://www.nycluxride.com/book, at least 30 minutes ahead, 90 for First Class and 3 hours for a Sprinter. Payment goes through Stripe.
+- Phone: +1 (646) 775-0556. WhatsApp: https://wa.me/16467750556. Email: info@nycluxride.com.
+- NYC LUX RIDE answers calls and messages 24 hours a day, every day.
+- Prices: https://www.nycluxride.com/rates
+
+## Main pages
+
+- [Book a car](https://www.nycluxride.com/book)
+- [Rates and policies](https://www.nycluxride.com/rates)
+- [Fleet](https://www.nycluxride.com/fleet)
+- [Services](https://www.nycluxride.com/services)
+- [Service areas](https://www.nycluxride.com/locations)
+- [FAQ](https://www.nycluxride.com/faq)
+- [JFK Airport](https://www.nycluxride.com/locations/jfk-airport)
+- [LaGuardia Airport](https://www.nycluxride.com/locations/laguardia-airport)
+- [Newark Airport](https://www.nycluxride.com/locations/newark-airport)
+- [Teterboro Airport](https://www.nycluxride.com/locations/teterboro-airport)
+- [Hourly chauffeur service](https://www.nycluxride.com/chauffeur-service-nyc)
+- [Long distance car service](https://www.nycluxride.com/long-distance-car-service)
+- [Corporate car service](https://www.nycluxride.com/corporate-car-service-nyc)
+- [Sprinters and coach buses](https://www.nycluxride.com/sprinters-and-coach-buses-nyc)
+- [Car service with car seats](https://www.nycluxride.com/car-service-with-car-seat-nyc)
+- [Pet friendly car service](https://www.nycluxride.com/pet-friendly-car-service-nyc)
+- [Car service with extra luggage](https://www.nycluxride.com/extra-luggage-car-service-nyc)
+- [About](https://www.nycluxride.com/about)
+- [Contact](https://www.nycluxride.com/contact)

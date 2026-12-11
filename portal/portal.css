@@ -1212,3 +1212,19 @@ html:has(.edit__foot){scroll-padding-block-end:calc(var(--tabbar) + 104px)}
 .check-foot{margin-block-start:24px}
 @media (max-width:599px){.check-result__head,.check-car__go,.check-car--quiet{padding-inline:16px}.check-car__panel{padding-inline:16px}.check-quote{padding-inline:16px}.check-result>.notice{margin-inline:16px}.check-again .btn{flex:1}}
 @media (prefers-reduced-motion:reduce){.check-car__chevron{transition:none}}
+.price-find{margin-block:4px 12px}
+.price-view{margin-block-end:4px}
+@media (max-width:599px){.seg.price-view{grid-template-columns:repeat(2,1fr)}}
+.price-chips{margin-block-end:4px}
+.price-chips__n{min-block-size:0;padding:0 7px;font-size:12px;line-height:18px}
+.price-card__sub{padding:10px 16px 4px;color:var(--ink-2);font:600 13px/18px var(--font-sans)}
+.price__where{color:var(--muted);font-size:13px;line-height:18px}
+.price-found{display:grid;gap:12px}
+.price-found__count{margin:0;color:var(--ink-2);font-weight:600}
+.price-found__count:empty{display:none}
+.price-found__none{margin:0;color:var(--ink-2)}
+.price-fold__body{padding-block-start:12px}
+.price-fixed{display:grid;gap:12px;margin:0}
+.price-fixed__row{display:grid;gap:2px}
+.price-fixed dt{font-weight:600}
+.price-fixed dd{margin:0;color:var(--ink-2)}

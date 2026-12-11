@@ -80,7 +80,7 @@ await test("the book has 118 keys, the 57 on today's Prices screen first, then t
   for (const spec of P.KEYS.filter((k) => k.group === "trip")) assert.equal(spec.reference, T.allInTotal(spec.cls, R.LONG_EXAMPLE.miles * 10, ["NY", "PA"]), spec.key);
 });
 
-await test("bounds: half to twice the factory value inside the named limits of api/_rates.mjs, the switch exactly 0 or 1, and checkBook refuses one past each end, a float, a string and null for every new key", () => {
+await test("bounds: the whole named limits of api/_rates.mjs, the switch exactly 0 or 1, and checkBook refuses one past each end, a float, a string and null for every new key", () => {
   const limits = { long: R.LONG_LIMITS, trip: R.TRIP_LIMITS, route: R.ROUTE_LIMITS, extra: R.EXTRA_LIMITS, hours: R.MIN_HOURS_LIMITS, "rule.north-less": R.NORTH_LESS_LIMITS, "rule.hamptons": R.HAMPTONS_LIMITS, "rule.hamptons-long": R.HAMPTONS_LIMITS, "rule.fee": R.FEE_LIMITS };
   for (const spec of NEW) {
     const book = (value) => ({ ...P.FACTORY_BOOK, [spec.key]: value });
@@ -88,7 +88,8 @@ await test("bounds: half to twice the factory value inside the named limits of a
     else {
       const absolute = spec.group === "pair" ? (spec.rate.startsWith("sprinter") ? R.PRICE_LIMITS.sprinter : R.PRICE_LIMITS.air) : limits[spec.group] || limits[spec.key];
       assert.deepEqual(spec.absolute, absolute, spec.key);
-      assert.deepEqual([spec.min, spec.max], [Math.max(absolute[0], Math.ceil(spec.reference / 2)), Math.min(absolute[1], spec.reference * 2)], spec.key);
+      assert.deepEqual([spec.min, spec.max], absolute, spec.key);
+      assert.ok(spec.min <= spec.reference && spec.reference <= spec.max, spec.key);
     }
     assert.deepEqual(codes(book(spec.min)), [], `${spec.key} min`);
     assert.deepEqual(codes(book(spec.max)), [], `${spec.key} max`);

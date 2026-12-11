@@ -172,7 +172,7 @@ await test("a price book with no Westchester keys, like the live 113 key book, i
   assert.deepEqual(P.AIRPORT_KEYS, ["air.suv.hpn", "air.premium.hpn", "air.first.hpn", "air.sedan.hpn", "nyc.electric.hpn"]);
   assert.deepEqual(P.KEY_NAMES.slice(-5), P.AIRPORT_KEYS);
   assert.deepEqual(P.AIRPORT_KEYS.map((key) => P.FACTORY_BOOK[key]), [HPN.suv, HPN.premium, HPN.first, HPN.sedan, HPN.electric]);
-  assert.deepEqual(P.AIRPORT_KEYS.map((key) => [P.keySpec(key).min, P.keySpec(key).max, P.keySpec(key).nullable]), [[14500, 58000, true], [16250, 65000, true], [21000, 84000, true], [12500, 50000, true], [17500, 70000, false]]);
+  assert.deepEqual(P.AIRPORT_KEYS.map((key) => [P.keySpec(key).min, P.keySpec(key).max, P.keySpec(key).nullable]), [[9000, 100000, true], [9000, 100000, true], [9000, 100000, true], [9000, 100000, true], [9000, 100000, false]]);
   const live = LIVE.book;
   assert.equal(P.AIRPORT_KEYS.some((key) => Object.hasOwn(live, key)), false);
   const filled = P.fillBook(live);
@@ -220,9 +220,9 @@ await test("the portal names the Westchester prices for New York City, with thei
   assert.equal(P.keyLabel("air.sedan.jfk"), "Executive Sedan, JFK and Manhattan");
   assert.deepEqual(P.AIRPORT_KEYS.map((key) => P.keySpec(key).section), Array(5).fill("airport"));
   const portal = readFileSync(join(ROOT, "portal", "portal.js"), "utf8");
-  assert.ok(portal.includes('const CITY_AIRPORTS = [["hpn", "Westchester"]];'));
-  assert.ok(portal.includes('h("h3", { class: "price-head" }, "Westchester (HPN) and any New York City address")'));
-  assert.ok(portal.includes('"Sprinters to and from Westchester are priced by distance."'));
+  assert.ok(portal.includes('const placeOf = (row) => (/ and Manhattan$/.test(row.label) ? "Manhattan" : "Any New York City address");'));
+  assert.ok(portal.includes("`Sprinters to and from ${name} are priced by distance.`"));
+  assert.ok(P.AIRPORT_KEYS.every((key) => / and New York City$/.test(P.keyLabel(key))), "every Westchester row reads Any New York City address");
   assert.ok(portal.includes('const AIRPORT_ZONES = ["jfk", "lga", "ewr", "teb", "hpn", "airport-other"];'));
 });
 

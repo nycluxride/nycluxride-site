@@ -405,7 +405,8 @@ const textFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((en
 await test("no file of the site says prices change on December 10: every page, the sitemap, robots.txt, the scripts and styles, the booking and confirmation pages, the portal, the emails and the api messages", () => {
   const files = textFiles(ROOT);
   assert.ok(files.length > 150 && files.some((file) => file.endsWith("book.html")) && files.some((file) => file.endsWith("booking-confirmed.html")) && files.some((file) => file.includes("/portal/")) && files.some((file) => file.endsWith("api/_copy.mjs")) && files.some((file) => file.endsWith("sitemap.xml")), String(files.length));
-  const hits = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(new RegExp(CHANGE.source, "gi"))].map((m) => `${file.slice(ROOT.length + 1)}: ${m[0]}`));
+  const PAGE_DATES = /<lastmod>\d{4}-12-10<\/lastmod>|"dateModified":"\d{4}-12-10"|Last Updated: December 10, \d{4}/g;
+  const hits = files.flatMap((file) => [...readFileSync(file, "utf8").replace(PAGE_DATES, "").matchAll(new RegExp(CHANGE.source, "gi"))].map((m) => `${file.slice(ROOT.length + 1)}: ${m[0]}`));
   assert.deepEqual(hits, []);
 });
 

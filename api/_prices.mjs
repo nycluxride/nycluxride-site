@@ -112,10 +112,10 @@ const RULE_LIMITS = { north: SWITCH_LIMITS, "north-less": NORTH_LESS_LIMITS, ham
 const SPRINTER_HOURS = FACTORY.VEHICLES[SPRINTERS[0]].minHours;
 const pairLimits = (key) => (has(VEHICLES, key) && VEHICLES[key].cls === "sprinter" ? PRICE_LIMITS.sprinter : PRICE_LIMITS.air);
 
-function keyOf(key, group, extra, reference, absolute, nullable, fixed = false) {
-  const [floor, ceiling] = absolute;
+function keyOf(key, group, extra, reference, absolute, nullable) {
+  const [min, max] = absolute;
   const unit = group === "rule" ? RULE_UNITS[extra.rule] : UNIT_OF[group];
-  return { key, group, section: SECTION_OF[group], unit, ...extra, nullable, reference, absolute, min: fixed ? floor : Math.max(floor, Math.ceil(reference / 2)), max: fixed ? ceiling : Math.min(ceiling, reference * 2) };
+  return { key, group, section: SECTION_OF[group], unit, ...extra, nullable, reference, absolute, min, max };
 }
 
 const ADDED_AIRPORTS = ["hpn"];
@@ -134,7 +134,7 @@ export const KEYS = Object.freeze([
   ...EXTRA_NAMES.map((extra) => keyOf(`extra.${extra}`, "extra", { extra }, FACTORY.EXTRAS[extra], EXTRA_LIMITS, false)),
   keyOf("hours.car", "hours", { kind: "car" }, HOURS.min, MIN_HOURS_LIMITS, false),
   keyOf("hours.sprinter", "hours", { kind: "sprinter" }, SPRINTER_HOURS, MIN_HOURS_LIMITS, false),
-  ...RULE_NAMES.map((rule) => keyOf(`rule.${rule}`, "rule", { rule }, RULE_FACTORY[rule], RULE_LIMITS[rule], false, rule === "north")),
+  ...RULE_NAMES.map((rule) => keyOf(`rule.${rule}`, "rule", { rule }, RULE_FACTORY[rule], RULE_LIMITS[rule], false)),
   ...airportKeys(ADDED_AIRPORTS),
 ].map((spec) => Object.freeze({ ...spec, ...(PAGE_KEYS.includes(spec.key) && { pages: true }) })));
 export const KEY_NAMES = KEYS.map((spec) => spec.key);
@@ -356,7 +356,7 @@ export const rateName = (key) => (has(CLASSES, key) ? CLASSES[key].name : VEHICL
 const ROUTE_NAMES = { hudson: "Hudson County, NJ", westfield: "Westfield, NJ", boston: "Boston" };
 const FROM_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", manhattan: "Manhattan", brooklyn: "Brooklyn", queens: "Queens", bronx: "The Bronx", "staten-island": "Staten Island" };
 const BOROUGH_LIST = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
-const EXTRA_LABELS = { seat: "Child seat", "dog-small": "Small dog", "dog-large": "Large dog", stop: "Extra stop", meet: "Inside pickup with a name sign", "meet-sprinter": "Inside pickup in a Sprinter" };
+const EXTRA_LABELS = { seat: "Child seat", "dog-small": "Small dog", "dog-large": "Large dog", stop: "Extra stop", meet: "Meet and greet, inside pickup with a name sign", "meet-sprinter": "Meet and greet in a Sprinter" };
 const RULE_LABELS = { north: "Stay under True North", "north-less": "Dollars under True North", hamptons: "Hamptons trips, sedans and SUVs", "hamptons-long": "Hamptons trips, Electric Class and Sprinters", fee: "Service fee" };
 const HOURS_LABELS = { car: "Cars", sprinter: "Sprinters" };
 const EXAMPLE_NAMES = { philadelphia: "Times Square to Philadelphia", albany: "Times Square to Albany", boston: "Times Square to Boston", washington: "Times Square to Washington DC", "brooklyn-jfk": "Brooklyn to JFK", "ewr-jfk": "Newark to JFK", "east-hampton": "Times Square to East Hampton" };

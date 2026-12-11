@@ -1,15 +1,17 @@
 import { randomBytes } from "node:crypto";
 import { MAIL, CALENDAR } from "./_copy.mjs";
-import { bookingData, nycToUtc } from "./_trip.mjs";
+import { CONTACT } from "./_rates.mjs";
+import { bookingData, nycToUtc, validDate } from "./_trip.mjs";
 import { listSessions, retrieveSession, updateMetadata, listRefunds } from "./_stripe.mjs";
-import { reminderLetter, bookingEvents } from "./_mail.mjs";
-import { buildMessage, smtpSend } from "./_smtp.mjs";
+import { reminderLetter, reviewLetter, bookingEvents, switchOn } from "./_mail.mjs";
+import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { readToken, readEvent } from "./_calendar.mjs";
 import { portalSettings, rpc } from "./_portal.mjs";
 import { overlay } from "./_edits.mjs";
 
 export const SEND_HOURS = [16, 17];
 export const MARK = "reminded";
+export const REVIEW = "r";
 const ZONE = "America/New_York";
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -192,6 +194,101 @@ async function remind(listed, legs, ctx) {
   return outcome;
 }
 
+const backOf = (data) => text(data.service) !== "hourly" && validDate(text(data.return_date)) && TIME.test(text(data.return_time));
+function endOf(session) {
+  const data = bookingData(session && session.metadata);
+  const [date, time] = backOf(data) ? [text(data.return_date), text(data.return_time)] : [text(data.date), text(data.time)];
+  return validDate(date) && TIME.test(time) ? `${date} ${time}` : "";
+}
+function riderOf(session) {
+  const data = bookingData(session.metadata);
+  const who = session.customer_details || {};
+  const emails = [who.email, data.email].map(text).filter(addressOk).map((address) => `e:${address.toLowerCase()}`);
+  const phones = [who.phone, data.phone].map((value) => text(value).replace(/\D/g, "")).filter((digits) => digits.length >= 10).map((digits) => `p:${digits.slice(-10)}`);
+  return new Set([...emails, ...phones]);
+}
+const dayBefore = (day) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) - 1)).toISOString().slice(0, 10);
+const order = (x, y) => (x.end < y.end ? -1 : x.end > y.end ? 1 : x.session.created - y.session.created || (x.session.id < y.session.id ? -1 : x.session.id > y.session.id ? 1 : 0));
+
+async function settled(listed, ctx) {
+  const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
+  const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
+  if (!session) return null;
+  return session.payment_status === "paid" && !(await refunded(session, ctx.key, agreedOf(read.body, ctx.row(listed.id))));
+}
+
+async function review(listed, ctx, day) {
+  const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
+  const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
+  if (!session) return "failed";
+  if (session.payment_status !== "paid" || endOf(session).slice(0, 10) !== day) return "skipped";
+  const agreed = agreedOf(read.body, ctx.row(listed.id));
+  if (await refunded(session, ctx.key, agreed)) return "refunded";
+  const marks = marksOf(session);
+  if (!marks) return "done";
+  const state = legState(marks[REVIEW]);
+  if (state !== "open") return state;
+  const cancelled = await cancelledLegs(session, backOf(bookingData(session.metadata)) ? ["a", "b"] : ["a"], ctx, agreed);
+  if (!cancelled) return "unchecked";
+  if (cancelled.length) return "cancelled";
+  const letter = reviewLetter(session, day);
+  const address = letter.to[0].address.toLowerCase();
+  if (!address) return "skipped";
+  if ([CONTACT.email, ...ctx.mail.owners].some((owner) => owner.toLowerCase() === address)) return "owner";
+  const at = new Date().toISOString();
+  const nonce = randomBytes(6).toString("hex");
+  const data = session.metadata;
+  const extra = text(data.emailed_at) && text(data.email_attempt) ? { email_attempt: "" } : {};
+  const first = tries(marks[REVIEW]) + 1;
+  let n, claimed, tag, won;
+  for (n = first; n < first + MAX_TRIES; n++) {
+    claimed = { ...marks, [REVIEW]: { n, at, id: nonce } };
+    tag = `nlr-review-${session.id}-${n}`;
+    won = await claim(session.id, { [MARK]: JSON.stringify(claimed), ...extra }, ctx.key, tag);
+    if (won !== "conflict") break;
+    await pause(CONFLICT_MS);
+    const fresh = await retrieveSession(session.id, ctx.key, STRIPE_MS);
+    if (!fresh.ok || !fresh.body) return "failed";
+    if (markOf(fresh.body) !== markOf(session)) return "claimed";
+  }
+  if (won !== "won") return won === "lost" || won === "conflict" ? "claimed" : won === "refused" ? "unmarked" : "failed";
+  const [result] = await smtpSend(ctx.mail, [{ from: ctx.mail.from.address, to: letter.to.map((box) => box.address), data: buildMessage({ ...letter, from: ctx.mail.from }) }], SMTP_MS);
+  const outcome = result.ok ? "sent" : DATA_STAGES.includes(result.stage) ? "reached" : "failed";
+  const final = result.ok ? { sent: new Date().toISOString() } : outcome === "reached" ? { reached: 1 } : { failed: 1 };
+  await mark(session.id, { [MARK]: JSON.stringify({ ...claimed, [REVIEW]: { n, at, ...final } }) }, ctx.key, `${tag}-${outcome}`);
+  return outcome;
+}
+
+async function reviews(pool, ctx, today, started, count) {
+  const day = dayBefore(today);
+  const live = pool.filter(({ session }) => !/^cs_test_/.test(session.id) && session.livemode !== false && session.payment_status === "paid" && (text(bookingData(session.metadata).ref) || text(session.client_reference_id))).map((entry) => ({ ...entry, end: endOf(entry.session), rider: riderOf(entry.session) }));
+  const finished = live.filter((entry) => entry.end && entry.end.slice(0, 10) < today).sort(order);
+  const shares = (x, y) => [...x.rider].some((key) => y.rider.has(key));
+  const asked = (entry) => {
+    const marks = marksOf(entry.session);
+    return !marks || legState(marks[REVIEW]) !== "open";
+  };
+  for (const entry of finished) {
+    if (entry.stale || entry.end.slice(0, 10) !== day || ![...entry.rider].some((key) => key.startsWith("e:"))) continue;
+    if (Date.now() - started > RUN_MS) {
+      count("review-deferred");
+      continue;
+    }
+    const outcome = await (async () => {
+      if (live.some((other) => (other === entry || shares(entry, other)) && asked(other))) return "done";
+      for (const other of finished) {
+        if (other === entry) break;
+        if (!shares(entry, other)) continue;
+        const kept = await settled(other.session, ctx);
+        if (kept === null) return "unchecked";
+        if (kept) return "repeat";
+      }
+      return review(entry.session, ctx, day);
+    })().catch(() => "failed");
+    count(`review-${outcome}`);
+  }
+}
+
 async function overlays(portal) {
   if (!portal || portal.off || portal.bad) return null;
   const result = await rpc(portal, "ride_overlay", {}, null, PORTAL_MS);
@@ -213,6 +310,8 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
   const count = (name) => (counts[name] = (counts[name] || 0) + 1);
   const query = { status: "complete", "created[gte]": String(seconds - LOOKBACK_S), "created[lte]": String(seconds), limit: String(PAGE) };
   const due = [];
+  const reviewing = switchOn(process.env.REVIEW_EMAILS);
+  const pool = [];
   let after = "";
   for (let page = 0; ; page++) {
     if (page === MAX_PAGES) {
@@ -224,6 +323,7 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
     if (!list) return { failed: result.status, counts };
     for (const listed of list) {
       const edited = Boolean(listed && listed.metadata && listed.metadata.edited === "1");
+      if (reviewing && listed && SESSION_ID.test(text(listed.id))) pool.push({ session: edited && rows && rows.has(listed.id) ? view(listed) : listed, stale: edited && !(rows && rows.has(listed.id)) });
       if (edited && !rows) {
         count("unchecked");
         continue;
@@ -245,5 +345,6 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
     if (Date.now() - started > RUN_MS) count("deferred");
     else count(await remind(session, legs, ctx).catch(() => "failed"));
   }
+  if (reviewing) await reviews(pool, ctx, today, started, count);
   return { counts };
 }

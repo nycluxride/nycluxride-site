@@ -12,7 +12,8 @@ const TIMING = process.env.LCP_TIMING === "1";
 const RECORD = process.env.LCP_RECORD === "1";
 const POST = "/blog/jfk-lga-ewr-airport-transfer-guide-april-17";
 const ROUTES = ["/", "/locations/manhattan", "/rates", "/locations/bronx", "/locations/jfk-airport", "/book", POST, "/car-service-with-car-seat-nyc", "/locations/newark-airport", "/locations/teterboro-airport", "/locations/westchester-airport", "/locations/hoboken", "/pet-friendly-car-service-nyc", "/long-distance-car-service/nyc-to-philadelphia", "/long-distance-car-service"];
-const PRELOADED = new Set(["/", "/locations/manhattan", "/locations/bronx", "/locations/jfk-airport", POST, "/car-service-with-car-seat-nyc", "/locations/newark-airport", "/locations/teterboro-airport", "/locations/westchester-airport", "/locations/hoboken", "/pet-friendly-car-service-nyc", "/long-distance-car-service/nyc-to-philadelphia", "/long-distance-car-service"]);
+const PRELOADED = new Set(["/", "/locations/manhattan", "/locations/bronx", "/locations/jfk-airport", POST, "/car-service-with-car-seat-nyc", "/locations/newark-airport", "/locations/teterboro-airport", "/locations/westchester-airport", "/locations/hoboken", "/pet-friendly-car-service-nyc", "/long-distance-car-service/nyc-to-philadelphia", "/long-distance-car-service", "/extra-luggage-car-service-nyc"]);
+const CHECKED = [...ROUTES, "/extra-luggage-car-service-nyc"];
 const FONTS = ["geist-latin", "castoro-latin", "archivo-wordmark"];
 const VIEWPORTS = {
   390: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
@@ -161,7 +162,7 @@ async function load(route, width, throttled) {
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 if (!RECORD) {
-  for (const route of ROUTES) {
+  for (const route of CHECKED) {
     for (const width of [390, 1440]) {
       const s = await load(route, width, false);
       const last = s.lcp[s.lcp.length - 1];

@@ -10,6 +10,22 @@ import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
 import { localById, terminalOf } from "./_places.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
+export const REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY";
+export const BOOK_URL = `${SITE_ORIGIN}/book`;
+export const LATER = {
+  rideBack: "Book your ride back to the airport",
+  review: {
+    subject: "How was your ride with NYC LUX RIDE?",
+    preheader: "A short Google review helps other riders find us.",
+    heading: "Thank you for choosing NYC LUX RIDE",
+    lead: "We hope your ride on {day} went well.",
+    ask: "If you have a minute, please share how it went in a Google review. It helps other riders find us.",
+    leave: "Leave a Google review",
+    next: "Book your next ride",
+  },
+};
+const BOOK_CLASS = /^(suv|premium|first|sedan|electric|sprinter)$/;
+const SPRINTER_ID = /^sprinter-[a-z0-9-]{1,40}$/;
 const DEFAULTS = { host: "smtp.gmail.com", port: "465", from: "NYC LUX RIDE <info@nycluxride.com>", owners: "info@nycluxride.com,nycluxride@gmail.com" };
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -68,6 +84,7 @@ const intentOf = (session) => {
 };
 const refOf = (session) => (session ? text(metadataOf(session).ref) || text(session.client_reference_id) : "");
 const read = (store, key) => retrieveSession(store.id, key, STRIPE_MS);
+export const switchOn = (value) => text(value) === "on";
 
 function parseFrom(value) {
   const match = /^(.*)<([^<>]*)>$/.exec(value);
@@ -239,6 +256,7 @@ export function textOf(blocks) {
     else if (block.p || block.lead) out.push(block.p || block.lead, "");
     else if (block.change) out.push(block.change, `WhatsApp: ${CONTACT.whatsapp}`);
     else if (block.links) out.push(...block.links.map(row), "");
+    else if (block.go) out.push(row(block.go), "");
     else if (block.list) out.push(...block.list.map(([label, value], i) => `${i + 1}. ${label}\n   ${value}`), "");
     else if (block.footer) out.push(...(out.at(-1) === "" ? [] : [""]), MAIL.brand, CONTACT.phone, SITE_ORIGIN);
   }
@@ -268,6 +286,7 @@ export function htmlOf(title, blocks) {
     else if (block.p) parts.push(`<p style="${STYLE.p}">${esc(block.p)}</p>`);
     else if (block.change) parts.push(`<p style="${STYLE.p}">${whatsapp(esc(block.change).replace(CONTACT.email, link(`mailto:${CONTACT.email}`, CONTACT.email)))}</p>`);
     else if (block.links) parts.push(`<ul style="${STYLE.list}">${block.links.map(([label, href]) => `<li style="${STYLE.item}">${link(href, label)}</li>`).join("")}</ul>`);
+    else if (block.go) parts.push(`<p style="${STYLE.p}">${link(block.go[1], block.go[0])}</p>`);
     else if (block.list) parts.push(`<ol style="${STYLE.list}">${block.list.map(([label, value]) => `<li style="${STYLE.item}"><strong>${esc(label)}</strong><br>${esc(value)}</li>`).join("")}</ol>`);
     else if (block.footer) parts.push(`<p style="${STYLE.foot}">${esc(MAIL.brand)}<br>${link(CONTACT.tel, CONTACT.phone)}<br>${link(SITE_ORIGIN, SITE_ORIGIN.replace("https://", ""))}</p>`);
   }
@@ -294,8 +313,9 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const lead = day && from ? fill(MAIL.lead, { when: day, from, ref: b.ref }) : fill(MAIL.leadRef, { ref: b.ref });
     const night = overnight(f("date"), f("time"));
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
+    const again = switchOn(process.env.RIDE_BACK_LINK) ? rideBackLink(session) : "";
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), { footer: true }];
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {
@@ -320,6 +340,47 @@ export function bookingLetters(session, settings, now = Date.now()) {
     letters.push({ kind: "owner", to: settings.owners.map((address) => ({ name: "", address })), replyTo: b.email ? { name: b.name, address: b.email } : null, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("owner") });
   }
   return letters;
+}
+
+function airportName(spot, words) {
+  const place = localById(spot);
+  const top = place && place.kind === "terminal" ? localById(place.parent) : place;
+  return top ? top.label : placeText(words);
+}
+
+export function rideBackLink(session) {
+  const b = bookingOf(session);
+  const f = b.field;
+  if (b.hourly || b.back || !airportOf(f("from_place"), f("from_zone")) || airportOf(f("to_place"), f("to_zone"))) return "";
+  const pickup = placeText(f("to_text"));
+  const dropoff = airportName(f("from_place"), f("from_text"));
+  if (!pickup || !dropoff) return "";
+  const people = /^\d{1,2}(?!\d)/.exec(f("passengers"));
+  const params = [
+    ["pickup", pickup],
+    ["dropoff", dropoff],
+    ...(people && Number(people[0]) > 0 ? [["passengers", people[0]]] : []),
+    ...(BOOK_CLASS.test(f("class")) ? [["class", f("class")]] : []),
+    ...(f("class") === "sprinter" && SPRINTER_ID.test(f("vehicle")) ? [["sprinter", f("vehicle")]] : []),
+  ];
+  return `${BOOK_URL}?${params.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&")}`;
+}
+
+export function reviewLetter(session, day) {
+  const b = bookingOf(session);
+  const R = LATER.review;
+  const when = validDate(day) ? formatDate(day).split(", ").slice(0, 2).join(", ") : "";
+  const blocks = [
+    { preheader: R.preheader },
+    { h1: R.heading },
+    ...(when ? [{ p: fill(R.lead, { day: when }) }] : []),
+    { p: R.ask },
+    { links: [[R.leave, REVIEW_URL], [R.next, BOOK_URL]] },
+    { help: true },
+    { footer: true },
+  ];
+  const id = `review.${createHash("sha256").update(`${session.id} review`).digest("hex").slice(0, 32)}`;
+  return { kind: "review", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject: R.subject, text: textOf(blocks), html: htmlOf(R.subject, blocks), id };
 }
 
 function overnight(date, time, line = MAIL.reminder.overnight) {

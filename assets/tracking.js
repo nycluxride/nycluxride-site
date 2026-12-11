@@ -8,7 +8,7 @@
   function fire(debugEvent, label) {
     try {
       if (typeof window.nlrGtag !== "function") return;
-      window.nlrGtag("event", debugEvent);
+      window.nlrGtag("event", debugEvent, { send_to: GA4_ID });
       window.nlrGtag("event", "conversion", { send_to: window.NLR_ADS_ID + "/" + label, transport_type: "beacon" });
     } catch (e) {}
   }
@@ -47,13 +47,53 @@
     } catch (e2) {}
   }
 
+  var FUNNEL = { options: "view_item_list", details: "begin_checkout" };
+  var sent = {};
+
+  function funnel(name) {
+    try {
+      if (sent[name] || typeof window.nlrGtag !== "function") return;
+      sent[name] = true;
+      window.nlrGtag("event", name, { send_to: GA4_ID });
+    } catch (e) {}
+  }
+
+  function freshVisit() {
+    try {
+      var nav = performance.getEntriesByType("navigation")[0];
+      return Boolean(nav) && nav.type === "navigate";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function watchSteps() {
+    try {
+      var f = document.getElementById("book-form");
+      if (!f || typeof MutationObserver === "undefined") return;
+      var last = f.getAttribute("data-step");
+      if (last === "options" && freshVisit()) funnel(FUNNEL.options);
+      new MutationObserver(function () {
+        var step = f.getAttribute("data-step");
+        if (step === last) return;
+        last = step;
+        if (FUNNEL.hasOwnProperty(step)) funnel(FUNNEL[step]);
+      }).observe(f, { attributes: true, attributeFilter: ["data-step"] });
+    } catch (e) {}
+  }
+
   var viewed = false;
 
   function onSubmit(e) {
     try {
       var f = e.target;
       var s = e.submitter;
-      if (viewed || !f || f.id !== "book-form" || location.pathname.indexOf("/book") === 0) return;
+      if (!f || f.id !== "book-form") return;
+      if (f.getAttribute("data-step") === "details") {
+        if (!s || s.value === "pay") funnel("add_payment_info");
+        return;
+      }
+      if (viewed || location.pathname.indexOf("/book") === 0) return;
       if (s && s.name === "action" && s.value === "options") {
         viewed = true;
         fire("book_now_click", BOOK_NOW_LABEL);
@@ -77,6 +117,7 @@
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
+    watchSteps();
   }
 })();
 

@@ -706,7 +706,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await check("B7 on step 1 a 15% tip adds the gratuity line, Inside pickup adds the meet and greet, Curbside pickup takes it out and Inside pickup brings it back, then Continue opens step 2 with only the rider's details and no gratuity or pickup", async () => {
     const tip = percentCents(FARE, "15");
     assert.deepEqual([await page.getByRole("radio", { name: "Other amount" }).count(), await page.isVisible("#bk-tipamt"), await page.textContent("#bk-tip-h")], [1, false, "100% goes to your chauffeur."], "Other is read as Other amount, its field waits until it is chosen");
-    assert.ok(await page.evaluate(() => { const c = document.getElementById("bk-cards").getBoundingClientRect(), t = document.getElementById("bk-tip").getBoundingClientRect(), m = document.getElementById("bk-meet-f").getBoundingClientRect(), n = document.getElementById("bk-next").getBoundingClientRect(); return c.bottom <= t.top && t.bottom <= m.top && m.bottom <= n.top; }), "the gratuity follows the cards, Where we meet follows it, both above Continue");
+    assert.ok(await page.evaluate(() => { const c = document.getElementById("bk-cards").getBoundingClientRect(), t = document.getElementById("bk-tip").getBoundingClientRect(), m = document.getElementById("bk-meet-f").getBoundingClientRect(), n = document.getElementById("bk-next").getBoundingClientRect(); return m.bottom <= c.top && c.bottom <= t.top && t.bottom <= n.top; }), "on phones Where we meet sits above the cards, the gratuity follows the cards, both above Continue");
     await page.click('label[for="bk-t-15"]');
     assert.deepEqual([await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), await page.getAttribute("#price-total", "aria-busy")], [cash(START), "true"], "a reprice keeps the old total readable and busy");
     await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + tip));
@@ -3465,13 +3465,14 @@ for (const width of [390, 1440]) {
     await priced(p);
     await picked(p);
     const tops = (ids) => p.evaluate((ids) => ids.map((i) => { const e = document.getElementById(i); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().top) : null; }), ids);
-    const s2 = await tops(width === 390 ? ["bk-n-sprinter-white-limo", "bk-tip", "bk-meet-f", "bk-sign-f", "price-total", "bk-next", "bk-incl"] : ["price-total", "bk-next", "bk-policy"]);
+    const s2 = await tops(width === 390 ? ["bk-meet-f", "bk-sign-f", "bk-n-sprinter-white-limo", "bk-tip", "price-total", "bk-next", "bk-incl"] : ["price-total", "bk-next", "bk-policy"]);
     assert.ok(s2.every((y, i) => y !== null && (!i || y > s2[i - 1])), `step 2 order ${s2}`);
     assert.deepEqual(await tops(["q-mail", "q-wa"]), [null, null], "no Email or WhatsApp under Continue");
     if (width === 1440) assert.ok((await tops(["bk-n-sprinter-white-limo", "bk-incl"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "the information follows the rows");
-    assert.ok((await tops(["bk-n-sprinter-white-limo", "bk-tip", "bk-meet-f", "bk-sign-f"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "the gratuity, Where we meet and the sign name follow the rows on the vehicle step");
-    const gap = await p.evaluate(() => Math.round(document.getElementById("bk-side").getBoundingClientRect().top - document.getElementById("bk-sign-f").getBoundingClientRect().bottom));
-    if (width === 390) assert.ok(gap > 0 && gap <= 32, `nothing sits between the sign name and the summary card with the total, ${gap} px`);
+    if (width === 1440) assert.ok((await tops(["bk-n-sprinter-white-limo", "bk-tip", "bk-meet-f", "bk-sign-f"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "the gratuity, Where we meet and the sign name follow the rows on the vehicle step");
+    else assert.ok((await tops(["bk-meet-f", "bk-sign-f", "bk-n-sprinter-white-limo", "bk-tip"])).every((y, i, a) => y !== null && (!i || y > a[i - 1])), "on phones Where we meet and the sign name come before the rows, and the gratuity follows them");
+    const gap = await p.evaluate(() => Math.round(document.getElementById("bk-side").getBoundingClientRect().top - Math.max(...[...document.getElementById("bk-opts").children].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().bottom))));
+    if (width === 390) assert.ok(gap > 0 && gap <= 32, `nothing sits between the last block of the vehicle step and the summary card with the total, ${gap} px`);
     else assert.ok(await p.evaluate(() => document.getElementById("bk-side").getBoundingClientRect().left > document.getElementById("bk-cards").getBoundingClientRect().right), "the summary card with the total sits beside the rows");
     await p.waitForFunction(() => { const i = document.querySelector('label[for="bk-c-first"] img'); return i.complete && i.naturalWidth > 0; });
     const img = await p.$eval('label[for="bk-c-first"] img', (i) => [i.currentSrc.split("/").pop(), i.alt]);
@@ -10824,7 +10825,7 @@ for (const width of [390, 1440]) {
     assert.deepEqual(await panel(p), { lines: AIRPORT_LINES, total: cash(TOTAL), notes: NOTES.included + POLICY.later.airport }, "no gratuity and no meet and greet on the first view");
     assert.deepEqual(await cards(p), JFK_CARDS, "the cards stay at the ride price");
     if (width === 390) assert.equal(await p.textContent("#bk-bar-total"), `${cash(TOTAL)} total`);
-    assert.ok(await p.evaluate((w) => { const r = (i) => document.getElementById(i).getBoundingClientRect(), c = r("bk-cards"), t = r("bk-tip"), m = r("bk-meet-f"), n = r("bk-next"), s = r("bk-side"); return c.bottom <= t.top && t.bottom <= m.top && (w === 390 ? m.bottom <= n.top : t.right <= s.left); }, width), "the gratuity sits right after the cards and before Continue");
+    assert.ok(await p.evaluate((w) => { const r = (i) => document.getElementById(i).getBoundingClientRect(), c = r("bk-cards"), t = r("bk-tip"), m = r("bk-meet-f"), n = r("bk-next"), s = r("bk-side"); return c.bottom <= t.top && (w === 390 ? m.bottom <= c.top && t.bottom <= n.top : t.bottom <= m.top && t.right <= s.left); }, width), "the gratuity sits right after the cards and before Continue, with Where we meet above the cards on phones");
     await p.click('label[for="bk-t-25"]');
     await p.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(TOTAL + TIP25));
     assert.deepEqual((await panel(p)).lines, [...AIRPORT_LINES, [L_TIP25, cash(TIP25)]], "25% adds its line");

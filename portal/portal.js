@@ -4281,10 +4281,11 @@ function editReview(b, check, fields, returnTo) {
       const message = saved.check ? "Saved. If the price changes, the owner will check it." : saved.record ? "Record fixed" : "Ride changed";
       draftWrite(b.id, 0, null);
       tellKeep(b.id, saved.edit_version, saved.drivers || []);
-      go(`#/booking/${b.id}`);
+      const home = `#/booking/${b.id}`;
+      go(home);
       setTimeout(() => {
         const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
-        if (saved.drivers && saved.drivers.length) tellSheet({ ...b, edit_version: saved.edit_version }, saved.drivers, warns);
+        if (saved.drivers && saved.drivers.length && location.hash === home) tellSheet({ ...b, edit_version: saved.edit_version }, saved.drivers, warns);
         else toast(warns.join(" ") || message, { warn: warns.length > 0 });
       }, 350);
     } catch (err) {
@@ -5045,11 +5046,27 @@ async function teamView(ctx) {
   await commit(ctx);
 }
 
-const PRICE_AIRPORTS = [["jfk", "JFK"], ["lga", "LaGuardia"], ["ewr", "Newark"], ["teb", "Teterboro"]];
-const CITY_AIRPORTS = [["hpn", "Westchester"]];
 const PRICE_LIVE = "Prices are live. Quotes and the rates page update within a minute.";
 const PRICE_SECTIONS = [["airport", "Airport"], ["hourly", "By the hour"], ["long", "Long trips"], ["trips", "Sedan and SUV trips"], ["pairs", "Airport to airport"], ["routes", "Fixed routes"], ["extras", "Extras"], ["rules", "Rules"]];
 const OPEN_KEY = "nlr-prices-open";
+const AIR_VIEW_KEY = "nlr-prices-air";
+const CAR_SHORT = { sedan: "Sedan", suv: "SUV", premium: "Premium SUV", first: "First", electric: "Electric", "sprinter-luxury-jet": "Jet Sprinter", "sprinter-limo-10": "Limo 10", "sprinter-presidential": "Presidential", "sprinter-executive": "Executive", "sprinter-limo": "Limo 14", "sprinter-white-limo": "White Limo" };
+const CAR_ORDER = Object.keys(CAR_SHORT);
+const PRICE_WORDS = {
+  sedan: "executive e-class mercedes", suv: "business suburban denali navigator", premium: "escalade cadillac", first: "s-class 7 series", electric: "ev lyriq",
+  sprinter: "van jet limo presidential executive white", jfk: "kennedy", lga: "laguardia", ewr: "newark", teb: "teterboro", hpn: "westchester white plains",
+  brooklyn: "brooklyn", queens: "queens", bronx: "bronx", staten: "staten island", seat: "car seat child baby booster infant toddler", dog: "pet", stop: "stop",
+  meet: "greet sign inside", hour: "hourly", hours: "minimum shortest lowest base fare", low: "minimum shortest lowest base fare", fee: "service", north: "true north tn",
+  hamptons: "hamptons", wait: "waiting minute", nynj: "nj new jersey",
+};
+const FIND_MAX = 40;
+const STARTING_LINE = "Starting prices are the website's prices from before you used this screen, not your own earlier prices.";
+const BOOKED_LINE = "Booked rides keep their price. When you change a ride later, its website price uses the new prices.";
+const NORTH_ON = "Sedan, SUV, Premium and First Class trips with no stops never cost more than True North less your dollars: trips by distance, airport rides without your own price, Airport to airport and Fixed routes. First Class by the hour on Automatic gets your dollars off. Your own airport prices are not limited.";
+const PRICE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" });
+const findWords = (text) => String(text || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const carOf = (row) => row.cls || row.rate;
+const placeOf = (row) => (/ and Manhattan$/.test(row.label) ? "Manhattan" : "Any New York City address");
 const PAGES_LATER = "Other website pages show the new price after the next website update.";
 const PAGES_LATER_HOURS = "Other website pages show the new number after the next website update.";
 const PAGES_SOON = "Other website pages show the new price within a few minutes.";
@@ -5063,6 +5080,7 @@ const EACH = ["extra.seat", "extra.stop"];
 
 function priceValue(row, value) {
   if (row.group === "hour") return value === null ? `Automatic, ${shortMoney(row.rate)} an hour` : `${shortMoney(value)} an hour`;
+  if (value === null && row.group === "air") return `By distance, about ${shortMoney(row.figure)} from Times Square`;
   if (value === null) return `Automatic, ${shortMoney(row.figure)} from Times Square`;
   if (row.unit === "hours") return plural(value, "hour");
   if (row.unit === "switch") return value === 1 ? "On" : "Off";
@@ -5073,9 +5091,23 @@ function priceValue(row, value) {
 }
 
 function priceNote(row) {
-  if (row.group === "hour") return `${row.hours} hours ${money(row.fare)}, ${money(row.figure)} with the fee`;
+  if (row.group === "hour") return `${row.hours} hours ${money(row.fare)}, ${money(row.figure)} with the fee${row.note ? `. ${row.note}` : ""}`;
   return row.note || "";
 }
+
+function guardText(row, value) {
+  const now = row.value === null ? (row.group === "hour" ? row.rate : row.figure) : row.value;
+  if (!["money", "fare", "total"].includes(row.unit) || !(now > 0) || (value >= now / 2 && value <= now * 2)) return "";
+  if (value < now / 2) return "That is less than half the price now.";
+  return value >= now * 3 ? `That is ${Math.round(value / now)} times the price now.` : "That is more than double the price now.";
+}
+
+function termsOf(row, title) {
+  const tags = row.key.split(/[.-]/);
+  return [...new Set([row.name, row.label, row.card, row.airport_name, title, ...tags, ...tags.map((tag) => PRICE_WORDS[tag] || "")].flatMap(findWords))];
+}
+
+const findsRow = (terms, typed) => typed.every((word) => terms.some((term) => term.startsWith(word)));
 
 function formatText(row) {
   const sample = row.value === null ? row.min : row.value;
@@ -5092,7 +5124,8 @@ function rangeText(row) {
   return `Use a price between ${shortMoney(row.min)} and ${shortMoney(row.max)}.`;
 }
 
-const LEADS = { long: "Before the service fee and tolls. ", trip: "Tolls and the service fee included. ", route: "Tolls and the service fee included. ", hour: "Before the service fee. " };
+const ALL_IN = "Tolls, airport fees and the service fee included. ";
+const LEADS = { air: ALL_IN, nyc: ALL_IN, pair: ALL_IN, route: ALL_IN, trip: ALL_IN, long: "Before the service fee and tolls. ", hour: "Before the service fee. " };
 const FIELD_LABELS = { long: "Fare in dollars", route: "Highest price in dollars", hour: "Price per hour in dollars" };
 const UNIT_LABELS = { hours: "Hours", factor: "Percent more", fee: "Percent of the fare" };
 const PATTERNS = { hours: /^\d{1,2}$/, factor: /^\d{1,2}(\.\d{1,3})?$/, fee: /^\d{1,2}(\.\d{1,2})?$/ };
@@ -5120,7 +5153,7 @@ function shareText(now, next) {
 }
 
 function switchSheet(row, current, onDone) {
-  const choices = [[1, "On", "Sedan and SUV trips never cost more than True North's price for the same trip, less your dollars."], [0, "Off", "Only your own prices. Some trips can cost more than True North."]].map(([value, label, note]) => {
+  const choices = [[1, "On", NORTH_ON], [0, "Off", "Only your own prices. Some trips can cost more than True North."]].map(([value, label, note]) => {
     const radio = h("input", { type: "radio", name: "p-switch", value: String(value), checked: current === value, "data-autofocus": current === value });
     return { radio, el: h("label", { class: "choice price-choice" }, radio, h("span", {}, h("b", {}, label), h("span", { class: "small muted" }, note))) };
   });
@@ -5139,7 +5172,15 @@ function switchSheet(row, current, onDone) {
   const s = sheet(row.label, [form], { returnTo: () => document.querySelector(`[data-focus="price-${row.key}"]`) });
 }
 
-function priceSheet(row, current, onDone) {
+function lastChanged(row, history) {
+  const item = history.find((entry) => entry.changes.some((change) => change.key === row.key));
+  if (!item) return "";
+  const change = item.changes.find((one) => one.key === row.key);
+  const text = (value) => (value === null ? (row.group === "air" ? "no fixed price" : "Automatic") : priceValue(row, value));
+  return `Last changed ${PRICE_DAY.format(new Date(item.at))}, from ${text(change.old)} to ${text(change.new)}.`;
+}
+
+function priceSheet(row, current, onDone, history = []) {
   if (row.unit === "switch") return switchSheet(row, current, onDone);
   const trip = row.group === "long" || row.group === "trip" ? `${row.card}. ` : "";
   const hint = h("span", { class: "field__hint", id: "p-hint" }, `${trip}${LEADS[row.group] || ""}${rangeText(row)}`);
@@ -5158,6 +5199,17 @@ function priceSheet(row, current, onDone) {
   const done = h("button", { class: "btn", type: "submit" }, "Done");
   const later = row.pages ? h("p", { class: "small muted" }, row.pages_soon ? (row.unit === "hours" ? PAGES_SOON_HOURS : PAGES_SOON) : row.unit === "hours" ? PAGES_LATER_HOURS : PAGES_LATER) : null;
   const careful = row.unit === "fee" ? h("p", { class: "price-careful" }, icon("alert"), h("span", {}, FEE_CAREFUL)) : null;
+  const last = lastChanged(row, history);
+  const odd = h("span", {});
+  const sure = h("input", { type: "checkbox", id: "p-sure" });
+  const sureText = h("span", {});
+  const guard = h("div", { class: "price-guard stack stack--tight", "data-key": "price-guard", hidden: true }, h("p", { class: "price-careful" }, icon("alert"), odd), h("label", { class: "check" }, sure, sureText));
+  let sureFor = null;
+  input.addEventListener("input", () => {
+    guard.hidden = true;
+    sure.checked = false;
+    sureFor = null;
+  });
   const form = h("form", {
     class: "stack stack--tight", novalidate: true,
     onsubmit: (event) => {
@@ -5180,16 +5232,28 @@ function priceSheet(row, current, onDone) {
         input.focus();
         return;
       }
+      const warn = guardText(row, value);
+      if (warn && !(sure.checked && sureFor === value)) {
+        sureFor = value;
+        sure.checked = false;
+        odd.textContent = warn;
+        sureText.textContent = `Yes, ${money(value)} is right`;
+        guard.hidden = false;
+        sure.focus();
+        return;
+      }
       s.close();
       onDone(value);
     },
   },
   h("p", { class: "muted", "data-key": "price-now" }, `Now: ${priceValue(row, current)}.`),
+  last ? h("p", { class: "small muted", "data-key": "price-last" }, last) : null,
   careful,
-  auto ? h("label", { class: "check" }, auto, "Use automatic price") : null,
+  auto ? h("label", { class: "check" }, auto, row.group === "air" ? `No fixed price, by distance (about ${shortMoney(row.figure)})` : "Use automatic price") : null,
   h("div", { class: "field" }, h("label", { class: "field__label", for: "p-value" }, UNIT_LABELS[row.unit] || FIELD_LABELS[row.group] || "Price in dollars"), input, hint),
   share,
   later,
+  guard,
   error,
   h("div", { class: "btn-row" }, done, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Cancel")));
   const s = sheet(row.label, [form], { returnTo: () => document.querySelector(`[data-focus="price-${row.key}"]`) });
@@ -5210,7 +5274,7 @@ function reviewSheet(plan, publish, returnTo, checkable = false) {
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Publish prices");
   const error = h("p", { class: "error-text", role: "alert" });
   const check = checkable ? h("div", { class: "btn-row" }, h("a", { class: "btn btn--quiet", href: "#/prices/check?again=1" }, "Check a trip with these changes")) : null;
-  const s = sheet("Review prices", [h("p", { class: "muted" }, plural(plan.rows.length, "change")), h("ul", { class: "reviews", role: "list" }, rows), check, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing")), error], { returnTo, top: true });
+  const s = sheet("Review prices", [h("p", { class: "muted" }, plural(plan.rows.length, "change")), h("ul", { class: "reviews", role: "list" }, rows), h("p", { class: "small muted", "data-key": "review-booked" }, BOOKED_LINE), check, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Keep editing")), error], { returnTo, top: true });
   yes.addEventListener("click", async () => {
     error.textContent = "";
     const release = busy(yes);
@@ -5300,6 +5364,14 @@ async function pricesView(ctx, { query }) {
   const opened = openRead();
   const linked = data.rows.find((row) => row.key === query.get("key")) || null;
   if (linked) opened.add(linked.section);
+  const airRows = data.rows.filter((row) => row.section === "airport" && row.airport);
+  const airports = [...new Map(airRows.map((row) => [row.airport, row.airport_name])).entries()];
+  const cars = CAR_ORDER.filter((car) => airRows.some((row) => carOf(row) === car));
+  let airView = storeGet(AIR_VIEW_KEY) === "car" ? "car" : "airport";
+  let airAt = linked && linked.airport ? linked.airport : (airports[0] || [""])[0];
+  let carAt = linked && linked.airport ? carOf(linked) : cars[0];
+  let find = "";
+  const folds = { starting: false, fixed: false };
   const sections = PRICE_SECTIONS.map(([id, title]) => ({ id, title, line: "", ...((data.sections || []).find((item) => item.id === id) || {}) }));
   const changed = () => Object.keys(saved).filter((key) => saved[key] !== staged[key]);
   const changedIn = (id) => data.rows.filter((row) => row.section === id && saved[row.key] !== staged[row.key]).length;
@@ -5349,19 +5421,18 @@ async function pricesView(ctx, { query }) {
     stagedWrite(done.version, left, Object.keys(left).length);
     return done;
   };
-  const priceRow = (row) => {
+  const priceRow = (row, { name = nameOf(row), where = "" } = {}) => {
     const moved = staged[row.key] !== saved[row.key];
     const note = priceNote(row);
-    const kids = [h("span", { class: "price__name" }, nameOf(row)), h("span", { class: "price__value" }, priceValue(row, staged[row.key])), note && !moved ? h("span", { class: "price__note" }, note) : null, moved ? h("span", { class: "chip chip--assigned price__chip" }, "Changed") : null];
+    const kids = [where ? h("span", { class: "price__where" }, where) : null, h("span", { class: "price__name" }, name), h("span", { class: "price__value" }, priceValue(row, staged[row.key])), note && !moved ? h("span", { class: "price__note" }, note) : null, moved ? h("span", { class: "chip chip--assigned price__chip" }, "Changed") : null];
     if (!data.live) return h("div", { class: "price", "data-key": `price-${row.key}` }, kids);
     kids.push(h("span", { class: "price__go", "aria-hidden": "true" }, "Change"));
     return h("button", { class: `price${moved ? " is-changed" : ""}`, type: "button", "data-key": `price-${row.key}`, "data-focus": `price-${row.key}`, onclick: () => priceSheet(row, staged[row.key], (value) => {
       staged[row.key] = value;
       redraw(`price-${row.key}`);
-    }) }, kids);
+    }, data.history) }, kids);
   };
   const card = (title, rows, note = "", label = "") => h("section", { class: "card price-card", "aria-label": title || label || nameOf(rows[0]) }, title ? h("h3", { class: "price-card__title" }, title) : null, note ? h("p", { class: "price-card__note" }, note) : null, rows.map(priceRow));
-  const rowsOf = (group, test) => data.rows.filter((row) => row.group === group && test(row));
   const cardsOf = (id) => {
     const rows = data.rows.filter((row) => row.section === id);
     const titles = [...new Set(rows.map((row) => row.card))];
@@ -5410,26 +5481,60 @@ async function pricesView(ctx, { query }) {
       h("ul", { class: "history__lines", role: "list" }, item.lines.map((line) => h("li", {}, line))),
       data.live && !undone.has(item.id) ? undo : null);
   };
+  const fold = (id, title, inside, cls = "section price-fold") => h("div", { class: cls, "data-key": `fold-${id}` },
+    h("button", { class: "fold wide", type: "button", "aria-expanded": String(folds[id]), "aria-controls": `price-${id}`, "data-focus": `fold-${id}`, onclick: () => {
+      folds[id] = !folds[id];
+      redraw(`fold-${id}`);
+    } }, title, icon("chevron")),
+    h("div", { class: "price-fold__body stack stack--tight", id: `price-${id}`, hidden: !folds[id] }, inside));
   const reset = () => {
     const button = h("button", { class: "btn btn--ghost", type: "button", "data-focus": "price-reset" }, "Reset all prices");
     button.addEventListener("click", () => plan(button, "reset", {}, () => api("prices-save", { base: data.version, kind: "reset" })));
-    return h("div", { class: "section" }, button, h("p", { class: "small muted" }, "Puts every price back to the starting prices. You see the list before anything changes."));
+    return fold("starting", "Starting prices", [h("p", { class: "small muted" }, STARTING_LINE), h("div", {}, button), h("p", { class: "small muted" }, "Puts every price back to the starting prices. You see the list before anything changes.")]);
   };
+  const fixed = () => (data.fixed && data.fixed.length ? fold("fixed", "Fixed prices and rules", [
+    h("dl", { class: "price-fixed" }, data.fixed.map((item) => h("div", { class: "price-fixed__row" }, h("dt", {}, item.name), h("dd", {}, item.text)))),
+    h("p", { class: "small muted" }, "These need a website change."),
+  ]) : null);
   const sectionReset = (section) => {
     const button = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `reset-${section.id}` }, `Reset ${section.title}`);
     button.addEventListener("click", () => plan(button, "reset", { section: section.id }, carry(() => api("prices-save", { base: data.version, kind: "reset", section: section.id }), data.rows.filter((row) => row.section === section.id).map((row) => row.key))));
     return h("div", { class: "price-section__reset" }, button, h("p", { class: "small muted" }, "Puts this section back to the starting prices. You see the list first."));
   };
-  const airport = () => [
-    h("h3", { class: "price-head" }, "Airport and Manhattan"),
-    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([at, name]) => card(name, rowsOf("air", (row) => row.airport === at)))),
-    h("p", { class: "small muted" }, "Other boroughs keep their own price."),
-    h("h3", { class: "price-head" }, "Electric Class and Sprinters, any New York City address"),
-    h("div", { class: "price-grid" }, PRICE_AIRPORTS.map(([at, name]) => card(name, rowsOf("nyc", (row) => row.airport === at)))),
-    h("h3", { class: "price-head" }, "Westchester (HPN) and any New York City address"),
-    h("div", { class: "price-grid" }, CITY_AIRPORTS.map(([at, name]) => card(name, data.rows.filter((row) => row.airport === at)))),
-    h("p", { class: "small muted" }, "Sprinters to and from Westchester are priced by distance."),
-  ];
+  const movedIn = (rows) => rows.filter((row) => staged[row.key] !== saved[row.key]).length;
+  const byCar = (rows) => [...rows].sort((a, b) => CAR_ORDER.indexOf(carOf(a)) - CAR_ORDER.indexOf(carOf(b)));
+  const airport = () => {
+    const views = h("div", { class: "seg price-view", role: "group", "aria-label": "Show airport prices" }, [["airport", "By airport"], ["car", "By car"]].map(([value, text]) => h("button", {
+      type: "button", "aria-pressed": String(airView === value), "data-focus": `air-view-${value}`,
+      onclick: () => {
+        airView = value;
+        storeSet(AIR_VIEW_KEY, value);
+        redraw(`air-view-${value}`);
+      },
+    }, text)));
+    const choices = airView === "airport" ? airports.map(([id, name]) => [id, name, airRows.filter((row) => row.airport === id)]) : cars.map((car) => [car, CAR_SHORT[car], airRows.filter((row) => carOf(row) === car)]);
+    const picked = airView === "airport" ? airAt : carAt;
+    const shown = choices.some(([id]) => id === picked) ? picked : (choices[0] || [""])[0];
+    const chips = h("div", { class: "pills price-chips", role: "group", "aria-label": airView === "airport" ? "Airports" : "Cars" }, choices.map(([id, name, rows]) => {
+      const n = movedIn(rows);
+      return h("button", {
+        type: "button", "aria-pressed": String(id === shown), "data-focus": `air-chip-${id}`, "data-key": `air-chip-${id}`,
+        onclick: () => {
+          if (airView === "airport") airAt = id;
+          else carAt = id;
+          redraw(`air-chip-${id}`);
+        },
+      }, name, n ? h("span", { class: "chip chip--assigned price-chips__n" }, h("span", { "aria-hidden": "true" }, String(n)), h("span", { class: "sr-only" }, `, ${n} changed`)) : null);
+    }));
+    const cardOf = ([id, name, rows]) => {
+      const title = airView === "car" ? nameOf(rows[0]) : name;
+      const sorted = airView === "car" ? rows : byCar(rows);
+      const parts = airView === "car" ? rows.map((row) => priceRow(row, { name: row.airport_name, where: placeOf(row) })) : sorted.flatMap((row, i) => [i === 0 || placeOf(sorted[i - 1]) !== placeOf(row) ? h("p", { class: "price-card__sub" }, placeOf(row)) : null, priceRow(row)]);
+      const missing = airView === "airport" && rows.some((row) => row.group === "nyc") && !rows.some((row) => /^sprinter/.test(row.rate || "")) ? `Sprinters to and from ${name} are priced by distance.` : "";
+      return h("section", { class: "card price-card", "aria-label": title, "data-key": `air-card-${id}`, hidden: id !== shown }, h("h3", { class: "price-card__title" }, title), parts, missing ? h("p", { class: "price-card__note" }, missing) : null);
+    };
+    return [views, chips, choices.map(cardOf)];
+  };
   const sectionOf = (section) => {
     const n = changedIn(section.id);
     const open = opened.has(section.id) || n > 0;
@@ -5448,17 +5553,59 @@ async function pricesView(ctx, { query }) {
         data.live ? sectionReset(section) : null));
   };
   const jumps = () => h("nav", { class: "price-jump", "aria-label": "Price sections" }, sections.map((section) => h("button", { class: "price-jump__go", type: "button", "data-focus": `jump-${section.id}`, onclick: () => jump(section.id) }, section.title)));
-  const body = () => [
-    codesHead("prices", "Prices", "Changes show on the website within a minute."),
-    data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, "Prices are not on yet.")),
-    autoCard(auto),
+  const titleOf = (id) => sections.find((section) => section.id === id).title;
+  const terms = new Map(data.rows.map((row) => [row.key, termsOf(row, titleOf(row.section))]));
+  const whereOf = (row) => [titleOf(row.section), row.airport_name || row.card].filter(Boolean).join(", ");
+  const results = () => {
+    const typed = findWords(find);
+    const found = data.rows.filter((row) => findsRow(terms.get(row.key), typed));
+    const status = h("p", { class: "price-found__count", role: "status", "aria-live": "polite" }, found.length > FIND_MAX ? `${plural(found.length, "price")}. The first ${FIND_MAX} are shown.` : found.length ? plural(found.length, "price") : "");
+    if (!found.length) return h("div", { class: "price-found", "data-key": "price-found" }, status, h("p", { class: "price-found__none" }, "No price matches. ", h("a", { href: "#/prices/check" }, "Check a price"), " shows what any trip costs."));
+    return h("div", { class: "price-found", "data-key": "price-found" }, status, h("section", { class: "card price-card", "aria-label": "Prices found" }, found.slice(0, FIND_MAX).map((row) => priceRow(row, { where: whereOf(row) }))));
+  };
+  const browse = () => [
     jumps(),
     h("div", { class: "price-sections" }, sections.map(sectionOf)),
+    data.live ? reset() : null,
+    autoCard(auto),
+    fixed(),
     data.live ? h("h2", { class: "section price-head" }, "History") : null,
     data.live ? (data.history.length ? h("ul", { class: "card histories", role: "list" }, data.history.map(entry)) : h("p", { class: "small muted" }, "No price changes yet.")) : null,
-    data.live ? reset() : null,
-    bar(),
   ];
+  const slot = h("div", { class: "price-slot" });
+  const paint = () => fill(slot, find.trim() ? results() : browse());
+  const finder = h("input", { class: "input", type: "search", id: "price-find", enterkeyhint: "search", autocomplete: "off", spellcheck: "false", placeholder: "Like SUV JFK, car seat or Sprinter hourly" });
+  const clearFind = h("button", { class: "icon-btn search__clear", type: "button", "aria-label": "Clear search", hidden: true }, icon("close"));
+  const findAgain = () => {
+    finder.value = "";
+    find = "";
+    clearFind.hidden = true;
+    paint();
+    finder.focus();
+  };
+  finder.addEventListener("input", () => {
+    find = finder.value.slice(0, 80);
+    clearFind.hidden = !finder.value;
+    paint();
+  });
+  finder.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && finder.value) {
+      event.preventDefault();
+      findAgain();
+    }
+  });
+  clearFind.addEventListener("click", findAgain);
+  const findBox = h("div", { class: "field price-find" }, h("label", { class: "field__label", for: "price-find" }, "Find a price"), h("div", { class: "search" }, icon("search"), finder, clearFind));
+  const body = () => {
+    paint();
+    return [
+      codesHead("prices", "Prices", "Changes show on the website within a minute."),
+      findBox,
+      data.live ? null : h("p", { class: "notice notice--info", role: "status" }, icon("alert"), h("span", {}, "Prices are not on yet.")),
+      slot,
+      bar(),
+    ];
+  };
   fill(main, ...body());
   keep();
   await commit(ctx, () => watchSwitch(main));

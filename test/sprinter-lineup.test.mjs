@@ -165,7 +165,7 @@ const LEGACY = P.SAVED_SHAPES[0];
 const history = liveHistory(P.FACTORY_BOOK, LEGACY);
 const latest = history.at(-1).book;
 
-await test("the price book gains exactly the new vehicle's 4 airports and its hourly rate, at its factory prices, and today's 52 keys keep their bounds", () => {
+await test("the price book gains exactly the new vehicle's 4 airports and its hourly rate, at its factory prices, and today's 52 keys keep their factory price and every value their old bounds took", () => {
   assert.deepEqual(P.ADDED_KEYS, ["nyc.sprinter-limo-10.jfk", "nyc.sprinter-limo-10.lga", "nyc.sprinter-limo-10.ewr", "nyc.sprinter-limo-10.teb", "hour.sprinter-limo-10"]);
   assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [118, 57, 52]);
   assert.deepEqual([...P.SAVED_SHAPES[1]].sort(), [...LEGACY, ...P.ADDED_KEYS].sort());
@@ -173,7 +173,13 @@ await test("the price book gains exactly the new vehicle's 4 airports and its ho
   const sql = readFileSync(join(ROOT, "..", "supabase/migrations/20261206000000_prices_and_codes.sql"), "utf8");
   const old = Object.fromEntries([...sql.matchAll(/\{"key":"([^"]+)","nullable":(true|false),"min":(\d+),"max":(\d+),"factory":(\d+|null)\}/g)].map((m) => [m[1], [m[2] === "true", Number(m[3]), Number(m[4]), m[5] === "null" ? null : Number(m[5])]]));
   assert.deepEqual(Object.keys(old).sort(), [...LEGACY].sort());
-  for (const key of LEGACY) assert.deepEqual([P.keySpec(key).nullable, P.keySpec(key).min, P.keySpec(key).max, P.FACTORY_BOOK[key]], old[key], key);
+  for (const key of LEGACY) {
+    const [nullable, min, max, factory] = old[key];
+    const spec = P.keySpec(key);
+    assert.deepEqual([spec.nullable, P.FACTORY_BOOK[key]], [nullable, factory], key);
+    assert.deepEqual([spec.min, spec.max], spec.absolute, key);
+    assert.ok(spec.min <= min && max <= spec.max, key);
+  }
 });
 
 await test("a saved book with today's 52 keys, like the owner's 35 versions, fills the new keys from the factory and keeps every saved value, and a book with only some new keys or an unknown key is not filled and stays refused", () => {
