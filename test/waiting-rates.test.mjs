@@ -36,7 +36,8 @@ const LIVE_RATES = await import(`${REL3}/_rates-page.mjs`);
 const LIVE_BOOK = await import(`${REL3}/_book.mjs`);
 const FARE_CONFIRMED = ["We confirm your car, class and fare in writing before the day of your ride.", "Your car, class and fare are confirmed when you pay, and the confirmation email has them in writing."];
 const LUX = /assets\/lux\.[A-Za-z0-9_-]+\.js/g;
-const LIVE_TEMPLATE = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE.replaceAll(...FARE_CONFIRMED).replace(LUX, TEMPLATE.match(LUX)[0]);
+const LUX_CSS = /assets\/lux\.[A-Za-z0-9_-]+\.css/g;
+const LIVE_TEMPLATE = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE.replaceAll(...FARE_CONFIRMED).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
 

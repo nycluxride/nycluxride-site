@@ -10,6 +10,8 @@ const read = (f) => readFileSync(join(ROOT, f), "utf8");
 const load = (f) => new JSDOM(read(f)).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const nums = (s) => (norm(s).match(/\d+/g) || []).map(Number);
+const GOOGLE = JSON.parse(read("test/fixtures/google-reviews.json"));
+const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 let failures = 0;
 function check(name, fn) {
@@ -76,13 +78,13 @@ const REVIEWS = [
   ["Always reliable, clean cars, and smooth rides.", "Haroon I.", "HI"],
   ["Great service.", "Javier A.", "JA"],
 ];
-check("index.html: a reviews band sits between From booking to pickup and Where we pick up, with a 5.0 Google rating banner, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, links to leave a review and read them all on Google, and no review count", () => {
+check(`index.html: a reviews band sits between From booking to pickup and Where we pick up, with a ${GOOGLE.rating} rating banner that reads On Google, as of ${AS_OF} and shows no stars, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, links to leave a review and read them all on Google, and no review count`, () => {
   const rev = doc.querySelector('main section[aria-labelledby="how-h"]')?.nextElementSibling;
   assert.ok(rev?.matches('section.section.section--band.frame[aria-labelledby="rev-h"]'), "no reviews band right after From booking to pickup");
   assert.ok(rev.nextElementSibling?.matches('section[aria-labelledby="areas-h"]'), "Where we pick up does not follow the reviews");
   assert.equal(norm(rev.querySelector("h2#rev-h").textContent), "What riders say");
   const score = rev.querySelector(":scope > p.rev__score");
-  assert.deepEqual([norm(score?.textContent), score?.querySelector("b").getAttribute("aria-hidden"), score?.querySelector(".rev__stars").getAttribute("role"), score?.querySelector(".rev__stars").getAttribute("aria-label"), score?.querySelectorAll(".rev__stars use[href='#i-star']").length], ["Google rating 5.0", "true", "img", "5.0 out of 5 stars", 5]);
+  assert.deepEqual([norm(score?.textContent), [...score.children].map((n) => n.localName).join(" "), score.querySelector(":scope > b").getAttribute("aria-hidden"), score.querySelectorAll("svg, [role], [aria-label], [aria-hidden]").length], [`On Google, as of ${AS_OF} ${GOOGLE.rating}`, "span b", null, 0]);
   const region = rev.querySelector(':scope > div.rev-scroll[role=region][tabindex="0"][aria-label="Review cards"]:not([aria-labelledby])');
   assert.ok(region, "the reviews row is not a focusable region named Review cards, apart from the band the heading names");
   const cards = [...region.querySelectorAll(":scope > ul.rev[role=list] > li > figure.rev__card")];
@@ -258,7 +260,7 @@ check("index.html: the H1 reads NYC luxury airport transfers and chauffeur servi
   assert.deepEqual([...h1.querySelectorAll(".hero__gold")].map((s) => s.outerHTML), ['<span class="hero__gold">First Class</span>']);
 });
 
-check("index.html: under the H1 the two lines read Professional, Luxury, Reliable and Airport Transfers, Hourly Service, Corporate Travel, with no lede and no visible eyebrow", () => {
+check("index.html: under the H1 the Google reviews line, then the two lines read Professional, Luxury, Reliable and Airport Transfers, Hourly Service, Corporate Travel, with no lede and no visible eyebrow", () => {
   const h1 = hero.querySelector(":scope > h1#hero-h");
   assert.deepEqual([...h1.children].map((x) => [x.className, x.textContent]), [["sr-only", "NYC luxury airport transfers and chauffeur service."], ["hero__gold", "First Class"]]);
   const lists = [...hero.querySelectorAll(":scope > ul.hero__tags")];
@@ -266,7 +268,7 @@ check("index.html: under the H1 the two lines read Professional, Luxury, Reliabl
     ["hero__tags", "list", [["LI", "Professional"], ["LI", "Luxury"], ["LI", "Reliable"]]],
     ["hero__tags hero__tags--svc", "list", [["LI", "Airport Transfers"], ["LI", "Hourly Service"], ["LI", "Corporate Travel"]]],
   ]);
-  assert.equal(h1.nextElementSibling, lists[0], "the first line does not follow the H1");
+  assert.ok(h1.nextElementSibling?.matches("p.hero__rate") && h1.nextElementSibling.nextElementSibling === lists[0], "the reviews line, then the first line, do not follow the H1");
   assert.equal(lists[1].nextElementSibling, hero.querySelector(":scope > ul.hero__promise"), "the promises do not follow the second line");
   assert.equal(lists[1].nextElementSibling.nextElementSibling, hero.querySelector(":scope > div.hero__book"), "the booking card does not follow the promises");
   assert.equal(hero.querySelectorAll(".hero__lede, .eyebrow").length, 0, "the hero still has a lede or an eyebrow");
