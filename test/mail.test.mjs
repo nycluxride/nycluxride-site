@@ -1060,6 +1060,19 @@ await test("the booking email of a pickup before 5 AM says it is after midnight 
   assert.ok(!five.text.includes("after midnight"));
 });
 
+await test("the booking email of a round trip with a return before 5 AM says the return is after midnight on the night before, under the ride out's own line when both are, and a return at 5 AM says nothing", async () => {
+  setEnv();
+  const nights = (letter) => letter.text.split("\n").filter((line) => /after midnight/.test(line));
+  const [back, owner] = bookingLetters(paid(ROUND, { metadata: { return_time: "01:30" } }), SETTINGS);
+  assert.deepEqual(nights(back), ["Your return pickup is at 1:30 AM, after midnight on the night of Sat, Nov 14."]);
+  assert.equal(checkHtml(back).querySelector("h1").nextElementSibling.nextElementSibling.textContent, "Your return pickup is at 1:30 AM, after midnight on the night of Sat, Nov 14.");
+  assert.ok(!owner.text.includes("after midnight"));
+  const [both] = bookingLetters(paid(ROUND, { metadata: { time: "02:30", return_time: "01:30" } }), SETTINGS);
+  assert.deepEqual(nights(both), ["Your pickup is at 2:30 AM, after midnight on the night of Wed, Nov 11.", "Your return pickup is at 1:30 AM, after midnight on the night of Sat, Nov 14."]);
+  const [five] = bookingLetters(paid(ROUND, { metadata: { return_time: "05:00" } }), SETTINGS);
+  assert.deepEqual(nights(five), []);
+});
+
 await test("the email wording is the confirmation page's wording, word for word, from one source", () => {
   const page = new JSDOM(readFileSync(join(ROOT, "booking-confirmed.html"), "utf8")).window.document;
   const day = page.getElementById("cf-day").dataset;

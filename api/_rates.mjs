@@ -144,12 +144,13 @@ export const TIME_CAP_BASE = 10;
 const HUDSON_TOWNS = ["Jersey City", "Hoboken", "Bayonne", "North Bergen", "Union City"];
 const JERSEY_CITY_ZIPS = ["07302", "07304", "07305", "07306", "07307", "07310", "07311"];
 const HUDSON_ZIPS = ["07002", "07030", "07047", "07087", ...JERSEY_CITY_ZIPS];
+const zipRun = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(5, "0"));
+const BOSTON_ZIPS = [...zipRun(2108, 2111), ...zipRun(2113, 2116), ...zipRun(2118, 2122), ...zipRun(2124, 2127), ...zipRun(2129, 2132), ...zipRun(2134, 2136), "02163", "02199", "02210", "02215"];
 export const ROUTE_CAPS = {
   hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: HUDSON_TOWNS, zips: HUDSON_ZIPS, miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
   westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090", "07091"], miles: 60, totals: { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 } },
-  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128"], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-executive": 198323, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
+  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128", ...BOSTON_ZIPS], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-executive": 198323, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
-const zipRun = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(5, "0"));
 export const TRUE_NORTH_AREAS = {
   manhattan: { zones: ["manhattan"] },
   ewr: { zones: ["ewr"] },
@@ -160,7 +161,7 @@ export const TRUE_NORTH_AREAS = {
   isp: { zones: ["airport-other"], state: "NY", zips: ["11779"] },
   phl: { zones: ["airport-other"], state: "PA", zips: ["19153"] },
   "atlantic-city": { state: "NJ", stateName: "New Jersey", towns: ["Atlantic City"], zips: ["08401"] },
-  boston: { state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: [...zipRun(2108, 2111), ...zipRun(2113, 2116), ...zipRun(2118, 2122), ...zipRun(2124, 2127), ...zipRun(2129, 2132), ...zipRun(2134, 2136), "02163", "02199", "02210", "02215"] },
+  boston: { state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: BOSTON_ZIPS },
   bradley: { state: "CT", stateName: "Connecticut", towns: [], zips: ["06096"] },
   "king-of-prussia": { state: "PA", stateName: "Pennsylvania", towns: ["King of Prussia"], zips: ["19406"] },
   logan: { state: "MA", stateName: "Massachusetts", towns: [], zips: ["02128"] },

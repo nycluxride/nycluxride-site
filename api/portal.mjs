@@ -12,6 +12,7 @@ import {
   AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS, hpnFigures, HPN_RATES, HPN_LABEL,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
+import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
 import { calendarSettings, moveEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
@@ -481,9 +482,12 @@ function fixedRules() {
   ];
 }
 
-async function historyOf(list) {
-  const autos = await autoFigures();
-  return list.map((entry) => ({ ...entry, lines: entry.changes.map((change) => changeLine(change, autos)) }));
+async function historyOf(list, book) {
+  const books = [book];
+  for (const entry of list) books.push({ ...books.at(-1), ...Object.fromEntries(entry.changes.map((change) => [change.key, change.old])) });
+  const nulls = (i, side) => Boolean(list[i]) && list[i].changes.some((change) => change[side] === null);
+  const figures = await Promise.all(books.map((at, i) => (nulls(i, "new") || nulls(i - 1, "old") ? autoFigures(at).catch(() => null) : null)));
+  return list.map((entry, i) => ({ ...entry, lines: entry.changes.map((change) => changeLine(change, figures[i + 1], figures[i])) }));
 }
 
 const pricesNow = async (ctx, limit) => {
@@ -495,7 +499,7 @@ async function loadPrices(ctx) {
   const live = pricesLive();
   const data = live ? await pricesNow(ctx, 50) : { version: 0, book: FACTORY_BOOK, history: [] };
   const { book } = data;
-  return { live, version: data.version, rows: await priceRows(book), sections: sectionsOf(book), history: await historyOf(data.history), factory: FACTORY_BOOK, fixed: fixedRules() };
+  return { live, version: data.version, rows: await priceRows(book), sections: sectionsOf(book), history: await historyOf(data.history, book), factory: FACTORY_BOOK, fixed: fixedRules() };
 }
 
 function bookFrom(value) {
@@ -651,18 +655,21 @@ function baseOf(d) {
   return base;
 }
 
+const llmsOf = async (book) => llmsBlock(await rateModel(tablesOf(book)));
+
 async function savePrices(ctx, d, kind) {
   const base = baseOf(d);
   const plan = await staged(ctx, kind, d);
   const section = kind === "reset" ? { p_section: d.section === undefined ? "all" : d.section } : {};
   const saved = await user(ctx, "save_prices", { p_base: base, p_book: plan.book, p_kind: kind, p_undoes: plan.entry ? plan.entry.id : null, ...section });
   dropBook();
-  const autos = await autoFigures();
-  const lines = saved.changes.map((change) => changeLine(change, autos));
+  const [was, will] = await Promise.all([autoFigures(plan.now.book), autoFigures(plan.book)]);
+  const lines = saved.changes.map((change) => changeLine(change, was, will));
   const pages = saved.changes.some((change) => keySpec(change.key) && keySpec(change.key).pages);
+  const follow = pages || (await llmsOf(plan.now.book)) !== (await llmsOf(plan.book));
   const [mailed] = await Promise.all([
     mailOwners({ kind: "prices", subject: "Website prices changed", who: saved.actor_name, at: saved.at, lines: pages ? [...lines, pagesNote()] : lines, ref: `prices-${saved.version}-${saved.at}` }),
-    pages ? deploySoon("prices") : null,
+    follow ? deploySoon("prices") : null,
   ]);
   return { version: saved.version, at: saved.at, changes: saved.changes, lines, mailed };
 }
@@ -1538,11 +1545,12 @@ async function driverSignin(request, settings, d) {
       return untried(502, "auth");
     }
     await rpc(settings, "guest_result", { p_guest: guest, p_ok: true });
-    return respond(200, { kind: "ok", data: { role: "driver" } }, sessionCookies(session, Math.min(lifetime, DRIVER_HOURS * 3600), guest));
+    return respond(200, { kind: "ok", data: { role: "driver" } }, sessionCookies(session, DRIVER_HOURS * 3600, guest));
   }
-  if (result.status === 0 || result.status >= 500) return fail(502, "auth");
+  if (result.status === 0 || result.status >= 500) return untried(502, "auth");
   const issued = Date.parse(gate.body.issued_at);
   if (Number.isFinite(issued) && Date.now() >= issued + CODE_HOURS * 3600000) return untried(410, "code-expired");
+  if (await usedAtAuth(settings, guest)) return untried(409, "code-used");
   const marked = await rpc(settings, "guest_result", { p_guest: guest, p_ok: false });
   const left = marked.ok && marked.body ? marked.body.left : 0;
   return fail(left > 0 ? 401 : 423, left > 0 ? "wrong-code" : "locked", [], { left });
@@ -1551,6 +1559,11 @@ async function driverSignin(request, settings, d) {
 async function endedWhy(settings, guest) {
   const why = await rpc(settings, "guest_reason", { p_guest: guest });
   return why.ok && CHANGED.includes(why.body) ? { reason: why.body } : {};
+}
+
+async function usedAtAuth(settings, guest) {
+  const found = await adminCall(settings, "GET", `users/${guest}`);
+  return found.ok && Boolean(found.body && found.body.last_sign_in_at);
 }
 
 async function linkState(request, settings, d) {
@@ -1616,9 +1629,8 @@ async function stopNow(ctx, stop, me, d) {
   }
   const at = new Date().toISOString();
   console.log("site-stop", who, "pressed");
-  const mailing = mailStop(email, me.name || email, at);
   const result = await pauseSite(stop);
-  const mailed = await mailing;
+  const mailed = await mailStop(email, me.name || email, at, result);
   console.log("site-stop", who, result, `mail-${mailed}`);
   if (result !== "paused") throw new Refusal(502, "stop-failed", { resume: RESUME });
   return { at, resume: RESUME, mailed };

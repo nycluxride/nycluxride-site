@@ -484,6 +484,16 @@ check("without javascript the payment notice makes no promise about kept details
   }
 });
 
+check("a terminal chosen on the details step keeps a fresh price fresh, since a terminal never changes the price, so the next press of Book and pay online pays at once, while a price already out of date stays out of date and the press still asks for a fresh one", () => {
+  const found = PAY.match(/\.oninput=N\(k\+"-term"\)\.onchange=(e=>\{.+?;sv\(\)\})\)\);/);
+  assert.ok(found, "the terminal picker handler");
+  assert.ok(SRC.includes("if(LD||PK!=pq())return bz(1),CW=2,"), "the press asks for a fresh price only when the price on screen is out of date");
+  const choose = (fresh, terminal, text = "LaGuardia (LGA)") => new Function("s", `let FK="",PK="",DM=0;const C={to:{i:{value:s.text},id:{value:"lga"},t:{value:""},z:"",v:"x"}},k="to",vt=(i)=>i.value,tma=()=>({id:"lga",l:"LaGuardia (LGA)",p:"",z:"lga"}),BY=()=>null,tms=(t)=>t,V=()=>{},rs=()=>{},sm=()=>{},rl=()=>{},p3=()=>{},sv=()=>{},N=()=>({hidden:true}),fk=()=>"search "+C.to.i.value,pq=()=>"suv,1,"+C.to.i.value;FK=fk();PK=s.fresh?pq():"suv,1,older";(${found[1]})({target:{value:s.terminal}});return [C.to.i.value,PK===pq(),FK===fk()];`)({ fresh, terminal, text });
+  assert.deepEqual(choose(true, "B"), ["LaGuardia (LGA), Terminal B", true, true], "Terminal B on a fresh price");
+  assert.deepEqual(choose(true, "", "LaGuardia (LGA), Terminal B"), ["LaGuardia (LGA)", true, true], "Not sure yet on a fresh price");
+  assert.deepEqual(choose(false, "C"), ["LaGuardia (LGA), Terminal C", false, true], "a price already out of date");
+});
+
 if (failures) {
   console.error(`\n${failures} book page assertion(s) failed`);
   process.exit(1);

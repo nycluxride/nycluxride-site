@@ -908,7 +908,7 @@ const townIn = (end, cap) =>
   Boolean(end) &&
   ["outside", "airport-other"].includes(end.zone) &&
   [cap.state, "US"].includes(end.region || "") &&
-  (cap.zips.includes(typedZip(end.text)) || cap.towns.some((town) => townNamed(end.text, town, cap)));
+  (cap.zips.includes(endZip(end)) || cap.towns.some((town) => townNamed(end.text, town, cap)));
 const capFits = (cap, a, b) => Boolean(a) && Boolean(b) && cap.from.includes(a.zone) && townIn(b, cap);
 const endZip = (end) => end.zip || typedZip(end.text || "") || (localById(end.place || "") ? typedZip(localById(end.place).sub) : "");
 const stateIn = (end, area, zip = endZip(end)) => endState(end) === area.state || (["", "US"].includes(endState(end)) && area.zips.includes(zip));
@@ -960,7 +960,7 @@ export function floorPrice(price, floor) {
 }
 
 const flatFloor = (key, item, totals = tables().AIRPORT_TOTALS) => ([item.from, item.to].every((zone) => AIRPORT_ZONES.includes(zone)) ? Math.max(0, ...[item.from, item.to].filter((zone) => FLOOR_AIRPORTS.includes(zone) && has(totals[key] || {}, zone)).map((zone) => totals[key][zone])) : null);
-const hamptonsEnd = (end) => Boolean(end) && ["outside", "airport-other"].includes(end.zone) && (has(HAMPTONS_ZIPS, typedZip(end.text)) || Object.values(HAMPTONS_ZIPS).some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(NY|New York)\\b`, "i").test(end.text)));
+const hamptonsEnd = (end) => Boolean(end) && ["outside", "airport-other"].includes(end.zone) && (has(HAMPTONS_ZIPS, endZip(end)) || Object.values(HAMPTONS_ZIPS).some((town) => new RegExp(`(^|,)\\s*${town}\\s*,\\s*(NY|New York)\\b`, "i").test(end.text)));
 const cityEnd = (end) => Boolean(end) && zoneRegion(end.zone) === NYC_TAX_AREA;
 export const hamptonsTrip = (trip) => {
   const points = trip.ends ? ENDS.map((name) => trip.ends[name]).filter(Boolean) : [];

@@ -153,7 +153,8 @@ async function checkPage(table, date, label) {
   for (const cls of CLASSES) {
     assert.ok(westchester.includes(`${CLASS_NAMES[cls]} ${money(model.air[cls].hpn)}`), `${label} Westchester ${cls}`);
     const o = offer(`Airport transfer, Westchester, ${CLASS_NAMES[cls]}`);
-    assert.deepEqual([o.price, o.priceSpecification.price, o.description], [plain(model.air[cls].hpn), plain(model.air[cls].hpn), `Westchester Airport (HPN) to or from ${model.flat(cls, "hpn") ? "any New York City address, Manhattan included" : "Times Square in Manhattan"}, one way, with tolls, airport fees and the service fee included.`], `${label} Westchester offer ${cls}`);
+    const anywhere = model.flat(cls, "hpn") && Object.values((table.ZONE_FLATS[cls] || {}).hpn || {}).every((cents) => cents === model.air[cls].hpn);
+    assert.deepEqual([o.price, o.priceSpecification.price, o.description], [plain(model.air[cls].hpn), plain(model.air[cls].hpn), `Westchester Airport (HPN) to or from ${anywhere ? "any New York City address, Manhattan included" : model.flat(cls, "hpn") ? "any Manhattan address" : "Times Square in Manhattan"}, one way, with tolls, airport fees and the service fee included.`], `${label} Westchester offer ${cls}`);
   }
   assert.ok(westchester.includes(`Electric Class ${money(model.nyc.electric.hpn)}`) && westchester.endsWith("Sprinters show their total before you pay."), `${label} Westchester electric`);
   assert.equal(offer("Airport transfer, Westchester, Electric Class").price, plain(model.nyc.electric.hpn));
@@ -278,6 +279,35 @@ await test("R1: a lowered Newark Executive Sedan shows in the table, the offer, 
     assert.ok(graph.find((n) => n["@type"] === "FAQPage").mainEntity[0].acceptedAnswer.text.startsWith("It's $139 from Times Square to Newark, $143 to LaGuardia"));
     assert.ok(html.includes("<td class=\"num\" data-label=\"Newark\">$139.00</td>"));
     assert.ok(text.includes("Executive Sedan between Manhattan and JFK or Newark"));
+  }
+});
+
+await test("R1: a Westchester borough price that differs from the Westchester price moves that class to any Manhattan address in the Westchester line and its offer, while a borough price equal to it keeps any New York City address and the page as it is", async () => {
+  const line = (html) => squash(new JSDOM(html).window.document.getElementById("airport-hpn").textContent);
+  const offer = (graph, cls) => graph.find((n) => n["@type"] === "OfferCatalog").itemListElement.find((o) => o.name === `Airport transfer, Westchester, ${CLASS_NAMES[cls]}`);
+  for (const date of DATES) {
+    const table = P.tablesOf({ ...factory(), "boro.sedan.hpn.brooklyn": 29900 });
+    assert.equal((await P.boroughFigures(table, date)).sedan.hpn.brooklyn, 29900, date);
+    const { html, graph } = await checkPage(table, date, `Brooklyn Westchester ${date}`);
+    assert.equal(line(html), "Westchester (HPN) to or from any address in New York City, one way: Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with tolls, airport fees and the service fee included. From any Manhattan address, Executive Sedan $250. Sprinters show their total before you pay.", date);
+    assert.equal(offer(graph, "sedan").description, "Westchester Airport (HPN) to or from any Manhattan address, one way, with tolls, airport fees and the service fee included.", date);
+    assert.equal(offer(graph, "suv").description, "Westchester Airport (HPN) to or from any New York City address, Manhattan included, one way, with tolls, airport fees and the service fee included.", date);
+    assert.equal(await renderRates(TEMPLATE, P.tablesOf({ ...factory(), "boro.sedan.hpn.brooklyn": 25000 }), date), RATES_HTML, date);
+  }
+});
+
+await test("R1: the Luxury Sprinter rows of the airport table and the Newark to JFK table carry the seats of the van their lowest price is for, 14 with the starting prices and 8 once the Jet Sprinter is the cheapest, so Who is traveling? never marks an 8 seat price as fitting 11 to 14", async () => {
+  const row = (html, id) => {
+    const tr = new JSDOM(html).window.document.getElementById(id);
+    return [tr.dataset.seats, tr.querySelector(".fits-no").textContent];
+  };
+  for (const id of ["airport-sprinter", "pair-sprinter"]) assert.deepEqual(row(RATES_HTML, id), ["14", "Seats 14"], id);
+  const book = { ...factory(), "nyc.sprinter-luxury-jet.jfk": 40000, "pair.ewr-jfk.sprinter-luxury-jet": 40000 };
+  assert.deepEqual(P.checkBook(book), []);
+  for (const date of DATES) {
+    const { html } = await checkPage(P.tablesOf(book), date, `jet ${date}`);
+    for (const id of ["airport-sprinter", "pair-sprinter"]) assert.deepEqual(row(html, id), ["8", "Seats 8"], `${id} ${date}`);
+    assert.equal(squash(new JSDOM(html).window.document.querySelector('#airport-sprinter td[data-label="JFK"]').textContent), "$400.00", date);
   }
 });
 

@@ -124,7 +124,7 @@ const RATES_FAQ = [
   ["How much is a car to LaGuardia?", "It's $167 in a Business SUV from Times Square, with tolls, airport fees and the service fee included. Executive Sedan is $143, Business Premium SUV $198, Electric Class $215, First Class $257 and Luxury Sprinter from $450."],
   ["How much is a car service by the hour in NYC?", "It's $85 per hour in an Executive Sedan and from $95 in a Business SUV, with a 3-hour minimum, or 4 hours in a Sprinter. A 12% service fee is added at booking, and tolls and parking are charged after the ride."],
   ["What is the shortest hourly booking?", "Three hours, or four in a Sprinter. For an Executive Sedan that's $255 plus the service fee, with tolls and parking after the ride."],
-  ["When is my fare confirmed?", "We confirm your car, class and fare in writing before the day of your ride."],
+  ["When is my fare confirmed?", "Your car, class and fare are confirmed when you pay, and the confirmation email has them in writing."],
 ];
 const RATES_CLASSES = [
   ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "190", "197", "167"],
@@ -362,7 +362,7 @@ check("faq.html: the family answer gives the Luxury Sprinter its 14 seats, says 
 
 check("about.html: What we do says other one-way trips are priced when you book and paid online, linked to the quotes on the rates page", () => {
   const p = pages.get("about.html");
-  const para = [...p.document.querySelectorAll("main p")].find((x) => squash(x.textContent).startsWith("Airport rides to JFK, LaGuardia, Newark and Teterboro have a fixed price, shown before you book."));
+  const para = [...p.document.querySelectorAll("main p")].find((x) => squash(x.textContent).startsWith("Airport rides to JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price, shown before you book."));
   assert.ok(para, "no What we do paragraph");
   assert.ok(squash(para.textContent).endsWith("with a 3-hour minimum, or 4 hours in a Sprinter. Other one-way trips are priced when you book, and you can pay online."), squash(para.textContent));
   assert.deepEqual([...para.querySelectorAll('a[href="/rates#distance"]')].map((a) => squash(a.textContent)), ["priced when you book"]);

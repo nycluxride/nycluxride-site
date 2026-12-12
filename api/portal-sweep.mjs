@@ -3,7 +3,8 @@ import { cronAllowed } from "./_seo.mjs";
 import { keyProblem, secretKey, listSessions, retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 import { recordBooking } from "./_portal-ingest.mjs";
-import { snapshotVersion, pricesLive, fillBook, FACTORY_BOOK, KEYS } from "./_prices.mjs";
+import { snapshotVersion, pricesLive, fillBook, tablesOf, FACTORY_BOOK, KEYS } from "./_prices.mjs";
+import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { SNAPSHOT } from "./_prices-snapshot.mjs";
 import { deployPages } from "./_deploy.mjs";
 import { isDifference, differencePaid, priceSweep, pricesOn } from "./_price-steps.mjs";
@@ -80,6 +81,7 @@ export async function releaseHolds(settings, imported, now = Date.now()) {
 const PAGES_HOUR = 10;
 const nyHour = (at) => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(at));
 const bookOf = (data) => (data && data.book && typeof data.book === "object" ? fillBook(data.book) : FACTORY_BOOK);
+const llmsOf = async (book) => llmsBlock(await rateModel(tablesOf(book)));
 
 export async function snapshotCheck(settings, snapshot = SNAPSHOT, now = new Date()) {
   if (!pricesLive()) return null;
@@ -91,7 +93,9 @@ export async function snapshotCheck(settings, snapshot = SNAPSHOT, now = new Dat
   }
   const kept = snapshotVersion(snapshot);
   if (version > kept) console.error("prices-snapshot-old", version, kept);
-  const behind = KEYS.some((spec) => spec.pages && bookOf(result.body)[spec.key] !== bookOf(snapshot)[spec.key]);
+  const live = bookOf(result.body);
+  const shipped = bookOf(snapshot);
+  const behind = KEYS.some((spec) => spec.pages && live[spec.key] !== shipped[spec.key]) || (await llmsOf(live)) !== (await llmsOf(shipped));
   if (behind && nyHour(now) === PAGES_HOUR) console.error("prices-pages-behind", version);
   return { version, snapshot: kept, ...(behind && { pages: "behind", deploy: await deployPages("sweep") }) };
 }

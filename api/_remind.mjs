@@ -208,6 +208,7 @@ function riderOf(session) {
   return new Set([...emails, ...phones]);
 }
 const dayBefore = (day) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) - 1)).toISOString().slice(0, 10);
+const dayOf = (at) => (typeof at === "string" && Number.isFinite(Date.parse(at)) ? newYork(new Date(at)).today : "");
 const order = (x, y) => (x.end < y.end ? -1 : x.end > y.end ? 1 : x.session.created - y.session.created || (x.session.id < y.session.id ? -1 : x.session.id > y.session.id ? 1 : 0));
 
 async function settled(listed, ctx) {
@@ -312,6 +313,23 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
   const due = [];
   const reviewing = switchOn(process.env.REVIEW_EMAILS);
   const pool = [];
+  const seen = new Set();
+  const take = (listed) => {
+    const edited = Boolean(listed && listed.metadata && listed.metadata.edited === "1");
+    if (listed) seen.add(text(listed.id));
+    if (reviewing && listed && SESSION_ID.test(text(listed.id))) pool.push({ session: edited && rows && rows.has(listed.id) ? view(listed) : listed, stale: edited && !(rows && rows.has(listed.id)) });
+    if (edited && !rows) {
+      count("unchecked");
+      return;
+    }
+    if (edited && !rows.has(listed.id)) return;
+    const session = listed && SESSION_ID.test(text(listed.id)) ? view(listed) : listed;
+    const legs = session && SESSION_ID.test(text(session.id)) && session.payment_status === "paid" ? dueLegs(session, tomorrow) : [];
+    if (!legs.length) return;
+    if (/^cs_test_/.test(session.id) || session.livemode === false) count("test");
+    else if (!Number.isInteger(session.created) || session.created > recent) count("recent");
+    else due.push([session, legs]);
+  };
   let after = "";
   for (let page = 0; ; page++) {
     if (page === MAX_PAGES) {
@@ -321,23 +339,16 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
     const result = await listSessions(after ? { ...query, starting_after: after } : query, key, STRIPE_MS);
     const list = result.ok && result.body && Array.isArray(result.body.data) ? result.body.data : null;
     if (!list) return { failed: result.status, counts };
-    for (const listed of list) {
-      const edited = Boolean(listed && listed.metadata && listed.metadata.edited === "1");
-      if (reviewing && listed && SESSION_ID.test(text(listed.id))) pool.push({ session: edited && rows && rows.has(listed.id) ? view(listed) : listed, stale: edited && !(rows && rows.has(listed.id)) });
-      if (edited && !rows) {
-        count("unchecked");
-        continue;
-      }
-      if (edited && !rows.has(listed.id)) continue;
-      const session = listed && SESSION_ID.test(text(listed.id)) ? view(listed) : listed;
-      const legs = session && SESSION_ID.test(text(session.id)) && session.payment_status === "paid" ? dueLegs(session, tomorrow) : [];
-      if (!legs.length) continue;
-      if (/^cs_test_/.test(session.id) || session.livemode === false) count("test");
-      else if (!Number.isInteger(session.created) || session.created > recent) count("recent");
-      else due.push([session, legs]);
-    }
+    for (const listed of list) take(listed);
     after = list.length ? text(list.at(-1) && list.at(-1).id) : "";
     if (result.body.has_more !== true || !after) break;
+  }
+  const dueRow = (row) => [row.pickup_at, row.return_at].map(dayOf).includes(tomorrow) || (reviewing && dayOf(row.return_at || row.pickup_at) === dayBefore(today));
+  for (const [id, row] of rows || []) {
+    if (seen.has(id) || !(row.v > 0) || row.livemode !== true || !dueRow(row)) continue;
+    const read = await retrieveSession(id, key, STRIPE_MS);
+    if (read.ok && read.body && read.body.id === id && read.body.status === "complete") take(read.body);
+    else count("unread");
   }
   let token = null;
   const ctx = { key, mail, calendar, view, row: (id) => (rows && rows.get(id)) || null, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };

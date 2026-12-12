@@ -1170,7 +1170,8 @@ html:has(.edit__foot){scroll-padding-block-end:calc(var(--tabbar) + 104px)}
 .price-todo__row span{flex:1}
 .price-todo__row .icon:first-child{color:var(--gold-650)}
 .auto-card{margin-block:16px}
-.event__lines{display:grid;gap:2px;margin:2px 0 0;padding:0;list-style:none;font-size:14px;line-height:20px;color:var(--ink-2)}
+.event__lines{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:2px 0 0;padding:0;list-style:none;font-size:14px;line-height:20px;color:var(--ink-2)}
+.event__lines li{overflow-wrap:anywhere}
 .paid{display:grid;gap:12px}
 .paid__lead{font-size:16px;line-height:24px;color:var(--ink-2)}
 .paid__help{padding-block-start:16px;border-block-start:1px solid var(--line-soft);color:var(--muted);font-size:14px;line-height:20px}

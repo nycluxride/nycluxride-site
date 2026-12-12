@@ -3,6 +3,11 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "functions": {
+    "api/portal.mjs": {
+      "maxDuration": 300
+    }
+  },
   "crons": [
     {
       "path": "/api/seo-weekly",
@@ -23,10 +28,6 @@
     {
       "path": "/api/portal-sweep",
       "schedule": "15 * * * *"
-    },
-    {
-      "path": "/api/owner-guide",
-      "schedule": "0 5 * * *"
     }
   ],
   "redirects": [

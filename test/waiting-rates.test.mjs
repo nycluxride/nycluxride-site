@@ -34,7 +34,9 @@ const { TEMPLATE } = await import("../api/_rates-template.mjs");
 const BOOK = await import("../api/book.mjs");
 const LIVE_RATES = await import(`${REL3}/_rates-page.mjs`);
 const LIVE_BOOK = await import(`${REL3}/_book.mjs`);
-const LIVE_TEMPLATE = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
+const FARE_CONFIRMED = ["We confirm your car, class and fare in writing before the day of your ride.", "Your car, class and fare are confirmed when you pay, and the confirmation email has them in writing."];
+const LUX = /assets\/lux\.[A-Za-z0-9_-]+\.js/g;
+const LIVE_TEMPLATE = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE.replaceAll(...FARE_CONFIRMED).replace(LUX, TEMPLATE.match(LUX)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
 
@@ -70,7 +72,8 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, with the same prices on those lines, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template and the reworded fare confirmed answer, with the same prices on those lines, and every waiting row and the range line show today's rates", async () => {
+  assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
   const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
   const live = (await LIVE_RATES.renderRates(LIVE_TEMPLATE, LIVE_BOOK.FACTORY)).split("\n");
   const template = TEMPLATE.split("\n");

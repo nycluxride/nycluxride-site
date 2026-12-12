@@ -226,6 +226,20 @@ await test("TM5 Edit ride changing the drop-off terminal of a round trip keeps t
   }
 });
 
+await test("TM6 a drop-off terminal chosen on a ride with a stop to LaGuardia never changes the options or a Stripe parameter: every terminal form prices and pays as the drop-off as picked, so the booking page may keep the price it shows", async () => {
+  const ride = (text) => ({ trip_type: "one", from_text: MAN, stop1_text: "26 Ann St, New York, NY 10038", to_text: text, to_id: "lga", class: "suv" });
+  const was = await ask(NEW, ride(label("lga")), "options");
+  const paidWas = await ask(NEW, ride(label("lga")), "pay");
+  assert.deepEqual([was.answer.kind, paidWas.answer.kind, was.answer.price.lines.map((l) => l.label)], ["options", "pay", ["Fare", "Service fee", "Extra stop"]]);
+  for (const text of forms({ text: label("lga"), id: "lga" }, "lga")) {
+    const now = await ask(NEW, ride(text), "options");
+    assert.deepEqual(priced(now.answer), priced(was.answer), text);
+    const paid = await ask(NEW, ride(text), "pay");
+    assert.equal(paid.answer.kind, "pay", text);
+    assert.deepEqual([params(paid.form), keys(paid.form), lines(paid.form)], [params(paidWas.form), keys(paidWas.form), lines(paidWas.form)], text);
+  }
+});
+
 console.error = quiet;
 if (failures) {
   console.error(`\n${failures} test(s) failed`);

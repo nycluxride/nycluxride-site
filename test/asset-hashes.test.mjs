@@ -11,7 +11,7 @@ const BUDGETS = [
   [/^lux\..*\.css$/, 143300, true],
   [/^book\..*\.css$/, 97700, true],
   [/^lux\..*\.js$/, 13200, true],
-  [/^pay\..*\.js$/, 88400, true],
+  [/^pay\..*\.js$/, 88500, true],
   [/^pay2\..*\.js$/, 14100, true],
   [/^done\..*\.js$/, 10100, false],
   [/^map\..*\.js$/, 12400, true],

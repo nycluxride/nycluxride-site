@@ -291,6 +291,27 @@ for (const [engine, browser] of ENGINES) {
       assert.deepEqual(page.errors, []);
       await ctx.close();
     });
+    await check(`TMB6 ${at}: on a ride with a stop to LaGuardia, Drop-off terminal B on the details step keeps the total and the price, so one press of Book and pay online opens the payment with no fresh price first, and Pay sends the drop-off with its terminal and the total on screen`, async () => {
+      const stop = "26 Ann St, New York, NY 10038";
+      const link = `/book?${new URLSearchParams({ action: "options", trip_type: "one", from_text: MAN, stop1_text: stop, to_text: localById("lga").label, to_id: "lga", date: DATE, time: "12:40", passengers: "1" })}`;
+      const { ctx, page } = await open(browser, link, viewport);
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && /\d/.test(document.getElementById("bk-p-suv").textContent));
+      await settled(page);
+      if (await page.isVisible("#bk-sx")) await page.click("#bk-sx");
+      await page.waitForFunction(() => !document.getElementById("price").hidden && /\d/.test((document.getElementById("price-total").firstChild || {}).textContent));
+      await page.click("#bk-next");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      const total = await shown(page);
+      assert.deepEqual(await field(page, "to"), { shown: true, label: "Drop-off terminal", options: options("lga"), value: "", named: "" });
+      const asked = page.bodies.length;
+      await choose(page, "to", "B");
+      assert.equal(await shown(page), total);
+      const sent = await pay(page);
+      assert.deepEqual(page.bodies.slice(asked).map((b) => b.action), ["pay"], "one press pays, with no fresh price and no The total is now line first");
+      assert.deepEqual([sent.to_text, sent.to_id, sent.stop1_text, sent.shown_cents], [`${localById("lga").label}, Terminal B`, "lga", stop, Math.round(Number(total.replace(/[$,]/g, "")) * 100)]);
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+    });
   }
 }
 

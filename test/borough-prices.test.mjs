@@ -149,7 +149,7 @@ await test("labels, names and Automatic text: Business SUV, JFK and Brooklyn, Th
   assert.equal(P.keyLabel("boro.suv.jfk.brooklyn"), "Business SUV, JFK and Brooklyn");
   assert.equal(P.keyLabel("boro.first.hpn.staten-island"), "First Class, Westchester and Staten Island");
   assert.equal(P.rowName(P.keySpec("boro.sedan.lga.bronx")), "The Bronx");
-  const figures = await P.autoFigures();
+  const figures = await P.autoFigures(P.FACTORY_BOOK);
   assert.equal(figures.boro.suv.jfk.brooklyn, 19000);
   assert.equal(P.autoText("boro.suv.jfk.brooklyn", figures), "Automatic, $190 from Brooklyn");
   assert.equal(P.autoText("boro.suv.jfk.queens", figures), `Automatic, ${P.valueText(figures.boro.suv.jfk.queens).replace(/\.00$/, "")} from Long Island City`);

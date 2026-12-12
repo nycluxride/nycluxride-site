@@ -17,6 +17,7 @@ const tries = new Map();
 export const STOP_WORD = "STOP";
 export const RESUME = "To turn it back on, go to vercel.com, open nycluxride-site, then Settings, General, Resume Project.";
 const SUBJECT = "The website is going offline now";
+const FAILED = "STOP did not take the website offline";
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
 
 const text = (value) => String(value ?? "").trim();
@@ -51,22 +52,20 @@ export function stopTry(id, now = Date.now()) {
   return ok;
 }
 
-export function stopLetter(name, at) {
-  const blocks = [
-    { h1: SUBJECT },
-    { rows: [["Who", name], ["When", WHEN.format(new Date(at))]] },
-    { p: "The website, online booking and the Dispatch Portal stop within a few minutes. Riders cannot book until you turn it back on." },
-    { p: RESUME },
-    { p: "If this was not you, turn the site back on and change your portal password." },
-    { footer: true },
-  ];
-  return { subject: SUBJECT, text: textOf(blocks), html: htmlOf(SUBJECT, blocks) };
+export function stopLetter(name, at, result = "paused") {
+  const paused = result === "paused";
+  const subject = paused ? SUBJECT : FAILED;
+  const said = paused
+    ? [{ p: "The website, online booking and the Dispatch Portal stop within a few minutes. Riders cannot book until you turn it back on." }, { p: RESUME }, { p: "If this was not you, turn the site back on and change your portal password." }]
+    : [{ p: "Vercel did not take the website offline. The website, online booking and the Dispatch Portal are still on." }, { p: "Try STOP again in a minute." }, { p: "If this was not you, change your portal password." }];
+  const blocks = [{ h1: subject }, { rows: [["Who", name], ["When", WHEN.format(new Date(at))]] }, ...said, { footer: true }];
+  return { subject, text: textOf(blocks), html: htmlOf(subject, blocks) };
 }
 
-export async function mailStop(address, name, at) {
+export async function mailStop(address, name, at, outcome) {
   const settings = mailSettings();
   if (settings.off || settings.bad || !addressOk(address)) return "off";
-  const letter = stopLetter(name, at);
+  const letter = stopLetter(name, at, outcome);
   const id = `site-stop.${createHash("sha256").update(`${address} ${at}`).digest("hex").slice(0, 32)}`;
   try {
     const data = buildMessage({ from: settings.from, to: [{ name: "", address }], replyTo: null, ...letter, id });

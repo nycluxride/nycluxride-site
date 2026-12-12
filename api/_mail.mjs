@@ -310,11 +310,11 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const subject = `${prefix}${fill(MAIL.subject, { details: [pickup, routeSummary(data, from, to), fill(MAIL.subjectRef, { ref: b.ref })].filter(Boolean).join(", ") })}`;
     const day = pickupDay(f("date"), f("time"));
     const lead = day && from ? fill(MAIL.lead, { when: day, from, ref: b.ref }) : fill(MAIL.leadRef, { ref: b.ref });
-    const night = overnight(f("date"), f("time"));
+    const nights = [overnight(f("date"), f("time")), b.back ? overnight(f("return_date"), f("return_time"), MAIL.changed.overnightReturn) : ""].filter(Boolean);
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
     const again = switchOn(process.env.RIDE_BACK_LINK) ? rideBackLink(session) : "";
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...(night ? [{ p: night }] : []), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...nights.map((night) => ({ p: night })), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {

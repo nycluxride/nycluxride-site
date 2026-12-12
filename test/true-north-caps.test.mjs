@@ -252,6 +252,60 @@ await test("an airport in a capped city keeps its own price unless True North pr
   }
 });
 
+await test("a place in Boston picked from Google gets the owner's Boston price by the ZIP code in its ticket, like the same place typed with Boston: Logan labelled East Boston, a hotel in East Boston and picks in Dorchester, Charlestown, Brighton, South Boston, Jamaica Plain and Roxbury, both ways and on every date, and a Dorchester street typed with its ZIP code, while picks in Cambridge, Brookline and Somerville keep their price", async () => {
+  const ticket = (label, zone, zip) => signTicket(`ChIJboston${zone}${zip}`, zone, label, NOW, 0, "MA", zip, { lat: 42.3601, lng: -71.0589 });
+  const boston = (trip) => ALL_IN.map((cls) => Math.min(OWNER_BOSTON[cls], northCap(trip, trip.legs[0], cls) ?? Infinity));
+  for (const date of DATES) {
+    for (const [label, zone, zip] of [
+      ["Boston Logan International Airport (BOS), East Boston, MA, USA", "airport-other", "02128"],
+      ["Logan Airport Hilton, East Boston, MA, USA", "outside", "02128"],
+      ["100 Dorchester Avenue, Dorchester, MA, USA", "outside", "02125"],
+      ["Charlestown Navy Yard, Charlestown, MA, USA", "outside", "02129"],
+      ["1 Harvard St, Brighton, MA, USA", "outside", "02135"],
+      ["Castle Island, South Boston, MA, USA", "outside", "02127"],
+      ["Jamaica Pond, Jamaica Plain, MA, USA", "outside", "02130"],
+      ["Dudley Square, Roxbury, MA, USA", "outside", "02119"],
+    ]) {
+      for (const trip of [await book(TIMES_SQUARE, label, date, [ride(2150)], { to_ticket: ticket(label, zone, zip) }), await book(label, TIMES_SQUARE, date, [ride(2150)], { from_ticket: ticket(label, zone, zip) })]) {
+        assert.equal([trip.ends.from, trip.ends.to].find((end) => end.text === label).zip, zip, label);
+        assert.deepEqual(ALL_IN.map((cls) => priceTrip({ ...trip, class: cls }, ON).total), boston(trip), `${label} ${date}`);
+      }
+    }
+    const typed = await book(TIMES_SQUARE, "100 Dorchester Avenue, Dorchester, MA 02125", date, [ride(2150)]);
+    assert.deepEqual(ALL_IN.map((cls) => priceTrip({ ...typed, class: cls }, ON).total), boston(typed), `typed Dorchester ${date}`);
+    for (const [label, zip] of [["1 Main St, Cambridge, MA, USA", "02142"], ["1 Beacon St, Brookline, MA, USA", "02446"], ["Assembly Row, Somerville, MA, USA", "02145"]]) {
+      const trip = await book(TIMES_SQUARE, label, date, [ride(2150)], { to_ticket: ticket(label, "outside", zip) });
+      for (const cls of ALL_IN) assert.ok(priceTrip({ ...trip, class: cls }, ON).total > OWNER_BOSTON[cls], `${label} ${cls} ${date}`);
+    }
+  }
+});
+
+await test("a place in Jersey City or Westfield picked from Google with no town in its label gets the owner's route price by the ZIP code in its ticket: Liberty State Park, NJ from JFK and Mindowaskin Park, NJ from LaGuardia, both ways and on every date", async () => {
+  const ticket = (label, zip) => signTicket(`ChIJnj${zip}`, "outside", label, NOW, 0, "NJ", zip, { lat: 40.7, lng: -74.1 });
+  for (const date of DATES) {
+    for (const [from, label, zip, route, tenths] of [[{ id: "jfk" }, "Liberty State Park, NJ, USA", "07305", "hudson", 256], [{ id: "lga" }, "Mindowaskin Park, NJ, USA", "07090", "westfield", 402]]) {
+      for (const trip of [await book(from, label, date, [ride(tenths)], { to_ticket: ticket(label, zip) }), await book(label, from, date, [ride(tenths)], { from_ticket: ticket(label, zip) })]) {
+        for (const cls of ALL_IN) assert.ok(priceTrip({ ...trip, class: cls }, ON).total <= RATES.ROUTE_CAPS[route].totals[cls], `${label} ${cls} ${date}`);
+      }
+    }
+  }
+});
+
+await test("a place picked from Google in a Hamptons hamlet whose label names no Hamptons town is a Hamptons trip by the ZIP code in its ticket, at the price of the same place typed with its ZIP code: 45 Gerard Drive, Springs, NY, Noyac Road, Noyack, NY, Shinnecock Hills, NY and Montauk Point State Park, NY from Times Square, both ways and on every date, while a pick in East Quogue or Riverhead is not", async () => {
+  const ticket = (label, zip) => signTicket(`ChIJhamlet${zip}`, "outside", label, NOW, 0, "4711", zip);
+  for (const date of DATES) {
+    for (const [label, zip] of [["45 Gerard Drive, Springs, NY", "11937"], ["Noyac Road, Noyack, NY", "11963"], ["Shinnecock Hills, NY", "11946"], ["Montauk Point State Park, NY", "11954"]]) {
+      const typed = await book(TIMES_SQUARE, `${label} ${zip}`, date, [ride(1050)]);
+      assert.ok(hamptonsTrip(typed), `${label} ${zip}`);
+      for (const trip of [await book(TIMES_SQUARE, label, date, [ride(1050)], { to_ticket: ticket(label, zip) }), await book(label, TIMES_SQUARE, date, [ride(1050)], { from_ticket: ticket(label, zip) })]) {
+        assert.ok(hamptonsTrip(trip), `${label} ${date}`);
+        for (const cls of ALL_IN) assert.equal(priceTrip({ ...trip, class: cls }, ON).total, priceTrip({ ...typed, class: cls }, ON).total, `${label} ${cls} ${date}`);
+      }
+    }
+    for (const [label, zip] of [["East Quogue, NY", "11942"], ["Riverhead, NY", "11901"]]) assert.equal(hamptonsTrip(await book(TIMES_SQUARE, label, date, [ride(800)], { to_ticket: ticket(label, zip) })), false, label);
+  }
+});
+
 await test("every printed short True North route, 74 routes and 296 prices, booked through the real code at True North's own miles on December 9, 10, 23 and 31 and on June 1, 2027 costs no more than the printed price minus $10, outside the Hamptons, the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK and his Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Manhattan and Newark, which stay the owner's own price: each is True North's terms minus $10 or less, and a Hamptons row is exactly the owner's Hamptons factor on that, with no cap", async () => {
   assert.equal(SHORT.rows.length, 74);
   const split = Object.fromEntries(DATES.map((date) => [date, [0, 0]]));

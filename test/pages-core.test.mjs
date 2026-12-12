@@ -463,14 +463,14 @@ check("about.html: the At a glance service areas figure equals the number of are
   assert.equal(norm(dt.nextElementSibling.textContent), String(guides));
   assert.ok(norm(doc.querySelector("main").textContent).includes(`Our guides cover ${guides} areas:`));
 });
-check("about.html: At a glance names the four airports with fixed prices, and the description counts every airport the area guides cover", () => {
+check("about.html: At a glance names the five airports with fixed prices, Westchester included, and the description counts every airport the area guides cover", () => {
   const doc = load("about.html");
   const airports = readdirSync(join(ROOT, "locations")).filter((f) => f.endsWith("-airport.html")).length;
   const facts = Object.fromEntries([...doc.querySelectorAll("main dl.facts dt")].map((d) => [norm(d.textContent), norm(d.nextElementSibling.textContent)]));
-  assert.deepEqual([facts["Fixed-price airports"], "Airports served" in facts], ["JFK, LGA, EWR, TEB", false]);
+  assert.deepEqual([facts["Fixed-price airports"], "Airports served" in facts], ["JFK, LGA, EWR, TEB, HPN", false]);
   for (const meta of ['meta[name="description"]', 'meta[property="og:description"]']) assert.equal(doc.querySelector(meta).content, `How NYC LUX RIDE works: six vehicle classes, coverage of the five boroughs and ${airports} airports, what each fare includes and how accounts are billed.`, meta);
   assert.equal(airports, 11);
-  assert.ok(norm(doc.querySelector("main").textContent).includes("the four airports with fixed prices, seven more airports and private airfields"));
+  assert.ok(norm(doc.querySelector("main").textContent).includes("the five airports with fixed prices, six more airports and private airfields"));
 });
 check("every FAQ row on every page ends its question with the acc__chev arrow, which the site CSS puts at the right edge of the row and turns while the answer is open", () => {
   const pages = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (["test", "node_modules", "portal", "assets", "fleet"].includes(e.name) ? [] : pages(join(dir, e.name))) : e.name.endsWith(".html") ? [join(dir, e.name)] : []));

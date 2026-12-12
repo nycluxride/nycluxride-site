@@ -475,15 +475,14 @@ export function autoText(key, figures) {
   return `Automatic, ${shortText(spec.group === "air" ? figures.air[spec.cls][spec.airport] : figures.nyc[spec.rate][spec.airport])} from Times Square`;
 }
 export const shownValue = (key, value, figures) => (value === null ? autoText(key, figures) : valueText(value, key));
-const AUTO_BOOK = Object.freeze(Object.fromEntries(KEYS.map((spec) => [spec.key, spec.nullable ? null : FACTORY_BOOK[spec.key]])));
-export async function autoFigures(date = pricingDay()) {
-  const table = tablesOf(AUTO_BOOK);
+export async function autoFigures(book, date = pricingDay()) {
+  const table = tablesOf(book);
   const [figures, boro] = await Promise.all([timesSquare(table, date), boroughFigures(table, date)]);
   return { ...figures, boro };
 }
-export function changeLine(change, autos = null) {
-  const text = (value) => (value === null && autos ? autoText(change.key, autos).replace(/^Automatic, (.*)$/, "Automatic ($1)") : valueText(value, change.key));
-  return `${keyLabel(change.key)}, ${text(change.old)} to ${text(change.new)}.`;
+export function changeLine(change, before = null, after = before) {
+  const text = (value, figures) => (value === null && figures ? autoText(change.key, figures).replace(/^Automatic, (.*)$/, "Automatic ($1)") : valueText(value, change.key));
+  return `${keyLabel(change.key)}, ${text(change.old, before)} to ${text(change.new, after)}.`;
 }
 export function boundsText(spec) {
   if (spec.unit === "hours") return `Use ${spec.min} to ${spec.max} hours.`;

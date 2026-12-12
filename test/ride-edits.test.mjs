@@ -680,6 +680,37 @@ await test("Edit ride refuses a pickup or a return in the hour the clocks skip o
   assert.equal(planEdit(booking, { fields: { return_date: "2026-11-01", return_time: "02:15" } }, now).fields.return_at, "2026-11-01T07:15:00.000Z");
 });
 
+await test("a ride Edit ride moved to more than 366 days after it was booked is read by its id from the portal list, so it is reminded the evening before and asked for a review the day after, and an edited ride not due and a test booking are never read", async () => {
+  reset();
+  const booked = Math.floor(RUN.getTime() / 1000) - 400 * 86400;
+  const moved = (pickup) => {
+    const session = addSession({ date: "2026-11-20", metadata: { edited: "1" } });
+    session.created = booked;
+    portal.rows.push(rowOf(session, { pickup_at: pickup }));
+    return session;
+  };
+  const soon = moved("2026-12-11T19:30:00.000Z");
+  const done = moved("2026-12-09T19:30:00.000Z");
+  const later = moved("2026-12-15T19:30:00.000Z");
+  const trial = "cs_test_editsTrial000001abcdef";
+  portal.rows.push({ ...rowOf(soon, { pickup_at: "2026-12-11T19:30:00.000Z" }), id: "00000000-0000-4000-8000-999999999999", session: trial, livemode: false });
+  process.env.REVIEW_EMAILS = "on";
+  let result;
+  try {
+    result = await run();
+  } finally {
+    delete process.env.REVIEW_EMAILS;
+  }
+  assert.deepEqual(result.counts, { sent: 1, "review-sent": 1 });
+  const letters = smtp.messages.map((m) => decoded(m.data).text);
+  assert.ok(letters.some((text) => text.includes(soon.metadata.ref) && /2:30 PM/.test(text)));
+  assert.equal(JSON.parse(stripe.sessions.get(soon.id).metadata[MARK]).a.day, TOMORROW);
+  assert.ok(JSON.parse(stripe.sessions.get(done.id).metadata[MARK]).r.sent);
+  const reads = (id) => stripe.calls.filter((c) => c.method === "GET" && c.path === `/v1/checkout/sessions/${id}`).length;
+  assert.ok(reads(soon.id) > 0 && reads(done.id) > 0);
+  assert.deepEqual([reads(later.id), reads(trial)], [0, 0]);
+});
+
 smtp.server.close();
 if (failures) {
   process.stderr.write(`\n${failures} failing\n`);

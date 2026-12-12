@@ -3640,7 +3640,8 @@ function eventRow(e, roundTrip, legOf) {
 
 function paymentCard(m, b, refresh) {
   if (!m) return null;
-  const lines = [["Fare", m.fare_cents], [m.service_fee === true ? "Service fee" : "Tax and fees", m.tax_cents], ["Tolls", m.tolls_cents], ["Stops", m.stops_cents], ["Meet and greet", m.meet_cents], ["Child seats", m.seats_cents], ["Pets", m.dogs_cents], ["Gratuity", m.tip_cents]].filter(([, cents]) => cents);
+  const fee = m.service_fee === true || (m.service_fee === null && Math.abs(m.tax_cents - Math.round((m.fare_cents * 12) / 100)) <= 2);
+  const lines = [["Fare", m.fare_cents], [fee ? "Service fee" : "Tax and fees", m.tax_cents], ["Tolls", m.tolls_cents], ["Stops", m.stops_cents], ["Meet and greet", m.meet_cents], ["Child seats", m.seats_cents], ["Pets", m.dogs_cents], ["Gratuity", m.tip_cents]].filter(([, cents]) => cents);
   return h("section", { class: "card", "aria-labelledby": "h-pay" },
     h("div", { class: "card__head" }, h("h2", { id: "h-pay" }, "Payment"), h("span", { class: "owner-only" }, icon("lock"), "Owner only")),
     h("div", { class: "card__pad money" },
