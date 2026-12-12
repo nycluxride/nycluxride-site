@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { production } from "./_http.mjs";
 import { DRIVER_GUEST } from "./_driver-host.mjs";
 
@@ -19,11 +20,13 @@ const ALGS = {
 
 export const ACCESS_COOKIE = "__Secure-nlr_at";
 export const REFRESH_COOKIE = "__Secure-nlr_rt";
+export const DEVICE_COOKIE = "__Secure-nlr_known";
 export const COOKIE_PATH = "/api/portal";
 export const STAFF_DAYS = 14;
 export const DRIVER_HOURS = 168;
 export const CODE_HOURS = 24;
 export const SHEET_HOURS = 48;
+export const DEVICE_DAYS = 90;
 export const TRIP_BASE_NAME = "Mayfair-NY LLC";
 export const TRIP_BASE_LICENSE = "B03730";
 export const STAFF = ["owner", "dispatcher"];
@@ -166,6 +169,18 @@ export function sessionCookies(session, maxAgeSeconds, guest) {
 }
 
 export const clearCookies = (guest) => cookieNames(guest).map((name) => cookie(name, "", 0));
+export const deviceCookie = (token) => cookie(DEVICE_COOKIE, token, DEVICE_DAYS * 86400);
+export const newDevice = () => randomBytes(32).toString("base64url");
+export const tryHash = (settings, kind, value) => (value ? createHmac("sha256", settings.secret).update(`${kind} ${value}`).digest("hex") : null);
+
+export function deviceOf(request) {
+  for (const part of String(request.headers.get("cookie") || "").split(";")) {
+    const at = part.indexOf("=");
+    const value = at > 0 && part.slice(0, at).trim() === DEVICE_COOKIE ? part.slice(at + 1).trim() : "";
+    if (/^[A-Za-z0-9_-]{43}$/.test(value)) return value;
+  }
+  return "";
+}
 
 export function sessionShape(body) {
   if (!body || typeof body.access_token !== "string" || typeof body.refresh_token !== "string") return null;

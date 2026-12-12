@@ -153,7 +153,10 @@ async function cancelledLegs(session, legs, ctx, agreed) {
   return cancelled;
 }
 
+const cancelledRow = (ctx, id) => Boolean(ctx.row(id) && ctx.row(id).state === "cancelled");
+
 async function remind(listed, legs, ctx) {
+  if (cancelledRow(ctx, listed.id)) return "cancelled";
   const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
   const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
   if (!session) return "failed";
@@ -212,6 +215,7 @@ const dayOf = (at) => (typeof at === "string" && Number.isFinite(Date.parse(at))
 const order = (x, y) => (x.end < y.end ? -1 : x.end > y.end ? 1 : x.session.created - y.session.created || (x.session.id < y.session.id ? -1 : x.session.id > y.session.id ? 1 : 0));
 
 async function settled(listed, ctx) {
+  if (cancelledRow(ctx, listed.id)) return false;
   const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
   const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
   if (!session) return null;
@@ -219,6 +223,7 @@ async function settled(listed, ctx) {
 }
 
 async function review(listed, ctx, day) {
+  if (cancelledRow(ctx, listed.id)) return "cancelled";
   const read = await retrieveSession(listed.id, ctx.key, STRIPE_MS, EXPAND);
   const session = read.ok && read.body && read.body.id === listed.id ? ctx.view(read.body) : null;
   if (!session) return "failed";
@@ -303,7 +308,7 @@ async function overlays(portal) {
 export async function sendReminders({ now, key, mail, calendar, oidc, portal = portalSettings() }) {
   const started = Date.now();
   const rows = await overlays(portal);
-  const view = (session) => (rows && rows.has(session.id) ? overlay(session, rows.get(session.id)) : session);
+  const view = (session) => (rows && rows.has(session.id) && rows.get(session.id).v > 0 ? overlay(session, rows.get(session.id)) : session);
   const { today, tomorrow } = newYork(now);
   const seconds = Math.floor(now.getTime() / 1000);
   const recent = Math.floor(nycToUtc(today, `${SEND_HOURS[0]}:00`).getTime() / 1000) - RECENT_S;

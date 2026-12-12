@@ -27,6 +27,7 @@ const ENDED = {
   unassigned: "Driver link stopped",
   "driver-off": "Driver link stopped, driver turned off",
   refunded: "Driver link stopped, booking refunded",
+  cancelled: "Driver link stopped, booking cancelled",
   "ride-changed": "Driver link stopped, return removed",
 };
 const SENT_TO = { rider: "the rider", passenger: "the passenger" };
@@ -42,6 +43,7 @@ const EVENT_TEXT = {
   booked: (e) => (e.detail && e.detail.source === "import" ? "Imported from Stripe" : "Booked and paid on the website"),
   updated: (e) => (e.detail && e.detail.rider ? (e.detail.rider === "sent" ? "Rider emailed the new details" : "Rider email not sent") : e.detail && e.detail.fields ? (e.detail.record ? "Record fixed" : "Ride changed") : "Booking details updated"),
   refunded: () => "Refunded in full",
+  cancelled: () => "Booking cancelled, fee kept",
   assigned: (e) => `${e.driver || "Driver"} assigned`,
   unassigned: (e) => `${e.driver || "Driver"} taken off this ride`,
   link_issued: (e) => (e.detail && e.detail.n > 1 ? "New driver link made, the old one stopped" : "Driver link made"),
@@ -66,7 +68,7 @@ const ERRORS = {
   "no-email": "This booking has no email. Send it by text or WhatsApp.",
   "already-sent": "The rider got this email a few minutes ago.",
   "bad-channel": "That way of sending is not available.",
-  "booking-closed": "This booking was refunded, so it cannot be changed.",
+  "booking-closed": "This booking was refunded or cancelled, so it cannot be changed.",
   "driver-unavailable": "That driver is turned off.",
   "leg-completed": "This ride is already completed.",
   "leg-closed": "This ride is closed.",
@@ -634,13 +636,15 @@ function clock(value) {
 }
 
 function legState(leg) {
-  if (leg.state === "refunded") return "refunded";
+  if (leg.state === "refunded" || leg.state === "cancelled") return "refunded";
   if (!leg.assignment_id) return "open";
   if (leg.status === "completed") return "completed";
   if (leg.access_ends_at && Date.parse(leg.access_ends_at) <= Date.now()) return "unclosed";
   if (leg.driver_active === false) return "driver-off";
   return leg.status;
 }
+
+const offWord = (x) => (x.state === "cancelled" ? "Cancelled" : "Refunded");
 
 const span = (ms) => {
   const minutes = Math.max(1, Math.round(Math.abs(ms) / 60000));
@@ -654,7 +658,7 @@ const stamp = (value) => (dayKey(value) === todayKey() ? time(value) : `${shortW
 function alertFor(leg) {
   const state = legState(leg);
   const now = Date.now();
-  if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `Refunded. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
+  if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `${offWord(leg)}. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
   if (state === "unclosed") return "Not marked completed";
   if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
   if (state !== "assigned") return "";
@@ -673,7 +677,7 @@ function linkText(leg) {
 
 function statusChip(leg) {
   const state = legState(leg);
-  if (state === "refunded") return h("span", { class: "chip chip--refunded" }, "Refunded");
+  if (state === "refunded") return h("span", { class: "chip chip--refunded" }, offWord(leg));
   if (state === "open") return h("span", { class: "chip chip--open" }, "Needs a driver");
   if (state === "driver-off") return h("span", { class: "chip chip--open" }, "Driver turned off");
   if (state === "unclosed") return h("span", { class: "chip chip--inactive" }, "Not completed");
@@ -1407,7 +1411,7 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
   const side = leg.driver
     ? h("span", { class: "ride__driver" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(leg.driver)), leg.driver)
     : state === "open" ? h("span", { class: "ride__cta" }, "Assign a driver", icon("arrow")) : null;
-  const status = { open: "needs a driver", refunded: "refunded", "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
+  const status = { open: "needs a driver", refunded: offWord(leg).toLowerCase(), "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
   const from = place(leg.from).split(",")[0].trim();
   const twin = twinText(leg.twins);
   const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linked.toLowerCase(), warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
@@ -1840,7 +1844,7 @@ function slot(leg) {
   const needs = Boolean(leg.needs_driver);
   const isLive = LIVE.includes(state);
   const past = !isLive && Date.parse(leg.starts_at) < Date.now() - 30 * 60000;
-  const status = needs && state === "open" ? "needs a driver" : { open: "no driver", refunded: "refunded", "driver-off": "driver turned off", unclosed: "not completed", onboard: "onboard", completed: "completed" }[state] || (STATUS[state] || "").toLowerCase();
+  const status = needs && state === "open" ? "needs a driver" : { open: "no driver", refunded: offWord(leg).toLowerCase(), "driver-off": "driver turned off", unclosed: "not completed", onboard: "onboard", completed: "completed" }[state] || (STATUS[state] || "").toLowerCase();
   const label = [`${time(leg.starts_at)} ${kind.toLowerCase()}`, who, `${from} to ${to}`, leg.driver && state !== "refunded" ? `driver ${leg.driver}` : "", status].filter(Boolean).join(", ");
   const meta = [
     leg.vehicle ? h("span", {}, icon("chauffeur"), leg.vehicle) : null,
@@ -3477,7 +3481,8 @@ function legPanel(b, leg, drivers, refresh) {
   }, "Take off", true, legFocus(leg.leg)) }, "Take driver off");
   if (b.state !== "confirmed") {
     const held = leg.assignment_id && !["completed", "cancelled"].includes(leg.status);
-    box.append(h("p", { class: "small muted" }, held ? `This booking was refunded. Tell ${leg.driver || "the driver"} the ride is off, then take them off.` : "This booking was refunded. No driver is needed."));
+    const word = offWord(b).toLowerCase();
+    box.append(h("p", { class: "small muted" }, held ? `This booking was ${word}. Tell ${leg.driver || "the driver"} the ride is off, then take them off.` : `This booking was ${word}. No driver is needed.`));
     if (held) box.append(h("div", { class: "leg__foot" }, takeOff()));
     return box;
   }
@@ -3629,7 +3634,7 @@ function eventRow(e, roundTrip, legOf) {
   const leg = (e.detail && e.detail.leg) || legOf[e.assignment_id];
   const prefix = roundTrip && leg === 2 ? "Return: " : "";
   const by = e.actor_role === "system" ? e.actor : e.actor ? `${e.actor}, ${e.actor_role}` : e.actor_role;
-  const tone = e.kind === "code_failed" || e.kind === "refunded" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
+  const tone = e.kind === "code_failed" || e.kind === "refunded" || e.kind === "cancelled" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
   const lines = e.kind === "updated" && e.detail && e.detail.fields ? changeLines(e.detail.fields) : [];
   return h("li", { class: `event${tone}` },
     h("span", { class: "event__dot", "aria-hidden": "true" }),
@@ -3649,7 +3654,20 @@ function paymentCard(m, b, refresh) {
       m.discount_code ? h("div", { class: "discount" }, h("span", {}, `Code ${m.discount_code}, ${money(m.discount_cents)} off`)) : null,
       h("div", { class: "total" }, h("span", {}, "Total paid"), h("span", { class: "num" }, money(m.total_cents))),
       m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null),
-    b ? priceBlock(b, refresh) : null);
+    b ? priceBlock(b, refresh) : null,
+    b && b.state === "confirmed" ? cancelBlock(b, refresh) : null);
+}
+
+function cancelBlock(b, refresh) {
+  const button = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-cancel-booking": "" }, "Cancel booking, keep fee");
+  button.addEventListener("click", () => confirmSheet("Cancel this booking?", "The rides are cancelled, driver links stop and the calendar says CANCELLED. Nothing is refunded here. Refund the rider in Stripe as the cancel rules say.", async () => {
+    const out = await api("booking-cancel", { id: b.id });
+    return () => {
+      toast(out.calendar === "done" ? "Booking cancelled" : "Booking cancelled. The calendar did not change.", { warn: out.calendar !== "done" });
+      refresh({ focus: ".hero__when" });
+    };
+  }, "Cancel booking", true, () => document.querySelector(".hero__when")));
+  return h("div", { class: "card__pad" }, h("div", { class: "btn-row" }, button));
 }
 
 const canEdit = () => Boolean(session.me && session.me.edits);
@@ -3901,7 +3919,7 @@ async function editView(ctx, { id }) {
   const back = `#/booking/${b.id}`;
   if (b.state !== "confirmed" || !canEdit()) {
     if (b.state !== "confirmed") draftWrite(b.id, 0, null);
-    fill(main, h("a", { class: "back", href: back }, icon("chevron"), `Trip ${b.ref}`), empty("This ride cannot be changed", b.state !== "confirmed" ? "The booking was refunded." : "Ride changes are not on yet.", { glyph: "alert" }));
+    fill(main, h("a", { class: "back", href: back }, icon("chevron"), `Trip ${b.ref}`), empty("This ride cannot be changed", b.state !== "confirmed" ? `The booking was ${offWord(b).toLowerCase()}.` : "Ride changes are not on yet.", { glyph: "alert" }));
     await commit(ctx);
     return;
   }
@@ -4646,7 +4664,7 @@ function tripSheet(t) {
       h("span", { class: "eyebrow" }, "Trip sheet"),
       h("h1", { class: "title", id: "trip-title", tabindex: "-1" }, t.base || "Trip sheet"),
       h("p", { class: "trip-sheet__line" }, "Prearranged ride"),
-      t.state === "refunded" ? h("p", { class: "trip-sheet__line" }, "Refunded") : null,
+      ["refunded", "cancelled"].includes(t.state) ? h("p", { class: "trip-sheet__line" }, offWord(t)) : null,
       t.livemode === false ? h("p", { class: "trip-sheet__line" }, "Test booking") : null),
     box("Trip",
       row("Trip number", t.leg === 2 ? `${t.ref}, return ride` : t.ref, { key: true }),
@@ -4723,7 +4741,7 @@ function detailBody(b, drivers, refresh) {
           h("div", {}, h("span", { class: "eyebrow" }, `Trip ${b.ref}`), h("h1", { class: "hero__when", tabindex: "-1" }, when(b.pickup_at)), h("p", { class: "hero__sub" }, [serviceText(b), b.vehicle_name].filter(Boolean).join(", ")),
             canEdit() && b.state === "confirmed" ? h("a", { class: "btn btn--sm hero__edit", href: `#/booking/${b.id}/edit`, "data-edit": "" }, icon("edit"), allDone(b) ? "Fix the record" : "Edit ride") : null),
           h("div", { class: "chips" },
-            b.state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded") : h("span", { class: "chip" }, icon("check"), "Paid"),
+            ["refunded", "cancelled"].includes(b.state) ? h("span", { class: "chip chip--refunded" }, offWord(b)) : h("span", { class: "chip" }, icon("check"), "Paid"),
             roundTrip ? h("span", { class: "chip" }, "Round trip") : null,
             b.short_notice ? h("span", { class: "chip" }, icon("clock"), "Short notice") : null,
             b.twins && b.twins.length ? h("span", { class: "chip chip--open" }, icon("alert"), "Possible duplicate") : null,
@@ -4873,8 +4891,8 @@ async function driversView(ctx, { query }) {
 }
 
 function tripRow(t) {
-  const unclosed = !["completed", "cancelled"].includes(t.status) && t.state !== "refunded" && Boolean(t.ends_at) && Date.parse(t.ends_at) <= Date.now();
-  const state = t.status === "cancelled" ? "cancelled" : t.state === "refunded" ? "refunded" : unclosed ? "unclosed" : t.status;
+  const unclosed = !["completed", "cancelled"].includes(t.status) && !["refunded", "cancelled"].includes(t.state) && Boolean(t.ends_at) && Date.parse(t.ends_at) <= Date.now();
+  const state = t.status === "cancelled" ? "cancelled" : ["refunded", "cancelled"].includes(t.state) ? "refunded" : unclosed ? "unclosed" : t.status;
   return h("a", { class: `ride${state === "completed" ? " ride--done" : LIVE.includes(state) ? " ride--live" : ""}`, href: `#/booking/${t.booking_id}` },
     h("span", { class: "ride__time" }, h("b", {}, clock(t.starts_at)), h("span", {}, shortWhen(t.starts_at))),
     h("span", { class: "ride__route" },
@@ -4883,7 +4901,7 @@ function tripRow(t) {
       h("span", { class: "ride__meta" }, h("span", {}, h("b", {}, t.rider)), t.vehicle ? h("span", {}, t.vehicle) : null, h("span", { class: "num" }, `#${t.ref}${t.leg === 2 ? " return" : ""}`))),
     h("span", { class: "ride__side" },
       state === "cancelled" ? h("span", { class: "chip chip--cancelled" }, "Taken off")
-        : state === "refunded" ? h("span", { class: "chip chip--refunded" }, "Refunded")
+        : state === "refunded" ? h("span", { class: "chip chip--refunded" }, offWord(t))
           : state === "unclosed" ? h("span", { class: "chip chip--inactive" }, "Not completed")
           : h("span", { class: `chip chip--${state}${LIVE.includes(state) ? " chip--live" : ""}` }, STATUS[state] || state)));
 }
@@ -4892,7 +4910,7 @@ async function driverView(ctx, { id }) {
   const main = ctx.view;
   const d = await api("driver", { id });
   if (ctx.mine !== renderToken) return;
-  const upcoming = d.trips.filter((t) => !["completed", "cancelled"].includes(t.status) && t.state !== "refunded" && new Date(t.ends_at) > Date.now()).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
+  const upcoming = d.trips.filter((t) => !["completed", "cancelled"].includes(t.status) && !["refunded", "cancelled"].includes(t.state) && new Date(t.ends_at) > Date.now()).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const past = d.trips.filter((t) => !upcoming.includes(t));
   const trips = d.trips.length
     ? [

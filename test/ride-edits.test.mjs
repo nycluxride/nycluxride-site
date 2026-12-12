@@ -652,6 +652,20 @@ await test("with Automatic on, the price change refund of a lower price counts o
   assert.ok(decoded(smtp.messages[0].data).text.includes(plain.metadata.ref));
 });
 
+await test("a ride the owner priced with no edit is reminded after a Dashboard refund down to that price, from the booking as Stripe has it, and with no portal row the same refund still stops the reminder", async () => {
+  reset();
+  const priced = addSession({ amountRefunded: 15000, refunds: [{ id: "re_pricedonly", amount: 15000, status: "succeeded", metadata: {} }] });
+  portal.rows.push(rowOf(priced, { v: 0, price_cents: 10000, to_text: "The Plaza, 768 5th Ave, New York, NY 10019" }));
+  const plain = addSession({ amountRefunded: 15000, refunds: [{ id: "re_pricednone", amount: 15000, status: "succeeded", metadata: {} }] });
+  const result = await run();
+  assert.deepEqual(result.counts, { sent: 1, refunded: 1 });
+  const [letter] = smtp.messages.map((m) => decoded(m.data));
+  assert.ok(letter.text.includes(priced.metadata.ref));
+  assert.match(letter.text, /350 5th Ave/);
+  assert.doesNotMatch(letter.text, /The Plaza/);
+  assert.equal(stripe.sessions.get(plain.id).metadata[MARK], undefined);
+});
+
 await test("the change letter for a pickup before 5 AM says it is after midnight on the night before, for the ride out and the return, as the confirmation and the reminder do", () => {
   reset();
   const session = addSession({ date: "2026-12-14", metadata: { return_date: "2026-12-16", return_time: "09:00" } });
@@ -709,6 +723,28 @@ await test("a ride Edit ride moved to more than 366 days after it was booked is 
   const reads = (id) => stripe.calls.filter((c) => c.method === "GET" && c.path === `/v1/checkout/sessions/${id}`).length;
   assert.ok(reads(soon.id) > 0 && reads(done.id) > 0);
   assert.deepEqual([reads(later.id), reads(trial)], [0, 0]);
+});
+
+await test("a ride the owner cancelled with the fee kept gets no reminder and no review from its portal row, with no refund and the calendar off", async () => {
+  reset();
+  const gone = addSession();
+  portal.rows.push(rowOf(gone, { v: 0, state: "cancelled" }));
+  const plain = addSession();
+  assert.deepEqual((await run()).counts, { cancelled: 1, sent: 1 });
+  assert.equal(stripe.sessions.get(gone.id).metadata[MARK], undefined);
+  assert.ok(smtp.messages.every((m) => !decoded(m.data).text.includes(gone.metadata.ref)));
+  assert.ok(decoded(smtp.messages[0].data).text.includes(plain.metadata.ref));
+  reset();
+  const past = addSession({ date: "2026-12-09" });
+  portal.rows.push(rowOf(past, { v: 0, state: "cancelled" }));
+  process.env.REVIEW_EMAILS = "on";
+  try {
+    assert.deepEqual((await run()).counts, { "review-cancelled": 1 });
+  } finally {
+    delete process.env.REVIEW_EMAILS;
+  }
+  assert.equal(stripe.sessions.get(past.id).metadata[MARK], undefined);
+  assert.equal(smtp.messages.length, 0);
 });
 
 smtp.server.close();

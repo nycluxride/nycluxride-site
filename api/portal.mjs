@@ -1,6 +1,6 @@
-import { jsonRequest, clientBudget, instanceBudget, production } from "./_http.mjs";
+import { jsonRequest, clientBudget, clientKey, instanceBudget, production } from "./_http.mjs";
 import {
-  portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies,
+  portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies, deviceOf, deviceCookie, newDevice, tryHash,
   endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
@@ -13,8 +13,8 @@ import {
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { rateModel, llmsBlock } from "./_rates-page.mjs";
-import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon } from "./_mail.mjs";
-import { calendarSettings, moveEvents } from "./_calendar.mjs";
+import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon, cancelChanges } from "./_mail.mjs";
+import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, overlay, viewLegs, letterId, websitePrice, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
@@ -35,7 +35,7 @@ const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
-const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed"];
+const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed", "cancelled"];
 const STRIPE_READ_MS = 5000;
 const PRICE_CHOICES = ["keep", "website", "set"];
 const SETTLE_KINDS = ["paid-outside", "refunded-outside"];
@@ -223,30 +223,34 @@ async function sendDetails(ctx, d) {
 }
 
 async function issueLink(ctx, input) {
-  const link = await user(ctx, "issue_link", { p_assignment: needId(input.assignment) });
-  if (link.previous) await endGuests(ctx.settings, [link.previous], "replaced");
+  const assignment = needId(input.assignment);
+  await user(ctx, "link_check", { p_assignment: assignment });
   const driverLink = driverOn(production(), process.env.DRIVER_HOST);
-  const email = guestEmail(link.guest_id, driverLink ? DRIVER_GUEST : GUEST_DOMAIN);
-  const made = await adminCall(ctx.settings, "POST", "users", { id: link.guest_id, email, email_confirm: true, app_metadata: { portal_role: "driver" } });
+  const guest = crypto.randomUUID();
+  const email = guestEmail(guest, driverLink ? DRIVER_GUEST : GUEST_DOMAIN);
+  const made = await adminCall(ctx.settings, "POST", "users", { id: guest, email, email_confirm: true, app_metadata: { portal_role: "driver" } });
   if (!made.ok) {
     console.error("portal-guest-create", made.status);
+    await endGuests(ctx.settings, [guest], "failed");
     throw new Refusal(502, "auth");
-  }
-  try {
-    await service(ctx, "attach_guest", { p_guest: link.guest_id, p_email: email });
-  } catch (error) {
-    await endGuests(ctx.settings, [link.guest_id], "failed");
-    throw error;
   }
   const generated = await adminCall(ctx.settings, "POST", "generate_link", { type: "magiclink", email });
   const props = generated.body && (generated.body.properties || generated.body);
   const code = props && typeof props.email_otp === "string" ? props.email_otp : "";
   if (!generated.ok || !CODE.test(code)) {
     console.error("portal-guest-code", generated.status);
-    await endGuests(ctx.settings, [link.guest_id], "failed");
+    await endGuests(ctx.settings, [guest], "failed");
     throw new Refusal(502, "auth");
   }
-  await addressesFor(ctx.settings, { assignment: input.assignment });
+  let link;
+  try {
+    link = await user(ctx, "attach_link", { p_assignment: assignment, p_guest: guest });
+  } catch (error) {
+    await endGuests(ctx.settings, [guest], "failed");
+    throw error;
+  }
+  if (link.previous) await endGuests(ctx.settings, [link.previous], "replaced");
+  await addressesFor(ctx.settings, { assignment });
   const url = `${driverLink ? DRIVER_ORIGIN : origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
   const issued = Date.now();
   const codeEnds = Math.min(issued + CODE_HOURS * 3600000, new Date(link.ends_at).getTime());
@@ -1336,6 +1340,17 @@ async function autoSave(ctx, d) {
   return autoState(ctx);
 }
 
+async function cancelBooking(ctx, d) {
+  const result = await user(ctx, "cancel_booking", { p_id: needId(d.id) });
+  await revokeFrom(ctx, result, "cancelled");
+  for (const link of result.close) await closeLink(ctx.settings, link);
+  const session = await stripeSession(result.session);
+  const calendar = calendarSettings();
+  const renamed = calendar.off ? "done" : calendar.bad || !session ? "failed" : await updateEvents(calendar, cancelChanges(session, result.refunded_cents), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref);
+  console.log("booking-cancel", result.ref, renamed);
+  return { state: result.state, calendar: renamed === "done" ? "done" : "failed" };
+}
+
 const OPS = {
   codes: { roles: ["owner"], run: async (ctx) => ({ live: codesOn(), ...(await user(ctx, "list_codes")) }) },
   code: {
@@ -1435,6 +1450,7 @@ const OPS = {
   "booking-check": { roles: STAFF, run: (ctx, d) => checkEdit(ctx, d) },
   "booking-save": { roles: STAFF, run: (ctx, d) => saveEdit(ctx, d) },
   "booking-mail": { roles: STAFF, run: (ctx, d) => mailAgain(ctx, d) },
+  "booking-cancel": { roles: ["owner"], run: (ctx, d) => cancelBooking(ctx, d) },
   "price-set": { roles: ["owner"], run: async (ctx, d) => setPrice(ctx, await priceBooking(ctx, d.id), d) },
   "price-quote": {
     roles: ["owner"],
@@ -1488,22 +1504,27 @@ async function staffSignin(request, settings, d) {
   const email = str(d.email, 254).toLowerCase();
   const password = typeof d.password === "string" ? d.password.slice(0, 200) : "";
   if (!email.includes("@") || password.length < 6) return fail(401, "wrong-login");
-  const gate = await rpc(settings, "signin_gate", { p_email: email });
+  const device = deviceOf(request) || newDevice();
+  const gate = await rpc(settings, "signin_check", { p_email: email, p_address: tryHash(settings, "address", clientKey(request)), p_device: tryHash(settings, "device", device) });
   if (!gate.ok || !gate.body) return fail(502, "database");
   if (!gate.body.ok) return fail(429, "locked-out");
+  const done = (ok) => rpc(settings, "signin_done", { p_try: gate.body.try, p_ok: ok });
   const result = await authCall(settings, "token?grant_type=password", { email, password });
   if (result.status === 429) {
-    await rpc(settings, "signin_result", { p_email: email, p_ok: null });
+    await done(null);
     return fail(429, "slow-down");
   }
-  if (result.status === 0 || result.status >= 500) return fail(502, "auth");
+  if (result.status === 0 || result.status >= 500) {
+    await done(null);
+    return fail(502, "auth");
+  }
   const session = result.ok ? sessionShape(result.body) : null;
   if (!session) {
     if (result.status !== 400 || !result.body || result.body.error_code !== "user_banned") return fail(401, "wrong-login");
     const off = await rpc(settings, "signin_off", { p_email: email, p_password: password });
     return off.ok && off.body === true ? fail(401, "access-off", clearCookies()) : fail(401, "wrong-login");
   }
-  await rpc(settings, "signin_result", { p_email: email, p_ok: true });
+  await done(true);
   const claims = await verifyAccess(session.access_token, settings);
   const me = claims && STAFF.includes(roleOf(claims)) ? await rpc(settings, "me", {}, session.access_token) : null;
   if (!me || !me.ok || !me.body || !STAFF.includes(me.body.role)) {
@@ -1511,7 +1532,9 @@ async function staffSignin(request, settings, d) {
     const off = me && !me.ok && ended(me.body) === "access-off";
     return off ? fail(401, "access-off", clearCookies()) : fail(403, "not-staff", clearCookies());
   }
-  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...stopFlag(me.body, claims) } }, sessionCookies(session, STAFF_DAYS * 86400));
+  const known = await rpc(settings, "signin_device", { p_email: email, p_device: tryHash(settings, "device", device) });
+  const cookies = [...sessionCookies(session, STAFF_DAYS * 86400), ...(known.ok ? [deviceCookie(device)] : [])];
+  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...stopFlag(me.body, claims) } }, cookies);
 }
 
 async function driverSignin(request, settings, d) {
@@ -1599,21 +1622,25 @@ async function driverFailure(request, op, d, response) {
 
 async function passwordAgain(ctx, email, password) {
   if (!email || !password) throw new Refusal(400, "wrong-password");
-  const gate = await rpc(ctx.settings, "signin_gate", { p_email: email });
+  const gate = await rpc(ctx.settings, "password_gate", { p_email: email });
   if (!gate.ok || !gate.body) throw new Refusal(502, "database");
   if (!gate.body.ok) throw new Refusal(429, "locked-out");
+  const done = (ok) => rpc(ctx.settings, "signin_done", { p_try: gate.body.try, p_ok: ok });
   const result = await authCall(ctx.settings, "token?grant_type=password", { email, password });
   if (result.status === 429) {
-    await rpc(ctx.settings, "signin_result", { p_email: email, p_ok: null });
+    await done(null);
     throw new Refusal(429, "slow-down");
   }
-  if (result.status === 0 || result.status >= 500) throw new Refusal(502, "auth");
+  if (result.status === 0 || result.status >= 500) {
+    await done(null);
+    throw new Refusal(502, "auth");
+  }
   const session = result.ok ? sessionShape(result.body) : null;
   if (!session) throw new Refusal(400, "wrong-password");
   const claims = await verifyAccess(session.access_token, ctx.settings);
   await signOut(ctx.settings, session.access_token);
   if (!claims || claims.sub !== ctx.claims.sub) throw new Refusal(400, "wrong-password");
-  await rpc(ctx.settings, "signin_result", { p_email: email, p_ok: true });
+  await done(true);
 }
 
 async function stopNow(ctx, stop, me, d) {

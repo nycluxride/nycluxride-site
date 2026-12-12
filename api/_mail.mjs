@@ -592,6 +592,19 @@ export function refundChanges(session, charge, created, change = 0) {
   return [...events.map((event) => ({ id: event.id, refunded, event, edit, renames })), ...back];
 }
 
+const cancelledTitle = (summary) => {
+  const lead = PREFIXES.exec(summary)[0];
+  return `${lead.includes(MAIL.test) ? MAIL.test : ""}${CALENDAR.cancelled}${summary.slice(lead.length)}`;
+};
+
+export function cancelChanges(session, refunded) {
+  const summaryOf = (current) => (typeof current.summary === "string" ? current.summary : "");
+  const edit = (current) => ({ summary: cancelledTitle(summaryOf(current)) });
+  const renames = (current) => !PREFIXES.exec(summaryOf(current))[0].includes(CALENDAR.cancelled);
+  const [first] = bookingEvents(session);
+  return [first.id, first.id.replace(/^(nlr[0-9a-v]*)a([0-9a-f]{16})$/, "$1b$2")].map((id) => ({ id, refunded, event: null, edit, renames }));
+}
+
 export async function refundBooking(session, charge, created, oidc, change = 0) {
   const ref = refOf(session);
   try {
