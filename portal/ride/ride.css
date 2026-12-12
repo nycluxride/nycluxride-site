@@ -157,7 +157,8 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-person{display:flex;align-items:center;gap:14px}
 .rd-person>div{min-width:0}
 .rd-person b{display:block;font:500 19px/26px var(--font-sans);overflow-wrap:break-word;word-break:break-word}
-.rd-person span{color:var(--muted);font-variant-numeric:tabular-nums}
+.rd-person span{color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:break-word;word-break:break-word}
+.rd-person__phone{white-space:nowrap}
 .rd-booker{overflow-wrap:break-word;word-break:break-word}
 .rd-avatar{display:grid;place-items:center;inline-size:56px;block-size:56px;flex:none;border:2px solid #0000;border-radius:50%;background:linear-gradient(var(--white) 0 0) padding-box,var(--ring) border-box;font:400 20px/1 var(--font-display);color:var(--ink)}
 .rd-contact{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -242,7 +243,9 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-ts__place{display:block;font-weight:700}
 .rd-ts__addr{display:block}
 .rd-ts-card{padding:20px 16px 4px}
-.rd-finished .rd-done{padding:32px 20px 24px}
+.rd-finished .rd-done,.rd-saved .rd-done{padding:32px 20px 24px}
+.rd-saved .rd-done h1{font-size:28px;line-height:34px}
+.rd-ts-save{margin-block:4px 16px}
 @media (min-width:720px){.rd-ts{grid-template-columns:1fr 1fr}.rd-ts__row--wide{grid-column:1/-1}}
 .rd-trip__who{display:grid;gap:2px}
 .rd-trip__who b{font:500 19px/26px var(--font-sans)}
@@ -295,4 +298,4 @@ body.rd-has-bar .rd-toast,body.rd-has-bar .rd-toast-out{inset-block-end:calc(104
 .rd-changed p{font-size:15px;line-height:22px}
 .rd-changed .rd-btn{flex:none;min-inline-size:64px}
 .rd-tag{display:inline-block;margin-inline-start:8px;padding:0 8px;border-radius:999px;background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-ink);font-size:12px;line-height:18px;font-weight:600;letter-spacing:0;text-transform:none;vertical-align:middle}
-.rd-ts-head__changed{color:var(--warning-ink);font-weight:600;font-size:16px;line-height:24px;text-transform:none;letter-spacing:0}
+.rd-ts-head__changed,.rd-ts-head__saved{color:var(--warning-ink);font-weight:600;font-size:16px;line-height:24px;text-transform:none;letter-spacing:0}

@@ -23,6 +23,10 @@
     {
       "path": "/api/portal-sweep",
       "schedule": "15 * * * *"
+    },
+    {
+      "path": "/api/owner-guide",
+      "schedule": "0 5 * * *"
     }
   ],
   "redirects": [
@@ -1036,7 +1040,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; child-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "X-Frame-Options",

@@ -9,6 +9,8 @@ export const DRIVER_FILES = [
   "/portal/ride",
   "/portal/ride/ride.css",
   "/portal/ride/ride.js",
+  "/portal/ride/trip-pdf.js",
+  "/portal/ride-sw.js",
   "/portal/ride/icon-32.png",
   "/portal/ride/icon-180.png",
   "/assets/fonts/geist-latin.UHM4kO1b.woff2",

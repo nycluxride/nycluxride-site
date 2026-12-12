@@ -4622,7 +4622,7 @@ const tripTime = (stamp) => (stamp ? `${stampText(stamp.at)}${stamp.by === "disp
 function tripService(t) {
   if (t.service === "hourly") return t.hours ? `${SERVICE.hourly}, ${plural(t.hours, "hour")}` : SERVICE.hourly;
   const airport = t.airport ? AIRPORTS[t.airport] || String(t.airport).toUpperCase() : "";
-  const toAirport = t.direction === "to-airport" || t.direction === "to";
+  const toAirport = (t.direction === "to-airport" || t.direction === "to") !== (t.leg === 2);
   if (airport && (t.service === "airport" || /-airport$/.test(t.direction || ""))) return `${SERVICE.airport}, ${toAirport ? "to" : "from"} ${airport}`;
   return SERVICE[t.service] || "";
 }
@@ -4689,9 +4689,11 @@ async function tripView(ctx, { id }) {
   }
   const t = await api("trip-record", { assignment: leg.assignment_id });
   if (ctx.mine !== renderToken) return;
+  const pdf = () => window.tripPdf(main.querySelector(".trip-sheet"), `Trip sheet ${t.ref}${t.leg === 2 ? " return" : ""}`, `Saved as PDF ${stampText(new Date())}`);
   fill(main, back,
     h("div", { class: "trip-actions" },
       h("button", { class: "btn", type: "button", "data-print": "", onclick: () => window.print() }, icon("doc"), "Print"),
+      h("button", { class: "btn btn--ghost", type: "button", "data-pdf": "", onclick: pdf }, icon("doc"), "Save trip sheet (PDF)"),
       h("p", { class: "small muted" }, "Print it or save it as a PDF to send to the TLC or the police.")),
     tripSheet(t));
   await commit(ctx, () => {
