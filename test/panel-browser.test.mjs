@@ -320,7 +320,7 @@ for (const [name, b] of ENGINES) {
   for (const [width, height, motion] of [[1024, 768, "no-preference"], [1440, 900, "no-preference"], [1920, 1080, "no-preference"], [1440, 900, "reduce"]]) {
     const ctx = await b.newContext({ viewport: { width, height }, reducedMotion: motion });
     await ctx.route((url) => !url.href.startsWith(S.base), (route) => route.fulfill({ status: 204, body: "" }));
-    await check(`${name} / at ${width} by ${height} with ${motion} motion: typing jfk shows no flight row until JFK is picked, then the row comes while the headline, the service line, the bar and the framed photo keep their places and the hero grows down on its floor, and clearing the pickup puts it back`, async () => {
+    await check(`${name} / at ${width} by ${height} with ${motion} motion: typing jfk shows no flight row until JFK is picked, then the row comes while the headline, the service line, the reviews and experience lines, the bar and the framed photo keep their places and the hero grows down on its floor, and clearing the pickup puts it back`, async () => {
       const page = await ctx.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
@@ -332,7 +332,7 @@ for (const [name, b] of ENGINES) {
         const r = (s) => { const e = document.querySelector(s); if (!e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return [Math.round(b.top + scrollY) || 0, Math.round(b.height)]; };
         const f = document.querySelector(".hero__photo"), fb = f.getBoundingClientRect(), i = f.querySelector("picture img"), c = getComputedStyle(f).clipPath.match(/[\d.]+px\)$/);
         const end = getComputedStyle(i).position === "fixed" ? fb.bottom - (c ? parseFloat(c[0]) : 0) : i.getBoundingClientRect().bottom;
-        return { h1: r("main h1"), tags: [r(".hero__tags"), r(".hero__tags--svc")], form: r("#book-form"), hero: r(".hero"), figure: r(".hero__photo"), photo: [Math.round(end + scrollY), Math.round(fb.top + scrollY) || 0] };
+        return { h1: r("main h1"), tags: [r(".hero__tags"), r(".hero__tags--svc"), r(".hero__rate"), r(".hero__exp")], form: r("#book-form"), hero: r(".hero"), figure: r(".hero__photo"), photo: [Math.round(end + scrollY), Math.round(fb.top + scrollY) || 0] };
       });
       const a = await at();
       await page.click("#bk-from");

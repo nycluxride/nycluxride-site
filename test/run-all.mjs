@@ -46,7 +46,6 @@ const STATIC = [
   "tolls",
   "seo-weekly",
   "ride-reminders",
-  "owner-guide",
   "release1",
   "sprinter",
   "search-fixes",

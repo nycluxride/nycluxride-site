@@ -72,7 +72,7 @@ const MEASURE = (cars) => {
     for (const r of range.getClientRects()) if (r.width > 0) tops.add(Math.round(r.top));
   }
   const hb = h1.getBoundingClientRect();
-  const [tb, sb] = [...hero.querySelectorAll(":scope > .hero__tags")].map((e) => e.getBoundingClientRect());
+  const [tb, sb] = [...hero.querySelectorAll(":scope > :is(.hero__exp, .hero__tags)")].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
   const img = hero.querySelector(".hero__photo picture img");
   const head1 = {
     slug: /\/fleet\/([a-z0-9-]+?)-\d+\.(?:avif|webp)$/.exec(img.currentSrc)[1],
@@ -222,6 +222,7 @@ const DESK_MEASURE = ([cars, planes]) => {
     font: parseFloat(getComputedStyle(h1).fontSize),
     kick: box(":scope > .hero__tags--svc"),
     rate: box(":scope > .hero__rate"),
+    exp: box(":scope > .hero__exp"),
     tags: box(":scope > .hero__tags:not(.hero__tags--svc)"),
     promise: box(":scope > .hero__promise"),
     rows: rows.map((q) => ({ t: q.top, b: q.bottom, h: q.height })),
@@ -253,7 +254,7 @@ const deskLayout = (m, width) => {
     assert.ok(m.kick && m.kick.h <= 16.5, "the service line is missing or wraps");
     assert.ok(m.kick.b <= m.h1.t && Math.abs(m.kick.l - m.h1.l) < 0.5, "the service line is not above the headline, on its edge");
   } else assert.equal(m.kick, null, "the service line shows under 1200px");
-  const text = [m.h1, m.kick, m.rate, m.promise].filter(Boolean);
+  const text = [m.h1, m.kick, m.rate, m.exp, m.promise].filter(Boolean);
   assert.ok(Math.max(...text.map((q) => q.r)) <= m.photo.l - 32, `the text ends ${Math.round(m.photo.l - Math.max(...text.map((q) => q.r)))}px from the photo`);
   assert.ok(Math.abs(m.h1.l - m.bar.l) < 0.5 && Math.abs(m.photo.r - m.bar.r) < 0.5, `the headline starts at ${m.h1.l} and the photo ends at ${m.photo.r}, the bar runs ${m.bar.l} to ${m.bar.r}`);
   assert.ok(m.promise.t - m.h1.b >= 16, `the promises start ${Math.round(m.promise.t - m.h1.b)}px under the headline`);
@@ -359,7 +360,8 @@ const LINES = () => {
   add("First Class", gold, gold);
   for (const li of tags.children) add("Professional, Luxury, Reliable", li, li);
   for (const li of svc.children) add("Airport Transfers, Hourly Service, Corporate Travel", li, li);
-  for (const a of document.querySelectorAll("main > section.hero > .hero__rate > a")) add("the reviews line", a, a);
+  for (const a of document.querySelectorAll("main > section.hero > .hero__rate > a")) add("the reviews line", a.querySelector(":scope > .lnk__name"), a);
+  for (const e of document.querySelectorAll("main > section.hero > .hero__exp")) add("the experience line", e, e);
   for (const b of document.querySelectorAll("main > section.hero > .hero__promise > li b")) add("the four promises", b, b);
   if (matchMedia("(min-width: 1024px)").matches) {
     for (const a of document.querySelectorAll(".site-nav a")) add("the header links", a, a);
@@ -400,7 +402,7 @@ const PLANE = (planes) => {
   const plane = { l: ox + x0 * rw, r: ox + x1 * rw, t: oy + y0 * rh, b: oy + y1 * rh };
   const range = document.createRange(), rects = [];
   const h1 = document.querySelector("main > section.hero > h1");
-  for (const [name, el] of [["Travel in", h1], ["First Class", h1.querySelector(".hero__gold")], ...[...document.querySelectorAll("main > section.hero > .hero__tags > li")].map((li) => [li.textContent, li]), ...[...document.querySelectorAll("main > section.hero > .hero__rate > a")].map((a) => ["the reviews line", a])]) {
+  for (const [name, el] of [["Travel in", h1], ["First Class", h1.querySelector(".hero__gold")], ...[...document.querySelectorAll("main > section.hero > .hero__tags > li")].map((li) => [li.textContent, li]), ...[...document.querySelectorAll("main > section.hero > .hero__rate > a")].map((a) => ["the reviews line", a.querySelector(":scope > .lnk__name")]), ...[...document.querySelectorAll("main > section.hero > .hero__exp")].map((e) => ["the experience line", e])]) {
     for (const n of el.childNodes) {
       if (n.nodeType !== 3 || !n.textContent.trim()) continue;
       range.selectNodeContents(n);
@@ -522,7 +524,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     await p.goto(`${base}/`, { waitUntil: "load" });
     await settle(p);
     const lines = await p.evaluate(LINES);
-    await p.addStyleTag({ content: ".hero > h1, .hero > h1 *, .hero__rate a, .hero__tags, .hero__tags *, .hero__promise b, .site-nav a, .site-header__word * { color: transparent !important } .hero__tags { background: none !important } .hero__tags > li + li::before { background: transparent !important }" });
+    await p.addStyleTag({ content: ".hero > h1, .hero > h1 *, .hero__rate a, .hero__exp, .hero__tags, .hero__tags *, .hero__promise b, .site-nav a, .site-header__word * { color: transparent !important } .hero__tags { background: none !important } .hero__tags > li + li::before { background: transparent !important }" });
     await p.waitForTimeout(100);
     const worst = {};
     for (const q of lines) {
@@ -533,14 +535,14 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       worst[q.name] = Math.min(worst[q.name] ?? Infinity, Math.round(ratio * 100) / 100);
     }
     if (width >= 1024 && width / height >= 4 / 3) {
-      const want = [...(width >= 1200 ? ["Airport Transfers, Hourly Service, Corporate Travel"] : []), "First Class", "Travel in", "the brand name and tag", "the header links", "the four promises", "the reviews line"];
-      await check(`${engine} ${width}x${height}: on the cream, with the text hidden, the darkest 1% behind every line keeps Travel in, First Class, ${width >= 1200 ? "the gold service line, " : ""}the reviews line, the four promises, the header links and the brand at 4.5:1`, () => {
+      const want = [...(width >= 1200 ? ["Airport Transfers, Hourly Service, Corporate Travel"] : []), "First Class", "Travel in", "the brand name and tag", "the header links", "the four promises", "the reviews line", "the experience line"];
+      await check(`${engine} ${width}x${height}: on the cream, with the text hidden, the darkest 1% behind every line keeps Travel in, First Class, ${width >= 1200 ? "the gold service line, " : ""}the reviews line, the experience line, the four promises, the header links and the brand at 4.5:1`, () => {
         assert.deepEqual(Object.keys(worst).sort(), [...want].sort());
         assert.deepEqual(Object.entries(worst).filter(([, r]) => r < 4.5), []);
       });
     } else {
-      const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Professional, Luxury, Reliable", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the four promises", "the reviews line"];
-      await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the reviews line, the two lines${width >= 1024 ? ", the header links and the brand" : ""} and the four promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
+      const want = ["Airport Transfers, Hourly Service, Corporate Travel", "First Class", "Travel in", ...(width >= 1024 ? ["the brand name and tag", "the header links"] : []), "the four promises", "the reviews line", "the experience line"];
+      await check(`${engine} ${width}x${height}: on the photo, with the text hidden, the darkest 1% behind every line keeps the reviews line, the experience line in place of Professional, Luxury, Reliable, the service line${width >= 1024 ? ", the header links and the brand" : ""} and the four promises at 4.5:1 and Travel in and First Class at 3:1`, () => {
         assert.deepEqual(Object.keys(worst).sort(), [...want].sort());
         assert.deepEqual(Object.entries(worst).filter(([n, r]) => r < (n === "Travel in" || n === "First Class" ? 3 : 4.5)), []);
       });
@@ -570,11 +572,12 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     const f = await p.evaluate(() => ({
       button: document.getElementById("bk-view").getBoundingClientRect().bottom,
       lines: [...document.querySelectorAll(".hero > .hero__tags")].map((ul) => new Set([...ul.children].map((li) => Math.round(li.getBoundingClientRect().top))).size),
-      rate: (() => { const r = document.createRange(); r.selectNodeContents([...document.querySelector(".hero > .hero__rate > a").childNodes].find((n) => n.nodeType === 3)); return new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size; })(),
+      rate: (() => { const r = document.createRange(); r.selectNodeContents(document.querySelector(".hero > .hero__rate > a > .lnk__name")); return new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size; })(),
+      exp: (() => { const e = document.querySelector(".hero > .hero__exp"); if (!e) return 0; const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top))).size; })(),
     }));
-    await check(`${engine} 390x844, with ${block} blocked: Book your ride ends at least 16px inside the first screen and the reviews line and each of the two lines under the H1 stay one line`, () => {
+    await check(`${engine} 390x844, with ${block} blocked: Book your ride ends at least 16px inside the first screen and the reviews line, the experience line and each of the two lines under the H1 stay one line`, () => {
       assert.ok(f.button <= 844 - 16, `Book your ride ends at ${f.button}`);
-      assert.deepEqual([f.rate, ...f.lines], [1, 1, 1]);
+      assert.deepEqual([f.rate, f.exp, ...f.lines], [1, 1, 1, 1]);
     });
     await ctx.close();
   }
@@ -638,7 +641,7 @@ else {
     await p.clock.setFixedTime(new Date("2026-12-02T15:04:00-05:00"));
     await p.goto(url, { waitUntil: "load" });
     await settle(p);
-    if (url.startsWith(base)) await p.evaluate(() => document.querySelector("main > section.hero > .hero__rate")?.remove());
+    if (url.startsWith(base)) await p.evaluate(() => document.querySelectorAll("main > section.hero > :is(.hero__rate, .hero__exp)").forEach((e) => e.remove()));
     const view = await p.screenshot();
     await p.evaluate(() => {
       for (const i of document.querySelectorAll("img[loading=lazy]")) i.loading = "eager";

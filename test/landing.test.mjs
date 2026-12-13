@@ -260,7 +260,7 @@ check("index.html: the H1 reads NYC luxury airport transfers and chauffeur servi
   assert.deepEqual([...h1.querySelectorAll(".hero__gold")].map((s) => s.outerHTML), ['<span class="hero__gold">First Class</span>']);
 });
 
-check("index.html: under the H1 the Google reviews line, then the two lines read Professional, Luxury, Reliable and Airport Transfers, Hourly Service, Corporate Travel, with no lede and no visible eyebrow", () => {
+check("index.html: under the H1 the Google reviews line and the experience line, then the two lines read Professional, Luxury, Reliable and Airport Transfers, Hourly Service, Corporate Travel, with no lede and no visible eyebrow", () => {
   const h1 = hero.querySelector(":scope > h1#hero-h");
   assert.deepEqual([...h1.children].map((x) => [x.className, x.textContent]), [["sr-only", "NYC luxury airport transfers and chauffeur service."], ["hero__gold", "First Class"]]);
   const lists = [...hero.querySelectorAll(":scope > ul.hero__tags")];
@@ -268,7 +268,7 @@ check("index.html: under the H1 the Google reviews line, then the two lines read
     ["hero__tags", "list", [["LI", "Professional"], ["LI", "Luxury"], ["LI", "Reliable"]]],
     ["hero__tags hero__tags--svc", "list", [["LI", "Airport Transfers"], ["LI", "Hourly Service"], ["LI", "Corporate Travel"]]],
   ]);
-  assert.ok(h1.nextElementSibling?.matches("p.hero__rate") && h1.nextElementSibling.nextElementSibling === lists[0], "the reviews line, then the first line, do not follow the H1");
+  assert.ok(h1.nextElementSibling?.matches("p.hero__rate") && h1.nextElementSibling.nextElementSibling?.matches("p.hero__exp") && h1.nextElementSibling.nextElementSibling.nextElementSibling === lists[0], "the reviews line, the experience line, then the first line, do not follow the H1");
   assert.equal(lists[1].nextElementSibling, hero.querySelector(":scope > ul.hero__promise"), "the promises do not follow the second line");
   assert.equal(lists[1].nextElementSibling.nextElementSibling, hero.querySelector(":scope > div.hero__book"), "the booking card does not follow the promises");
   assert.equal(hero.querySelectorAll(".hero__lede, .eyebrow").length, 0, "the hero still has a lede or an eyebrow");

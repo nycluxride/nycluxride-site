@@ -635,12 +635,12 @@ if (want(["chromium"]).length) {
     assert.ok(r[1] < 420, String(r[1]));
     await ctx.close();
   });
-  await check("DV24 chromium at 320 and 360: the hero lines under the headline are at least 12px and 11px and nothing runs off the side", async () => {
+  await check("DV24 chromium at 320 and 360: the hero lines under the headline are at least 12px and 11px, the experience line that shows in place of the 11px line 12px, and nothing runs off the side", async () => {
     for (const [w, h] of [[320, 568], [360, 780]]) {
       const ctx = await context("chromium", G, { viewport: { width: w, height: h } });
       const p = await open(ctx, G, "/");
-      const r = await p.evaluate(() => [parseFloat(getComputedStyle(document.querySelector(".hero__tags--svc li")).fontSize), parseFloat(getComputedStyle(document.querySelector(".hero__tags:not(.hero__tags--svc) li")).fontSize), document.documentElement.scrollWidth - innerWidth]);
-      assert.ok(r[0] >= 12 && r[1] >= 11 && r[2] === 0, `${w}: ${r}`);
+      const r = await p.evaluate(() => [parseFloat(getComputedStyle(document.querySelector(".hero__tags--svc li")).fontSize), parseFloat(getComputedStyle(document.querySelector(".hero__tags:not(.hero__tags--svc) li")).fontSize), document.documentElement.scrollWidth - innerWidth, (() => { const e = document.querySelector(".hero__exp"); return e && e.getClientRects().length ? parseFloat(getComputedStyle(e).fontSize) : 0; })()]);
+      assert.ok(r[0] >= 12 && r[1] >= 11 && r[2] === 0 && r[3] >= 12, `${w}: ${r}`);
       await ctx.close();
     }
   });
