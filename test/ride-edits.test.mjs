@@ -543,21 +543,25 @@ await test("a removed return makes a letter that says the return is cancelled, a
   assert.deepEqual(driverLines(booking, notes, {}, at).map((line) => line.text), ["Omar sees it when he opens his ride link. Send him the message after you save."]);
 });
 
-await test("the Edit review warns that a link made more than 6 days before the ride may stop only when that leg's pickup time changed", () => {
-  const warn = (name) => `${name}'s link may stop before the new time. Make a new link on the day.`;
+await test("the Edit review gives the far link note, Send code again and a new link once the link goes 7 days without being opened, with no he or his, for a link made more than 6 days before the ride only when that leg's pickup time changed, and never the old note that the link may stop", () => {
+  const warn = (name) => `If the code runs out before ${name} opens the link, press Send code again. If the link then goes 7 days without being opened, make a new link.`;
+  const far = /Send code again|7 days|may stop|on the day/;
   const leg = (n, made) => ({ leg: n, status: "assigned", assignment_id: `a${n}`, driver_id: `d${n}`, driver: n === 1 ? "Omar Haddad" : "Bilal Noor", driver_phone: "+13475550101", link_issued_at: made });
   const booking = { id: "b9", state: "confirmed", service: "airport", direction: "from-airport", airport: "jfk", pickup_at: "2026-12-24T19:30:00+00:00", booked_at: "2026-12-01T15:00:00+00:00", return_at: "2026-12-28T15:00:00+00:00",
     from_text: "JFK Terminal 4", to_text: "350 5th Ave, New York, NY 10118", flight: "B6 1234", return_flight: "DL 402", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null, rider_name: "Ana Lopez", rider_email: "ana@example.com", contact_by: "whatsapp",
     legs: [leg(1, "2026-12-09T15:00:00Z"), leg(2, "2026-12-09T15:00:00Z")] };
   const at = Date.parse("2026-12-09T15:01:00Z");
   const texts = (fields) => driverLines(booking, planEdit(booking, { fields }, at), {}, at).map((line) => line.text);
-  for (const fields of [{ flight: "B6 9999" }, { notes: "Gate C" }, { passengers: 3 }, { return_flight: "DL 999" }]) assert.ok(!texts(fields).some((text) => /may stop/.test(text)), JSON.stringify(fields));
+  for (const fields of [{ flight: "B6 9999" }, { notes: "Gate C" }, { passengers: 3 }, { return_flight: "DL 999" }]) assert.ok(!texts(fields).some((text) => far.test(text)), JSON.stringify(fields));
   assert.ok(texts({ time: "16:30" }).includes(warn("Omar")));
   assert.ok(!texts({ time: "16:30" }).includes(warn("Bilal")));
   assert.ok(texts({ return_time: "12:00" }).includes(warn("Bilal")));
   assert.ok(!texts({ return_time: "12:00" }).includes(warn("Omar")));
+  assert.deepEqual(texts({ time: "16:30" }).filter((text) => far.test(text)), [warn("Omar")]);
+  assert.deepEqual(texts({ return_time: "12:00" }).filter((text) => far.test(text)), [warn("Bilal")]);
+  for (const text of [...texts({ time: "16:30" }), ...texts({ return_time: "12:00" })].filter((line) => far.test(line))) assert.doesNotMatch(text, /\b(he|his|him)\b/i);
   const near = { ...booking, legs: [leg(1, "2026-12-22T15:00:00Z"), leg(2, "2026-12-25T15:00:00Z")] };
-  assert.ok(!driverLines(near, planEdit(near, { fields: { time: "16:30", return_time: "12:00" } }, at), {}, at).some((line) => /may stop/.test(line.text)));
+  assert.ok(!driverLines(near, planEdit(near, { fields: { time: "16:30", return_time: "12:00" } }, at), {}, at).some((line) => far.test(line.text)));
 });
 
 await test("Fix the record warns when the new pickup is in the past and more than 2 hours from the old one, and Edit ride asks for the same ride tick when two of the rider, a finished ride and the ride itself change, as the Dec 12 edit did", () => {

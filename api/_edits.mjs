@@ -366,7 +366,7 @@ export function driverLines(b, plan, busy = {}, now = Date.now()) {
     const clash = (busy[leg.driver_id] || []).some((ride) => !(ride.booking_id === b.id && ride.leg === leg.leg) && Date.parse(ride.starts_at) < start + hours * HOUR_MS && Date.parse(ride.ends_at) > start);
     const moved = plan.changed.includes(leg.leg === 1 ? "pickup_at" : "return_at");
     if (clash && (moved || plan.changed.includes("hours"))) out.push({ leg: leg.leg, text: `${first} has another ride at this time.`, tone: "warn" });
-    if (moved && leg.link_issued_at && start > Date.parse(leg.link_issued_at) + LINK_DAYS * DAY_MS) out.push({ leg: leg.leg, text: `${first}'s link may stop before the new time. Make a new link on the day.`, tone: "warn" });
+    if (moved && leg.link_issued_at && start > Date.parse(leg.link_issued_at) + LINK_DAYS * DAY_MS) out.push({ leg: leg.leg, text: `If the code runs out before ${first} opens the link, press Send code again. If the link then goes 7 days without being opened, make a new link.`, tone: "warn" });
   }
   return out;
 }

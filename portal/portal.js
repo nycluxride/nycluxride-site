@@ -3342,7 +3342,7 @@ function resetSheet(leg, refresh, events = []) {
 
 const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
 const legOld = (leg) => Date.now() - Date.parse(leg.starts_at) > OLD_HOURS * 3600000;
-const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${firstName(driver) || "The driver"}'s link may stop before the ride. Make a new link on the day.`));
+const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `If the code runs out before ${firstName(driver) || "the driver"} opens the link, press Send code again. If the link then goes 7 days without being opened, make a new link.`));
 
 function linkSheet(result, { returnTo } = {}) {
   const code = String(result.code || "");
