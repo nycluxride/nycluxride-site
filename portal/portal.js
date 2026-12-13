@@ -39,6 +39,7 @@ const SENT_BY = {
 const sentText = (e) => (SENT_BY[e.detail && e.detail.channel] || SENT_BY.text)(SENT_TO[e.detail && e.detail.to] || SENT_TO.rider);
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const LINK_DAYS = 6;
+const OLD_HOURS = 48;
 const EVENT_TEXT = {
   booked: (e) => (e.detail && e.detail.source === "import" ? "Imported from Stripe" : "Booked and paid on the website"),
   updated: (e) => (e.detail && e.detail.rider ? (e.detail.rider === "sent" ? "Rider emailed the new details" : "Rider email not sent") : e.detail && e.detail.fields ? (e.detail.record ? "Record fixed" : "Ride changed") : "Booking details updated"),
@@ -47,6 +48,7 @@ const EVENT_TEXT = {
   assigned: (e) => `${e.driver || "Driver"} assigned`,
   unassigned: (e) => `${e.driver || "Driver"} taken off this ride`,
   link_issued: (e) => (e.detail && e.detail.n > 1 ? "New driver link made, the old one stopped" : "Driver link made"),
+  code_issued: () => "New code made for the driver link, the old code stopped",
   code_failed: () => "Wrong code entered on the driver link",
   signed_in: (e) => `${e.driver || "Driver"} opened the ride`,
   status: (e) => STATUS[e.status] || "Status changed",
@@ -73,6 +75,11 @@ const ERRORS = {
   "leg-completed": "This ride is already completed.",
   "leg-closed": "This ride is closed.",
   "leg-changed": "Someone else changed this ride just now. Check it and try again.",
+  "no-link": "This ride has no open driver link. Make a new driver link.",
+  "link-locked": "The link is locked after 5 wrong codes. Make a new driver link.",
+  "link-used": "The driver already opened this link. To open it on another phone, make a new driver link.",
+  "leg-old": "This ride was more than 2 days ago. Complete it instead.",
+  "code-again": "The old code may have stopped. Press Send code again.",
   "bad-leg": "This booking has no return ride.",
   self: "You cannot turn off your own access.",
   auth: "The sign in service did not answer. Try again.",
@@ -3334,35 +3341,43 @@ function resetSheet(leg, refresh, events = []) {
 }
 
 const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
+const legOld = (leg) => Date.now() - Date.parse(leg.starts_at) > OLD_HOURS * 3600000;
 const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${firstName(driver) || "The driver"}'s link may stop before the ride. Make a new link on the day.`));
 
 function linkSheet(result, { returnTo } = {}) {
   const code = String(result.code || "");
   const backup = result.backup || null;
+  const again = result.again === true;
+  const first = firstName(result.driver) || "the driver";
   const wa = (href, label) => h("a", { class: "btn wa", href, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp", "icon--fill"), label);
   const sameEnd = Date.parse(result.code_ends_at) === Date.parse(result.ends_at);
   const until = sameEnd
     ? `The code and link work until Ride Completed, or ${when(result.ends_at)} at the latest. After Ride Completed the link shows only the trip sheet, for 48 hours.`
     : `The code works until ${when(result.code_ends_at)}. The link works until Ride Completed, or ${when(result.ends_at)} at the latest. After Ride Completed it shows only the trip sheet, for 48 hours.`;
+  const passed = result.starts_at ? Date.now() - Date.parse(result.starts_at) : 0;
   const step = (n, title, ...actions) => h("div", { class: "send" },
     h("p", { class: "send__title" }, h("span", { class: "send__n", "aria-hidden": "true" }, String(n)), title),
     h("div", { class: "sheet__actions" }, actions));
-  sheet(`Link for ${firstName(result.driver) || "the driver"}`, [
+  const linkStep = (n, title) => step(n, title,
+    result.whatsapp ? wa(result.whatsapp, "Send link on WhatsApp") : null,
+    copyButton("Copy link message", result.message, "Message copied", { cls: result.whatsapp ? "btn btn--ghost" : "btn" }));
+  const codeStep = (n, title) => step(n, title,
+    result.whatsapp_code ? wa(result.whatsapp_code, "Send code on WhatsApp") : null,
+    copyButton("Copy code", code, "Code copied", { cls: result.whatsapp_code ? "btn btn--ghost" : "btn" }));
+  sheet(again ? `New code for ${first}` : `Link for ${first}`, [
     h("div", { class: "linkbox" },
       h("span", { class: "eyebrow" }, "One-time code"),
       h("div", { class: "code", role: "img", "aria-label": `Code ${code.split("").join(" ")}` }, code.split("").map((d) => h("span", { "aria-hidden": "true" }, d))),
       h("span", { class: "eyebrow" }, "Ride link"),
       h("code", { class: "url" }, result.url)),
-    result.replaced ? h("p", { class: "link-state link-state--warn", "data-replaced": "" }, icon("alert"), h("span", {}, `The old link for this ride stopped working, also on a phone where it is open. Tell ${firstName(result.driver) || "the driver"} to use only this new link and this code.`)) : null,
+    result.replaced ? h("p", { class: "link-state link-state--warn", "data-replaced": "" }, icon("alert"), h("span", {}, `The old link for this ride stopped working, also on a phone where it is open. Tell ${first} to use only this new link and this code.`)) : null,
+    again ? h("p", { class: "link-state link-state--warn", "data-again": "" }, icon("alert"), h("span", {}, "The old code stopped working. The link stays the same.")) : null,
+    passed > 2 * 3600000 ? h("p", { class: "link-state link-state--warn", "data-past": "" }, icon("alert"), h("span", {}, `The ride time on the booking, ${when(result.starts_at)}, was ${span(passed)} ago. If it is wrong, fix it with Edit ride.`)) : null,
     h("p", { class: "until" }, icon("clock"), h("span", {}, until)),
     farLink(Date.now(), result.ends_at) ? farNote(result.driver) : null,
-    step(1, "Send the link",
-      result.whatsapp ? wa(result.whatsapp, "Send link on WhatsApp") : null,
-      copyButton("Copy link message", result.message, "Message copied", { cls: result.whatsapp ? "btn btn--ghost" : "btn" })),
-    step(2, "Then send the code on its own",
-      result.whatsapp_code ? wa(result.whatsapp_code, "Send code on WhatsApp") : null,
-      copyButton("Copy code", code, "Code copied", { cls: result.whatsapp_code ? "btn btn--ghost" : "btn" })),
-    h("p", { class: "small muted" }, "Send the link and the code in two separate messages. The code is shown once. If it gets lost, make a new link and the old one stops."),
+    again ? codeStep(1, "Send the new code") : linkStep(1, "Send the link"),
+    again ? linkStep(2, "Send the link again only if it got lost") : codeStep(2, "Then send the code on its own"),
+    h("p", { class: "small muted" }, again ? "The code is shown once. If it gets lost, press Send code again." : "Send the link and the code in two separate messages. The code is shown once. If it gets lost or runs out, press Send code again on the booking. The link stays the same."),
     backup ? step(3, "If the link does not open on the driver's phone",
       backup.whatsapp ? wa(backup.whatsapp, "Send backup link on WhatsApp") : null,
       copyButton("Copy backup link message", backup.message, "Message copied", { cls: backup.whatsapp ? "btn btn--ghost" : "btn" })) : null,
@@ -3495,7 +3510,7 @@ function legPanel(b, leg, drivers, refresh) {
     } catch (err) {
       await release({ reset: false });
       if (err instanceof SignedOut) return expired(err);
-      if (err.code === "driver-unavailable" || err.code === "leg-changed") {
+      if (["driver-unavailable", "leg-changed", "leg-old", "no-link", "link-locked", "link-used", "code-again"].includes(err.code)) {
         cache.drivers = null;
         toast(errorText(err), { warn: true });
         return refresh({ focus: `.leg[data-leg="${leg.leg}"] select, .leg[data-leg="${leg.leg}"] [data-focus]` });
@@ -3544,8 +3559,9 @@ function legPanel(b, leg, drivers, refresh) {
     else toast(`Driver assigned. ${errorText(failed)}`, { warn: true });
   }));
   if (!leg.assignment_id) {
-    const pick = picker(b, leg, drivers, null, assign, assignLink);
-    box.append(...[pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), detailsNote(b, leg), error].filter(Boolean));
+    const late = legOld(leg);
+    const pick = picker(b, leg, drivers, null, assign, late ? null : assignLink);
+    box.append(...[pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links && !late ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), detailsNote(b, leg), error].filter(Boolean));
     return box;
   }
   const state = legState(leg);
@@ -3564,12 +3580,25 @@ function legPanel(b, leg, drivers, refresh) {
     return box;
   }
   const blocked = state === "driver-off" || state === "unclosed";
+  const fresh = Object.hasOwn(leg, "link_live");
+  const old = legOld(leg);
+  const relink = state === "unclosed" && fresh && leg.driver_active !== false && !old;
+  const spare = !blocked && !old && leg.link_live === true && !leg.link_opened_at && !leg.link_locked;
   const next = STEPS[STEPS.indexOf(leg.status) + 1];
-  const linkButton = links && !blocked && h("button", { class: leg.link_issued_at ? "btn btn--ghost" : "btn", type: "button", "data-link": "", "data-focus": `leg${leg.leg}-link` }, icon("link"), leg.link_issued_at ? "New driver link" : "Make driver link");
+  const linkButton = links && !old && (!blocked || relink) && h("button", { class: leg.link_issued_at || relink ? "btn btn--ghost" : "btn", type: "button", "data-link": "", "data-focus": `leg${leg.leg}-link` }, icon("link"), leg.link_issued_at ? "New driver link" : "Make driver link");
   if (linkButton) linkButton.addEventListener("click", () => run(linkButton, async (settle) => {
     const result = await api("link", { assignment: leg.assignment_id });
     await settle();
     linkSheet(result, { returnTo: linkTarget });
+    refresh({ quiet: true });
+  }));
+  const codeButton = links && spare ? h("button", { class: "btn btn--ghost", type: "button", "data-code": "", "data-focus": `leg${leg.leg}-code` }, icon("lock"), "Send code again") : null;
+  if (codeButton) codeButton.addEventListener("click", () => run(codeButton, async (settle) => {
+    const result = await api("link-code", { assignment: leg.assignment_id }).catch((err) => {
+      throw err.status === 0 || err.status >= 500 ? Object.assign(new Error("code-again"), { code: "code-again" }) : err;
+    });
+    await settle();
+    linkSheet(result, { returnTo: () => document.querySelector(`.leg[data-leg="${leg.leg}"] [data-code]`) || linkTarget() });
     refresh({ quiet: true });
   }));
   const detailsButton = MESSAGE_STEPS.includes(state) ? h("button", { class: "btn btn--ghost", type: "button", "data-details": "", "data-focus": `leg${leg.leg}-details` }, icon("chat"), "Send driver details") : null;
@@ -3598,13 +3627,20 @@ function legPanel(b, leg, drivers, refresh) {
   }, "Ride completed", false, legFocus(leg.leg)) }, "Complete ride");
   const stateNote = {
     "driver-off": links ? "This driver is turned off and cannot open a link. Change the driver." : "This driver is turned off. Change the driver.",
-    unclosed: links ? "The driver link has ended. Complete the ride to close it." : "This ride was not marked completed. Complete it to close it.",
+    unclosed: links ? (relink ? "The driver link has ended. Make a new link if the ride is still on, or complete the ride to close it." : "The driver link has ended. Complete the ride to close it.") : "This ride was not marked completed. Complete it to close it.",
   }[state] || (links && leg.link_locked ? "The link is locked after 5 wrong codes. Make a new link and send it." : "");
-  const linkNote = leg.link_issued_at
-    ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It works until Ride Completed, or ${when(leg.access_ends_at)} at the latest, then shows only the trip sheet for 48 hours. A new link stops the old one.`
-    : "Make a link, then send it to the driver on WhatsApp. It works for this ride only.";
+  const codeEnds = spare && leg.code_ends_at ? Date.parse(leg.code_ends_at) : 0;
+  const codeNote = !codeEnds ? ""
+    : codeEnds <= Date.now() ? `The code ran out ${when(leg.code_ends_at)}. Press Send code again to send a new code for the same link.`
+      : codeEnds === Date.parse(leg.access_ends_at) ? `The link and code work until Ride Completed, or ${when(leg.access_ends_at)} at the latest. If the driver has no code, press Send code again.`
+        : `The code works until ${when(leg.code_ends_at)}. The link works until Ride Completed, or ${when(leg.access_ends_at)} at the latest. If the driver has no code, press Send code again.`;
+  const linkNote = leg.link_issued_at && codeNote
+    ? `Link made ${when(leg.link_issued_at)}. ${codeNote}`
+    : leg.link_issued_at
+      ? `Link made ${when(leg.link_issued_at)}${leg.link_opened_at ? `, opened ${when(leg.link_opened_at)}` : ""}. It works until Ride Completed, or ${when(leg.access_ends_at)} at the latest, then shows only the trip sheet for 48 hours. A new link stops the old one.`
+      : "Make a link, then send it to the driver on WhatsApp. It works for this ride only.";
   const warning = blocked ? "" : alertFor(leg);
-  const changePick = picker(b, leg, drivers, leg.driver_id, assign, state === "unclosed" ? null : assignLink);
+  const changePick = picker(b, leg, drivers, leg.driver_id, assign, old || (state === "unclosed" && !fresh) ? null : assignLink);
   const changeBox = revealBox(h("div", { class: "change" }, changePick, pickerHint(changePick, b, leg, drivers)));
   const changeToggle = h("button", { class: "link small", type: "button", "aria-expanded": "false" }, "Change driver");
   changeToggle.addEventListener("click", () => {
@@ -3615,7 +3651,7 @@ function legPanel(b, leg, drivers, refresh) {
   });
   box.append(...[
     warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
-    linkButton || detailsButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, detailsButton, nextButton, finish)) : null,
+    linkButton || detailsButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, codeButton, detailsButton, nextButton, finish)) : null,
     stateNote
       ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, stateNote))
       : links
@@ -4291,6 +4327,8 @@ function editReview(b, check, fields, returnTo) {
   const owner = isOwner();
   const rows = h("ul", { class: "changes", "aria-label": "Changes" }, check.rows.map((row) => h("li", { class: "changes__row" }, h("b", {}, row.label), h("span", { class: "sr-only" }, "was "), h("span", {}, row.old), icon("chevron", "icon--right"), h("span", { class: "sr-only" }, ", now "), h("span", { class: "changes__new" }, row.new))));
   const notify = h("input", { type: "checkbox", checked: Boolean(check.email && check.notify) });
+  const same = check.reuse === true ? h("input", { type: "checkbox" }) : null;
+  const unticked = same ? h("p", { class: "error-text", role: "alert" }) : null;
   const box = owner && check.price ? priceBox(check.price, { name: "edit-price" }) : null;
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Save changes");
   const error = h("p", { class: "error-text", role: "alert" });
@@ -4298,6 +4336,9 @@ function editReview(b, check, fields, returnTo) {
     check.record ? h("p", { class: "link-state" }, icon("alert"), h("span", {}, "This ride is done. Changes fix the record only. Nobody gets a message and no money moves.")) : null,
     rows,
     check.warnings.length ? h("ul", { class: "warnings" }, check.warnings.map((text) => h("li", { class: "review__warn" }, icon("alert"), h("span", {}, text)))) : null,
+    same ? h("p", { class: "link-state link-state--warn", "data-reuse": "" }, icon("alert"), h("span", {}, "This looks like a new ride. Saving replaces the trip record of this booking. Do not reuse a booking for a new ride.")) : null,
+    same ? h("label", { class: "check" }, same, "This is the same ride") : null,
+    unticked,
     check.drivers.length ? h("div", { class: "stack stack--tight" }, check.drivers.map((line) => h("p", { class: `link-state${line.tone === "warn" ? " link-state--warn" : ""}` }, icon(line.tone === "warn" ? "alert" : "check"), h("span", {}, line.text), line.call ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${line.call}` }, icon("phone"), "Call") : null))) : null,
     check.record ? null : check.email ? h("label", { class: "check" }, notify, "Email the rider the new details") : h("p", { class: "small muted" }, "No rider email on this booking. Call or text the rider."),
     box ? h("section", { class: "price-step", "aria-label": "Price" }, h("h3", { class: "price-step__title" }, "Price"), box.el) : null,
@@ -4307,6 +4348,12 @@ function editReview(b, check, fields, returnTo) {
   ], { returnTo });
   yes.addEventListener("click", async () => {
     error.textContent = "";
+    if (unticked) unticked.textContent = "";
+    if (same && !same.checked) {
+      unticked.textContent = "Tick the box if this is the same ride.";
+      same.focus();
+      return;
+    }
     if (box && !box.valid()) {
       error.textContent = "The lowest price is $1.00.";
       return;

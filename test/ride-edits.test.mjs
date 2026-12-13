@@ -9,7 +9,7 @@ import { MAIL, CALENDAR } from "../api/_copy.mjs";
 import { sendReminders, MARK } from "../api/_remind.mjs";
 import { changeLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
 import { moveEvents, updateEvents } from "../api/_calendar.mjs";
-import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs } from "../api/_edits.mjs";
+import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf } from "../api/_edits.mjs";
 import { signTicket } from "../api/_ticket.mjs";
 import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
 import { FLIGHT } from "../api/_trip.mjs";
@@ -558,6 +558,30 @@ await test("the Edit review warns that a link made more than 6 days before the r
   assert.ok(!texts({ return_time: "12:00" }).includes(warn("Omar")));
   const near = { ...booking, legs: [leg(1, "2026-12-22T15:00:00Z"), leg(2, "2026-12-25T15:00:00Z")] };
   assert.ok(!driverLines(near, planEdit(near, { fields: { time: "16:30", return_time: "12:00" } }, at), {}, at).some((line) => /may stop/.test(line.text)));
+});
+
+await test("Fix the record warns when the new pickup is in the past and more than 2 hours from the old one, and Edit ride asks for the same ride tick when two of the rider, a finished ride and the ride itself change, as the Dec 12 edit did", () => {
+  const at = Date.parse("2026-12-12T21:37:00Z");
+  const done = { id: "b12", state: "confirmed", service: "distance", direction: null, airport: null, pickup_at: "2026-12-12T08:10:00+00:00", booked_at: "2026-12-11T12:57:00+00:00", return_at: null,
+    from_text: "200 Park Ave, New York, NY 10166", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null,
+    rider_name: "Ana Lopez", rider_phone: "+12125550143", rider_email: "ana@example.com", contact_by: "whatsapp", legs: [{ leg: 1, status: "completed" }] };
+  const open = { ...done, legs: [{ leg: 1, status: "assigned" }] };
+  const round = { ...done, return_at: "2026-12-12T14:00:00+00:00", legs: [{ leg: 1, status: "completed" }, { leg: 2, status: "completed" }] };
+  const plan = (b, fields) => planEdit(b, { fields }, at);
+  const warns = (b, fields) => rideWarnings(b, plan(b, fields), at);
+  const reuse = (b, fields) => reuseOf(b, plan(b, fields));
+  const rider = { rider_name: "Grace Park", rider_phone: "+19175550177" };
+  assert.deepEqual(warns(done, { time: "07:35" }), ["The new pickup time is in the past. Check AM or PM."]);
+  assert.deepEqual(warns(done, { time: "05:11" }), ["The new pickup time is in the past. Check AM or PM."]);
+  for (const time of ["05:10", "04:00", "02:00", "19:35"]) assert.deepEqual(warns(done, { time }), [], time);
+  assert.deepEqual(warns(done, { notes: "Paid tolls in cash" }), []);
+  assert.deepEqual(warns(round, { return_time: "04:00" }), ["The new return time is in the past. Check AM or PM."]);
+  assert.deepEqual(warns(open, { time: "07:35" }), ["The new pickup time is in the past."]);
+  assert.equal(reuse(done, { time: "07:35", ...rider, to: { text: "LaGuardia Terminal B" }, flight: "B6 1416", passenger_name: "Leo Park", notes: "Child seat" }), true);
+  for (const fields of [rider, { rider_name: "Ana M Lopez" }, { rider_phone: "+19175550177" }, { time: "07:35" }, { time: "06:10" }, { to: { text: "LaGuardia Terminal B" } }, { date: "2026-12-13" }]) assert.equal(reuse(done, fields), true, JSON.stringify(fields));
+  for (const fields of [{ notes: "Paid tolls in cash" }, { time: "06:09" }, { flight: "B6 1416" }, { rider_email: "grace@example.com" }, { passenger_name: "Leo Park" }]) assert.equal(reuse(done, fields), false, JSON.stringify(fields));
+  for (const fields of [{ ...rider, to: { text: "LaGuardia Terminal B" } }, { rider_name: "Grace Park", time: "06:10" }, { rider_phone: "+19175550177", from: { text: "JFK Terminal 4" } }]) assert.equal(reuse(open, fields), true, JSON.stringify(fields));
+  for (const fields of [rider, { rider_name: "Grace Park", time: "06:09" }, { time: "07:35", to: { text: "LaGuardia Terminal B" } }, { rider_email: "grace@example.com", to: { text: "LaGuardia Terminal B" } }]) assert.equal(reuse(open, fields), false, JSON.stringify(fields));
 });
 
 await test("the confirmed page answers unknown for a difference session and sends no booking email", async () => {

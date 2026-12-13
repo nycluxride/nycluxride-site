@@ -16,7 +16,7 @@ import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon, cancelChanges } from "./_mail.mjs";
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
-import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, overlay, viewLegs, letterId, websitePrice, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, reuseOf, overlay, viewLegs, letterId, websitePrice, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
@@ -52,7 +52,7 @@ const SITE = "https://www.nycluxride.com";
 const CODE = /^\d{6,10}$/;
 const ALL = ["owner", "dispatcher", "driver"];
 const DRIVER_OPS = ["ride", "ride-status"];
-const WAVE_2_OPS = ["link", "driver-signin", "link-state", ...DRIVER_OPS];
+const WAVE_2_OPS = ["link", "link-code", "driver-signin", "link-state", ...DRIVER_OPS];
 const PICKUP = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const NY_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 const TWIN_MS = 3600000;
@@ -105,7 +105,7 @@ export function phoneE164(value) {
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
 const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel",
-  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high"];
+  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -117,6 +117,7 @@ async function data(settings, fn, args, token) {
   if (ended(body)) throw new Refusal(401, ended(body));
   if (body.code === "42501" && body.message === "set-password") throw new Refusal(403, "set-password");
   if (body.code === "22023" && body.hint === "leg-changed") throw new Refusal(409, "leg-changed");
+  if (body.code === "22023" && body.hint === "leg-old") throw new Refusal(409, "leg-old");
   if (body.code === "22023" && KNOWN.includes(body.message)) throw new Refusal(409, body.message);
   const mapped = DB_CODES[body.code];
   if (mapped) throw new Refusal(mapped[0], mapped[1]);
@@ -222,6 +223,30 @@ async function sendDetails(ctx, d) {
   return { mailed };
 }
 
+async function guestCode(ctx, email) {
+  const generated = await adminCall(ctx.settings, "POST", "generate_link", { type: "magiclink", email });
+  const props = generated.body && (generated.body.properties || generated.body);
+  const code = props && typeof props.email_otp === "string" ? props.email_otp : "";
+  if (generated.ok && CODE.test(code)) return code;
+  console.error("portal-guest-code", generated.status);
+  return "";
+}
+
+function linkReply(ctx, link, code, driverLink) {
+  const url = `${driverLink ? DRIVER_ORIGIN : origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
+  const issued = Date.now();
+  const codeEnds = Math.min(issued + CODE_HOURS * 3600000, new Date(link.ends_at).getTime());
+  const message = rideMessage(link, url);
+  const wa = String(link.driver_whatsapp || link.driver_phone || "").replace(/\D/g, "");
+  const backupUrl = `${SITE}/portal/ride#g=${link.guest_id}`;
+  const backupMessage = rideMessage(link, backupUrl);
+  return {
+    url, code, message, code_message: codeMessage(code), ends_at: link.ends_at, code_ends_at: new Date(codeEnds).toISOString(), starts_at: link.starts_at, driver: link.driver,
+    whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)), ...(link.previous && { replaced: true }),
+    ...(driverLink && { backup: { url: backupUrl, message: backupMessage, whatsapp: waUrl(wa, backupMessage) } }),
+  };
+}
+
 async function issueLink(ctx, input) {
   const assignment = needId(input.assignment);
   await user(ctx, "link_check", { p_assignment: assignment });
@@ -234,11 +259,8 @@ async function issueLink(ctx, input) {
     await endGuests(ctx.settings, [guest], "failed");
     throw new Refusal(502, "auth");
   }
-  const generated = await adminCall(ctx.settings, "POST", "generate_link", { type: "magiclink", email });
-  const props = generated.body && (generated.body.properties || generated.body);
-  const code = props && typeof props.email_otp === "string" ? props.email_otp : "";
-  if (!generated.ok || !CODE.test(code)) {
-    console.error("portal-guest-code", generated.status);
+  const code = await guestCode(ctx, email);
+  if (!code) {
     await endGuests(ctx.settings, [guest], "failed");
     throw new Refusal(502, "auth");
   }
@@ -251,18 +273,21 @@ async function issueLink(ctx, input) {
   }
   if (link.previous) await endGuests(ctx.settings, [link.previous], "replaced");
   await addressesFor(ctx.settings, { assignment });
-  const url = `${driverLink ? DRIVER_ORIGIN : origin(ctx.request)}/portal/ride#g=${link.guest_id}`;
-  const issued = Date.now();
-  const codeEnds = Math.min(issued + CODE_HOURS * 3600000, new Date(link.ends_at).getTime());
-  const message = rideMessage(link, url);
-  const wa = String(link.driver_whatsapp || link.driver_phone || "").replace(/\D/g, "");
-  const backupUrl = `${SITE}/portal/ride#g=${link.guest_id}`;
-  const backupMessage = rideMessage(link, backupUrl);
-  return {
-    url, code, message, code_message: codeMessage(code), ends_at: link.ends_at, code_ends_at: new Date(codeEnds).toISOString(), driver: link.driver,
-    whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)), ...(link.previous && { replaced: true }),
-    ...(driverLink && { backup: { url: backupUrl, message: backupMessage, whatsapp: waUrl(wa, backupMessage) } }),
-  };
+  return linkReply(ctx, link, code, driverLink);
+}
+
+async function codeAgain(ctx, input) {
+  const assignment = needId(input.assignment);
+  const found = await user(ctx, "code_again_check", { p_assignment: assignment });
+  const guest = found && isUuid(found.guest) ? found.guest : "";
+  if (!guest || !guestEmails(guest).includes(found.email)) throw new Refusal(409, "no-link");
+  const used = await usedAtAuth(ctx.settings, guest);
+  if (used === null) throw new Refusal(502, "auth");
+  if (used) throw new Refusal(409, "link-used");
+  const code = await guestCode(ctx, found.email);
+  if (!code) throw new Refusal(502, "auth");
+  const link = await user(ctx, "code_again", { p_assignment: assignment, p_guest: guest });
+  return { ...linkReply(ctx, link, code, found.email === guestEmail(guest, DRIVER_GUEST)), again: true };
 }
 
 function tempPassword() {
@@ -1130,7 +1155,7 @@ async function checkEdit(ctx, d) {
   const website = owner && prices ? await websiteNow(ctx, b, { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) } }, str(d.route, 600)) : null;
   return {
     version: b.edit_version, record: plan.record, legs: plan.legs, removed: plan.removed, added: plan.added, changed: plan.changed,
-    rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan), drivers: driverLines(b, plan, busy),
+    rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan), reuse: reuseOf(b, plan), drivers: driverLines(b, plan, busy),
     email: !plan.record && Boolean(plan.next.rider_email), notify: plan.changed.some((key) => RIDER_KEYS.includes(key)),
     ...(prices && owner && { price: priceBox(b, website, true) }),
     ...(prices && !owner && { owner_check: true }),
@@ -1431,6 +1456,7 @@ const OPS = {
   },
   unassign: { roles: STAFF, run: async (ctx, d) => revokeFrom(ctx, await user(ctx, "unassign", { p_assignment: needId(d.assignment) }), "unassigned") },
   link: { roles: STAFF, run: (ctx, d) => issueLink(ctx, d) },
+  "link-code": { roles: STAFF, run: (ctx, d) => codeAgain(ctx, d) },
   status: {
     roles: STAFF,
     run: async (ctx, d) => {
@@ -1590,7 +1616,7 @@ async function endedWhy(settings, guest) {
 
 async function usedAtAuth(settings, guest) {
   const found = await adminCall(settings, "GET", `users/${guest}`);
-  return found.ok && Boolean(found.body && found.body.last_sign_in_at);
+  return found.ok ? Boolean(found.body && found.body.last_sign_in_at) : null;
 }
 
 async function linkState(request, settings, d) {

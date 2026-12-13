@@ -25,6 +25,7 @@ const HOUR_MS = 3600000;
 const AHEAD_DAYS = 400;
 const BEFORE_BOOKED_DAYS = 2;
 const SOON_MS = 2 * HOUR_MS;
+const MOVE_MS = 3 * HOUR_MS;
 const LINK_DAYS = 6;
 const PLACE_MIN = 3;
 const PLACE_MAX = 200;
@@ -378,8 +379,12 @@ export function rideWarnings(b, plan, now = Date.now()) {
     return !found || found.status !== "completed";
   };
   for (const [key, leg, word] of [["pickup_at", 1, "pickup"], ["return_at", 2, "return"]]) {
-    if (!plan.changed.includes(key) || !n[key] || !live(leg)) continue;
+    if (!plan.changed.includes(key) || !n[key]) continue;
     const at = Date.parse(n[key]);
+    if (!live(leg)) {
+      if (at < now && b[key] && Math.abs(at - Date.parse(b[key])) > SOON_MS) out.push(`The new ${word} time is in the past. Check AM or PM.`);
+      continue;
+    }
     if (at < now) out.push(`The new ${word} time is in the past.`);
     else if (at < now + SOON_MS) out.push(`The new ${word} is less than 2 hours away.`);
   }
@@ -398,6 +403,14 @@ export function rideWarnings(b, plan, now = Date.now()) {
     if (["child-seats", "adult", "one-adult"].includes(why)) out.push("Check the child seats fit with the passengers.");
   }
   return out;
+}
+
+export function reuseOf(b, plan) {
+  const rider = plan.changed.some((key) => ["rider_name", "rider_phone"].includes(key));
+  const done = (b.legs || []).some((leg) => leg.status === "completed");
+  const moved = plan.changed.some((key) => ["service", "from_text", "to_text"].includes(key))
+    || (plan.changed.includes("pickup_at") && Math.abs(Date.parse(plan.next.pickup_at) - Date.parse(b.pickup_at)) >= MOVE_MS);
+  return [rider, done, moved].filter(Boolean).length >= 2;
 }
 
 const metaWall = (iso, key) => (iso ? wallOf(iso)[key === "date" ? 0 : 1] : "");

@@ -368,7 +368,7 @@ const NOTICES = {
   ended: ["This ride link has ended", "The ride is closed. Ask dispatch if you need a new link.", "ENDED"],
   replaced: ["Dispatch sent a newer link", "This link was replaced by a newer link from dispatch. Open the newest ride link from dispatch and use the newest code.", "REPLACED"],
   locked: ["Too many tries", "This link is locked to keep the ride safe. Ask dispatch for a new link.", "LOCKED"],
-  expired: ["This code has expired", "Ask dispatch for a new link.", "CODE-EXPIRED"],
+  expired: ["This code has expired", "Ask dispatch to send the code again, then tap Enter new code.", "CODE-EXPIRED"],
   used: ["This code was already used", "It opened the ride on another phone or browser. Call dispatch for a new link.", "CODE-USED"],
   cookies: ["This browser did not keep you signed in", "The code worked, but this browser blocks sign in. Open the link in Safari or Chrome, not inside another app, and ask dispatch for a new link.", "COOKIES"],
   closed: ["This ride has ended", "The ride is closed, so the details are hidden now. Thank you.", "CLOSED"],
@@ -393,6 +393,10 @@ function notice(kind, code = NOTICES[kind][2]) {
     h("h1", { tabindex: "-1" }, title),
     h("p", { class: "rd-muted rd-gap" }, text),
     codeLine(code),
+    kind === "expired" ? h("button", { class: "rd-btn rd-btn--dark rd-btn--block", type: "button", onclick: (event) => {
+      event.currentTarget.disabled = true;
+      codeView();
+    } }, "Enter new code") : null,
     DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
   ], "rd-gate__card--notice"));
   app.querySelector("h1").focus();
@@ -542,7 +546,7 @@ async function codeView() {
   show("code", gate("code", [
     h("p", { class: "rd-eyebrow" }, "Private ride link"),
     h("h1", {}, "Your ride"),
-    h("p", { class: "rd-muted", id: "code-help" }, "Enter the code dispatch sent with this link. It comes in its own message. No code? Ask dispatch for a new link and code."),
+    h("p", { class: "rd-muted", id: "code-help" }, "Enter the code dispatch sent with this link. It comes in its own message. No code? Ask dispatch to send the code again."),
     form,
     h("p", { class: "rd-gate__foot" }, icon("shield"), "This link works for one ride only."),
   ], "rd-gate__card--code"));
