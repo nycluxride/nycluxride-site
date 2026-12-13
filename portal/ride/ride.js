@@ -742,6 +742,7 @@ function sheetOf(ride, timeline) {
     driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "", service: serviceText(ride),
     arrived: stampOf(timeline, "arrived"), onboard: stampOf(timeline, "onboard"), completed: stampOf(timeline, "completed"), flight: ride.flight, bags: ride.bags,
     child_seats: ride.child_seats, dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
+    pdf_allowed: ride.pdf_allowed === true,
   };
 }
 
@@ -794,6 +795,14 @@ function savePdf(button) {
   if (sheet && window.tripPdf) window.tripPdf(sheet, button.dataset.pdf, `Saved as PDF ${waybillTime(new Date())}`);
 }
 
+function pdfOff(fresh) {
+  const held = state.view === "finished" && state.finished ? state.finished : state.view === "ride" && state.ride ? { ride: state.ride, timeline: state.timeline, ends: liveEnd(state.ride) } : null;
+  if (!held || held.ride.pdf_allowed !== true || (fresh && fresh.pdf_allowed === true)) return;
+  held.ride.pdf_allowed = false;
+  for (const el of document.querySelectorAll(".rd-ts-save")) el.remove();
+  keepSheet(sheetOf(held.ride, held.timeline), held.ends);
+}
+
 function placeValue(trip, end) {
   const found = trip.addresses[end];
   if (!found || !found.address) return place(trip[end]);
@@ -840,7 +849,7 @@ function tripBody(trip, inline = false) {
       row("Bags", trip.bags),
       row("Child seats", trip.child_seats),
       row("Pets", trip.dogs)),
-    h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall rd-ts-save", type: "button", "data-pdf": `Trip sheet ${trip.ref}${trip.leg === 2 ? " return" : ""}` }, icon("doc"), "Save trip sheet (PDF)"));
+    trip.pdf_allowed === true ? h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall rd-ts-save", type: "button", "data-pdf": `Trip sheet ${trip.ref}${trip.leg === 2 ? " return" : ""}` }, icon("doc"), "Save trip sheet (PDF)") : null);
 }
 
 let tripOpen = null;
@@ -1115,6 +1124,7 @@ async function recheck() {
     if (!result || result.state !== "finished") return closedNotice();
     const same = JSON.stringify([result.ride, result.timeline, result.sheet_ends_at]) === JSON.stringify([state.finished.ride, state.finished.timeline, state.finished.ends]);
     if (!same && !sheetClose && !viewShut) showFinished(result, false);
+    else if (!same) pdfOff(result.ride);
   } catch (err) {
     if (closedFailure(err)) await closedNotice();
   } finally {
@@ -1343,7 +1353,7 @@ async function refresh() {
     if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
-    if (viewShut) return;
+    if (viewShut) return pdfOff(result.ride);
     const before = JSON.stringify([state.ride, state.timeline]);
     const was = state.ride ? state.ride.status : "";
     const wasChanged = changedOf(state.ride);

@@ -1409,12 +1409,16 @@ const OPS = {
   "driver-save": {
     roles: STAFF,
     run: async (ctx, d) => {
+      const pdf = Object.hasOwn(d, "pdf_allowed");
+      if (pdf && roleOf(ctx.claims) !== "owner") throw new Refusal(403, "forbidden");
       const expires = str(d.tlc_expires, 10);
       if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) throw new Refusal(400, "invalid");
+      if (pdf && !Object.hasOwn(d, "plate")) throw new Refusal(400, "invalid");
       return revokeFrom(ctx, await user(ctx, "save_driver", {
         p_id: d.id === undefined || d.id === null ? null : needId(d.id), p_full_name: str(d.name, 80), p_phone: phoneE164(d.phone),
         p_whatsapp: phoneE164(d.whatsapp) || null, p_tlc_license: str(d.tlc_license, 20), p_tlc_expires: expires || null,
         p_notes: str(d.notes, 500), p_active: d.active !== false, ...(Object.hasOwn(d, "plate") ? { p_plate: str(d.plate, 20) } : {}),
+        ...(pdf ? { p_pdf_allowed: d.pdf_allowed === true } : {}),
       }), "driver-off");
     },
   },

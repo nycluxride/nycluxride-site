@@ -4787,6 +4787,8 @@ function tlcChip(d) {
   return null;
 }
 
+const pdfChip = (d) => (isOwner() && d.pdf_allowed === true ? h("span", { class: "chip" }, icon("doc"), "Can save PDF") : null);
+
 function driverCard(d) {
   return h("a", { class: `persona${d.active ? "" : " persona--off"}`, href: `#/driver/${d.id}`, "data-key": `driver-${d.id}` },
     h("div", { class: "person" }, h("span", { class: `avatar avatar--lg${d.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(d.name)),
@@ -4795,6 +4797,7 @@ function driverCard(d) {
       d.active ? null : h("span", { class: "chip chip--inactive" }, "Turned off"),
       tlcChip(d),
       d.whatsapp ? h("span", { class: "chip wa" }, icon("whatsapp", "icon--fill"), "WhatsApp") : null,
+      pdfChip(d),
       d.next && LIVE.includes(d.next.status) ? h("span", { class: "chip chip--onboard chip--live" }, "On a ride") : null),
     h("div", { class: "persona__foot" },
       h("span", {}, h("b", {}, d.trips), ` ${d.trips === 1 ? "trip" : "trips"} done`),
@@ -4929,7 +4932,7 @@ async function driverView(ctx, { id }) {
     h("div", { class: "page-head" },
       h("div", { class: "profile" }, h("span", { class: `avatar avatar--xl${d.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(d.name)),
         h("div", {}, h("span", { class: "eyebrow" }, "Driver"), h("h1", { class: "title", tabindex: "-1" }, d.name),
-          h("div", { class: "chips" }, d.active ? h("span", { class: "chip chip--ok" }, "Active") : h("span", { class: "chip chip--inactive" }, "Turned off"), tlcChip(d), h("span", { class: "chip num" }, `TLC ${d.tlc_license}`)))),
+          h("div", { class: "chips" }, d.active ? h("span", { class: "chip chip--ok" }, "Active") : h("span", { class: "chip chip--inactive" }, "Turned off"), tlcChip(d), h("span", { class: "chip num" }, `TLC ${d.tlc_license}`), pdfChip(d)))),
       h("div", { class: "btn-row" }, contactButtons(d.phone, d.whatsapp, { size: "" }), h("a", { class: "btn btn--quiet", href: `#/driver/${d.id}/edit` }, icon("edit"), "Edit"))),
     reassign,
     h("div", { class: "stats" }, stat("Trips done", d.stats.completed), stat("Booked now", d.stats.upcoming), stat("Taken off", d.stats.reassigned)),
@@ -4980,6 +4983,8 @@ async function driverForm(ctx, { id }) {
   const notes = h("textarea", { class: "textarea", id: "d-notes", maxlength: "500", placeholder: "Languages, car, anything dispatch should know" });
   notes.value = d.notes || "";
   const active = h("input", { type: "checkbox", class: "switch", role: "switch", checked: d.active });
+  const pdfShown = Boolean(id) && isOwner() && typeof d.pdf_allowed === "boolean";
+  const pdf = h("input", { type: "checkbox", class: "switch", role: "switch", id: "d-pdf", checked: d.pdf_allowed === true, "aria-describedby": "d-pdf-hint" });
   const error = h("p", { class: "error-text wide", id: "d-error", role: "alert" });
   const save = h("button", { class: "btn", type: "submit" }, id ? "Save changes" : "Save driver");
   const describe = (input, invalid) => {
@@ -5017,7 +5022,7 @@ async function driverForm(ctx, { id }) {
       try {
         const saved = await api("driver-save", {
           id: id || null, name: name.value, phone: phone.value, whatsapp: same.checked ? phone.value : wa.value.trim(),
-          tlc_license: tlc.value, tlc_expires: expires.value, plate: plate.value, notes: notes.value, active: active.checked,
+          tlc_license: tlc.value, tlc_expires: expires.value, plate: plate.value, notes: notes.value, active: active.checked, ...(pdfShown ? { pdf_allowed: pdf.checked } : {}),
         });
         await release({ reset: false });
         cache.drivers = null;
@@ -5044,6 +5049,8 @@ async function driverForm(ctx, { id }) {
   field("Car plate", plate, "Optional. The plate on the car, like T123456C."),
   field("Notes for dispatch", notes, "", true),
   id ? h("label", { class: "check wide" }, active, "Active, can be assigned to rides") : null,
+  pdfShown ? h("div", { class: "field wide" }, h("label", { class: "check" }, pdf, "Can save the trip sheet as a PDF"),
+    h("span", { class: "field__hint", id: "d-pdf-hint" }, "Shows Save trip sheet (PDF) on this driver's ride link. Only you can change this.")) : null,
   h("div", { class: "form-foot wide" }, save, h("a", { class: "btn btn--quiet", href: away }, "Cancel")),
   error);
   fill(main,
