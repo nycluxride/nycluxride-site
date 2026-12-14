@@ -9,7 +9,8 @@ const read = (f) => readFileSync(join(ROOT, f), "utf8");
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const GOOGLE = JSON.parse(read("test/fixtures/google-reviews.json"));
 const COUNT = GOOGLE.count === null ? "N" : GOOGLE.count;
-const HERO_LINE = GOOGLE.qualifier === "almost" ? `${GOOGLE.rating} from almost ${COUNT} reviews` : `${GOOGLE.rating} from ${COUNT} reviews on Google`;
+const SHOWN = new Map([[undefined, `${COUNT}`], [null, `${COUNT}`], ["almost", `almost ${COUNT}`], ["plus", `${COUNT}+`]]);
+const HERO_LINE = `${GOOGLE.rating} from ${SHOWN.get(GOOGLE.qualifier)} reviews${GOOGLE.qualifier === "almost" ? "" : " on Google"}`;
 const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const EXP = "Our team has 15 years in transportation";
 const doc = new JSDOM(read("index.html")).window.document;
@@ -42,10 +43,11 @@ function check(name, fn) {
   }
 }
 
-check("test/fixtures/google-reviews.json holds the review count, the date it was read on the Google listing and almost or no qualifier", () => {
+check("test/fixtures/google-reviews.json holds the review count, the date it was read on the Google listing and almost, plus or no qualifier, and with plus the count seen on Google that day, a whole number at least the count", () => {
   assert.ok(GOOGLE.count !== null && GOOGLE.checked !== null, "google-reviews.json count and checked date are not set");
   assert.ok(Number.isInteger(GOOGLE.count) && GOOGLE.count > 0 && /^\d{4}-\d{2}-\d{2}$/.test(GOOGLE.checked), "test/fixtures/google-reviews.json is not a rating, a count and a date");
-  assert.ok([undefined, null, "almost"].includes(GOOGLE.qualifier), "the qualifier in test/fixtures/google-reviews.json is neither almost nor none");
+  assert.ok(SHOWN.has(GOOGLE.qualifier), "the qualifier in test/fixtures/google-reviews.json is not almost, plus or none");
+  if (GOOGLE.qualifier === "plus") assert.ok(Number.isInteger(GOOGLE.seen) && GOOGLE.seen >= GOOGLE.count, `with plus, seen in test/fixtures/google-reviews.json is ${JSON.stringify(GOOGLE.seen)}, not a whole number of reviews at least the count ${GOOGLE.count}`);
 });
 
 check(`index.html: right under the H1 and before the experience line, one line reads ${HERO_LINE}, a link to the Google listing like Read all reviews on Google that opens in a new tab, a gold star first, the text in the span.lnk__name its underline is drawn from and the external icon last, named ${HERO_LINE} (opens in a new tab)`, () => {
@@ -59,7 +61,7 @@ check(`index.html: right under the H1 and before the experience line, one line r
   assert.equal(all.getAttribute("href"), GOOGLE.source);
   assert.deepEqual([a?.getAttribute("href"), a?.getAttribute("target"), a?.getAttribute("rel")], [GOOGLE.source, "_blank", "noopener"]);
   assert.deepEqual([...a.children].map((n) => [n.tagName.toLowerCase(), n.getAttribute("class"), n.getAttribute("aria-hidden"), n.querySelector("use")?.getAttribute("href") ?? null]), [["svg", "icon icon--fill", "true", "#i-star"], ["span", "lnk__name", null, null], ["svg", "icon", "true", "#i-external"], ["span", "sr-only", null, null]]);
-  assert.deepEqual([[...a.childNodes].filter((n) => n.nodeType !== 1).length, a.querySelector(":scope > .lnk__name").innerHTML], [0, HERO_LINE], "the line's text is not the span.lnk__name alone");
+  assert.deepEqual([[...a.childNodes].filter((n) => n.nodeType !== 1).length, a.querySelector(":scope > .lnk__name").innerHTML], [0, HERO_LINE], `the line's text is not the span.lnk__name alone reading ${HERO_LINE}`);
   assert.equal(shown(a), HERO_LINE);
   assert.equal(norm(a.textContent), `${HERO_LINE} (opens in a new tab)`);
   assert.equal(GOOGLE.line, HERO_LINE, "the line in test/fixtures/google-reviews.json is not its rating, qualifier and count");
@@ -101,7 +103,7 @@ check(`${GOOGLE.count === null ? "no page shows a review count while the count i
     for (const s of d.querySelectorAll('script[type="application/ld+json"]')) assert.doesNotMatch(s.textContent, /aggregateRating|"Review"|"review"|ratingValue|reviewCount|ratingCount/, f);
   }
   for (const m of read("llms.txt").matchAll(/\b\d[\d,]*\+?\s+(?:Google\s+|customer\s+|rider\s+)?reviews\b/gi)) hits.push(`llms.txt: ${m[0]}`);
-  assert.deepEqual(hits, GOOGLE.count === null ? [] : [`index.html: ${COUNT} reviews`]);
+  assert.deepEqual(hits, GOOGLE.count === null ? [] : [`index.html: ${GOOGLE.qualifier === "plus" ? `${COUNT}+` : COUNT} reviews`]);
 });
 
 check("no page, llms.txt or structured data dates the company to 2011 or gives it 15 years: no 2011 at all, no 15 years of chauffeur service, trusted for 15 years, decade and a half or foundingDate, and 15 years, 15-year, 15 yrs or fifteen years shows only in the experience line, in the source and in the text with tags and entities resolved", () => {

@@ -9,7 +9,8 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const GOOGLE = JSON.parse(readFileSync(join(ROOT, "test/fixtures/google-reviews.json"), "utf8"));
 const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const COUNT = GOOGLE.count === null ? "N" : GOOGLE.count;
-const HERO_LINE = GOOGLE.qualifier === "almost" ? `${GOOGLE.rating} from almost ${COUNT} reviews` : `${GOOGLE.rating} from ${COUNT} reviews on Google`;
+const SHOWN = new Map([[undefined, `${COUNT}`], [null, `${COUNT}`], ["almost", `almost ${COUNT}`], ["plus", `${COUNT}+`]]);
+const HERO_LINE = `${GOOGLE.rating} from ${SHOWN.get(GOOGLE.qualifier)} reviews${GOOGLE.qualifier === "almost" ? "" : " on Google"}`;
 const EXP = "Our team has 15 years in transportation";
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png", ".ico": "image/x-icon", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 const INK = "rgb(15, 19, 25)";
@@ -36,6 +37,12 @@ async function check(name, fn) {
     console.error(`  FAIL ${name}\n       ${String(err.message).split("\n").slice(0, 10).join("\n       ")}`);
   }
 }
+
+await check(`test/fixtures/google-reviews.json has almost, plus or no qualifier, with plus a whole number of reviews seen on Google at least its count, and its line is ${HERO_LINE}, the line the page must show`, () => {
+  assert.ok(SHOWN.has(GOOGLE.qualifier), "the qualifier in test/fixtures/google-reviews.json is not almost, plus or none");
+  if (GOOGLE.qualifier === "plus") assert.ok(Number.isInteger(GOOGLE.seen) && Number.isInteger(GOOGLE.count) && GOOGLE.seen >= GOOGLE.count, `with plus, seen in test/fixtures/google-reviews.json is ${JSON.stringify(GOOGLE.seen)}, not a whole number of reviews at least the count ${GOOGLE.count}`);
+  assert.equal(GOOGLE.line, HERO_LINE, "the line in test/fixtures/google-reviews.json is not its rating, qualifier and count");
+});
 
 function resolvePath(urlPath) {
   let clean;
