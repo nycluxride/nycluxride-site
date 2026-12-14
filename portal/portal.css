@@ -1136,7 +1136,9 @@ button.price{position:relative;padding-inline-end:84px}
 .hero__edit{margin-block-start:14px}
 .edit{gap:16px}
 .edit__foot{position:sticky;inset-block-end:calc(12px + var(--tabbar));z-index:20;padding:12px 16px;border:1px solid var(--line-soft);border-radius:var(--radius-lg);background:var(--cream);box-shadow:var(--shadow-2)}
+.edit__foot .error-text{flex-basis:100%}
 html:has(.edit__foot){scroll-padding-block-end:calc(var(--tabbar) + 104px)}
+body:has(.edit__foot) .toast:not(.toast--top){inset-block-end:calc(var(--tabbar) + 104px)}
 .counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .edit-card .card__head h2{font:500 17px/24px var(--font-sans)}
 .field.is-changed .input,.field.is-changed .select,.field.is-changed .textarea{border-color:var(--gold-650);background-color:var(--gold-50)}

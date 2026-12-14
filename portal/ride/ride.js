@@ -17,6 +17,7 @@ const ACTIONS = [
 const CHIP = { assigned: "Assigned", on_the_way: "On the way", arrived: "On location", onboard: "Passenger onboard", completed: "Ride completed" };
 const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourly: "By the hour" };
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
+const airportName = (zone, text) => AIRPORTS[zone] || (/\(([A-Z]{3})\)/.exec(String(text || "")) || [])[1] || "";
 const AIRLINES = { aal: "aa", aar: "oz", aca: "ac", aea: "ux", afr: "af", aic: "ai", amx: "am", ana: "nh", anz: "nz", arg: "ar", asa: "as", aua: "os", ava: "av", baw: "ba", bel: "sn", bwa: "bw", cal: "ci", cay: "kx", cca: "ca", ces: "mu", cmp: "cm", cpa: "cx", csn: "cz", dal: "dl", dlh: "lh", ein: "ei", ely: "ly", etd: "ey", eth: "et", eva: "br", fbu: "bf", fft: "f9", fin: "ay", hal: "ha", ibe: "ib", ice: "fi", ity: "az", jal: "jl", jbu: "b6", kac: "ku", kal: "ke", klm: "kl", kqa: "kq", lan: "la", lot: "lo", msr: "ms", nks: "nk", pal: "pr", poe: "pd", qfa: "qf", qtr: "qr", ram: "at", rja: "rj", sas: "sk", sia: "sq", sva: "sv", swa: "wn", swr: "lx", tap: "tp", thy: "tk", uae: "ek", ual: "ua", vir: "vs", voi: "y4", wja: "ws" };
 const PASSENGER_MESSAGE = "This is your chauffeur for NYC LUX RIDE. I'm on my way.";
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
@@ -124,10 +125,10 @@ const hoursText = (n) => `${n} ${Number(n) === 1 ? "hour" : "hours"}`;
 
 function serviceText(ride) {
   if (ride.service === "hourly") return ride.hours ? `${SERVICE.hourly}, ${hoursText(ride.hours)}` : SERVICE.hourly;
-  const airport = ride.airport ? AIRPORTS[ride.airport] || String(ride.airport).toUpperCase() : "";
+  if (!ride.airport || !(ride.service === "airport" || /-airport$/.test(ride.direction || ""))) return SERVICE[ride.service] || "";
   const toAirport = (ride.direction === "to-airport" || ride.direction === "to") !== (ride.leg === 2);
-  if (airport && (ride.service === "airport" || /-airport$/.test(ride.direction || ""))) return `${SERVICE.airport}, ${toAirport ? "to" : "from"} ${airport}`;
-  return SERVICE[ride.service] || "";
+  const name = airportName(ride.airport, toAirport ? ride.to : ride.from);
+  return name ? `${SERVICE.airport}, ${toAirport ? "to" : "from"} ${name}` : SERVICE.airport;
 }
 
 function relative(value) {
@@ -451,7 +452,8 @@ async function closedNotice(ask = false) {
     link = guest ? await api("link-state", { guest }) : null;
   } catch {}
   if (guest !== guestId()) return;
-  if (link && link.reason) return linkNotice(link);
+  if (link && link.state === "open") return codeView();
+  if (link && (link.reason || link.state !== "ended") && linkNotice(link)) return;
   notice(link && link.done ? "ended" : "closed");
 }
 

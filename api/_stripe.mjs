@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DESCRIPTOR_CODES, TLC_BASE_LICENSE, STRIPE_VERSION, PAID_NOTICE_MINUTES } from "./_rates.mjs";
 import { CHECKOUT, LABELS, POLICY, CODE_COPY, waitPrice } from "./_copy.mjs";
-import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote } from "./_trip.mjs";
+import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, placeMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote } from "./_trip.mjs";
 import { production, clean } from "./_http.mjs";
 import { localById } from "./_places.mjs";
 
@@ -127,7 +127,7 @@ export function metadataFor(input, price, ref) {
     stop1_text: trip.stop1_text,
     stop2_text: trip.stop2_text,
     zones: endMeta(trip.ends, ["from", "stop1", "stop2", "to"], "zone"),
-    places: endMeta(trip.ends, ["from", "to"], "place", MAX_VALUE),
+    places: hourly ? endMeta(trip.ends, ["from", "to"], "place", MAX_VALUE) : placeMeta(trip.ends, MAX_VALUE),
     date: trip.date,
     time: trip.time,
     pickup_at: nycToUtc(trip.date, trip.time).toISOString(),

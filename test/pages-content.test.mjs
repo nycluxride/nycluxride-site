@@ -339,7 +339,7 @@ for (const file of BANNERS) {
 
 {
   const { document } = read("locations.html");
-  check("locations.html: main starts with section.band holding the eyebrow, h1, lede and the eager header photo, and the next section pairs the borough map with the airport text and cards", () => {
+  check("locations.html: main starts with section.band holding the eyebrow, h1, lede and the eager header photo, and the next section pairs the borough map with the airport text and the cards of the five fixed price airports", () => {
     const band = document.querySelector("main").firstElementChild;
     assert.equal(tagOf(band), "section.band");
     assert.deepEqual(kids(band).map(tagOf), ["div.frame"]);
@@ -355,8 +355,9 @@ for (const file of BANNERS) {
     assert.deepEqual(kids(pair).map(tagOf), ["div.prose.c7-12", "figure.citymap.c1-6", "ul.c7-12"]);
     assert.deepEqual(kids(kids(pair)[0]).slice(0, 2).map((n) => norm(n.textContent)), ["Airports", "New York area airports"]);
     assert.ok(pair.querySelector(":scope>figure.citymap>svg"), "no borough map after the band");
-    assert.deepEqual([...pair.querySelectorAll(":scope>ul>li>a.loc-card")].map((a) => a.getAttribute("href")), ["/locations/jfk-airport", "/locations/laguardia-airport", "/locations/newark-airport", "/locations/teterboro-airport"]);
+    assert.deepEqual([...pair.querySelectorAll(":scope>ul>li>a.loc-card")].map((a) => a.getAttribute("href")), ["/locations/jfk-airport", "/locations/laguardia-airport", "/locations/newark-airport", "/locations/teterboro-airport", "/locations/westchester-airport"]);
     assert.equal(document.querySelectorAll("main figure.citymap").length, 1);
+    assert.equal(document.querySelectorAll('main a.loc-card[href="/locations/westchester-airport"]').length, 1, "Westchester has one card, with the fixed price airports");
   });
   check("locations.html: the H1 sets its key words, New York City, in one span.h-gold and holds no other markup", () => {
     assert.deepEqual([...document.querySelector("main h1").children].map((c) => [c.tagName, c.className, norm(c.textContent), c.children.length]), [["SPAN", "h-gold", "New York City", 0]]);
@@ -877,7 +878,7 @@ check("locations/staten-island.html and black-car-service-brooklyn.html: the tol
   assert.ok([...si.querySelectorAll("main p")].some((p) => norm(p.textContent).endsWith("Tolls are in the price on one-way trips. On hourly trips, they are charged after the ride.")), "the route paragraph");
   const toll = "Yes, both ways. Tolls are in the price on one-way trips, and on hourly trips they are charged after the ride. A round trip over the bridge means two tolls.";
   assert.deepEqual([norm(si.querySelector("#q-toll .acc__body").textContent), ldAnswer(si, "Is the Verrazzano toll charged both ways?")], [toll, toll]);
-  const cost = "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Other one-way trips, long ones too, show their total on the booking page. We price hourly bookings by vehicle class, with a 3-hour minimum, or 4 hours in a Sprinter, for days with several stops. See all rates.";
+  const cost = "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too. Other one-way trips, long ones too, show their total on the booking page. We price hourly bookings by vehicle class, with a 3-hour minimum, or 4 hours in a Sprinter, for days with several stops. See all rates.";
   assert.deepEqual([norm(bk.querySelector("#q-brooklyn-cost .acc__body").textContent), ldAnswer(bk, "How much does black car service in Brooklyn cost?")], [cost, cost]);
 });
 check("corporate-car-service-nyc.html: the busy times answer keeps the no surge claim to airport rides to or from New York City and hourly bookings, and says other one-way trips, long ones too, show their total before you pay, visible and in JSON-LD", () => {

@@ -45,17 +45,19 @@ export function descriptorOf(booking) {
   return `${code} ${MONTHS[Number(month) - 1]}${day}`;
 }
 
-export function differenceParams({ ref, cents, price, paid, email, suffix, booking, step, payment, origin, now = Date.now() }) {
+export function differenceParams({ ref, cents, price, paid, email, suffix, booking, step, payment, origin, manual = false, now = Date.now() }) {
   const metadata = { kind: "difference", ref, booking, step: String(step), payment: String(payment), price_cents: String(price), before_cents: String(paid) };
+  const name = manual ? `Ride for trip ${ref}` : `Ride change for trip ${ref}`;
+  const description = !manual ? `New price ${money(price)}. Paid before ${money(paid)}.` : paid ? `Price ${money(price)}. Paid before ${money(paid)}.` : `Price ${money(price)}.`;
   return encodeForm({
     mode: "payment",
     ui_mode: "hosted_page",
     submit_type: "pay",
     allowed_payment_method_types: ["card"],
     adaptive_pricing: { enabled: false },
-    line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: cents, product_data: { name: `Ride change for trip ${ref}`, description: `New price ${money(price)}. Paid before ${money(paid)}.` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: cents, product_data: { name, description } } }],
     customer_email: email || undefined,
-    payment_intent_data: { receipt_email: email || undefined, description: `Ride change for trip ${ref}`, statement_descriptor_suffix: suffix, metadata },
+    payment_intent_data: { receipt_email: email || undefined, description: name, statement_descriptor_suffix: suffix, metadata },
     metadata,
     client_reference_id: ref,
     expires_at: Math.floor(now / 1000) + LINK_S,
@@ -113,7 +115,7 @@ export async function failPayment(settings, payment, code, live = null) {
 export async function sendLink(settings, plan, send, { origin, now = Date.now() } = {}) {
   const key = stripeKey();
   if (!key) return { payment: send.payment, state: "sending" };
-  const params = differenceParams({ ref: plan.ref, cents: send.cents, price: plan.price, paid: plan.paid, email: plan.rider_email, suffix: plan.suffix, booking: plan.session, step: plan.step, payment: send.payment, origin, now });
+  const params = differenceParams({ ref: plan.ref, cents: send.cents, price: plan.price, paid: plan.paid, email: plan.rider_email, suffix: plan.suffix, booking: plan.session, step: plan.step, payment: send.payment, origin, manual: plan.manual === true, now });
   const made = await createSession(params, key, `nlr-diff-${send.payment}-${send.n || 1}`, STRIPE_MS);
   console.log("price-link", plan.ref, send.payment, made.status);
   if (made.ok && made.body && SESSION_ID.test(String(made.body.id || "")) && typeof made.body.url === "string" && /^https:\/\/checkout\.stripe\.com\//.test(made.body.url)) {
@@ -124,7 +126,7 @@ export async function sendLink(settings, plan, send, { origin, now = Date.now() 
       await expireSession(made.body.id, key, STRIPE_MS);
       return { payment: send.payment, state: "replaced" };
     }
-    const mailed = plan.rider_email ? await mailLetter(payLetter({ to: plan.rider_email, name: plan.rider_name, test: plan.livemode === false, ref: plan.ref, price: plan.price, paid: plan.paid, owed: send.cents, url: made.body.url, payment: send.payment, until: expires }), `pay-${send.payment}`) : "none";
+    const mailed = plan.rider_email && plan.manual !== true ? await mailLetter(payLetter({ to: plan.rider_email, name: plan.rider_name, test: plan.livemode === false, ref: plan.ref, price: plan.price, paid: plan.paid, owed: send.cents, url: made.body.url, payment: send.payment, until: expires }), `pay-${send.payment}`) : "none";
     await service(settings, "price_mailed", { p_payment: send.payment, p_mailed: mailed });
     return { payment: send.payment, state: "open", url: made.body.url, mailed };
   }

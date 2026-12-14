@@ -7,12 +7,16 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { MAIL, CALENDAR } from "../api/_copy.mjs";
 import { sendReminders, MARK } from "../api/_remind.mjs";
-import { changeLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
+import { changeLetter, reminderLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
 import { moveEvents, updateEvents } from "../api/_calendar.mjs";
-import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf } from "../api/_edits.mjs";
-import { signTicket } from "../api/_ticket.mjs";
+import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf, websitePrice } from "../api/_edits.mjs";
+import { signTicket, signRoute, routeRide, routeKey, freeKey } from "../api/_ticket.mjs";
 import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
-import { FLIGHT } from "../api/_trip.mjs";
+import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc } from "../api/_trip.mjs";
+import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView } from "../api/_manual.mjs";
+import { sessionParams } from "../api/_stripe.mjs";
+import { withTables, FACTORY } from "../api/_book.mjs";
+import { localById } from "../api/_places.mjs";
 
 const RUN = new Date("2026-12-10T21:30:00.000Z");
 const TOMORROW = "2026-12-11";
@@ -773,6 +777,246 @@ await test("a ride the owner cancelled with the fee kept gets no reminder and no
   }
   assert.equal(stripe.sessions.get(past.id).metadata[MARK], undefined);
   assert.equal(smtp.messages.length, 0);
+});
+
+await test("Edit ride on a manual booking refuses a pickup or a return more than 2 hours ago while that leg is not completed, with manual-past and the field, takes a completed leg back to 2 hours before it was entered, and leaves a website booking's 2 days as they are", () => {
+  const now = Date.parse("2026-12-13T20:00:00Z");
+  const manual = { id: "m1", state: "confirmed", source: "manual", service: "distance", direction: null, airport: null, pickup_at: "2026-12-14T15:00:00+00:00", booked_at: "2026-12-10T15:00:00+00:00", return_at: null,
+    from_text: "200 Park Ave, New York, NY 10166", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null, rider_name: "Ana Lopez",
+    rider_phone: "+12125550143", legs: [{ leg: 1, status: "assigned" }] };
+  const plan = (b, fields) => planEdit(b, { fields }, now);
+  const past = (b, fields, field) => assert.throws(() => plan(b, fields), (error) => error.code === "manual-past" && error.extra.field === field, JSON.stringify(fields));
+  past(manual, { date: "2026-12-13", time: "05:00" }, "time");
+  assert.equal(plan(manual, { date: "2026-12-13", time: "13:30" }).fields.pickup_at, "2026-12-13T18:30:00.000Z");
+  const round = { ...manual, pickup_at: "2026-12-13T08:00:00+00:00", return_at: "2026-12-14T15:00:00+00:00", legs: [{ leg: 1, status: "completed" }, { leg: 2, status: "assigned" }] };
+  past(round, { return_date: "2026-12-13", return_time: "05:00" }, "return_time");
+  assert.equal(plan(round, { date: "2026-12-13", time: "02:00" }).fields.pickup_at, "2026-12-13T07:00:00.000Z");
+  assert.throws(() => plan(round, { date: "2026-12-10", time: "07:00" }), /bad-date/);
+  assert.equal(plan({ ...manual, source: "webhook" }, { date: "2026-12-13", time: "05:00" }).fields.pickup_at, "2026-12-13T10:00:00.000Z");
+});
+
+await test("a mobile is read with the website's own rules into E.164, a number outside the US needs its country code, and anything else is refused with phone-bad and the field", () => {
+  const now = Date.parse("2026-12-13T20:00:00Z");
+  const b = { id: "p1", state: "confirmed", source: "webhook", service: "distance", direction: null, airport: null, pickup_at: "2026-12-14T15:00:00+00:00", booked_at: "2026-12-12T15:00:00+00:00", return_at: null,
+    from_text: "200 Park Ave, New York, NY 10166", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null, rider_name: "Ana Lopez",
+    rider_phone: "+12125550143", passenger_phone: null, legs: [] };
+  const phone = (value, name = "rider_phone") => planEdit(b, { fields: { [name]: value } }, now).fields[name];
+  for (const [typed, e164] of [["+44 7700 900123", "+447700900123"], ["0044 7700 900123", "+447700900123"], ["+44 (0)7700 900123", "+447700900123"], ["0033 6 12 34 56 78", "+33612345678"],
+    ["011 33 6 12 34 56 78", "+33612345678"], ["(917) 555-0177", "+19175550177"], ["1 917 555 0177", "+19175550177"]]) assert.equal(phone(typed), e164, typed);
+  assert.equal(phone("(212) 555-0188", "passenger_phone"), "+12125550188");
+  for (const typed of ["07700 900123", "7700 900123", "+1 555 010 1234", "917-555-0111 ext 2", "+999 1234"]) {
+    assert.throws(() => phone(typed), (error) => error.code === "phone-bad" && error.extra.field === "rider_phone", typed);
+  }
+  assert.throws(() => phone("12", "passenger_phone"), (error) => error.code === "phone-bad" && error.extra.field === "passenger_phone");
+});
+
+await test("a manual booking's pay link names the trip and its price, says what was paid before only when something was, sends no rider email and keeps the difference metadata the webhook routes", () => {
+  const base = { ref: "61234567", cents: 13000, price: 18000, paid: 5000, email: "", suffix: "JFK DEC14", booking: null, step: 7, payment: 21, origin: "https://www.nycluxride.com", manual: true, now: Date.parse("2026-12-13T12:00:00Z") };
+  const part = differenceParams(base);
+  const get = (params, name) => params.get(name);
+  assert.deepEqual([get(part, "line_items[0][price_data][product_data][name]"), get(part, "line_items[0][price_data][product_data][description]"), get(part, "payment_intent_data[description]")],
+    ["Ride for trip 61234567", "Price $180.00. Paid before $50.00.", "Ride for trip 61234567"]);
+  assert.equal(get(differenceParams({ ...base, cents: 18000, paid: 0 }), "line_items[0][price_data][product_data][description]"), "Price $180.00.");
+  assert.deepEqual(["kind", "ref", "step", "payment", "price_cents", "before_cents"].map((k) => get(part, `metadata[${k}]`)), ["difference", "61234567", "7", "21", "18000", "5000"]);
+  assert.deepEqual([get(part, "metadata[booking]"), get(part, "customer_email"), get(part, "success_url")], [null, null, "https://www.nycluxride.com/portal/paid"]);
+  assert.equal(get(differenceParams({ ...base, manual: false }), "line_items[0][price_data][product_data][name]"), "Ride change for trip 61234567");
+});
+
+await test("a manual booking's WhatsApp confirmation reads the trip, the New York time, the places, the car and, for the owner, the price and what is paid, the pay message has the link and its end, a wa.me link opens only for an E.164 mobile, and a website booking gets none", () => {
+  const b = { id: "m2", ref: "61234568", source: "manual", state: "confirmed", service: "airport", pickup_at: "2026-12-14T00:35:00Z", return_at: null, hours: null,
+    from_text: "The Plaza, 768 5th Ave, New York, NY 10019, USA", to_text: "JFK Terminal 4", vehicle_name: "Business SUV", rider_phone: "+447700900123", passenger_phone: null };
+  const trip = ["NYC LUX RIDE trip 61234568", "Pickup: Sun, Dec 13, 7:35 PM, New York time", "From: The Plaza, 768 5th Ave, New York, NY 10019", "To: JFK Terminal 4", "Car: Business SUV"];
+  assert.deepEqual(riderTexts(b).rider_texts, { confirm: trip.join("\n"), confirm_whatsapp: `https://wa.me/447700900123?text=${encodeURIComponent(trip.join("\n"))}` });
+  const link = { state: "open", cents: 13000, url: "https://checkout.stripe.com/c/pay/cs_test_manual01", expires_at: "2026-12-15T00:25:00Z" };
+  const texts = riderTexts({ ...b, money: { price: { set: true, agreed_cents: 18000, paid_cents: 5000, owed_cents: 13000, link } } }).rider_texts;
+  assert.equal(texts.confirm, [...trip, "Price: $180.00", "Payment: $50.00 paid, $130.00 to pay"].join("\n"));
+  assert.equal(texts.pay, ["NYC LUX RIDE trip 61234568", "Pickup: Sun, Dec 13, 7:35 PM, New York time", "Pay $130.00 by card: https://checkout.stripe.com/c/pay/cs_test_manual01", "The link works until Mon, Dec 14, 7:25 PM, New York time."].join("\n"));
+  assert.equal(texts.pay_whatsapp, `https://wa.me/447700900123?text=${encodeURIComponent(texts.pay)}`);
+  assert.equal(payMessage(b, link), texts.pay);
+  const round = confirmMessage({ ...b, return_at: "2026-12-16T22:00:00Z", money: { price: { set: true, agreed_cents: 36000, paid_cents: 36000, owed_cents: 0 } } });
+  assert.equal(round, [...trip.slice(0, 4), "Return: Wed, Dec 16, 5:00 PM, New York time", "Car: Business SUV", "Price: $360.00", "Payment: Paid in full"].join("\n"));
+  const hourly = confirmMessage({ ...b, service: "hourly", hours: 4, to_text: "", money: { price: { set: false, agreed_cents: 0, paid_cents: 0, owed_cents: 0 } } });
+  assert.equal(hourly, [...trip.slice(0, 3), "Hours: 4", "Car: Business SUV"].join("\n"));
+  assert.equal(confirmMessage({ ...b, money: { price: { set: true, agreed_cents: 18000, paid_cents: 0, owed_cents: 18000 } } }).split("\n").at(-1), "Payment: Not paid yet");
+  assert.equal(riderTexts({ ...b, rider_phone: "9175550111" }).rider_texts.confirm_whatsapp, "");
+  assert.ok(riderTexts({ ...b, rider_phone: null, passenger_phone: "+12125550188" }).rider_texts.confirm_whatsapp.startsWith("https://wa.me/12125550188?text="));
+  for (const other of [{ ...b, source: "webhook" }, { ...b, state: "cancelled" }]) assert.equal(Object.hasOwn(riderTexts(other), "rider_texts"), false);
+  for (const text of [texts.confirm, texts.pay, hourly]) assert.doesNotMatch(text, /[\u2013\u2014;]/);
+});
+
+await test("New booking money: the owner's price may be left out for the website price, a payment note needs money paid, Paid already cannot pass the price, and a dispatcher may send no money at all", () => {
+  const pay = (p, owner = true) => payOf({ pay: p }, owner);
+  assert.deepEqual(pay({ method: "cash" }), { method: "cash", cents: null, paid: 0, note: null });
+  assert.deepEqual(pay({ method: "square", cents: 18000, paid_cents: 5000, note: "Square  receipt 4821" }), { method: "square", cents: 18000, paid: 5000, note: "Square receipt 4821" });
+  for (const [p, code, field] of [[{ method: "cash", cents: 99 }, "price-bad", "price"], [{ method: "cash", note: "Cash" }, "new-bad", "note"], [{ method: "cash", paid_cents: 0, note: "Cash" }, "new-bad", "note"], [{ method: "venmo" }, "new-bad", "method"]]) {
+    assert.throws(() => pay(p), (error) => error.code === code && error.extra.field === field, JSON.stringify(p));
+  }
+  assert.deepEqual(pay({ method: "zelle" }, false), { method: "zelle", cents: null, paid: null, note: null });
+  for (const p of [{ method: "cash", cents: 18000 }, { method: "cash", paid_cents: 0 }, { method: "cash", note: "" }]) assert.throws(() => pay(p, false), (error) => error.status === 403 && error.code === "forbidden");
+  assert.equal(priceFor(pay({ method: "cash" }), { cents: 18640 }), 18640);
+  assert.equal(priceFor(pay({ method: "cash", cents: 20000 }), { cents: 18640 }), 20000);
+  assert.equal(priceFor(pay({ method: "cash" }), null), null);
+  assert.throws(() => priceFor(pay({ method: "cash", paid_cents: 100 }), null), (error) => error.code === "paid-high" && error.extra.field === "paid");
+  assert.throws(() => priceFor(pay({ method: "cash", paid_cents: 18641 }), { cents: 18640 }), /paid-high/);
+});
+
+await test("the overlay of a booking paid before the metadata was packed leaves out from_zone, from_place, to_zone, to_place and the seat counts, so after Edit ride the change email and the reminder read the seats and the pickup the portal saved, word for word as a booking in today's layout, and an end left alone keeps its zone", () => {
+  process.env.PLACE_TICKET_SECRET = "ride-edits-site-ticket-secret-0123456789ab";
+  try {
+    const at = Date.parse("2026-12-08T12:00:00Z");
+    const packed = addSession({ metadata: { seats: "1 toddler", seats_cents: "1500" } });
+    const meta = { ...packed.metadata, from_zone: "jfk", to_zone: "manhattan", from_place: "jfk-t4", toddler_seats: "1", child_seats: "1" };
+    for (const key of ["zones", "places", "seats"]) delete meta[key];
+    const older = { ...packed, metadata: meta };
+    const booking = { id: "b9", state: "confirmed", source: "import", service: "airport", direction: "from-airport", airport: "jfk", pickup_at: meta.pickup_at, booked_at: "2026-12-01T15:00:00+00:00", return_at: null,
+      from_text: "JFK Terminal 4", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, bags: "1 large bag", child_seats: "1 toddler", flight: "DL 401",
+      meet_greet: true, sign_name: "Ana Lopez", rider_name: "Ana Lopez", rider_email: "ana.lopez@example.com", legs: [], ends: null, edit_version: 0 };
+    const hotel = "The Plaza, 768 5th Ave, New York, NY 10019";
+    const plan = planEdit(booking, { fields: { from: { text: hotel, ticket: signTicket("ChIJplazahotel", "manhattan", hotel, at) }, flight: "", meet: false, seats: { toddler: 2 } } }, at);
+    const row = rowOf(older, { ...plan.next, ends: plan.ends });
+    const view = overlay(older, row);
+    for (const key of ["from_zone", "from_place", "to_zone", "to_place", "toddler_seats", "child_seats"]) assert.equal(view.metadata[key], undefined, key);
+    assert.deepEqual([view.metadata.zones, view.metadata.places, view.metadata.seats], ["from manhattan, to manhattan", "from ChIJplazahotel", "2 toddler"]);
+    const data = bookingData(view.metadata);
+    assert.deepEqual([data.from_zone, data.from_place, data.to_zone, data.toddler_seats, data.child_seats], ["manhattan", "ChIJplazahotel", "manhattan", "2", "2"]);
+    const today = overlay(packed, rowOf(packed, { ...plan.next, ends: plan.ends }));
+    const change = changeLetter(view, ["a"], "changed.older");
+    assert.ok(change.text.includes("Child seats: 2 child seats"), change.text);
+    assert.doesNotMatch(change.text, /meets you at the curb|1 child seat\b/);
+    assert.equal(change.text, changeLetter(today, ["a"], "changed.older").text);
+    assert.equal(reminderLetter(view, ["a"]).text, reminderLetter(today, ["a"]).text);
+    assert.match(reminderLetter(view, ["a"]).text, /comes to the pickup address/);
+    const kept = overlay(older, rowOf(older, { child_seats: "1 toddler", meet_greet: false, pickup_at: "2026-12-11T20:15:00.000Z" }));
+    assert.deepEqual([kept.metadata.zones, kept.metadata.places, kept.metadata.seats], ["from jfk, to manhattan", "from jfk-t4", "1 toddler"]);
+    assert.match(changeLetter(kept, ["a"], "changed.kept").text, /meets you at the curb/);
+    const counted = overlay(older, rowOf(older, { child_seats: "2" }));
+    assert.deepEqual([counted.metadata.seats, counted.metadata.child_seats], ["2", "2"]);
+    assert.ok(changeLetter(counted, ["a"], "changed.count").text.includes("Child seats: 2"));
+  } finally {
+    delete process.env.PLACE_TICKET_SECRET;
+  }
+});
+
+const SPOT = { at: { lat: 40.7484, lng: -73.9857 } };
+const ESB = { label: "350 5th Avenue, New York, NY, USA", id: "gid-esb", zone: "manhattan", region: "", zip: "10118", ...SPOT };
+const ZIP_TRIPS = [
+  ["Logan", ESB, { label: "Boston Logan International Airport (BOS), East Boston, MA, USA", id: "gid-bos", zone: "airport-other", region: "MA", zip: "02128", at: { lat: 42.3656, lng: -71.0096 } }, [2150, 260, 1790]],
+  ["Springs", ESB, { label: "45 Gerard Drive, Springs, NY, USA", id: "gid-springs", zone: "outside", region: "NY", zip: "11937", at: { lat: 41.02, lng: -72.15 } }, [1050, 150, 0]],
+  ["100 Court Street, Brooklyn", { local: "lga" }, { label: "100 Court Street, Brooklyn, NY, USA", id: "gid-court", zone: "brooklyn", region: "", zip: "11201", at: { lat: 40.6904, lng: -73.9927 } }, [130, 30, 0]],
+];
+const ZIP_DAY = { date: "2026-12-20", time: "10:00" };
+const ON_SITE = readSettings({ PAYMENTS_ENABLED: "true" });
+const ticketOf = (place, now, zip = place.zip) => signTicket(place.id, place.zone, place.label, now, 0, place.region, zip, place.at);
+const endOf = (name, place, now, zip) => (place.local ? { [`${name}_text`]: localById(place.local).label, [`${name}_id`]: place.local } : { [`${name}_text`]: place.label, [`${name}_ticket`]: ticketOf(place, now, zip) });
+const pickOf = (place, now) => (place.local ? { text: localById(place.local).label, id: place.local } : { text: place.label, ticket: ticketOf(place, now) });
+const pointOf = (place) => {
+  const row = place.local ? localById(place.local) : null;
+  if (row) return row.gid ? { placeId: row.gid } : { address: row.addr };
+  return { placeId: place.id };
+};
+const routeOf = (from, to, ride, now) => {
+  const points = [pointOf(from), pointOf(to)];
+  return signRoute([routeRide(routeKey(points[0], points[1], nycToUtc(ZIP_DAY.date, ZIP_DAY.time).toISOString(), []), ...ride), routeRide(freeKey(points), ride[0], ride[1])], now);
+};
+const bookPrice = (from, to, route, now, zip) => withTables(FACTORY, async () => {
+  const input = readInput({ action: "pay", trip_type: "one", passengers: "2", tip: "0", class: "suv", rider: "me", name: "Test Rider", email: "t@example.com", phone: "2125550100", reach: "phone", ...ZIP_DAY, ...endOf("from", from, now), ...endOf("to", to, now, zip) });
+  const trip = await resolveTrip({ ...input, route }, { now });
+  const price = priceTrip(trip, ON_SITE);
+  const metadata = {};
+  for (const [key, value] of sessionParams(trip, price, "12345678", ON_SITE, now, "https://www.nycluxride.com")) {
+    const m = /^metadata\[(.+)\]$/.exec(key);
+    if (m) metadata[m[1]] = value;
+  }
+  return { trip, price, metadata };
+});
+const unzipped = (places) => places.split(", ").filter((part) => !/ zip /.test(part)).join(", ");
+const rowFor = (metadata, extra = {}) => ({
+  id: "00000000-0000-4000-8000-00000000zip1", session: "cs_test_zipped0001", ref: metadata.ref, v: 0, livemode: false, pickup_at: metadata.pickup_at, return_at: null, from_text: metadata.from_text, to_text: metadata.to_text,
+  stop1_text: null, stop2_text: null, flight: null, return_flight: null, service: metadata.service, direction: metadata.direction || null, airport: metadata.airport || null, car_class: "suv", vehicle: null, hours: null,
+  passengers: 2, bags: null, child_seats: null, dogs: null, meet_greet: false, sign_name: null, rider_name: "Test Rider", rider_phone: "+12125550100", rider_email: "t@example.com", passenger_name: null,
+  passenger_phone: null, contact_by: null, notes: null, ends: null, ...extra,
+});
+
+await test("the metadata /book writes keeps each Google pick's ZIP code inside places, with no new key, and the portal's website price equals the /book total at Logan, in Springs and at 100 Court Street, Brooklyn: from that metadata, from a booking paid before with the ZIP codes of its saved addresses, and for a manual booking of the same trip, while a booking paid before with no ZIP code known has none", async () => {
+  Object.assign(process.env, { PLACE_TICKET_SECRET: "ride-edits-site-ticket-secret-0123456789ab", GOOGLE_MOCK: "true" });
+  try {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    for (const [name, from, to, ride] of ZIP_TRIPS) {
+      const route = routeOf(from, to, ride, now);
+      const { price, metadata } = await bookPrice(from, to, route, now);
+      const blind = await bookPrice(from, to, route, now, "");
+      assert.notEqual(blind.price.total, price.total, `${name}: the ZIP code changes the price`);
+      assert.equal(metadata.places, [from.local ? `from ${from.local}` : `from ${from.id}`, `to ${to.id}`, ...(from.local ? [] : [`from zip ${from.zip}`]), `to zip ${to.zip}`].join(", "), name);
+      assert.deepEqual(Object.keys(metadata).filter((key) => /zip/.test(key)), [], name);
+      assert.deepEqual(Object.keys(metadata).sort(), Object.keys(blind.metadata).sort(), name);
+      assert.deepEqual([bookingData(metadata).to_place, bookingData(metadata).to_zip], [to.id, to.zip], name);
+      const web = await websitePrice({ metadata }, { now, route });
+      assert.equal(web && web.cents, price.total, name);
+      const before = { ...metadata, places: unzipped(metadata.places) };
+      assert.equal(await websitePrice({ metadata: before }, { now, route }), null, name);
+      const zips = { to: to.zip, ...(from.local ? {} : { from: from.zip }) };
+      const saved = await websitePrice(overlay({ id: "cs_test_zipped0001", livemode: false, metadata: before, customer_details: {} }, rowFor(before, { zips })), { now, route });
+      assert.equal(saved && saved.cents, price.total, name);
+      const draft = planNew({ trip: "one", fields: { ...ZIP_DAY, from: pickOf(from, now), to: pickOf(to, now), class: "suv", passengers: 2, rider_name: "Test Rider" } }, now);
+      assert.equal(draft.ends.to.zip, to.zip, name);
+      const manual = await websitePrice(manualView({ ...draft.booking, ends: draft.ends, livemode: false, pay_method: "cash" }), { now, route });
+      assert.equal(manual && manual.cents, price.total, name);
+    }
+  } finally {
+    delete process.env.PLACE_TICKET_SECRET;
+    delete process.env.GOOGLE_MOCK;
+  }
+});
+
+await test("Edit ride keeps the ZIP code of a Google pick in the saved end and in its seal, so a ZIP code changed in the database loses the end, an end saved before keeps its saved address ZIP code, and a changed place drops the ZIP code of the place it replaced", () => {
+  process.env.PLACE_TICKET_SECRET = "ride-edits-site-ticket-secret-0123456789ab";
+  try {
+    const at = Date.parse("2026-12-08T12:00:00Z");
+    const session = addSession();
+    const court = "100 Court Street, Brooklyn, NY, USA";
+    const booking = { id: "b10", state: "confirmed", service: "airport", direction: "from-airport", airport: "jfk", pickup_at: session.metadata.pickup_at, booked_at: "2026-12-01T15:00:00+00:00", return_at: null,
+      from_text: "JFK Terminal 4", to_text: "350 5th Ave, New York, NY 10118", car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, legs: [], ends: null, edit_version: 0, zips: { from: "11430", to: "10118" } };
+    const plan = planEdit(booking, { fields: { to: { text: court, ticket: signTicket("gid-court", "brooklyn", court, at, 0, "", "11201") } } }, at);
+    assert.deepEqual([plan.ends.to.zone, plan.ends.to.place, plan.ends.to.zip], ["brooklyn", "gid-court", "11201"]);
+    assert.deepEqual(plan.next.zips, { from: "11430" });
+    assert.equal(planEdit(booking, { fields: { time: "16:30" } }, at).next.zips.to, "10118");
+    const view = overlay(session, rowOf(session, { to_text: court, ends: plan.ends }));
+    assert.equal(view.metadata.places, "from jfk-t4, to gid-court, to zip 11201");
+    assert.equal(bookingData(view.metadata).to_zip, "11201");
+    const moved = overlay(session, rowOf(session, { to_text: court, ends: { to: { ...plan.ends.to, zip: "11937" } } }));
+    assert.equal(moved.metadata.places, "from jfk-t4");
+    const typed = "100 Court Street, Brooklyn, NY 11201, USA";
+    const plain = planEdit(booking, { fields: { to: { text: typed, ticket: signTicket("gid-court", "brooklyn", typed, at) } } }, at);
+    assert.equal(plain.ends.to.zip, undefined);
+    const looked = overlay(session, rowOf(session, { to_text: typed, ends: plain.ends, zips: { to: "11201" } }));
+    assert.equal(looked.metadata.places, "from jfk-t4, to gid-court, to zip 11201");
+    assert.equal(overlay(session, rowOf(session, { to_text: typed, ends: plain.ends })).metadata.places, "from jfk-t4, to gid-court");
+    const none = planEdit(booking, { fields: { to: { text: court, ticket: signTicket("gid-court", "brooklyn", court, at) } } }, at);
+    assert.equal(none.ends.to.zip, "none");
+    assert.equal(overlay(session, rowOf(session, { to_text: court, ends: none.ends })).metadata.places, "from jfk-t4, to gid-court, to zip none");
+    assert.equal(overlay(session, rowOf(session, { to_text: court, ends: none.ends, zips: { to: "11201" } })).metadata.places, "from jfk-t4, to gid-court, to zip none");
+    assert.equal(bookingData(overlay(session, rowOf(session, { to_text: court, ends: none.ends })).metadata).to_zip, "none");
+  } finally {
+    delete process.env.PLACE_TICKET_SECRET;
+  }
+});
+
+await test("a manual booking's WhatsApp confirmation tells the rider a pickup or a return before 5 AM is after midnight on the night before, as the emails do, and after Not collected with nothing paid it has no price or payment line", () => {
+  const b = { id: "m3", ref: "61234569", source: "manual", state: "confirmed", service: "airport", pickup_at: "2026-12-27T06:30:00Z", return_at: "2026-12-30T08:30:00Z", hours: null,
+    from_text: "JFK Terminal 4", to_text: "The Plaza, 768 5th Ave, New York, NY 10019, USA", vehicle_name: "Business SUV", rider_phone: "+447700900123", passenger_phone: null };
+  const owed = { price: { set: true, agreed_cents: 18500, paid_cents: 0, owed_cents: 18500 } };
+  assert.deepEqual(confirmMessage({ ...b, money: owed }).split("\n"), [
+    "NYC LUX RIDE trip 61234569", "Pickup: Sun, Dec 27, 1:30 AM, New York time", "Your pickup is at 1:30 AM, after midnight on the night of Sat, Dec 26.", "From: JFK Terminal 4",
+    "To: The Plaza, 768 5th Ave, New York, NY 10019", "Return: Wed, Dec 30, 3:30 AM, New York time", "Your return pickup is at 3:30 AM, after midnight on the night of Tue, Dec 29.", "Car: Business SUV",
+    "Price: $185.00", "Payment: Not paid yet",
+  ]);
+  const day = confirmMessage({ ...b, pickup_at: "2026-12-27T10:00:00Z", return_at: "2026-12-30T09:59:00Z", money: owed });
+  assert.deepEqual(day.split("\n").filter((line) => /after midnight/.test(line)), ["Your return pickup is at 4:59 AM, after midnight on the night of Tue, Dec 29."]);
+  assert.doesNotMatch(confirmMessage({ ...b, pickup_at: "2026-12-27T10:00:00Z", return_at: null }), /after midnight/);
+  const zero = confirmMessage({ ...b, money: { price: { set: true, agreed_cents: 0, paid_cents: 0, owed_cents: 0 } } });
+  assert.doesNotMatch(zero, /Price:|Payment:/);
+  assert.equal(zero.split("\n").at(-1), "Car: Business SUV");
+  for (const text of [confirmMessage({ ...b, money: owed }), zero]) assert.doesNotMatch(text, /[\u2013\u2014;]/);
 });
 
 smtp.server.close();

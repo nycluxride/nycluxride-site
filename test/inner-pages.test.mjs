@@ -119,9 +119,11 @@ const T1_OWN = {
 };
 const T1_FOR = (file, home) => (home === "teb" ? T1_PRIVATE : home ? T1_AIRPORT : T1_OWN[file] || (AIRPORT_DISTANCE.includes(file) ? T1_DISTANCE_AIRPORT : OUTSIDE.includes(file) ? T1_OUTSIDE : T1_LABELS));
 
+const FIXED_ROWS = { "locations/westchester-airport.html": { "Westchester Airport to Midtown Manhattan rates": "/rates#airport-hpn" } };
 for (const file of locations.filter((f) => AIRPORT_DISTANCE.includes(f) || OUTSIDE.includes(f))) {
   const { document } = pages.get(file);
-  check(`${file}: one trips list, each row to the distance rates with no figures, and no flat airport row`, () => {
+  const fixed = FIXED_ROWS[file] || {};
+  check(`${file}: one trips list, each row to the distance rates with no figures${Object.keys(fixed).length ? ", apart from the trip to Manhattan at the Westchester price" : ""}, and no other flat airport row`, () => {
     const h = [...document.querySelectorAll("main h2")].find((n) => /^(Trips from|To the airports from)/.test(n.textContent.trim()));
     assert.ok(h, "no trips heading");
     let n = h.nextElementSibling;
@@ -132,9 +134,10 @@ for (const file of locations.filter((f) => AIRPORT_DISTANCE.includes(f) || OUTSI
     for (const r of rows) {
       assert.doesNotMatch(r.textContent, /\$\s*\d/);
       assert.equal(norm(r.querySelector(".ledger__name .sr-only")?.textContent || ""), "rates", `${norm(r.textContent)}: no sr-only rates`);
-      assert.equal(r.getAttribute("href"), "/rates#distance", norm(r.textContent));
+      assert.equal(r.getAttribute("href"), fixed[norm(r.querySelector(".ledger__name").textContent)] || "/rates#distance", norm(r.textContent));
     }
-    assert.equal(document.querySelectorAll('main a[href^="/rates#"]:not([href="/rates#distance"]):not([href="/rates#add-ons"])').length, 0, "a flat rate link on a distance priced page");
+    assert.deepEqual(rows.filter((r) => r.getAttribute("href") !== "/rates#distance").map((r) => norm(r.querySelector(".ledger__name").textContent)), Object.keys(fixed));
+    assert.equal(document.querySelectorAll(`main a[href^="/rates#"]:not([href="/rates#distance"]):not([href="/rates#add-ons"])${Object.values(fixed).map((href) => `:not([href="${href}"])`).join("")}`).length, 0, "a flat rate link on a distance priced page");
   });
 }
 

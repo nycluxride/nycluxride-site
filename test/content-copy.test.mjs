@@ -56,7 +56,7 @@ const BANNED = [
 ];
 
 const A = {
-  A1: "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included.",
+  A1: "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too.",
   A2: "With us, a tip is optional, 100% to your chauffeur.",
   A3: "After an airport transfer, only true extras are charged to the card saved at booking: waiting beyond the free window, extra stops and parking, each with an itemized receipt.",
   A4: "Hourly bookings are charged the hourly fare with the service fee at booking. Tolls and parking are charged after the ride to the card saved at booking, each with an itemized receipt.",
@@ -376,6 +376,42 @@ check("faq.html: the airport rates answer names every airport and every class, v
   assert.equal(faqAnswer(p, question), want);
 });
 
+const WESTCHESTER = [
+  ["index.html", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book."],
+  ["services.html", "Our chauffeur and black car services in New York City include fixed price rides to JFK, LaGuardia, Newark, Teterboro and Westchester, and cars by the hour.", "include fixed price rides to JFK, LaGuardia, Newark and Teterboro,"],
+  ["services.html", "JFK, LaGuardia, Newark, Teterboro and Westchester", "JFK, LaGuardia, Newark and Teterboro"],
+  ["fleet.html", "Book it by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.", "airport ride to JFK, LaGuardia, Newark Liberty or Teterboro."],
+  ["fleet.html", "Book them by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark, Teterboro or Westchester.", "airport ride to JFK, LaGuardia, Newark or Teterboro."],
+  ["corporate-car-service-nyc.html", "by the hour for meeting days or one way to JFK, LaGuardia, Newark, Teterboro and Westchester at a fixed price.", "one way to JFK, LaGuardia, Newark and Teterboro at a fixed price."],
+  ["corporate-car-service-nyc.html", "Fixed prices to JFK, LaGuardia, Newark, Teterboro and Westchester", "Fixed prices to JFK, LaGuardia, Newark and Teterboro"],
+  ["corporate-car-service-nyc.html", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book."],
+  ["chauffeur-service-nyc.html", "We also offer corporate accounts and fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices to JFK, LaGuardia, Newark and Teterboro."],
+  ["wedding-car-service-nyc.html", "Guests flying in for the weekend can book their own ride from JFK, LaGuardia, Newark, Teterboro or Westchester at a fixed airport price.", "from JFK, LaGuardia, Newark or Teterboro at a fixed airport price."],
+  ["car-service-with-car-seat-nyc.html", "A ride between New York City and any of these four airports has a fixed price for your class, shown before you book. Cars between New York City and Westchester Airport have a fixed price too.", "any of the four airports"],
+  ["locations.html", "Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty, Teterboro and Westchester.", "from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro."],
+  ["locations.html", "Outside the city, we drive to and from four more airports with airline flights, from MacArthur on Long Island and Stewart in the Hudson Valley to Philadelphia and Bradley in Connecticut. For these airports, you see the price when you book.", "five more airports"],
+  ["locations/manhattan.html", "Chauffeur and black car service from Inwood to Battery Park City, with fixed airport prices and hourly service by vehicle class.", "all four airports"],
+  ["blog/car-seats-nyc-car-service-parents-november-19.html", "the seats are added to it when you book. Cars between New York City and Westchester Airport have a fixed price too.", "the seats are added to it when you book. For terminal details"],
+  ["blog/corporate-black-car-nyc-april-3.html", "Airport rides to JFK, LaGuardia, Newark or Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book.", "Airport rides to JFK, LaGuardia, Newark or Teterboro show"],
+  ["blog/manhattan-hourly-chauffeur-service-april-10.html", "A single airport ride has a fixed price to JFK, LaGuardia, Newark, Teterboro or Westchester.", "fixed price to JFK, LaGuardia, Newark or Teterboro."],
+  ["blog/nyc-limo-service-comparison-guide-april-29.html", "Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book, and hourly bookings use the published rate for the class.", "Airport rides to JFK, LaGuardia, Newark and Teterboro show"],
+  ["blog/wedding-event-limo-nyc-march-27.html", "Guests flying in the day before can use our fixed airport prices from JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices from JFK, LaGuardia, Newark and Teterboro."],
+];
+check("the pages that give the fixed airport prices name Westchester too, for cars where a sentence speaks of each class, and none keeps its four airport wording", () => {
+  const missing = [];
+  const kept = [];
+  for (const [file, now, was] of WESTCHESTER) {
+    const p = pages.get(file);
+    if (!p.blocks.some((b) => b.includes(now))) missing.push(`${file}: ${now}`);
+    if (p.blocks.some((b) => b.includes(was)) || p.copy.some(([, v]) => squash(v).includes(was))) kept.push(`${file}: ${was}`);
+  }
+  assert.deepEqual([missing, kept], [[], []]);
+  const manhattan = pages.get("locations/manhattan.html");
+  const said = [...manhattan.document.querySelectorAll('meta[name="description"], meta[property="og:description"]')].map((m) => m.getAttribute("content"));
+  const service = manhattan.graph.find((n) => n["@type"] === "Service" || n.serviceType);
+  assert.deepEqual([...said, service && service.description], Array(3).fill(WESTCHESTER.find(([file]) => file === "locations/manhattan.html")[1]));
+});
+
 check("terms-of-service.html: the #payments section is exact and dated, with tolls at booking only on airport transfers to or from a New York City address and airport transfers to or from an address outside New York City priced by distance and time at no less than the airport fare", () => {
   const p = pages.get("terms-of-service.html");
   const h = p.document.getElementById("payments");
@@ -669,9 +705,10 @@ check("the Newark, Teterboro, Staten Island, Midtown, private jet, services, loc
     ["locations/staten-island.html", "Yes, from almost the whole island. Newark Liberty is over the Goethals Bridge and down the Turnpike. JFK means crossing the Verrazzano-Narrows Bridge and most of Brooklyn. Each airport shows its fixed total before you book. Choose the airport that suits your flight. LaGuardia uses the same Verrazzano crossing as JFK.", true],
     ["locations/midtown-manhattan.html", "Each class shows its fixed total for Teterboro before you book. It is about 12 miles away through the Lincoln Tunnel.", true],
     ["locations/staten-island.html", "Airport prices stay the same in any traffic. Every airport ride shows its fixed total before you book. Tolls are in the price on one-way trips. On hourly trips, they are charged after the ride.", false],
-    ["private-jet-car-service-nyc.html", "A ride between any Teterboro FBO and an address in the five boroughs has a fixed total for the class you choose, shown before you book. See the Teterboro rates. For Westchester, Morristown, Republic, MacArthur and Stewart, you see the price when you book.", false],
-    ["services.html", "Teterboro has a fixed price from the city, shown before you book. For the other airfields, you see the price when you book. Our private jet car service page lists the FBOs at each one.", false],
-    ["locations.html", "JFK is in Jamaica, Queens. LaGuardia is in East Elmhurst, the closest commercial airport to Manhattan. Newark Liberty and Teterboro are in New Jersey. Each one has a fixed price from the city, shown before you book.", false],
+    ["private-jet-car-service-nyc.html", "A ride between any Teterboro FBO and an address in the five boroughs has a fixed total for the class you choose, shown before you book. See the Teterboro rates. A car between a Westchester FBO and an address in the five boroughs has a fixed total too. For a Sprinter at Westchester and for Morristown, Republic, MacArthur and Stewart, you see the price when you book.", false],
+    ["private-jet-car-service-nyc.html", "Yes, and to Westchester, MacArthur and Stewart as well. A car between a Westchester FBO and the five boroughs has a fixed total. For a Sprinter there and for the other airports, you see the price when you book.", true],
+    ["services.html", "Teterboro has a fixed price from the city, shown before you book. Cars between Westchester Airport and New York City have a fixed price too. For a Sprinter there and for the other airfields, you see the price when you book. Our private jet car service page lists the FBOs at each one.", false],
+    ["locations.html", "JFK is in Jamaica, Queens. LaGuardia is in East Elmhurst, the closest commercial airport to Manhattan. Newark Liberty and Teterboro are in New Jersey, and Westchester is in White Plains. Each one has a fixed price from the city, shown before you book. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
     ["black-car-service-brooklyn.html", "Newark and Teterboro mean crossing Manhattan or Staten Island first. Newark costs a little more in most cars and SUVs.", false],
     ["blog/teterboro-airport-fbos-manhattan-november-19.html", "The price doesn't change with traffic. Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included. See the Teterboro rates.", false],
   ];

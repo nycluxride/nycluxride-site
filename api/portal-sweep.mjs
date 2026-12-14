@@ -9,6 +9,7 @@ import { SNAPSHOT } from "./_prices-snapshot.mjs";
 import { deployPages } from "./_deploy.mjs";
 import { isDifference, differencePaid, priceSweep, pricesOn } from "./_price-steps.mjs";
 import { overlay } from "./_edits.mjs";
+import { manualView } from "./_manual.mjs";
 import { moveChanges } from "./_mail.mjs";
 import { calendarSettings, moveEvents } from "./_calendar.mjs";
 import { addressesFor } from "./_addresses.mjs";
@@ -56,6 +57,14 @@ export async function syncEdits(settings, oidc = "") {
   for (const item of due.body) {
     const rows = await rpc(settings, "ride_overlay", { p_ids: `{${item.id}}` });
     const row = rows.ok && Array.isArray(rows.body) ? rows.body[0] : null;
+    if (row && item.manual) {
+      const moved = calendar.off ? "done" : calendar.bad ? "failed" : await moveEvents(calendar, moveChanges(manualView({ ...row, pay_method: item.pay }), row.v), oidc, item.ref);
+      if (!["done", "permanent"].includes(moved)) continue;
+      const done = await rpc(settings, "edit_synced", { p_booking: item.id, p_version: row.v });
+      if (item.calendar_due) await rpc(settings, "calendar_done", { p_booking: item.id });
+      if (done.ok) synced += 1;
+      continue;
+    }
     if (!row || !key) continue;
     const read = await retrieveSession(item.session, key, 5000);
     if (!read.ok || !read.body) continue;

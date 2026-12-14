@@ -108,6 +108,7 @@ const BAG_PART = new RegExp(`^([1-9]\\d*) (${BAG_SIZES.join("|")}) bags?$`);
 const SEAT_PART = new RegExp(`^([1-9]\\d*) (${CHILD_SEATS.join("|")})$`);
 const ZONE_PART = /^(from|stop1|stop2|to) ([a-z0-9-]+)$/;
 const PLACE_PART = /^(from|to) (\S+)$/;
+const ZIP_PART = /^(from|to) zip (\d{5}|none)$/;
 const PICK_IP = 15;
 const PICK_INSTANCE = 100;
 const ROUTE_IP = 30;
@@ -729,12 +730,18 @@ const wholeParts = (parts, max) => parts.reduce((text, part) => {
   return next.length <= max ? next : text;
 }, "");
 export const endMeta = (ends, names, key, max = Infinity) => wholeParts(names.filter((name) => ends && ends[name] && ends[name][key]).map((name) => `${name} ${ends[name][key]}`), max);
+export function placeMeta(ends, max = Infinity) {
+  const places = endMeta(ends, ["from", "to"], "place", max);
+  const zips = metaParts(places, PLACE_PART).map(([, name]) => [name, /^\d{5}$/.test(ends[name].zip || "") ? ends[name].zip : localById(ends[name].place) || typedZip(ends[name].text || "") ? "" : "none"]).filter(([, zip]) => zip).map(([name, zip]) => `${name} zip ${zip}`);
+  return wholeParts([places, ...zips].filter(Boolean), max);
+}
 
 export function bookingData(metadata) {
   const data = metadata && typeof metadata === "object" ? metadata : {};
   const unpacked = {};
   for (const [, name, zone] of metaParts(data.zones, ZONE_PART)) unpacked[`${name}_zone`] = zone;
   for (const [, name, place] of metaParts(data.places, PLACE_PART)) unpacked[`${name}_place`] = place;
+  for (const [, name, zip] of metaParts(data.places, ZIP_PART)) unpacked[`${name}_zip`] = zip;
   const seats = metaParts(data.seats, SEAT_PART);
   for (const [, count, kind] of seats) unpacked[`${kind}_seats`] = count;
   if (seats.length) unpacked.child_seats = String(seats.reduce((sum, [, count]) => sum + Number(count), 0));
@@ -911,6 +918,7 @@ const townIn = (end, cap) =>
   (cap.zips.includes(endZip(end)) || cap.towns.some((town) => townNamed(end.text, town, cap)));
 const capFits = (cap, a, b) => Boolean(a) && Boolean(b) && cap.from.includes(a.zone) && townIn(b, cap);
 const endZip = (end) => end.zip || typedZip(end.text || "") || (localById(end.place || "") ? typedZip(localById(end.place).sub) : "");
+export const ZIP_ZONES = [...new Set(["outside", "airport-other", ...Object.values(TRUE_NORTH_AREAS).filter((area) => area.zones && area.zips).flatMap((area) => area.zones)])];
 const stateIn = (end, area, zip = endZip(end)) => endState(end) === area.state || (["", "US"].includes(endState(end)) && area.zips.includes(zip));
 const northIn = (end, area, zip = endZip(end)) => stateIn(end, area, zip) && (area.zips.includes(zip) ? ["outside", "airport-other"].includes(end.zone) : end.zone === "outside" && area.towns.some((town) => townNamed(end.text, town, area)));
 const areaIn = (end, area) => Boolean(end) && (area.zones ? area.zones.includes(end.zone) && (!area.zips || area.zips.includes(endZip(end))) && (!area.state || stateIn(end, area)) : northIn(end, area));

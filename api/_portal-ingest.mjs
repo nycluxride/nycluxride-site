@@ -1,4 +1,5 @@
-import { bookingData, dogParts, vehicleName, nycToUtc, validDate, REF, DISCOUNT } from "./_trip.mjs";
+import { bookingData, dogParts, vehicleName, nycToUtc, validDate, seatMeta, REF, DISCOUNT } from "./_trip.mjs";
+import { CHILD_SEATS } from "./_rates.mjs";
 import { emailHash, phoneHash } from "./_codes.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
 import { isDifference, differenceExpired, closeLink } from "./_price-steps.mjs";
@@ -86,7 +87,7 @@ export function bookingRecord(session, refundedCents = 0, changeCents = null) {
     return_flight: text(data.return_flight, 40),
     passengers: Math.min(count(data.passengers) || 1, MAX_PASSENGERS),
     bags: text(bags),
-    child_seats: text(raw.seats),
+    child_seats: text(raw.seats) || text(seatMeta({ seats: Object.fromEntries(CHILD_SEATS.map((kind) => [kind, data[`${kind}_seats`]])) })) || (count(data.child_seats) ? String(count(data.child_seats)) : null),
     dogs: text(dogs.map((dog) => `${dog.count} ${dog.size}`).join(", ")),
     meet_greet: data.meet === "1",
     sign_name: text(data.sign_name, 80),

@@ -1,11 +1,12 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS } from "./_rates.mjs";
-import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES } from "./_trip.mjs";
+import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES, ZIP_ZONES } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
-import { classifyText, localById, norm, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
+import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
 import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
 import { withTables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
+import { readPhone } from "./_phone.mjs";
 
 export const editsOn = (env = process.env) => String(env.RIDE_EDITS || "").trim() === "on";
 
@@ -26,6 +27,7 @@ const AHEAD_DAYS = 400;
 const BEFORE_BOOKED_DAYS = 2;
 const SOON_MS = 2 * HOUR_MS;
 const MOVE_MS = 3 * HOUR_MS;
+export const MANUAL_BACK_MS = 2 * HOUR_MS;
 const LINK_DAYS = 6;
 const PLACE_MIN = 3;
 const PLACE_MAX = 200;
@@ -41,6 +43,9 @@ const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
 const LEG_ONE = ["pickup_at", "stop1_text", "stop2_text", "flight", "sign_name", "meet_greet"];
 const LEG_TWO = ["return_at", "return_flight"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
+const OLDER = ["from_zone", "stop1_zone", "stop2_zone", "to_zone", "from_place", "to_place", "infant_seats", "toddler_seats", "booster_seats", "child_seats"];
+const ZIP = /^\d{5}$/;
+const zipOk = (zip) => ZIP.test(String(zip || "")) || zip === "none";
 export const PRICE_KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "hours", "car_class", "vehicle", "meet_greet", "child_seats", "dogs"];
 export const RIDER_KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "flight", "return_flight", "hours", "car_class", "vehicle", "vehicle_name", "passengers", "bags",
   "child_seats", "dogs", "meet_greet", "sign_name", "passenger_name", "passenger_phone"];
@@ -74,13 +79,13 @@ export const wallOf = (iso) => {
   return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
 };
 const iso = (date, time) => nycToUtc(date, time).toISOString();
-const sealOf = (end, place, zone, text) => {
+const sealOf = (end, place, zone, text, zip = "") => {
   const key = ticketKey();
-  return key ? createHmac("sha256", key).update(JSON.stringify(["nlr ride end v1", end, place, zone, text])).digest("base64url") : "";
+  return key ? createHmac("sha256", key).update(JSON.stringify(["nlr ride end v1", end, place, zone, text, ...(zip ? [zip] : [])])).digest("base64url") : "";
 };
 const sealed = (end, value, text) => {
   if (!value || typeof value !== "object" || typeof value.seal !== "string") return false;
-  const want = sealOf(end, value.place, value.zone, text);
+  const want = sealOf(end, value.place, value.zone, text, value.zip);
   return Boolean(want) && want.length === value.seal.length && timingSafeEqual(Buffer.from(want), Buffer.from(value.seal));
 };
 const same = (a, b) => (a ?? null) === (b ?? null) || (a && b && typeof a === "string" && typeof b === "string" && Date.parse(a) === Date.parse(b) && /T/.test(a) && /T/.test(b));
@@ -111,12 +116,12 @@ function countsInput(value, sizes, most) {
   return out;
 }
 
-function phoneOf(value) {
+function phoneOf(value, field) {
   const raw = clean(value, 40);
   if (!raw) return null;
-  const digits = raw.replace(/\D/g, "");
-  const e164 = raw.startsWith("+") ? `+${digits}` : raw.startsWith("00") ? `+${digits.slice(2)}` : digits.length === 10 ? `+1${digits}` : `+${digits}`;
-  if (!/^\+[1-9]\d{7,14}$/.test(e164)) throw bad("edit-invalid");
+  const read = readPhone(raw, "US");
+  const e164 = read.ok ? `+${read.text.replace(/\D/g, "")}` : "";
+  if (!/^\+[1-9]\d{7,14}$/.test(e164)) throw bad("phone-bad", { field });
   return e164;
 }
 
@@ -149,7 +154,7 @@ export function placeOf(value, current, now = Date.now(), zone = "") {
   if (typeof value.ticket === "string" && value.ticket) {
     const ticket = verifyTicket(value.ticket, text, now);
     if (!ticket || ticket.expired) throw bad("place-pick");
-    return { text, end: { zone: ticket.zone, place: ticket.id, ...(ticket.region && { region: ticket.region }) } };
+    return { text, end: { zone: ticket.zone, place: ticket.id, ...(ticket.region && { region: ticket.region }), ...(ticket.zip ? { zip: ticket.zip } : !typedZip(text) && { zip: "none" }) } };
   }
   const known = typeof value.id === "string" ? localById(value.id) : null;
   if (known && norm(known.label) === norm(text)) return { text, end: { zone: known.zone, place: known.id } };
@@ -205,13 +210,14 @@ export function planEdit(b, input, now = Date.now()) {
     if (found.kept) {
       kept.push(`${end}_text`);
       const saved = b.ends && b.ends[end];
-      if (saved && sealed(end, saved, b[`${end}_text`])) ends[end] = { ...saved, seal: sealOf(end, saved.place, saved.zone, found.text) };
+      if (saved && sealed(end, saved, b[`${end}_text`])) ends[end] = { ...saved, seal: sealOf(end, saved.place, saved.zone, found.text, saved.zip) };
       continue;
     }
     placed[end] = true;
-    if (found.end) ends[end] = { ...found.end, seal: sealOf(end, found.end.place, found.end.zone, found.text) };
+    if (found.end) ends[end] = { ...found.end, seal: sealOf(end, found.end.place, found.end.zone, found.text, found.end.zip) };
     else if (!found.text) ends[end] = null;
   }
+  next.zips = Object.fromEntries(Object.entries(b.zips && typeof b.zips === "object" ? b.zips : {}).filter(([end, zip]) => ENDS.includes(end) && zipOk(zip) && same(b[`${end}_text`], next[`${end}_text`])));
   if (has(f, "flight")) next.flight = flightOf(f.flight);
   if (has(f, "return_flight")) next.return_flight = flightOf(f.return_flight);
   if (has(f, "hours")) {
@@ -252,7 +258,7 @@ export function planEdit(b, input, now = Date.now()) {
     if (!value && name === "rider_name") throw bad("edit-invalid");
     next[name] = value || (name === "rider_name" ? "" : null);
   }
-  for (const name of ["rider_phone", "passenger_phone"]) if (has(f, name)) next[name] = phoneOf(f[name]);
+  for (const name of ["rider_phone", "passenger_phone"]) if (has(f, name)) next[name] = phoneOf(f[name], name);
   if (has(f, "rider_email")) {
     const value = clean(f.rider_email, 254).toLowerCase();
     if (value && !emailOk(value)) throw bad("edit-invalid");
@@ -263,7 +269,10 @@ export function planEdit(b, input, now = Date.now()) {
     next.contact_by = f.contact_by || null;
   }
   const pickup = Date.parse(next.pickup_at);
-  if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - BEFORE_BOOKED_DAYS * DAY_MS) throw bad("bad-date");
+  if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - (b.source === "manual" ? MANUAL_BACK_MS : BEFORE_BOOKED_DAYS * DAY_MS)) throw bad("bad-date");
+  const finished = (n) => ((b.legs || []).find((item) => item.leg === n) || {}).status === "completed";
+  if (b.source === "manual" && !same(b.pickup_at, next.pickup_at) && pickup < now - MANUAL_BACK_MS && !finished(1)) throw bad("manual-past", { field: "time" });
+  if (b.source === "manual" && next.return_at && !same(b.return_at, next.return_at) && Date.parse(next.return_at) < now - MANUAL_BACK_MS && !finished(2)) throw bad("manual-past", { field: "return_time" });
   if (next.return_at && Date.parse(next.return_at) <= pickup) throw bad("return-before");
   if (next.return_at && Date.parse(next.return_at) > now + AHEAD_DAYS * DAY_MS) throw bad("bad-date");
   const flatCar = (row) => Boolean(has(AIRPORT_TOTALS[rateKey(row.car_class, row.vehicle)], row.airport));
@@ -371,14 +380,14 @@ export function driverLines(b, plan, busy = {}, now = Date.now()) {
   return out;
 }
 
-export function rideWarnings(b, plan, now = Date.now()) {
+export function rideWarnings(b, plan, now = Date.now(), { times = true } = {}) {
   const n = plan.next;
   const out = [];
   const live = (leg) => {
     const found = (b.legs || []).find((item) => item.leg === leg);
     return !found || found.status !== "completed";
   };
-  for (const [key, leg, word] of [["pickup_at", 1, "pickup"], ["return_at", 2, "return"]]) {
+  for (const [key, leg, word] of times ? [["pickup_at", 1, "pickup"], ["return_at", 2, "return"]] : []) {
     if (!plan.changed.includes(key) || !n[key]) continue;
     const at = Date.parse(n[key]);
     if (!live(leg)) {
@@ -423,6 +432,22 @@ const mergeParts = (text, saved, key, pattern) => {
   return ENDS.filter((end) => parts.has(end)).map((end) => `${end} ${parts.get(end)}`).join(", ");
 };
 
+const partsOf = (data, key) => ENDS.filter((end) => data[`${end}_${key}`]).map((end) => `${end} ${data[`${end}_${key}`]}`).join(", ");
+
+function placeParts(data, ends, zips) {
+  const places = [];
+  const coded = [];
+  for (const end of ["from", "to"]) {
+    const saved = has(ends, end) ? ends[end] : undefined;
+    const place = saved === undefined ? data[`${end}_place`] : saved && saved.place;
+    if (!place) continue;
+    places.push(`${end} ${place}`);
+    const zip = [saved === undefined ? data[`${end}_zip`] : saved.zip, zips && zips[end]].find(zipOk);
+    if (zip) coded.push(`${end} zip ${zip}`);
+  }
+  return [...places, ...coded].join(", ");
+}
+
 function trustedEnds(base, row) {
   const saved = row.ends && typeof row.ends === "object" ? row.ends : {};
   const out = {};
@@ -442,7 +467,7 @@ export function overlay(session, row) {
   const dogs = countsOf(row.dogs, DOG_SIZES) || {};
   const other = Boolean(row.passenger_name) && row.passenger_name !== row.rider_name;
   const view = {
-    ...base,
+    ...Object.fromEntries(Object.entries(base).filter(([key]) => !OLDER.includes(key))),
     service: row.service || base.service || "",
     direction: row.direction || "",
     airport: row.airport || "",
@@ -453,8 +478,8 @@ export function overlay(session, row) {
     to_text: row.to_text || "",
     stop1_text: row.stop1_text || "",
     stop2_text: row.stop2_text || "",
-    zones: mergeParts(base.zones, ends, "zone", /^(from|stop1|stop2|to) ([a-z0-9-]+)$/),
-    places: mergeParts(base.places, Object.fromEntries(Object.entries(ends).filter(([end]) => end === "from" || end === "to")), "place", /^(from|to) (\S+)$/),
+    zones: mergeParts(partsOf(data, "zone"), ends, "zone", /^(from|stop1|stop2|to) ([a-z0-9-]+)$/),
+    places: placeParts(data, ends, row.zips),
     date: metaWall(row.pickup_at, "date"),
     time: metaWall(row.pickup_at, "time"),
     pickup_at: row.pickup_at ? new Date(row.pickup_at).toISOString() : "",
@@ -467,6 +492,7 @@ export function overlay(session, row) {
     meet: row.meet_greet ? "1" : "0",
     sign_name: row.sign_name || "",
     seats: row.child_seats || "",
+    ...(row.child_seats && !bookingData({ seats: row.child_seats }).child_seats && { child_seats: row.child_seats }),
     dogs: DOG_SIZES.filter((k) => dogs[k] > 0).map((k) => `${dogs[k]} ${k} ${dogs[k] * (perDog[k] || 0)}`).join(", "),
     rider: other ? "other" : base.rider === "other" ? "me" : base.rider || "",
     name: row.rider_name || "",
@@ -501,7 +527,7 @@ function endFields(view, end, now) {
   const zone = data[`${end}_zone`] || "";
   if (place && localById(place)) return { [`${end}_text`]: text, [`${end}_id`]: place };
   if (place && zone) {
-    const ticket = signTicket(place, zone, text, now);
+    const ticket = signTicket(place, zone, text, now, 0, "", data[`${end}_zip`] || "");
     if (ticket) return { [`${end}_text`]: text, [`${end}_ticket`]: ticket };
   }
   return { [`${end}_text`]: text };
@@ -537,11 +563,17 @@ export function tripFields(view, now = Date.now(), route = "") {
   return fields;
 }
 
+const zipLost = (data) => data.service !== "hourly" && ["from", "to"].some((end) => {
+  const place = data[`${end}_place`] || "";
+  return Boolean(data[`${end}_text`]) && Boolean(place) && !localById(place) && ZIP_ZONES.includes(data[`${end}_zone`]) && !data[`${end}_zip`] && !typedZip(data[`${end}_text`]);
+});
+
 export async function websitePrice(view, { now = Date.now(), route = "", context = {} } = {}) {
   try {
+    const data = bookingData(view.metadata);
+    if (zipLost(data)) return null;
     const fields = tripFields(view, now, route);
     const input = readInput(fields);
-    const data = bookingData(view.metadata);
     const book = await loadBook();
     return await withTables(book, async () => {
       const trip = await resolveTrip(input, { env: process.env, now, ...context });

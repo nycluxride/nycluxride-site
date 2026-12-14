@@ -79,12 +79,12 @@ export async function jsonRequest(request, limit) {
   return fail(400, "bad");
 }
 
-function spend(calls, key, limit) {
+function spend(calls, key, limit, take = true) {
   const now = Date.now();
   const recent = (calls.get(key) || []).filter((time) => time > now - WINDOW_MS);
   calls.delete(key);
   const ok = recent.length < limit;
-  if (ok) recent.push(now);
+  if (ok && take) recent.push(now);
   calls.set(key, recent);
   if (calls.size > MAX_KEYS) calls.delete(calls.keys().next().value);
   return ok;
@@ -100,14 +100,27 @@ export function clientKey(request) {
   return `${[...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b].slice(0, 4).map((group) => parseInt(group || "0", 16).toString(16)).join(":")}::/64`;
 }
 
-export function clientBudget(request, kind, limit) {
+export function clientBudget(request, kind, limit, take = true) {
   const ip = clientKey(request);
   if (!ip) return true;
-  const ok = spend(clientCalls, `${kind} ${ip}`, limit);
+  const ok = spend(clientCalls, `${kind} ${ip}`, limit, take);
   if (!ok) console.error("client-budget");
   return ok;
 }
 
-export function instanceBudget(kind, limit) {
-  return spend(instanceCalls, kind, limit);
+export function instanceBudget(kind, limit, take = true) {
+  return spend(instanceCalls, kind, limit, take);
 }
+
+function giveBack(calls, key, taken) {
+  const recent = calls.get(key) || [];
+  const at = recent.findLastIndex((time) => time <= taken);
+  if (at >= 0) recent.splice(at, 1);
+}
+
+export function clientBudgetBack(request, kind, taken) {
+  const ip = clientKey(request);
+  if (ip) giveBack(clientCalls, `${kind} ${ip}`, taken);
+}
+
+export const instanceBudgetBack = (kind, taken) => giveBack(instanceCalls, kind, taken);

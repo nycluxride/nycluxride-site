@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { production } from "./_http.mjs";
+import { production, clientBudget, instanceBudget, clientBudgetBack, instanceBudgetBack } from "./_http.mjs";
 import { DRIVER_GUEST } from "./_driver-host.mjs";
 
 const PROJECT_URL = /^https:\/\/[a-z0-9]{20}\.supabase\.co$/;
@@ -13,6 +13,8 @@ const KEYS_MS = 600000;
 const KEYS_RETRY_MS = 60000;
 const SKEW_S = 30;
 const MAX_TOKEN = 8192;
+const REFUSED_PER_MINUTE = 5;
+const REFUSED_PER_INSTANCE = 20;
 const ALGS = {
   ES256: { kty: "EC", import: { name: "ECDSA", namedCurve: "P-256" }, verify: { name: "ECDSA", hash: "SHA-256" } },
   RS256: { kty: "RSA", import: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, verify: { name: "RSASSA-PKCS1-v1_5" } },
@@ -90,17 +92,18 @@ export function rpc(settings, fn, args, bearer, ms) {
 }
 
 const keyCache = new Map();
-const keyFetched = new Map();
 
-async function signingKeys(settings, fresh) {
+async function signingKeys(settings, fresh, seen) {
   const cached = keyCache.get(settings.url);
   const now = Date.now();
   if (cached && !fresh && now - cached.at < KEYS_MS) return cached.keys;
   if (cached && fresh && now - cached.at < KEYS_RETRY_MS) return cached.keys;
   const result = await send(`${settings.url}/auth/v1/.well-known/jwks.json`, { method: "GET", headers: { Accept: "application/json", apikey: settings.publishable } });
   const list = result.ok && result.body && Array.isArray(result.body.keys) ? result.body.keys : null;
-  keyFetched.set(settings.url, Boolean(list));
-  if (!list) return cached ? cached.keys : [];
+  if (!list) {
+    seen.unread = true;
+    return cached ? cached.keys : [];
+  }
   const keys = list.filter((key) => key && typeof key.kid === "string" && ALGS[key.alg] && ALGS[key.alg].kty === key.kty && (key.use === undefined || key.use === "sig") && (key.key_ops === undefined || (Array.isArray(key.key_ops) && key.key_ops.includes("verify"))));
   keyCache.set(settings.url, { at: now, keys });
   return keys;
@@ -110,15 +113,15 @@ const decode = (part) => Buffer.from(part, "base64url");
 const json64 = (part) => parse(decode(part).toString("utf8"));
 const notYet = (value, seconds) => value !== undefined && !(Number.isFinite(value) && value <= seconds + SKEW_S);
 
-export async function verifyAccess(token, settings, now = Date.now(), { lapsed = false } = {}) {
+export async function verifyAccess(token, settings, now = Date.now(), { lapsed = false, seen = {} } = {}) {
   if (typeof token !== "string" || token.length > MAX_TOKEN) return null;
   const parts = token.split(".");
   if (parts.length !== 3 || !parts.every((part) => B64URL.test(part))) return null;
   const header = json64(parts[0]);
   const claims = json64(parts[1]);
   if (!header || !claims || (header.typ !== undefined && header.typ !== "JWT") || header.crit !== undefined || !ALGS[header.alg] || typeof header.kid !== "string") return null;
-  let jwk = (await signingKeys(settings, false)).find((key) => key.kid === header.kid);
-  if (!jwk) jwk = (await signingKeys(settings, true)).find((key) => key.kid === header.kid);
+  let jwk = (await signingKeys(settings, false, seen)).find((key) => key.kid === header.kid);
+  if (!jwk) jwk = (await signingKeys(settings, true, seen)).find((key) => key.kid === header.kid);
   if (!jwk || jwk.alg !== header.alg) return null;
   const alg = ALGS[header.alg];
   try {
@@ -190,19 +193,29 @@ export function sessionShape(body) {
 
 export async function resolveSession(request, settings, guest) {
   const { access, refresh } = readCookies(request, guest);
-  if (access) {
-    const claims = await verifyAccess(access, settings);
-    if (claims) return { claims, token: access, refresh: refresh || "", cookies: [] };
+  const seen = {};
+  const held = access ? await verifyAccess(access, settings, Date.now(), { lapsed: true, seen }) : null;
+  if (held && held.exp > Date.now() / 1000) return { claims: held, token: access, refresh: refresh || "", cookies: [] };
+  if (!access || !refresh || !/^[A-Za-z0-9_-]{8,512}$/.test(refresh)) return null;
+  const left = guest ? DRIVER_HOURS * 3600 : STAFF_DAYS * 86400;
+  if (held ? !(guest ? held.sub === guest && roleOf(held) === "driver" : STAFF.includes(roleOf(held))) || held.exp <= Date.now() / 1000 - left : !seen.unread || keyCache.has(settings.url)) return null;
+  const server = guest ? "portal-refresh-driver" : "portal-refresh-staff";
+  if (!clientBudget(request, "portal-refresh", REFUSED_PER_MINUTE)) return { transient: true, cookies: [] };
+  if (!instanceBudget(server, REFUSED_PER_INSTANCE)) {
+    clientBudgetBack(request, "portal-refresh", Date.now());
+    return { transient: true, cookies: [] };
   }
-  if (!refresh || !/^[A-Za-z0-9_-]{8,512}$/.test(refresh)) return null;
+  const taken = Date.now();
   const result = await authCall(settings, "token?grant_type=refresh_token", { refresh_token: refresh });
   if (result.status === 0 || result.status === 429 || result.status >= 500) return { transient: true, cookies: [] };
   const session = result.ok ? sessionShape(result.body) : null;
   if (!session) return null;
-  const left = guest ? DRIVER_HOURS * 3600 : STAFF_DAYS * 86400;
+  clientBudgetBack(request, "portal-refresh", taken);
+  instanceBudgetBack(server, taken);
   const cookies = sessionCookies(session, left, guest);
-  const claims = await verifyAccess(session.access_token, settings);
-  if (!claims) return keyFetched.get(settings.url) === false ? { transient: true, cookies, token: session.access_token } : null;
+  const checked = {};
+  const claims = await verifyAccess(session.access_token, settings, Date.now(), { seen: checked });
+  if (!claims) return checked.unread ? { transient: true, cookies, token: session.access_token } : null;
   return { claims, token: session.access_token, refresh: session.refresh_token, cookies };
 }
 

@@ -26,6 +26,7 @@ import { localById } from "./_places.mjs";
 import { googleUp } from "./_google.mjs";
 import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
 import { DRIVER_OPS as HOST_OPS, DRIVER_GUEST, DRIVER_ORIGIN, driverOn, onDriverHost } from "./_driver-host.mjs";
+import { manualOn, planNew, payOf, priceFor, newWarnings, possibleTwins, priceFar, reviewRows, manualView, riderTexts } from "./_manual.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -38,7 +39,9 @@ const LINK_STATES = ["open", "locked", "code-expired", "ended"];
 const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed", "cancelled"];
 const STRIPE_READ_MS = 5000;
 const PRICE_CHOICES = ["keep", "website", "set"];
-const SETTLE_KINDS = ["paid-outside", "refunded-outside"];
+const SETTLE_KINDS = ["paid-outside", "refunded-outside", "not-collected"];
+const NEW_PER_MINUTE = 10;
+const STUCK_LINK_MS = 60000;
 const BAN = "876000h";
 const WHEN = ["upcoming", "today", "soon", "week", "past", "all"];
 const FILTERS = ["any", "unassigned", "assigned", "live", "completed", "refunded"];
@@ -105,7 +108,7 @@ export function phoneE164(value) {
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
 const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel",
-  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used"];
+  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used", "new-bad", "new-busy"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -131,6 +134,7 @@ const service = (ctx, fn, args) => data(ctx.settings, fn, args, null);
 const unknown = (cookies) => fail(404, "unknown", cookies);
 const caller = (claims) => ({ id: claims.sub, email: claims.email });
 const stopFlag = (me, claims, stop = stopSettings()) => (me && me.set_password === false && me.id === claims.sub && mayStop(stop, me, me.role) && mayStop(stop, caller(claims), roleOf(claims)) ? { site_stop: true } : {});
+const meOf = ({ manual, ...me }) => ({ ...me, ...(manual === true && manualOn() && pricesOn() && STAFF.includes(me.role) && { manual: true }) });
 const flagsOf = (me) => (me && STAFF.includes(me.role) ? { ...(editsOn() && { edits: true }), ...(pricesOn() && (editsOn() || me.role === "owner") && { prices: true }) } : {});
 
 function keepFor(ctx, seconds) {
@@ -250,7 +254,7 @@ function linkReply(ctx, link, code, driverLink) {
 async function issueLink(ctx, input) {
   const assignment = needId(input.assignment);
   await user(ctx, "link_check", { p_assignment: assignment });
-  const driverLink = driverOn(production(), process.env.DRIVER_HOST);
+  const driverLink = driverOn(production(), process.env.DRIVER_HOST) && input.host !== "www";
   const guest = crypto.randomUUID();
   const email = guestEmail(guest, driverLink ? DRIVER_GUEST : GUEST_DOMAIN);
   const made = await adminCall(ctx.settings, "POST", "users", { id: guest, email, email_confirm: true, app_metadata: { portal_role: "driver" } });
@@ -381,7 +385,7 @@ async function changePassword(ctx, d) {
     throw new Refusal(401, me && me.ok ? "signed-out" : (me && ended(me.body)) || "password-saved");
   }
   ctx.cookies = sessionCookies(session, STAFF_DAYS * 86400);
-  return { ...me.body, wave: ctx.wave, ...flagsOf(me.body), ...stopFlag(me.body, claims) };
+  return { ...meOf(me.body), wave: ctx.wave, ...flagsOf(me.body), ...stopFlag(me.body, claims) };
 }
 
 const LADDER = ["sedan", "suv", "premium", "first"];
@@ -1087,7 +1091,12 @@ async function bookingWithTwins(ctx, id) {
   return all.length ? { ...b, twins: all } : b;
 }
 
-const bookingView = async (ctx, id) => withTerminals(await user(ctx, "get_booking", { p_id: id }));
+const keptOf = (b) => {
+  const p = b.money && b.money.price;
+  return { source: b.source, ...(p && Number.isInteger(p.paid_cents) && { kept_cents: p.paid_cents }) };
+};
+const withKept = (b) => (b && Array.isArray(b.events) ? { ...b, events: b.events.map((e) => (e.kind === "cancelled" ? { ...e, detail: { ...(e.detail || {}), ...keptOf(b) } } : e)) } : b);
+const bookingView = async (ctx, id) => riderTexts(withTerminals(withKept(await user(ctx, "get_booking", { p_id: id }))));
 const SWAPPED = { "from-airport": "to-airport", "to-airport": "from-airport" };
 const rideTerminals = (ride) => terminalsOf({ from_text: ride.from, to_text: ride.to, direction: ride.leg === 2 ? SWAPPED[ride.direction] || ride.direction : ride.direction, airport: ride.airport });
 const legOf = (b, n) => (b.legs || []).find((leg) => leg.leg === n) || {};
@@ -1133,15 +1142,16 @@ function priceBox(b, website, owner) {
   if (!owner || !p) return null;
   const ready = readiness(b);
   return {
-    version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto, ready, card_cents: p.card_cents, site_cents: p.site_cents,
+    version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto && b.source !== "manual", ready, card_cents: p.card_cents, site_cents: p.site_cents,
     website_cents: website ? website.cents : null, ...(website && website.code && { code: website.code, saving: website.saving }), route: website ? website.route : "",
-    completed: allDone(b), email: Boolean(b.rider_email), link: p.link, check: p.check,
+    completed: allDone(b), email: Boolean(b.rider_email), link: p.link, check: p.check, set: p.set, manual: b.source === "manual",
   };
 }
 
 async function websiteNow(ctx, b, next, route) {
   const row = await overlayRow(ctx, b.id);
   if (!row) return null;
+  if (b.source === "manual") return websitePrice(manualView({ ...row, ...next, ends: { ...(row.ends || {}), ...(next.ends || {}) }, pay_method: b.pay_method }), { route });
   const session = await stripeSession(row.session);
   if (!session) return null;
   return websitePrice(overlay(session, { ...row, ...next, ends: { ...(row.ends || {}), ...(next.ends || {}) }, session: row.session, ref: row.ref, livemode: row.livemode }), { route });
@@ -1156,7 +1166,7 @@ async function checkEdit(ctx, d) {
   return {
     version: b.edit_version, record: plan.record, legs: plan.legs, removed: plan.removed, added: plan.added, changed: plan.changed,
     rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan), reuse: reuseOf(b, plan), drivers: driverLines(b, plan, busy),
-    email: !plan.record && Boolean(plan.next.rider_email), notify: plan.changed.some((key) => RIDER_KEYS.includes(key)),
+    email: !plan.record && b.source !== "manual" && Boolean(plan.next.rider_email), notify: plan.changed.some((key) => RIDER_KEYS.includes(key)), ...(b.source === "manual" && { manual: true }),
     ...(prices && owner && { price: priceBox(b, website, true) }),
     ...(prices && !owner && { owner_check: true }),
   };
@@ -1188,12 +1198,12 @@ async function afterEdit(ctx, { b, plan, result, view, session, owner }) {
   const step = (name, run) => Promise.resolve().then(run).catch(() => console.error("ride-edit", name));
   if (!owner && !result.record && pricesOn() && priceRelevant(plan)) {
     await step("check", async () => {
-      const website = session ? await websitePrice(view) : null;
+      const website = session || b.source === "manual" ? await websitePrice(view) : null;
       const check = await service(ctx, "price_check", { p_booking: b.id, p_edit: result.edit_version, p_website: website ? website.cents : null, p_lines: website ? website.lines : null, p_who: { id: ctx.claims.sub, role: "dispatcher", name: result.actor } });
       if (check && check.made) await mailOwners({ kind: "price-check", subject: `Trip ${result.ref} changed, check the price`, who: result.actor, at, lines: [...lines, "Open the booking in the portal and set the price."], ref: `check-${b.id}-${result.edit_version}` });
     });
   }
-  let flagged = result.record || Boolean(session && session.metadata && session.metadata.edited === "1");
+  let flagged = result.record || b.source === "manual" || Boolean(session && session.metadata && session.metadata.edited === "1");
   if (!flagged && session && !keyProblem()) {
     await step("flag", async () => {
       const marked = await updateMetadata("checkout/sessions", result.session, { edited: "1" }, secretKey(), `nlr-edited-${result.session}`, STRIPE_READ_MS);
@@ -1211,18 +1221,21 @@ async function afterEdit(ctx, { b, plan, result, view, session, owner }) {
 async function saveEdit(ctx, d) {
   const { b, plan } = await editPlan(ctx, d);
   const owner = roleOf(ctx.claims) === "owner";
-  const result = await user(ctx, "edit_booking", { p_id: b.id, p_version: b.edit_version, p_fields: plan.fields, p_ends: plan.ends });
+  const stored = owner || b.source === "manual" ? null : await overlayRow(ctx, b.id);
+  const saved = await user(ctx, "edit_booking", { p_id: b.id, p_version: b.edit_version, p_fields: plan.fields, p_ends: plan.ends });
+  const result = owner ? saved : { ...saved, session: stored ? stored.session : null };
   if (Array.isArray(result.revoke) && result.revoke.length) await endGuests(ctx.settings, result.revoke, "ride-changed");
   console.log("ride-edit", result.ref, result.edit_version, result.record ? "record" : "live");
   const session = await stripeSession(result.session);
-  await addressesFor(ctx.settings, { booking: b.id, places: session ? placesOf(session.metadata) : null, stripe: false });
-  const row = { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) }, session: result.session, ref: result.ref, livemode: result.livemode };
-  const view = overlay(session, row);
+  const filled = await addressesFor(ctx.settings, { booking: b.id, places: session ? placesOf(session.metadata) : null, stripe: false });
+  const fresh = filled ? await overlayRow(ctx, b.id).catch(() => null) : null;
+  const row = { ...plan.next, ...(fresh && { zips: fresh.zips }), ends: { ...(b.ends || {}), ...(plan.ends || {}) }, session: result.session, ref: result.ref, livemode: result.livemode };
+  const view = b.source === "manual" ? manualView({ ...row, pay_method: b.pay_method }) : overlay(session, row);
   const live = result.record ? [] : result.legs.filter((n) => legOf(b, n).status !== "completed" && (n === 1 || row.return_at));
   const gone = legOf(b, 2);
   const cancelled = !result.record && plan.removed && gone.status !== "completed";
   let rider = "none";
-  if (d.notify === true && (live.length || cancelled) && row.rider_email) {
+  if (d.notify === true && b.source !== "manual" && (live.length || cancelled) && row.rider_email) {
     const held = unread(session, result.session) ? "failed" : mailedSoon(b) ? "already-sent" : !clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE) ? "slow-down" : "";
     rider = held || (await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`));
     if (rider !== "off") await service(ctx, "edit_followup", { p_booking: b.id, p_version: result.edit_version, p_rider: rider === "sent" ? "sent" : "failed" }).catch(() => console.error("ride-edit", "followup"));
@@ -1260,7 +1273,7 @@ async function mailAgain(ctx, d) {
   const b = await user(ctx, "get_booking", { p_id: needId(d.id) });
   if (b.state !== "confirmed") throw new Refusal(409, "booking-closed");
   if (b.edit_version !== editVersion(d) || !b.edit_version) throw new Refusal(409, "booking-changed");
-  if (!b.rider_email) throw new Refusal(409, "no-email");
+  if (!b.rider_email || b.source === "manual") throw new Refusal(409, "no-email");
   if (mailedSoon(b)) throw new Refusal(409, "already-sent");
   if (!clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE)) throw new Refusal(429, "slow-down");
   const row = await overlayRow(ctx, b.id);
@@ -1282,15 +1295,22 @@ async function priceBooking(ctx, id) {
   return b;
 }
 
-const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b) });
+const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b), ...(b.source === "manual" && { manual: true }) });
 const priceAnswer = async (ctx, id, extra = {}) => {
   const booking = await bookingView(ctx, id);
   return { booking, price: booking.money.price, ...extra };
 };
 
+const stuck = (link) => Boolean(link && link.state === "sending" && !link.session && Date.now() - Date.parse(link.created_at) > STUCK_LINK_MS);
+const stopLink = (ctx, payment) => service(ctx, "price_link_closed", { p_payment: payment, p_state: "replaced" });
+
 async function clearLink(ctx, b) {
   const link = b.money.price.link;
   if (!link || link.state === "expired") return;
+  if (stuck(link)) {
+    await stopLink(ctx, link.id);
+    return;
+  }
   if (link.state === "sending") throw new Refusal(409, "price-busy");
   const closed = await closeLink(ctx.settings, { id: link.id, stripe_id: link.session });
   if (closed === "busy") throw new Refusal(409, "price-busy");
@@ -1301,6 +1321,7 @@ async function setPrice(ctx, b, d, view = null) {
   if (whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1) !== p.version) throw new Refusal(409, "price-changed");
   const choice = oneOf(d.choice, PRICE_CHOICES, "");
   if (!choice) throw new Refusal(400, "price-bad");
+  if (choice === "keep" && b.source === "manual" && !p.set) throw new Refusal(400, "price-bad");
   if (choice === "keep") {
     if (p.check) await user(ctx, "price_keep", { p_booking: b.id, p_version: p.version });
     return priceAnswer(ctx, b.id, { kept: true, sent: [] });
@@ -1328,8 +1349,10 @@ async function setPrice(ctx, b, d, view = null) {
 async function relink(ctx, d) {
   const b = await priceBooking(ctx, d.id);
   if (readiness(b)) throw new Refusal(409, "no-key");
+  if (stuck(b.money.price.link)) await stopLink(ctx, b.money.price.link.id);
   const result = await user(ctx, "price_relink", { p_booking: b.id, p_version: whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1) });
   const sent = await sendPlan(ctx.settings, planOf(b, result), { origin: origin(ctx.request) });
+  if (b.source === "manual") for (const item of sent) if (item.state === "sending" && (await stopLink(ctx, item.payment).catch(() => false)) === true) item.state = "replaced";
   return priceAnswer(ctx, b.id, { sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })) });
 }
 
@@ -1341,6 +1364,7 @@ async function settle(ctx, d) {
   const version = whole(d.version, 0, Number.MAX_SAFE_INTEGER, -1);
   if (version !== b.money.price.version) throw new Refusal(409, "price-changed");
   if (kind === "refunded-outside" && cents > b.money.price.paid_cents) throw new Refusal(409, "refund-high");
+  if (kind === "not-collected" && cents !== b.money.price.owed_cents) throw new Refusal(409, "price-changed");
   await clearLink(ctx, b);
   await user(ctx, "price_settle", { p_booking: b.id, p_version: version, p_kind: kind, p_cents: cents, p_note: str(d.note, 200) || null });
   return priceAnswer(ctx, b.id);
@@ -1369,11 +1393,104 @@ async function cancelBooking(ctx, d) {
   const result = await user(ctx, "cancel_booking", { p_id: needId(d.id) });
   await revokeFrom(ctx, result, "cancelled");
   for (const link of result.close) await closeLink(ctx.settings, link);
-  const session = await stripeSession(result.session);
+  const view = result.session ? await stripeSession(result.session) : manualView(await user(ctx, "get_booking", { p_id: result.id }));
   const calendar = calendarSettings();
-  const renamed = calendar.off ? "done" : calendar.bad || !session ? "failed" : await updateEvents(calendar, cancelChanges(session, result.refunded_cents), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref);
+  const renamed = calendar.off ? "done" : calendar.bad || !view ? "failed" : await updateEvents(calendar, cancelChanges(view, result.refunded_cents), ctx.request.headers.get("x-vercel-oidc-token") || "", result.ref);
   console.log("booking-cancel", result.ref, renamed);
   return { state: result.state, calendar: renamed === "done" ? "done" : "failed" };
+}
+
+async function newGate(ctx) {
+  const owner = roleOf(ctx.claims) === "owner";
+  const me = owner ? null : await user(ctx, "me");
+  if (!owner && (!me || me.manual !== true)) throw new Refusal(403, "forbidden");
+  if (!manualOn() || !pricesOn()) throw new Refusal(404, "manual-off");
+  return { owner, name: me ? me.name || "" : "" };
+}
+
+async function twinRows(ctx, times) {
+  const asks = new Map();
+  for (const at of times) {
+    const start = nyDay(at - TWIN_MS);
+    asks.set(start, Math.max(asks.get(start) || 1, nyDay(at + TWIN_MS) === start ? 1 : 2));
+  }
+  const found = await Promise.all([...asks].map(([start, days]) => user(ctx, "calendar_rides", { p_start: start, p_days: days, p_q: "", p_status: "any" })
+    .then((result) => (result && Array.isArray(result.rows) ? result.rows : []), (error) => {
+      if (error instanceof Refusal && error.status === 401) throw error;
+      return [];
+    })));
+  return found.flat();
+}
+
+async function newPlan(ctx, d, gate, saving = false) {
+  if (!clientBudget(ctx.request, "portal-new-booking", NEW_PER_MINUTE)) throw new Refusal(429, "slow-down");
+  const draft = planNew(d);
+  const pay = payOf(d, gate.owner);
+  const livemode = production();
+  const times = [draft.booking.pickup_at, draft.booking.return_at].filter(Boolean).map((value) => Date.parse(value));
+  const twins = possibleTwins(await twinRows(ctx, times), draft, livemode);
+  const website = gate.owner || saving ? await websitePrice(manualView({ ...draft.booking, ends: draft.ends || {}, livemode, pay_method: pay.method }), { route: gate.owner ? str(d.route, 600) : "" }) : null;
+  const cents = gate.owner ? priceFor(pay, website) : null;
+  const needs = [...(times[0] < Date.now() ? ["past"] : []), ...(twins.length ? ["twins"] : []), ...(gate.owner && pay.cents && priceFar(website, pay.cents) ? ["price"] : [])];
+  return { draft, pay, livemode, twins, website, cents, needs };
+}
+
+async function checkNew(ctx, d) {
+  const gate = await newGate(ctx);
+  const x = await newPlan(ctx, d, gate);
+  return {
+    rows: reviewRows(x.draft, x.pay, gate.owner, x.cents), warnings: newWarnings(x.draft), twins: x.twins, needs: x.needs, legs: x.draft.legs,
+    ...(gate.owner && { price: { website_cents: x.website ? x.website.cents : null, route: x.website ? x.website.route : "", far: x.needs.includes("price"), cents: x.cents, typed: Boolean(x.pay.cents) } }),
+  };
+}
+
+async function quoteNew(ctx, id, website) {
+  try {
+    const done = await service(ctx, "manual_quote", { p_booking: id, p_version: 0, p_cents: website.cents, p_lines: website.lines });
+    return Boolean(done && done.made);
+  } catch {
+    console.error("manual-booking", "quote");
+    return false;
+  }
+}
+
+async function afterNew(ctx, id, gate, quoted) {
+  const step = (label, run) => Promise.resolve().then(run).catch(() => console.error("manual-booking", label));
+  const b = await user(ctx, "get_booking", { p_id: id });
+  const view = manualView(b);
+  const calendar = calendarSettings();
+  const written = calendar.off ? "done" : calendar.bad ? "failed" : await step("calendar", () => moveEvents(calendar, moveChanges(view, 0), ctx.request.headers.get("x-vercel-oidc-token") || "", b.ref));
+  console.log("manual-calendar", b.ref, written || "failed");
+  if (["done", "permanent"].includes(written)) await step("calendar-done", () => service(ctx, "calendar_done", { p_booking: id }));
+  await step("addresses", () => addressesFor(ctx.settings, { booking: id, stripe: false }));
+  if (gate.owner || quoted) return;
+  await step("owner-mail", () => mailOwners({ kind: "new-booking", subject: `New booking ${b.ref} by ${gate.name}, set the price`, who: gate.name, at: b.booked_at,
+    lines: [`Pickup ${PICKUP.format(new Date(b.pickup_at))}, from ${b.from_text}${b.to_text ? ` to ${b.to_text}` : ""}.`, "There is no website price for this trip.", "Open the booking in the portal and set the price."], ref: `new-${id}` }));
+}
+
+async function saveNew(ctx, d) {
+  const key = isUuid(d.key) ? d.key : "";
+  if (!key) throw new Refusal(400, "new-bad");
+  const gate = await newGate(ctx);
+  const known = await user(ctx, "manual_saved", { p_key: key });
+  if (known) return { saved: { id: known.id, ref: known.ref, created: false } };
+  const x = await newPlan(ctx, d, gate, true);
+  const ticked = Array.isArray(d.confirm) ? d.confirm : [];
+  const missing = x.needs.filter((need) => !ticked.includes(need));
+  if (missing.length) throw new Refusal(409, "ticks-needed", { needs: missing });
+  const saved = await user(ctx, "new_booking", {
+    p_key: key, p_booking: { ...x.draft.booking, livemode: x.livemode }, p_ends: x.draft.ends, p_price: x.cents, p_paid: x.pay.paid, p_method: x.pay.method, p_note: x.pay.note,
+    p_website: gate.owner && x.website ? x.website.cents : null,
+  });
+  const quoted = saved.created && !gate.owner && x.website ? await quoteNew(ctx, saved.id, x.website) : false;
+  console.log("manual-booking", saved.ref, !saved.created ? "again" : quoted ? "quoted" : "created");
+  if (saved.created) later(() => afterNew(ctx, saved.id, gate, quoted), keep);
+  return { saved: { id: saved.id, ref: saved.ref, created: saved.created } };
+}
+
+async function setStaffManual(ctx, d) {
+  if (!manualOn()) throw new Refusal(404, "manual-off");
+  return user(ctx, "set_staff_manual", { p_id: needId(d.id), p_allowed: d.allowed === true });
 }
 
 const OPS = {
@@ -1412,7 +1529,7 @@ const OPS = {
     roles: ALL,
     run: async (ctx) => {
       const me = await user(ctx, "me");
-      return { ...me, wave: ctx.wave, ...flagsOf(me), ...stopFlag(me, ctx.claims) };
+      return { ...meOf(me), wave: ctx.wave, ...flagsOf(me), ...stopFlag(me, ctx.claims) };
     },
   },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
@@ -1480,6 +1597,8 @@ const OPS = {
   "booking-check": { roles: STAFF, run: (ctx, d) => checkEdit(ctx, d) },
   "booking-save": { roles: STAFF, run: (ctx, d) => saveEdit(ctx, d) },
   "booking-mail": { roles: STAFF, run: (ctx, d) => mailAgain(ctx, d) },
+  "booking-new-check": { roles: STAFF, run: (ctx, d) => checkNew(ctx, d) },
+  "booking-new": { roles: STAFF, run: (ctx, d) => saveNew(ctx, d) },
   "booking-cancel": { roles: ["owner"], run: (ctx, d) => cancelBooking(ctx, d) },
   "price-set": { roles: ["owner"], run: async (ctx, d) => setPrice(ctx, await priceBooking(ctx, d.id), d) },
   "price-quote": {
@@ -1500,12 +1619,16 @@ const OPS = {
       const active = d.active === true;
       const result = await user(ctx, "set_staff_active", { p_id: needId(d.id), p_active: active });
       const banned = await adminCall(ctx.settings, "PUT", `users/${result.id}`, { ban_duration: active ? "none" : BAN });
-      if (!banned.ok) console.error("portal-staff-ban", banned.status);
-      return result;
+      if (banned.ok) return result;
+      console.error("portal-staff-ban", banned.status);
+      if (!active) return result;
+      await user(ctx, "set_staff_active", { p_id: result.id, p_active: false }).catch(() => console.error("portal-staff-off"));
+      throw new Refusal(502, "auth");
     },
   },
   "staff-add": { roles: ["owner"], run: (ctx, d) => addStaff(ctx, d) },
   "staff-reset": { roles: ["owner"], run: (ctx, d) => resetStaff(ctx, d) },
+  "staff-manual": { roles: ["owner"], run: (ctx, d) => setStaffManual(ctx, d) },
   password: { roles: STAFF, run: (ctx, d) => changePassword(ctx, d) },
   ride: {
     roles: ["driver"],
@@ -1513,6 +1636,7 @@ const OPS = {
       if (d.guest !== ctx.claims.sub) throw new Refusal(409, "other-ride");
       const mine = await user(ctx, "my_ride");
       if (mine && mine.state === "finished") keepFor(ctx, (Date.parse(mine.sheet_ends_at) - Date.now()) / 1000);
+      if (mine && mine.state === "ended") ctx.cookies = clearCookies(ctx.guest);
       return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: sheetOf(mine.ride) } : mine;
     },
   },
@@ -1564,7 +1688,7 @@ async function staffSignin(request, settings, d) {
   }
   const known = await rpc(settings, "signin_device", { p_email: email, p_device: tryHash(settings, "device", device) });
   const cookies = [...sessionCookies(session, STAFF_DAYS * 86400), ...(known.ok ? [deviceCookie(device)] : [])];
-  return respond(200, { kind: "ok", data: { ...me.body, wave: portalWave(), ...flagsOf(me.body), ...stopFlag(me.body, claims) } }, cookies);
+  return respond(200, { kind: "ok", data: { ...meOf(me.body), wave: portalWave(), ...flagsOf(me.body), ...stopFlag(me.body, claims) } }, cookies);
 }
 
 async function driverSignin(request, settings, d) {
@@ -1577,15 +1701,15 @@ async function driverSignin(request, settings, d) {
   if (!gate.ok || !gate.body) return fail(502, "database");
   if (!gate.body.ok) {
     if (["locked", "code-expired"].includes(gate.body.reason)) return fail(gate.body.reason === "locked" ? 423 : 410, gate.body.reason);
-    return fail(410, "ended", [], await endedWhy(settings, guest));
+    return fail(410, "ended", dropGuest(request, guest), await endedWhy(settings, guest));
   }
-  const untried = async (status, reason) => {
+  const untried = async (status, reason, cookies = []) => {
     await rpc(settings, "guest_result", { p_guest: guest, p_ok: null });
-    return fail(status, reason);
+    return fail(status, reason, cookies);
   };
   const { email } = gate.body;
   const lifetime = (new Date(gate.body.ends_at).getTime() - Date.now()) / 1000;
-  if (!guestEmails(guest).includes(email) || !(lifetime > 0)) return untried(410, "ended");
+  if (!guestEmails(guest).includes(email) || !(lifetime > 0)) return untried(410, "ended", dropGuest(request, guest));
   if (gate.body.used === true) return untried(409, "code-used");
   const result = await authCall(settings, "verify", { type: "email", email, token: code });
   if (result.status === 429) return untried(429, "slow-down");
@@ -1605,8 +1729,18 @@ async function driverSignin(request, settings, d) {
   if (Number.isFinite(issued) && Date.now() >= issued + CODE_HOURS * 3600000) return untried(410, "code-expired");
   if (await usedAtAuth(settings, guest)) return untried(409, "code-used");
   const marked = await rpc(settings, "guest_result", { p_guest: guest, p_ok: false });
-  const left = marked.ok && marked.body ? marked.body.left : 0;
-  return fail(left > 0 ? 401 : 423, left > 0 ? "wrong-code" : "locked", [], { left });
+  if (!marked.ok || !marked.body) return fail(401, "wrong-code");
+  const left = Number(marked.body.left) || 0;
+  if (left > 0) return fail(401, "wrong-code", [], { left });
+  const state = await rpc(settings, "guest_state", { p_guest: guest });
+  if (state.ok && state.body === "ended") return fail(410, "ended", dropGuest(request, guest), await endedWhy(settings, guest));
+  if (state.ok && state.body === "code-expired") return fail(410, "code-expired");
+  return state.ok && state.body === "locked" ? fail(423, "locked", [], { left: 0 }) : fail(401, "wrong-code");
+}
+
+function dropGuest(request, guest) {
+  const held = readCookies(request, guest);
+  return held.access || held.refresh ? clearCookies(guest) : [];
 }
 
 async function endedWhy(settings, guest) {
@@ -1631,7 +1765,8 @@ async function linkState(request, settings, d) {
   if (result.body !== "ended") return respond(200, { kind: "ok", data: { state: result.body } });
   const why = await rpc(settings, "guest_reason", { p_guest: d.guest });
   const reason = why.ok && CHANGED.includes(why.body) ? why.body : "";
-  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(why.ok && why.body === "completed" && { done: true }) } });
+  const done = why.ok && why.body === "completed";
+  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(done && { done: true }) } }, done ? [] : dropGuest(request, d.guest));
 }
 
 async function driverFailure(request, op, d, response) {
@@ -1763,7 +1898,7 @@ async function route(request, settings, d, op) {
     return respond(200, { kind: "ok", data: result }, ctx.cookies);
   } catch (error) {
     if (error instanceof Refusal || error instanceof EditRefusal) {
-      const cookies = error.status === 401 ? clearCookies(guest) : ctx.cookies;
+      const cookies = error.status === 401 || (op === "ride" && error.status === 403) ? clearCookies(guest) : ctx.cookies;
       return fail(error.status, error.code, cookies, error.extra);
     }
     throw error;

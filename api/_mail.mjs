@@ -382,7 +382,7 @@ export function reviewLetter(session, day) {
   return { kind: "review", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject: R.subject, text: textOf(blocks), html: htmlOf(R.subject, blocks), id };
 }
 
-function overnight(date, time, line = MAIL.reminder.overnight) {
+export function overnight(date, time, line = MAIL.reminder.overnight) {
   if (!validDate(date) || !TIME.test(time) || time >= NIGHT_BEFORE) return "";
   const eve = formatDate(new Date(nycToUtc(date, "00:00").getTime() - 43200000).toISOString().slice(0, 10)).split(", ").slice(0, 2).join(", ");
   return fill(line, { time: formatTime(time), eve });

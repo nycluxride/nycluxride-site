@@ -235,6 +235,17 @@ await test("classifyText: text that names a New York City ZIP code or New York, 
   assert.deepEqual(classifyText("350 5th Ave, New York, NY 10118"), { zone: "manhattan", id: "" });
 });
 
+await test("classifyText and textRegion read a New York City address typed with NY, NY or N.Y. for the city, or with Bklyn, as that borough, while a town outside the city in a city ZIP code stays outside", () => {
+  const cases = [
+    ["200 E 42nd St, NY, NY 10017", "manhattan"], ["350 5th Ave., New York, N.Y. 10118", "manhattan"], ["350 5th Ave, N.Y., N.Y. 10118", "manhattan"], ["100 Court St, Bklyn, NY 11201", "brooklyn"],
+    ["100 Court St., Bklyn., N.Y. 11201", "brooklyn"], ["77 Bklyn Ave, Bklyn, NY 11225", "brooklyn"], ["100 Court St, Bklyn, NY", "brooklyn"], ["100 Court St, Bklyn", "brooklyn"],
+  ];
+  for (const [text, zone] of cases) assert.deepEqual(classifyText(text), { zone, id: "" }, text);
+  for (const text of ["200 E 42nd St, NY, NY 10017", "350 5th Ave., New York, N.Y. 10118", "100 Court St, Bklyn, NY 11201"]) assert.equal(textRegion(text), NYC_TAX_AREA, text);
+  for (const text of ["100 Main St, Yonkers, NY 10470", "12 Main St, Mount Vernon, NY 10466", "5 Main St, Valley Stream, NY 11422"]) assert.deepEqual([classifyText(text).zone, textRegion(text)], ["outside", ""], text);
+  assert.equal(classifyText("1 Bklyn Ave, Brooklyn, NY 11225").zone, "brooklyn");
+});
+
 await test("routeText gives a typed New York City name its borough and NY, so Google routes it inside the city, and leaves an address with a ZIP code, NY, New York or NYC and every other zone as typed", () => {
   const cases = [
     ["Civic Center", "Civic Center, Manhattan, NY"], ["Manhattan Beach", "Manhattan Beach, Brooklyn, NY"], ["South Beach", "South Beach, Staten Island, NY"], ["Castle Hill", "Castle Hill, The Bronx, NY"],
