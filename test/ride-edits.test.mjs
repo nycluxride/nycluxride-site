@@ -12,7 +12,7 @@ import { moveEvents, updateEvents } from "../api/_calendar.mjs";
 import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf, websitePrice } from "../api/_edits.mjs";
 import { signTicket, signRoute, routeRide, routeKey, freeKey } from "../api/_ticket.mjs";
 import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
-import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc } from "../api/_trip.mjs";
+import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc, placeMeta } from "../api/_trip.mjs";
 import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView } from "../api/_manual.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
 import { withTables, FACTORY } from "../api/_book.mjs";
@@ -1017,6 +1017,68 @@ await test("a manual booking's WhatsApp confirmation tells the rider a pickup or
   assert.doesNotMatch(zero, /Price:|Payment:/);
   assert.equal(zero.split("\n").at(-1), "Car: Business SUV");
   for (const text of [confirmMessage({ ...b, money: owed }), zero]) assert.doesNotMatch(text, /[\u2013\u2014;]/);
+});
+
+const WOODBURY = { label: "Woodbury Common Premium Outlets, Red Apple Court, Central Valley, NY, USA", id: "gid-woodbury", zone: "outside", region: "NY", zip: "10917", at: { lat: 41.3149, lng: -74.1263 } };
+const JFK_END = { local: "jfk" };
+const tripPrice = (fields, now) => withTables(FACTORY, async () => {
+  const input = readInput({ action: "pay", trip_type: "one", passengers: "2", tip: "0", rider: "me", name: "Test Rider", email: "t@example.com", phone: "2125550100", reach: "phone", ...ZIP_DAY, ...fields });
+  const trip = await resolveTrip(input, { now });
+  const price = priceTrip(trip, ON_SITE);
+  const metadata = {};
+  for (const [key, value] of sessionParams(trip, price, "12345678", ON_SITE, now, "https://www.nycluxride.com")) {
+    const m = /^metadata\[(.+)\]$/.exec(key);
+    if (m) metadata[m[1]] = value;
+  }
+  return { trip, price, metadata };
+});
+
+await test("the metadata /book writes keeps a Google stop's place and ZIP code after the pickup and drop-off parts, a long pickup id drops the stop first, and the portal's website price of that booking and of a manual booking with that stop is the /book total, as it was not for a booking paid before without them", async () => {
+  Object.assign(process.env, { PLACE_TICKET_SECRET: "ride-edits-site-ticket-secret-0123456789ab", GOOGLE_MOCK: "true" });
+  try {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const { price, metadata } = await tripPrice({ ...endOf("from", ESB, now), ...endOf("stop1", WOODBURY, now), ...endOf("to", JFK_END, now), class: "suv" }, now);
+    assert.equal(metadata.places, "from gid-esb, to jfk, from zip 10118, stop1 gid-woodbury, stop1 zip 10917");
+    assert.deepEqual([bookingData(metadata).stop1_place, bookingData(metadata).stop1_zip], ["gid-woodbury", "10917"]);
+    const web = await websitePrice({ metadata }, { now });
+    assert.equal(web && web.cents, price.total);
+    assert.equal(await websitePrice({ metadata: { ...metadata, places: "from gid-esb, to jfk, from zip 10118" } }, { now }), null);
+    const draft = planNew({ trip: "one", fields: { ...ZIP_DAY, from: pickOf(ESB, now), stop1: pickOf(WOODBURY, now), to: pickOf(JFK_END, now), class: "suv", passengers: 2, rider_name: "Test Rider" } }, now);
+    assert.deepEqual([draft.ends.stop1.place, draft.ends.stop1.zip], ["gid-woodbury", "10917"]);
+    const manual = await websitePrice(manualView({ ...draft.booking, ends: draft.ends, livemode: false, pay_method: "cash" }), { now });
+    assert.equal(manual && manual.cents, price.total);
+    const long = `ChIJ${"x".repeat(466)}`;
+    const ends = { from: { place: long, zone: "manhattan", text: ESB.label, zip: "10118" }, stop1: { place: WOODBURY.id, zone: "outside", text: WOODBURY.label, zip: "10917" }, to: { place: "jfk", zone: "jfk", text: "JFK" } };
+    assert.equal(placeMeta(ends, 500), `from ${long}, to jfk, from zip 10118`);
+    assert.equal(placeMeta({ ...ends, from: { ...ends.from, place: "gid-esb" } }, 500), "from gid-esb, to jfk, from zip 10118, stop1 gid-woodbury, stop1 zip 10917");
+  } finally {
+    delete process.env.PLACE_TICKET_SECRET;
+    delete process.env.GOOGLE_MOCK;
+  }
+});
+
+await test("a booking paid before whose Google pick has no ZIP code keeps the /book price when no ZIP code can change it, a Sprinter to JFK and a Business SUV at the Newark flat, and has none when one can, also for a stop", async () => {
+  Object.assign(process.env, { PLACE_TICKET_SECRET: "ride-edits-site-ticket-secret-0123456789ab", GOOGLE_MOCK: "true" });
+  try {
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    for (const fields of [{ ...endOf("from", ESB, now), ...endOf("to", JFK_END, now), class: "sprinter", vehicle: "sprinter-executive" }, { ...endOf("from", { local: "ewr" }, now), ...endOf("to", ESB, now), class: "suv" }]) {
+      const { price, metadata } = await tripPrice(fields, now);
+      assert.match(metadata.places, /\b(from|to) zip 10118$/, fields.class);
+      const web = await websitePrice({ metadata: { ...metadata, places: unzipped(metadata.places) } }, { now });
+      assert.equal(web && web.cents, price.total, fields.class);
+    }
+    const springs = ZIP_TRIPS[1][2];
+    const { price, metadata } = await tripPrice({ ...endOf("from", ESB, now), ...endOf("stop1", springs, now), ...endOf("to", JFK_END, now), class: "suv" }, now);
+    const blind = await tripPrice({ ...endOf("from", ESB, now), ...endOf("stop1", springs, now, ""), ...endOf("to", JFK_END, now), class: "suv" }, now);
+    assert.notEqual(blind.price.total, price.total, "the stop's ZIP code changes the price");
+    assert.match(metadata.places, /, stop1 gid-springs, stop1 zip 11937$/);
+    const web = await websitePrice({ metadata }, { now });
+    assert.equal(web && web.cents, price.total);
+    assert.equal(await websitePrice({ metadata: { ...metadata, places: metadata.places.replace(", stop1 zip 11937", "") } }, { now }), null);
+  } finally {
+    delete process.env.PLACE_TICKET_SECRET;
+    delete process.env.GOOGLE_MOCK;
+  }
 });
 
 smtp.server.close();

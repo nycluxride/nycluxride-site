@@ -15,6 +15,7 @@ const SKEW_S = 30;
 const MAX_TOKEN = 8192;
 const REFUSED_PER_MINUTE = 5;
 const REFUSED_PER_INSTANCE = 20;
+const REFUSED_PER_TOKEN = 2;
 const ALGS = {
   ES256: { kty: "EC", import: { name: "ECDSA", namedCurve: "P-256" }, verify: { name: "ECDSA", hash: "SHA-256" } },
   RS256: { kty: "RSA", import: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, verify: { name: "RSASSA-PKCS1-v1_5" } },
@@ -150,6 +151,17 @@ export function cookieNames(guest) {
   return [`__Secure-nlr_d${key}_at`, `__Secure-nlr_d${key}_rt`];
 }
 
+const PAIR = /^__Secure-nlr_d([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})_(?:at|rt)$/;
+
+export function heldGuests(request) {
+  const found = new Set();
+  for (const part of String(request.headers.get("cookie") || "").split(";")) {
+    const m = PAIR.exec(part.slice(0, Math.max(0, part.indexOf("="))).trim());
+    if (m) found.add(m.slice(1, 6).join("-"));
+  }
+  return [...found];
+}
+
 export function readCookies(request, guest) {
   const [accessName, refreshName] = cookieNames(guest);
   const found = {};
@@ -199,17 +211,29 @@ export async function resolveSession(request, settings, guest) {
   if (!access || !refresh || !/^[A-Za-z0-9_-]{8,512}$/.test(refresh)) return null;
   const left = guest ? DRIVER_HOURS * 3600 : STAFF_DAYS * 86400;
   if (held ? !(guest ? held.sub === guest && roleOf(held) === "driver" : STAFF.includes(roleOf(held))) || held.exp <= Date.now() / 1000 - left : !seen.unread || keyCache.has(settings.url)) return null;
+  if (guest && (await linkGone(settings, guest))) return null;
   const server = guest ? "portal-refresh-driver" : "portal-refresh-staff";
-  if (!clientBudget(request, "portal-refresh", REFUSED_PER_MINUTE)) return { transient: true, cookies: [] };
+  const mine = held ? `portal-refresh-token ${held.sub}` : "";
+  const back = (taken) => mine && instanceBudgetBack(mine, taken);
+  if (mine && !instanceBudget(mine, REFUSED_PER_TOKEN)) return { transient: true, cookies: [] };
+  if (!clientBudget(request, "portal-refresh", REFUSED_PER_MINUTE)) {
+    back(Date.now());
+    return { transient: true, cookies: [] };
+  }
   if (!instanceBudget(server, REFUSED_PER_INSTANCE)) {
+    back(Date.now());
     clientBudgetBack(request, "portal-refresh", Date.now());
     return { transient: true, cookies: [] };
   }
   const taken = Date.now();
   const result = await authCall(settings, "token?grant_type=refresh_token", { refresh_token: refresh });
-  if (result.status === 0 || result.status === 429 || result.status >= 500) return { transient: true, cookies: [] };
+  if (result.status === 0 || result.status === 429 || result.status >= 500) {
+    back(taken);
+    return { transient: true, cookies: [] };
+  }
   const session = result.ok ? sessionShape(result.body) : null;
   if (!session) return null;
+  back(taken);
   clientBudgetBack(request, "portal-refresh", taken);
   instanceBudgetBack(server, taken);
   const cookies = sessionCookies(session, left, guest);
@@ -217,6 +241,13 @@ export async function resolveSession(request, settings, guest) {
   const claims = await verifyAccess(session.access_token, settings, Date.now(), { seen: checked });
   if (!claims) return checked.unread ? { transient: true, cookies, token: session.access_token } : null;
   return { claims, token: session.access_token, refresh: session.refresh_token, cookies };
+}
+
+export async function linkGone(settings, guest) {
+  const state = await rpc(settings, "guest_state", { p_guest: guest });
+  if (!state.ok || state.body !== "ended") return false;
+  const why = await rpc(settings, "guest_reason", { p_guest: guest });
+  return why.ok && why.body !== "completed";
 }
 
 export async function staffOff(request, settings) {

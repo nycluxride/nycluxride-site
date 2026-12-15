@@ -4613,6 +4613,9 @@ function freshEdit(b) {
 const cardBack = (p, owed) => (owed < 0 && p.auto && !p.ready ? Math.min(-owed, Math.max(p.card_cents || 0, 0)) : 0);
 const restText = (owed, back) => (back < -owed ? ` ${money(-owed - back)} is left to settle.` : "");
 const wholeCard = (p, owed) => (owed < 0 && p.site_cents > 0 && -owed >= p.site_cents ? `${p.auto || p.ready ? "" : " To refund the card and keep the ride, turn Automatic on and set the price again."} A Stripe refund of the whole card payment cancels the booking.` : "");
+const stopNext = (p) => (p.manual ? " Tap Make pay link and send the new one." : p.auto || p.ready ? " Settle the rest with Paid another way." : " Settle the rest with Paid another way, or turn Automatic on and set the price again.");
+const linkStops = (p, owed) => (p.link && p.link.state === "open" && !(owed >= 50 && p.auto && !p.ready) ? ` The pay link for ${money(p.link.cents)} stops.${owed >= 50 ? stopNext(p) : ""}` : "");
+const stoppedText = (out, p) => (out.stopped ? `The pay link stopped.${out.owed >= 50 ? stopNext(p) : ""}` : "");
 
 function outcomeText(p, cents) {
   const owed = cents - p.paid_cents;
@@ -4625,7 +4628,7 @@ function outcomeText(p, cents) {
   return owed > 0 ? `Nothing is charged. ${money(owed)} is left to settle.` : `Nothing is refunded. ${money(-owed)} is left to settle.${wholeCard(p, owed)}`;
 }
 
-function priceBox(p, { name = "price" } = {}) {
+function priceBox(p, { name = "price", optional = false } = {}) {
   const now = p.agreed_cents;
   const radio = (value, checked) => h("input", { type: "radio", name, value, checked });
   const open = p.manual === true && p.set === false;
@@ -4641,10 +4644,11 @@ function priceBox(p, { name = "price" } = {}) {
     const value = Number(String(dollars.value).replace(/[$,\s]/g, ""));
     return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
   };
+  const blank = () => optional && open && other.checked && !String(dollars.value).trim();
   const update = () => {
     const cents = centsOf();
     const left = now - p.paid_cents;
-    outcome.textContent = keep.checked ? (left ? `No money moves. ${money(Math.abs(left))} is still left to settle.` : "No money moves.") : cents >= 100 ? outcomeText(p, cents) : other.checked ? "The lowest price is $1.00." : "";
+    outcome.textContent = keep.checked ? (left ? `No money moves. ${money(Math.abs(left))} is still left to settle.` : "No money moves.") : cents >= 100 ? `${outcomeText(p, cents)}${linkStops(p, cents - p.paid_cents)}` : blank() ? "Leave it empty to set the price later." : other.checked ? "The lowest price is $1.00." : "";
   };
   const el = h("div", { class: "price-box", oninput: update, onchange: update },
     h("div", { class: "money price-box__now" },
@@ -4671,6 +4675,7 @@ function priceBox(p, { name = "price" } = {}) {
     },
     valid: () => keep.checked || centsOf() >= 100,
     keep: () => keep.checked,
+    blank,
     owed: () => (keep.checked ? 0 : centsOf() - p.paid_cents),
   };
 }
@@ -4726,7 +4731,7 @@ function editReview(b, check, fields, returnTo) {
   const notify = h("input", { type: "checkbox", checked: Boolean(check.email && check.notify) });
   const same = check.reuse === true ? h("input", { type: "checkbox" }) : null;
   const unticked = same ? h("p", { class: "error-text", role: "alert" }) : null;
-  const box = owner && check.price ? priceBox(check.price, { name: "edit-price" }) : null;
+  const box = owner && check.price ? priceBox(check.price, { name: "edit-price", optional: true }) : null;
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Save changes");
   const error = h("p", { class: "error-text", role: "alert" });
   const s = sheet(check.record ? "Fix the record" : "Check the changes", [
@@ -4740,8 +4745,8 @@ function editReview(b, check, fields, returnTo) {
     check.record ? null : check.manual ? h("p", { class: "small muted" }, "Manual booking. No email goes to the rider. Send the confirmation again on WhatsApp.") : check.email ? h("label", { class: "check" }, notify, "Email the rider the new details") : h("p", { class: "small muted" }, "No rider email on this booking. Call or text the rider."),
     box ? h("section", { class: "price-step", "aria-label": "Price" }, h("h3", { class: "price-step__title" }, "Price"), box.el) : null,
     check.owner_check ? h("p", { class: "link-state" }, icon("lock"), h("span", {}, "If the price changes, the owner will check it.")) : null,
-    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back to the changes")),
     error,
+    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back to the changes")),
   ], { returnTo });
   yes.addEventListener("click", async () => {
     error.textContent = "";
@@ -4751,13 +4756,14 @@ function editReview(b, check, fields, returnTo) {
       same.focus();
       return;
     }
-    if (box && !box.valid()) {
+    const unpriced = Boolean(box && box.blank());
+    if (box && !unpriced && !box.valid()) {
       error.textContent = "The lowest price is $1.00.";
       return;
     }
     const release = busy(yes);
     try {
-      const priced = box && (!box.keep() || Boolean(check.price.check));
+      const priced = box && !unpriced && (!box.keep() || Boolean(check.price.check));
       const out = await api("booking-save", { id: b.id, version: b.edit_version || 0, fields, notify: !check.record && check.email && notify.checked, ...(priced && { price: { ...box.value(), ...(allDone(b) && { confirm: true }) } }) });
       await release({ reset: false });
       s.close({ silent: true });
@@ -4766,7 +4772,7 @@ function editReview(b, check, fields, returnTo) {
       const message = saved.check ? "Saved. If the price changes, the owner will check it." : saved.record ? "Record fixed" : "Ride changed";
       draftWrite(b.id, 0, null);
       tellKeep(b.id, saved.edit_version, saved.drivers || []);
-      const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
+      const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", out.price ? stoppedText(out.price, check.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
       const told = { id: b.id, b: { ...b, edit_version: saved.edit_version }, drivers: saved.drivers || [], warns, message };
       session.tell = told.drivers.length ? told : null;
       go(`#/booking/${b.id}`);
@@ -4776,6 +4782,8 @@ function editReview(b, check, fields, returnTo) {
       await release();
       if (err.code === "booking-changed") return freshEdit(b);
       closedText(error, err, `#/booking/${b.id}`);
+      toast(errorText(err), { warn: true, quiet: true });
+      yes.focus();
     }
   });
 }
@@ -4819,9 +4827,10 @@ const PAYMENT_TEXT = {
 function priceHistory(p, booking) {
   const manual = booking.source === "manual";
   const entry = (s) => manual && Date.parse(s.at) === Date.parse(booking.booked_at);
+  const relinked = (s) => manual && s.kind === "price" && s.role === "owner" && s.price_cents === s.was_cents && p.payments.some((x) => x.kind === "link" && x.step === s.id && Date.parse(x.at) === Date.parse(s.at));
   const stepText = (s) => (s.kind === "check" && entry(s) ? `New booking by ${s.who || "dispatch"}.` : STEP_TEXT[s.kind](s));
   const payText = (x) => (manual && x.kind === "link" && x.state === "open" ? `Pay link for ${money(x.cents)} made.` : PAYMENT_TEXT[x.kind](x));
-  const items = [...p.steps.map((s) => ({ at: s.at, text: stepText(s), who: SETTLED.includes(s.kind) || s.manual_why === "not-collected" ? s.who : "" })), ...p.payments.filter((x) => x.state !== "sending" || x.kind === "refund").map((x) => ({ at: x.done_at || x.at, text: payText(x) }))]
+  const items = [...p.steps.filter((s) => !relinked(s)).map((s) => ({ at: s.at, text: stepText(s), who: SETTLED.includes(s.kind) || s.manual_why === "not-collected" ? s.who : "" })), ...p.payments.filter((x) => x.state !== "sending" || x.kind === "refund").map((x) => ({ at: x.done_at || x.at, text: payText(x) }))]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   if (!items.length) return null;
   return h("div", { class: "price-history" }, h("h3", { class: "price-step__title" }, "Price history"),
@@ -4893,7 +4902,8 @@ async function changePriceSheet(b, refresh, button) {
       s.close({ silent: true });
       const failed = (out.sent || []).some((x) => x.state === "failed");
       const unsent = mailNote(out);
-      toast(out.kept ? "Price kept" : failed ? "Stripe said no. Nothing was charged or refunded." : unsent ? `Price saved. ${unsent}` : "Price saved", { warn: failed || Boolean(unsent) });
+      const stopped = stoppedText(out, quote);
+      toast(out.kept ? "Price kept" : failed ? "Stripe said no. Nothing was charged or refunded." : unsent ? `Price saved. ${unsent}` : stopped ? `Price saved. ${stopped}` : "Price saved", { warn: failed || Boolean(unsent) || Boolean(stopped) });
       refresh({ focus: "[data-change-price]" });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);

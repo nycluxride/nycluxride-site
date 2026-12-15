@@ -31,6 +31,7 @@ const LINK_DAYS = 6;
 const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
+const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
 
 document.documentElement.classList.add("rd-js");
 const app = document.getElementById("app");
@@ -1054,18 +1055,18 @@ function showFinished(result, focus = true) {
   keepSheet(sheetOf(state.finished.ride, state.finished.timeline), state.finished.ends);
 }
 
-function savedPage(copy) {
+function savedPage(copy, why) {
   const trip = { ...copy.sheet, saved: copy.saved };
   return h("main", { class: "rd-ride rd-saved" },
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${trip.ref}`)),
     h("section", { class: "rd-card rd-done", "aria-labelledby": "saved-title" },
       h("span", { class: "rd-badge", "aria-hidden": "true" }, icon("doc")),
-      h("h1", { id: "saved-title", tabindex: "-1" }, "Saved copy, no signal"),
+      h("h1", { id: "saved-title", tabindex: "-1" }, SAVED_TITLES[why]),
       h("p", { class: "rd-muted" }, `Saved ${waybillTime(copy.saved)}`)),
     h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
 }
 
-function showSaved(copy) {
+function showSaved(copy, why = "signal") {
   const guest = guestId();
   const again = state.view === "saved" && state.saved === guest;
   stopTimers();
@@ -1075,9 +1076,9 @@ function showSaved(copy) {
   state.timeline = [];
   state.saved = guest;
   const shown = again && app.firstElementChild && app.firstElementChild.matches(".rd-saved") ? app.firstElementChild : null;
-  if (shown) morph(shown, savedPage(copy));
+  if (shown) morph(shown, savedPage(copy, why));
   else {
-    show("saved", savedPage(copy));
+    show("saved", savedPage(copy, why));
     app.querySelector("h1").focus();
   }
   state.endTimer = setTimeout(savedEnded, Math.min(Math.max(toDate(copy.until).getTime() - Date.now(), 0), 2147483000));
@@ -1404,8 +1405,10 @@ async function start() {
     if (guest !== guestId()) return;
     if (err.code === "drivers-off") return notice("off");
     if (closedFailure(err)) return state.signed === guest && err.status === 401 ? lostSignin(guest) : codeView();
-    const copy = SAVED_ON.includes(failureOf(err).code) ? savedSheet(guest) : null;
-    if (copy) return showSaved(copy);
+    const failure = failureOf(err);
+    const signal = SAVED_ON.includes(failure.code);
+    const copy = signal || failure.status >= 500 || state.view === "saved" ? savedSheet(guest) : null;
+    if (copy) return showSaved(copy, signal ? "signal" : "server");
     failed(err);
   }
 }

@@ -90,9 +90,10 @@ check("the hourly line names no minimum, since the owner sets it on the Prices s
   assert.ok(TXT.includes(`at least ${R.MIN_NOTICE_MINUTES} minutes ahead, ${R.NOTICE_MINUTES.first} for First Class and ${R.SPRINTER_NOTICE_HOURS} hours for a Sprinter.`));
 });
 
-check("the airports with a fixed price are the AIRPORT_PLACES, and Westchester is not listed with the other airports", () => {
+check("the airports with a fixed price are the AIRPORT_PLACES, Westchester's is for cars, and Westchester is not listed with the other airports", () => {
   assert.deepEqual(R.AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb", "hpn"]);
-  assert.ok(line("- Airport transfers:")[0].startsWith("- Airport transfers: JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price by vehicle class"));
+  assert.ok(line("- Airport transfers:")[0].startsWith("- Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class to or from Manhattan, and Westchester for cars,"));
+  assert.doesNotMatch(line("- Westchester (HPN)")[0], /Sprinter/);
   assert.ok(!line("- Other airports and airfields:")[0].includes("Westchester"));
 });
 

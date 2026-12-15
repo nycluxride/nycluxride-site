@@ -31,7 +31,7 @@ function check(name, fn) {
 }
 
 const CARDS = [
-  ["/services#airport-transfers", "Airport transfers", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book. Tolls, airport fees and the service fee are included.", "gmc-denali", 1448, 1086, "Black GMC Denali in a stone lobby"],
+  ["/services#airport-transfers", "Airport transfers", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book. Tolls, airport fees and the service fee are included.", "gmc-denali", 1448, 1086, "Black GMC Denali in a stone lobby"],
   ["/chauffeur-service-nyc", "Chauffeur service", "The same car and chauffeur for meetings, events, shopping or a day of stops, with a 3-hour minimum, or 4 hours in a Sprinter.", "bmw-7-series", 1607, 979, "Dark gray BMW 7 Series outside a stone building at night"],
   ["/limousine-service-nyc", "Limo service", "Six kinds of Sprinter for up to 14 passengers, with 10 large and 2 small bags.", "sprinter-jet", 1236, 650, "Inside a Luxury Sprinter: two leather captain's chairs facing a screen"],
   ["/services#corporate", "Corporate accounts", "Monthly billing and priority scheduling for your company.", "lincoln-navigator", 1536, 1024, "Black Lincoln Navigator in a showroom"],

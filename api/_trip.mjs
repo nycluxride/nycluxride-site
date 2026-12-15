@@ -107,8 +107,8 @@ const DOG_PART = /^([1-9]\d*) (small|large) (\d+)$/;
 const BAG_PART = new RegExp(`^([1-9]\\d*) (${BAG_SIZES.join("|")}) bags?$`);
 const SEAT_PART = new RegExp(`^([1-9]\\d*) (${CHILD_SEATS.join("|")})$`);
 const ZONE_PART = /^(from|stop1|stop2|to) ([a-z0-9-]+)$/;
-const PLACE_PART = /^(from|to) (\S+)$/;
-const ZIP_PART = /^(from|to) zip (\d{5}|none)$/;
+const PLACE_PART = /^(from|stop1|stop2|to) (\S+)$/;
+const ZIP_PART = /^(from|stop1|stop2|to) zip (\d{5}|none)$/;
 const PICK_IP = 15;
 const PICK_INSTANCE = 100;
 const ROUTE_IP = 30;
@@ -731,9 +731,10 @@ const wholeParts = (parts, max) => parts.reduce((text, part) => {
 }, "");
 export const endMeta = (ends, names, key, max = Infinity) => wholeParts(names.filter((name) => ends && ends[name] && ends[name][key]).map((name) => `${name} ${ends[name][key]}`), max);
 export function placeMeta(ends, max = Infinity) {
+  const zips = (text) => metaParts(text, PLACE_PART).map(([, name]) => [name, /^\d{5}$/.test(ends[name].zip || "") ? ends[name].zip : localById(ends[name].place) || typedZip(ends[name].text || "") ? "" : "none"]).filter(([, zip]) => zip).map(([name, zip]) => `${name} zip ${zip}`);
   const places = endMeta(ends, ["from", "to"], "place", max);
-  const zips = metaParts(places, PLACE_PART).map(([, name]) => [name, /^\d{5}$/.test(ends[name].zip || "") ? ends[name].zip : localById(ends[name].place) || typedZip(ends[name].text || "") ? "" : "none"]).filter(([, zip]) => zip).map(([name, zip]) => `${name} zip ${zip}`);
-  return wholeParts([places, ...zips].filter(Boolean), max);
+  const stops = ["stop1", "stop2"].map((name) => endMeta(ends, [name], "place", max)).filter(Boolean).map((part) => [part, ...zips(part)].join(", "));
+  return wholeParts([places, ...zips(places), ...stops].filter(Boolean), max);
 }
 
 export function bookingData(metadata) {

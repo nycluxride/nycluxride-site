@@ -1287,7 +1287,7 @@ const LEGACY_KEYS = ["from_zone", "from_place", "to_zone", "to_place", "stop1_zo
 const LEGACY_WORST = { ref: "83558982", service: "distance", direction: "from-airport", airport: "jfk", class: "sprinter", vehicle: "sprinter-executive", from_text: "John F. Kennedy (JFK), Terminal 4", from_zone: "jfk", from_place: "jfk-t4", to_text: "1 Old Country Rd, Mineola, NY 11501, USA", to_zone: "outside", to_place: "ChIJ7cv00DwsDogRAMDACa2m4K8", stop1_text: "350 5th Ave, New York, NY 10118, USA", stop1_zone: "manhattan", stop2_text: "277 Bedford Ave, Brooklyn, NY 11211, USA", stop2_zone: "brooklyn", date: "2026-11-12", time: "07:30", pickup_at: "2026-11-12T12:30:00.000Z", return_date: "2026-11-15", return_time: "18:00", return_at: "2026-11-15T23:00:00.000Z", passengers: "12", flight: "DL 401", meet: "1", tip_percent: "0", legs: "2", miles: "33.6", minutes: "86", fare_cents: "78078", tax_cents: "9370", tolls_cents: "0", stops_cents: "4000", meet_cents: "8000", seats_cents: "24000", child_seats: "12", infant_seats: "4", toddler_seats: "4", booster_seats: "4", tip_cents: "4000", total_cents: "127448", rider: "other", name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", reach: "whatsapp", passenger_name: "Ben Ortiz", passenger_phone: "+44 20 7946 0958", sign_name: "Ortiz family", notes: "Kids aged 1, 3 and 6" };
 const legacyOf = (metadata) => {
   const out = { ...metadata };
-  for (const [key, fields] of [["zones", "zone"], ["places", "place"]]) for (const part of (out[key] || "").split(", ").filter(Boolean)) out[`${part.split(" ")[0]}_${fields}`] = part.split(" ")[1];
+  for (const [key, fields] of [["zones", "zone"], ["places", "place"]]) for (const part of (out[key] || "").split(", ").filter(Boolean)) if (key === "zones" || /^(from|to) /.test(part)) out[`${part.split(" ")[0]}_${fields}`] = part.split(" ")[1];
   const seats = (out.seats || "").split(", ").filter(Boolean).map((part) => part.split(" "));
   if (seats.length) out.child_seats = String(seats.reduce((sum, [n]) => sum + Number(n), 0));
   for (const [n, kind] of seats) out[`${kind}_seats`] = n;
@@ -1308,9 +1308,9 @@ const rebuilt = (session) => ({
 await test("a booking paid before the metadata was packed, with from_zone, from_place, to_zone, to_place, stop1_zone, stop2_zone, child_seats and the seat counts per type, rebuilds exactly the emails, the owner text, the calendar events, the refund note, the receipt and the confirmation page of the same booking written with zones, places and seats", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY });
   assert.deepEqual([Object.keys(LEGACY_WORST).length, Object.keys(WORST.metadata).length, LEGACY_KEYS.filter((k) => k in WORST.metadata), WORST.total], [50, 43, [], 127448]);
-  assert.deepEqual([WORST.metadata.zones, WORST.metadata.places, WORST.metadata.seats], ["from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8", "4 toddler, 4 infant, 4 booster"]);
+  assert.deepEqual([WORST.metadata.zones, WORST.metadata.places, WORST.metadata.seats], ["from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8, stop1 ChIJb8Jg9pZYwokR-qHGtvSkLzs, stop2 ChIJ-b2RmVlZwokRpb1pwEQjss0", "4 toddler, 4 infant, 4 booster"]);
   assert.deepEqual(legacyOf(WORST.metadata), LEGACY_WORST);
-  assert.deepEqual(bookingData(WORST.metadata), { ...LEGACY_WORST, zones: WORST.metadata.zones, places: WORST.metadata.places, seats: WORST.metadata.seats });
+  assert.deepEqual(bookingData(WORST.metadata), { ...LEGACY_WORST, stop1_place: "ChIJb8Jg9pZYwokR-qHGtvSkLzs", stop2_place: "ChIJ-b2RmVlZwokRpb1pwEQjss0", zones: WORST.metadata.zones, places: WORST.metadata.places, seats: WORST.metadata.seats });
   const packed = paid(WORST);
   const legacy = { ...packed, metadata: LEGACY_WORST };
   const now = rebuilt(packed);

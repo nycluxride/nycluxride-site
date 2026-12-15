@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, clientKey, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies, deviceOf, deviceCookie, newDevice, tryHash,
-  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
+  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, linkGone, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
@@ -16,7 +16,7 @@ import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon, cancelChanges } from "./_mail.mjs";
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
-import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, reuseOf, overlay, viewLegs, letterId, websitePrice, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
@@ -35,6 +35,7 @@ const PASSWORD_MIN = 12;
 const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
+const MAX_PAIRS = 40;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
 const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed", "cancelled"];
 const STRIPE_READ_MS = 5000;
@@ -1148,13 +1149,19 @@ function priceBox(b, website, owner) {
   };
 }
 
+const zipsFor = (row, next) => Object.fromEntries(Object.entries(row.zips || {}).filter(([end]) => !Object.hasOwn(next, `${end}_text`) || (next[`${end}_text`] || "") === (row[`${end}_text`] || "")));
+
 async function websiteNow(ctx, b, next, route) {
-  const row = await overlayRow(ctx, b.id);
+  let row = await overlayRow(ctx, b.id);
   if (!row) return null;
-  if (b.source === "manual") return websitePrice(manualView({ ...row, ...next, ends: { ...(row.ends || {}), ...(next.ends || {}) }, pay_method: b.pay_method }), { route });
-  const session = await stripeSession(row.session);
-  if (!session) return null;
-  return websitePrice(overlay(session, { ...row, ...next, ends: { ...(row.ends || {}), ...(next.ends || {}) }, session: row.session, ref: row.ref, livemode: row.livemode }), { route });
+  const session = b.source === "manual" ? null : await stripeSession(row.session);
+  if (b.source !== "manual" && !session) return null;
+  const viewOf = (found) => {
+    const merged = { ...found, ...next, zips: zipsFor(found, next), ends: { ...(found.ends || {}), ...(next.ends || {}) } };
+    return b.source === "manual" ? manualView({ ...merged, pay_method: b.pay_method }) : overlay(session, { ...merged, session: found.session, ref: found.ref, livemode: found.livemode });
+  };
+  if (zipUnknown(viewOf(row)) && (await addressesFor(ctx.settings, { booking: b.id, places: session ? placesOf(session.metadata) : null, stripe: false }))) row = (await overlayRow(ctx, b.id).catch(() => null)) || row;
+  return websitePrice(viewOf(row), { route });
 }
 
 async function checkEdit(ctx, d) {
@@ -1306,14 +1313,15 @@ const stopLink = (ctx, payment) => service(ctx, "price_link_closed", { p_payment
 
 async function clearLink(ctx, b) {
   const link = b.money.price.link;
-  if (!link || link.state === "expired") return;
+  if (!link || link.state === "expired") return "";
   if (stuck(link)) {
     await stopLink(ctx, link.id);
-    return;
+    return "";
   }
   if (link.state === "sending") throw new Refusal(409, "price-busy");
   const closed = await closeLink(ctx.settings, { id: link.id, stripe_id: link.session });
   if (closed === "busy") throw new Refusal(409, "price-busy");
+  return closed;
 }
 
 async function setPrice(ctx, b, d, view = null) {
@@ -1334,7 +1342,7 @@ async function setPrice(ctx, b, d, view = null) {
   }
   const cents = choice === "website" ? website.cents : whole(d.cents, 100, 99999999, 0);
   if (!cents || cents < 100) throw new Refusal(400, "price-bad");
-  await clearLink(ctx, b);
+  const closed = (await clearLink(ctx, b)) === "closed";
   const fresh = await user(ctx, "get_booking", { p_id: b.id });
   const why = readiness(fresh);
   const result = await user(ctx, "set_price", {
@@ -1342,8 +1350,9 @@ async function setPrice(ctx, b, d, view = null) {
     p_auto: !why, p_why: why || null,
   });
   const sent = await sendPlan(ctx.settings, planOf(fresh, result), { origin: origin(ctx.request) });
+  const stopped = closed && !(result.send || []).some((x) => x.kind === "link");
   console.log("price-set", result.ref, result.step, result.auto ? "auto" : result.why || "manual");
-  return priceAnswer(ctx, b.id, { step: result.step, owed: result.owed, auto: result.auto, why: result.why, sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })), mailed: sent.mailed || "" });
+  return priceAnswer(ctx, b.id, { step: result.step, owed: result.owed, auto: result.auto, why: result.why, sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })), mailed: sent.mailed || "", ...(stopped && { stopped: true }) });
 }
 
 async function relink(ctx, d) {
@@ -1766,7 +1775,24 @@ async function linkState(request, settings, d) {
   const why = await rpc(settings, "guest_reason", { p_guest: d.guest });
   const reason = why.ok && CHANGED.includes(why.body) ? why.body : "";
   const done = why.ok && why.body === "completed";
-  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(done && { done: true }) } }, done ? [] : dropGuest(request, d.guest));
+  return respond(200, { kind: "ok", data: { state: "ended", ...(reason && { reason }), ...(done && { done: true }) } }, done || !why.ok ? [] : dropGuest(request, d.guest));
+}
+
+async function endedPairs(request, settings, guest) {
+  const others = heldGuests(request).filter((id) => id !== guest).slice(0, MAX_PAIRS);
+  const gone = await Promise.all(others.map(async (id) => {
+    const { access } = readCookies(request, id);
+    const claims = access ? await verifyAccess(access, settings, Date.now(), { lapsed: true }) : null;
+    return Boolean(claims) && claims.sub === id && roleOf(claims) === "driver" && (await linkGone(settings, id));
+  }));
+  return others.filter((id, i) => gone[i]).flatMap((id) => clearCookies(id));
+}
+
+async function withCookies(response, cookies) {
+  if (!cookies.length) return response;
+  const headers = new Headers(response.headers);
+  for (const value of cookies) headers.append("Set-Cookie", value);
+  return new Response(await response.text(), { status: response.status, headers });
 }
 
 async function driverFailure(request, op, d, response) {
@@ -1866,6 +1892,7 @@ async function handle(request) {
   let response;
   try {
     response = await route(request, settings, d, op);
+    if (response.status !== 429 && response.status < 500) response = await withCookies(response, await endedPairs(request, settings, isUuid(d.guest) ? d.guest : ""));
   } catch {
     console.error("driver-op", op, 500, "server");
     return fail(500, "server");

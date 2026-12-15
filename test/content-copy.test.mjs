@@ -362,7 +362,7 @@ check("faq.html: the family answer gives the Luxury Sprinter its 14 seats, says 
 
 check("about.html: What we do says other one-way trips are priced when you book and paid online, linked to the quotes on the rates page", () => {
   const p = pages.get("about.html");
-  const para = [...p.document.querySelectorAll("main p")].find((x) => squash(x.textContent).startsWith("Airport rides to JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price, shown before you book."));
+  const para = [...p.document.querySelectorAll("main p")].find((x) => squash(x.textContent).startsWith("Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars to Westchester Airport, have a fixed price, shown before you book."));
   assert.ok(para, "no What we do paragraph");
   assert.ok(squash(para.textContent).endsWith("with a 3-hour minimum, or 4 hours in a Sprinter. Other one-way trips are priced when you book, and you can pay online."), squash(para.textContent));
   assert.deepEqual([...para.querySelectorAll('a[href="/rates#distance"]')].map((a) => squash(a.textContent)), ["priced when you book"]);
@@ -377,39 +377,126 @@ check("faq.html: the airport rates answer names every airport and every class, v
 });
 
 const WESTCHESTER = [
-  ["index.html", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book."],
+  ["index.html", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book.", ["A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book."]],
   ["services.html", "Our chauffeur and black car services in New York City include fixed price rides to JFK, LaGuardia, Newark, Teterboro and Westchester, and cars by the hour.", "include fixed price rides to JFK, LaGuardia, Newark and Teterboro,"],
   ["services.html", "JFK, LaGuardia, Newark, Teterboro and Westchester", "JFK, LaGuardia, Newark and Teterboro"],
   ["fleet.html", "Book it by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.", "airport ride to JFK, LaGuardia, Newark Liberty or Teterboro."],
   ["fleet.html", "Book them by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark, Teterboro or Westchester.", "airport ride to JFK, LaGuardia, Newark or Teterboro."],
   ["corporate-car-service-nyc.html", "by the hour for meeting days or one way to JFK, LaGuardia, Newark, Teterboro and Westchester at a fixed price.", "one way to JFK, LaGuardia, Newark and Teterboro at a fixed price."],
-  ["corporate-car-service-nyc.html", "Fixed prices to JFK, LaGuardia, Newark, Teterboro and Westchester", "Fixed prices to JFK, LaGuardia, Newark and Teterboro"],
-  ["corporate-car-service-nyc.html", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book."],
+  ["corporate-car-service-nyc.html", "Fixed airport prices", ["Fixed prices to JFK, LaGuardia, Newark and Teterboro", "Fixed prices to JFK, LaGuardia, Newark, Teterboro and Westchester"]],
+  ["corporate-car-service-nyc.html", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book.", ["A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book."]],
+  ["corporate-car-service-nyc.html", "A hotel concierge or front desk can send a guest by car to JFK, LaGuardia, Newark, Teterboro or Westchester Airport at a fixed price from the hotel door, or book a car by the hour for an evening out.", "send a guest to JFK, LaGuardia, Newark or Teterboro at a fixed price"],
   ["chauffeur-service-nyc.html", "We also offer corporate accounts and fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices to JFK, LaGuardia, Newark and Teterboro."],
   ["wedding-car-service-nyc.html", "Guests flying in for the weekend can book their own ride from JFK, LaGuardia, Newark, Teterboro or Westchester at a fixed airport price.", "from JFK, LaGuardia, Newark or Teterboro at a fixed airport price."],
   ["car-service-with-car-seat-nyc.html", "A ride between New York City and any of these four airports has a fixed price for your class, shown before you book. Cars between New York City and Westchester Airport have a fixed price too.", "any of the four airports"],
-  ["locations.html", "Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty, Teterboro and Westchester.", "from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro."],
+  ["locations.html", "Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro, and for cars to Westchester Airport.", ["from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro.", "Newark Liberty, Teterboro and Westchester."]],
   ["locations.html", "Outside the city, we drive to and from four more airports with airline flights, from MacArthur on Long Island and Stewart in the Hudson Valley to Philadelphia and Bradley in Connecticut. For these airports, you see the price when you book.", "five more airports"],
   ["locations/manhattan.html", "Chauffeur and black car service from Inwood to Battery Park City, with fixed airport prices and hourly service by vehicle class.", "all four airports"],
   ["blog/car-seats-nyc-car-service-parents-november-19.html", "the seats are added to it when you book. Cars between New York City and Westchester Airport have a fixed price too.", "the seats are added to it when you book. For terminal details"],
   ["blog/corporate-black-car-nyc-april-3.html", "Airport rides to JFK, LaGuardia, Newark or Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book.", "Airport rides to JFK, LaGuardia, Newark or Teterboro show"],
-  ["blog/manhattan-hourly-chauffeur-service-april-10.html", "A single airport ride has a fixed price to JFK, LaGuardia, Newark, Teterboro or Westchester.", "fixed price to JFK, LaGuardia, Newark or Teterboro."],
+  ["blog/corporate-black-car-nyc-april-3.html", "Cars between New York City and JFK, LaGuardia, Newark, Teterboro or Westchester Airport have a fixed price by class, with tolls and fees included.", "Newark and Teterboro have a fixed price by class"],
+  ["blog/manhattan-hourly-chauffeur-service-april-10.html", "A single airport ride has a fixed price to JFK, LaGuardia, Newark or Teterboro, and for cars to Westchester Airport.", ["fixed price to JFK, LaGuardia, Newark or Teterboro.", "fixed price to JFK, LaGuardia, Newark, Teterboro or Westchester."]],
   ["blog/nyc-limo-service-comparison-guide-april-29.html", "Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book, and hourly bookings use the published rate for the class.", "Airport rides to JFK, LaGuardia, Newark and Teterboro show"],
+  ["blog/nyc-limo-service-comparison-guide-april-29.html", "Our airport rides to JFK, LaGuardia, Newark or Teterboro, and cars to Westchester Airport, show their fixed total by class before you book.", "Our airport rides to JFK, LaGuardia, Newark or Teterboro show"],
+  ["about.html", "Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars to Westchester Airport, have a fixed price, shown before you book.", ["Airport rides to JFK, LaGuardia, Newark and Teterboro have a fixed price", "Airport rides to JFK, LaGuardia, Newark, Teterboro and Westchester have a fixed price"]],
+  ["pet-friendly-car-service-nyc.html", "with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed price too. The dog is added to that total when you book.", "Dogs also ride to Westchester,"],
+  ["extra-luggage-car-service-nyc.html", "Your bags add nothing to it, on rides to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport.", "on rides to or from JFK, LaGuardia, Newark and Teterboro."],
   ["blog/wedding-event-limo-nyc-march-27.html", "Guests flying in the day before can use our fixed airport prices from JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices from JFK, LaGuardia, Newark and Teterboro."],
 ];
-check("the pages that give the fixed airport prices name Westchester too, for cars where a sentence speaks of each class, and none keeps its four airport wording", () => {
+check("the pages that give the fixed airport prices name Westchester too, for cars wherever a sentence speaks of every vehicle, and none keeps its four airport wording or the wording that gave a Sprinter the Westchester price", () => {
   const missing = [];
   const kept = [];
-  for (const [file, now, was] of WESTCHESTER) {
+  for (const [file, now, old] of WESTCHESTER) {
     const p = pages.get(file);
     if (!p.blocks.some((b) => b.includes(now))) missing.push(`${file}: ${now}`);
-    if (p.blocks.some((b) => b.includes(was)) || p.copy.some(([, v]) => squash(v).includes(was))) kept.push(`${file}: ${was}`);
+    for (const was of [].concat(old)) if (p.blocks.some((b) => b.includes(was)) || p.copy.some(([, v]) => squash(v).includes(was))) kept.push(`${file}: ${was}`);
   }
   assert.deepEqual([missing, kept], [[], []]);
   const manhattan = pages.get("locations/manhattan.html");
   const said = [...manhattan.document.querySelectorAll('meta[name="description"], meta[property="og:description"]')].map((m) => m.getAttribute("content"));
   const service = manhattan.graph.find((n) => n["@type"] === "Service" || n.serviceType);
   assert.deepEqual([...said, service && service.description], Array(3).fill(WESTCHESTER.find(([file]) => file === "locations/manhattan.html")[1]));
+});
+
+check("corporate-car-service-nyc.html: the airport section heading names no airport, so it never gives a Sprinter the Westchester price, and its card says the Westchester price is for cars", () => {
+  const h = pages.get("corporate-car-service-nyc.html").document.getElementById("airports-h");
+  assert.equal(squash(h.textContent), "Fixed airport prices");
+  assert.equal(squash(h.nextElementSibling.textContent), "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book. Tolls, airport fees and the service fee are included.");
+});
+
+const LEAF = "p, li, dd, dt, td, th, caption, summary, h1, h2, h3, h4, figcaption";
+const leaves = (p) => {
+  const main = p.document.querySelector("main");
+  return main ? [...main.querySelectorAll(LEAF)].filter((el) => !el.closest("form, datalist, select") && !el.querySelector(LEAF)) : [];
+};
+const sentencesOf = (text) => squash(text).split(/(?<=[.?!])\s+/).filter(Boolean);
+const HPN = /Westchester(?! County)/;
+const WESTCHESTER_FIXED = {
+  "about.html": ["Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars to Westchester Airport, have a fixed price, shown before you book."],
+  "black-car-service-brooklyn.html": ["Cars between New York City and Westchester Airport have a fixed total too."],
+  "blog/car-seats-nyc-car-service-parents-november-19.html": ["Cars between New York City and Westchester Airport have a fixed price too."],
+  "blog/corporate-black-car-nyc-april-3.html": [
+    "Cars between New York City and JFK, LaGuardia, Newark, Teterboro or Westchester Airport have a fixed price by class, with tolls and fees included.",
+    "Airport rides to JFK, LaGuardia, Newark or Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book.",
+  ],
+  "blog/manhattan-hourly-chauffeur-service-april-10.html": ["A single airport ride has a fixed price to JFK, LaGuardia, Newark or Teterboro, and for cars to Westchester Airport."],
+  "blog/nyc-limo-service-comparison-guide-april-29.html": [
+    "Airport rides to JFK, LaGuardia, Newark and Teterboro, and cars between New York City and Westchester Airport, show their fixed total by class before you book, and hourly bookings use the published rate for the class.",
+    "Our airport rides to JFK, LaGuardia, Newark or Teterboro, and cars to Westchester Airport, show their fixed total by class before you book.",
+  ],
+  "blog/wedding-event-limo-nyc-march-27.html": ["Guests flying in the day before can use our fixed airport prices from JFK, LaGuardia, Newark, Teterboro and Westchester."],
+  "car-service-with-car-seat-nyc.html": ["Cars between New York City and Westchester Airport have a fixed price too."],
+  "chauffeur-service-nyc.html": ["We also offer corporate accounts and fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester."],
+  "corporate-car-service-nyc.html": [
+    "A car and chauffeur for your team in New York City, by the hour for meeting days or one way to JFK, LaGuardia, Newark, Teterboro and Westchester at a fixed price.",
+    "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book.",
+    "A hotel concierge or front desk can send a guest by car to JFK, LaGuardia, Newark, Teterboro or Westchester Airport at a fixed price from the hotel door, or book a car by the hour for an evening out.",
+  ],
+  "faq.html": ["Cars between New York City and Westchester Airport have a fixed total too."],
+  "fleet.html": [
+    "Book it by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.",
+    "Book them by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark, Teterboro or Westchester.",
+  ],
+  "index.html": ["A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book."],
+  "locations.html": ["Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro, and for cars to Westchester Airport.", "At Westchester the fixed price is for cars."],
+  "pet-friendly-car-service-nyc.html": ["Cars between New York City and Westchester Airport have a fixed price too."],
+  "private-jet-car-service-nyc.html": [
+    "Cars between Westchester Airport and New York City have a fixed price too.",
+    "Cars at Westchester have a fixed price.",
+    "A car between a Westchester FBO and an address in the five boroughs has a fixed total too.",
+    "A car between a Westchester FBO and the five boroughs has a fixed total.",
+  ],
+  "services.html": [
+    "Our chauffeur and black car services in New York City include fixed price rides to JFK, LaGuardia, Newark, Teterboro and Westchester, and cars by the hour.",
+    "At Westchester the fixed price is for cars.",
+    "Cars between Westchester Airport and New York City have a fixed price too.",
+  ],
+  "wedding-car-service-nyc.html": ["Guests flying in for the weekend can book their own ride from JFK, LaGuardia, Newark, Teterboro or Westchester at a fixed airport price."],
+};
+check("every sentence that gives Westchester Airport a fixed price, visible, in a meta or in json-ld, is one of the approved sentences, which say cars wherever they speak of every vehicle, so a Sprinter is never promised the Westchester price", () => {
+  const found = [];
+  for (const [file, p] of pages) {
+    const metas = p.copy.filter(([name]) => name === "content").map(([, v]) => v);
+    const seen = new Set();
+    for (const text of [...leaves(p).map((el) => el.textContent), ...metas, ...p.strings]) for (const s of sentencesOf(text)) if (HPN.test(s) && /\bfixed\b/i.test(s)) seen.add(s);
+    if (seen.size) found.push([file, [...seen].sort()]);
+  }
+  assert.deepEqual(found, Object.entries(WESTCHESTER_FIXED).map(([file, list]) => [file, [...list].sort()]).sort(([a], [b]) => (a < b ? -1 : 1)));
+});
+
+check("every paragraph that gives JFK, LaGuardia, Newark and Teterboro a fixed price names Westchester Airport too, apart from the 10 location and Brooklyn ledes, the 11 map captions and the We pick up sentences left as they were", () => {
+  const flagged = [];
+  const left = [];
+  for (const [file, p] of pages) for (const el of leaves(p)) {
+    const text = sentencesOf(el.textContent).filter((s) => !s.startsWith("We pick up ")).join(" ");
+    if (!/\bfixed\b/i.test(text) || !["JFK", "LaGuardia", "Newark", "Teterboro"].every((name) => text.includes(name)) || HPN.test(text)) continue;
+    const lede = el.matches("p.lede") && (file.startsWith("locations/") || file === "black-car-service-brooklyn.html");
+    const caption = el.matches("figcaption") && file.startsWith("locations/") && /^Fixed prices from .+ to JFK, LaGuardia, Newark and Teterboro\. Lines mark destinations, not road routes\.$/.test(text);
+    if (lede || caption) left.push(`${el.tagName} ${file}`);
+    else flagged.push(`${file}: ${text.slice(0, 160)}`);
+  }
+  assert.deepEqual(flagged, []);
+  assert.deepEqual([left.filter((x) => x.startsWith("P ")).length, left.filter((x) => x.startsWith("FIGCAPTION ")).length], [10, 11]);
 });
 
 check("terms-of-service.html: the #payments section is exact and dated, with tolls at booking only on airport transfers to or from a New York City address and airport transfers to or from an address outside New York City priced by distance and time at no less than the airport fare", () => {
@@ -711,6 +798,8 @@ check("the Newark, Teterboro, Staten Island, Midtown, private jet, services, loc
     ["locations.html", "JFK is in Jamaica, Queens. LaGuardia is in East Elmhurst, the closest commercial airport to Manhattan. Newark Liberty and Teterboro are in New Jersey, and Westchester is in White Plains. Each one has a fixed price from the city, shown before you book. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
     ["black-car-service-brooklyn.html", "Newark and Teterboro mean crossing Manhattan or Staten Island first. Newark costs a little more in most cars and SUVs.", false],
     ["blog/teterboro-airport-fbos-manhattan-november-19.html", "The price doesn't change with traffic. Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included. See the Teterboro rates.", false],
+    ["private-jet-car-service-nyc.html", "Cars to and from the FBOs at six private airfields around New York City. Teterboro has a fixed price from the city, shown before you book. Cars between Westchester Airport and New York City have a fixed price too. For a Sprinter there and for the other airfields, you see the price when you book.", false],
+    ["services.html", "The airport price is the same in any traffic. Busy times don't change the price. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
   ];
   for (const [file, text, ld] of SAID) {
     const p = pages.get(file);

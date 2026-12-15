@@ -1,10 +1,10 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS } from "./_rates.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS, ALL_IN_RATES, TRUE_NORTH_AREAS, HAMPTONS_ZIPS } from "./_rates.mjs";
 import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES, ZIP_ZONES } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
 import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
 import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
-import { withTables } from "./_book.mjs";
+import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
 import { readPhone } from "./_phone.mjs";
 
@@ -437,7 +437,7 @@ const partsOf = (data, key) => ENDS.filter((end) => data[`${end}_${key}`]).map((
 function placeParts(data, ends, zips) {
   const places = [];
   const coded = [];
-  for (const end of ["from", "to"]) {
+  for (const end of ENDS) {
     const saved = has(ends, end) ? ends[end] : undefined;
     const place = saved === undefined ? data[`${end}_place`] : saved && saved.place;
     if (!place) continue;
@@ -563,15 +563,23 @@ export function tripFields(view, now = Date.now(), route = "") {
   return fields;
 }
 
-const zipLost = (data) => data.service !== "hourly" && ["from", "to"].some((end) => {
+const lostEnds = (data) => (data.service === "hourly" ? [] : ENDS.filter((end) => {
   const place = data[`${end}_place`] || "";
   return Boolean(data[`${end}_text`]) && Boolean(place) && !localById(place) && ZIP_ZONES.includes(data[`${end}_zone`]) && !data[`${end}_zip`] && !typedZip(data[`${end}_text`]);
-});
+}));
+
+export const zipUnknown = (view) => lostEnds(bookingData(view.metadata)).length > 0;
+
+function zipFree(trip, lost, total) {
+  if (!lost.length) return true;
+  if (lost.length > 1 && has(ALL_IN_RATES, rateKey(trip.class, trip.vehicle)) && tables().NORTH.on) return false;
+  const zips = [...new Set([...Object.values(TRUE_NORTH_AREAS), ...Object.values(tables().ROUTE_CAPS)].flatMap((area) => area.zips || []).concat(Object.keys(HAMPTONS_ZIPS)))];
+  return lost.every((end) => !trip.ends[end] || zips.every((zip) => priceTrip({ ...trip, ends: { ...trip.ends, [end]: { ...trip.ends[end], zip } } }).total === total));
+}
 
 export async function websitePrice(view, { now = Date.now(), route = "", context = {} } = {}) {
   try {
     const data = bookingData(view.metadata);
-    if (zipLost(data)) return null;
     const fields = tripFields(view, now, route);
     const input = readInput(fields);
     const book = await loadBook();
@@ -582,6 +590,7 @@ export async function websitePrice(view, { now = Date.now(), route = "", context
       const check = checkTrip(trip, Number.isFinite(pickup) ? Math.min(now, pickup - 14 * DAY_MS) : now, { paymentsEnabled: true, blackout: [], blackoutBad: false });
       if (check.kind !== "price" || check.reason) return null;
       const plain = priceTrip(trip);
+      if (!zipFree(trip, lostEnds(data), plain.total)) return null;
       const coded = /^([A-Z0-9]{3,20}) ([1-9][0-9]{0,6})$/.exec(typeof data.discount === "string" ? data.discount : "");
       const done = coded ? applyCode(plain, trip, { code: coded[1], kind: "amount", amount_cents: Number(coded[2]), classes: CODE_CLASSES, trips: CODE_TRIPS, min_cents: null, version: 0 }) : null;
       const price = done && done.price ? done.price : plain;
