@@ -1202,7 +1202,6 @@ function tripCard(ride) {
   return h("section", { class: "rd-card rd-trip", "aria-labelledby": "sheet-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "sheet-title" }, "Trip sheet")),
     h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
-    h("p", { class: "rd-small rd-muted" }, "For the police or TLC. Open it when the car is stopped."),
     h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"));
 }
 
