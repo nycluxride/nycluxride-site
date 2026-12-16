@@ -20,24 +20,12 @@ const ENV_KEYS = ["CRON_SECRET", "SMTP_USER", "SMTP_PASS", "SMTP_HOST", "SMTP_PO
 const LINES = [
   "Assalamu Alaikum Muhammad,",
   "",
-  "Live now on the website:",
-  "1. New pages for holiday rides (Christmas lights, shopping and New Year's Eve), family airport rides and hotel rides, plus better car seat, pet, luggage and Sprinter pages. No page says tour.",
-  "2. An SUV takes 3 car seats with 2 adults. With 1 adult it takes 2, and with 6 riders none.",
-  "3. Canada is off the website and the booking form. The portal can still price a Canada trip for you.",
-  "4. The line about corporate accounts billed monthly is gone from every page.",
-  "5. In the portal, Edit ride shows the day and warns when a pickup moves past midnight, and Email not sent stays until the email goes out.",
+  "Canada is off because on Dec 15 you asked me to confirm cross-border authorization and insurance before publishing Canada services. In my last email, question 3 asked whether to take Canada off until your insurer confirms the coverage, and you answered 3 ok.",
+  "No one has booked a Canada trip yet, and the portal can still price one for you.",
   "",
-  "Your return ride request is designed. The same route back costs the same both ways, a different route back is priced on its own, and the tip pop-up has nothing picked. I am building it now. Some round trips will cost a few dollars more or less than today because each ride follows your prices, so I will send you that list for your OK before it goes live.",
+  "Do you want Canada back on the website and the booking form now? If yes, I will put it back today.",
   "",
-  "Questions:",
-  "1. The JFK airport website now sends Terminal 7 to Terminal 6. Our JFK page says riders at Terminals 5 and 7 meet the chauffeur at the Howard Beach AirTrain station lot. Where should chauffeurs meet riders at Terminals 5 and 6 now?",
-  "2. Pay links you send from the portal do not save the card, so late cancel fees and charges after the ride cannot be added later like on website bookings. Shall the pay link save the card and show the terms box? I recommend yes.",
-  "3. Shall I post a short storm notice on the website for up to 3 days when you or the night dispatcher asks? It stays off until you say yes.",
-  "",
-  "Also:",
-  "- The privacy policy now names the companies that keep booking data, Supabase for the database and Vercel for the website. Tell me if you want other words.",
-  "- Soon the website will show short seasonal greetings and notices, like Eid Mubarak, Merry Christmas and road closure days, with Ramadan and Eid dates from the Fiqh Council of North America. Tell me any you want removed.",
-  "- Trips to other states: your TLC license lets cars pick up in New York City and drop off anywhere. The federal FMCSA website says paid trips across state lines need a USDOT number and operating authority wherever the pickup is. Please check this with your insurer in writing.",
+  "Storm notices stay off, as you said.",
   "",
   "JazakAllah Khair,",
   "Ali",
@@ -240,8 +228,8 @@ await test("the email has the subject, the message id, the exact lines as text a
   const { headers, text, html } = parse(smtp.messages[0].data);
   assert.equal(headers.get("to"), "nycluxride@gmail.com, info@nycluxride.com");
   assert.equal(headers.get("reply-to"), "\"Ali Ghuman\" <alighuman50@gmail.com>");
-  assert.equal(headers.get("subject"), "Live now: new pages, 3 car seats, Canada off, and 3 questions");
-  assert.equal(headers.get("message-id"), "<owner-release-22.20261216@nycluxride.com>");
+  assert.equal(headers.get("subject"), "Why Canada is off, and one question");
+  assert.equal(headers.get("message-id"), "<owner-canada.20261216@nycluxride.com>");
   assert.equal(headers.get("from"), "\"NYC LUX RIDE\" <info@nycluxride.com>");
   assert.equal(headers.has("cc") || headers.has("bcc"), false);
   assert.equal(text, LINES.join("\n"));
@@ -257,7 +245,7 @@ await test("the subject and the lines hold no em dash, en dash or semicolon", as
   const { headers, text, html } = parse(smtp.messages[0].data);
   const { document } = new JSDOM(html).window;
   for (const value of [headers.get("subject"), ...text.split("\n"), document.body.textContent]) assert.doesNotMatch(value, /[–—;]/, value);
-  assert.deepEqual(LINES.filter((l) => /^\d+\. /.test(l)).map((l) => l.split(".")[0]), ["1", "2", "3", "4", "5", "1", "2", "3"]);
+  assert.deepEqual(LINES.filter((l) => /^\d+\. /.test(l)).map((l) => l.split(".")[0]), []);
 });
 
 await test("mail not set up or broken answers 500 with one line and opens no mail connection, and an SMTP refusal answers 500 with the stage and code", async () => {
