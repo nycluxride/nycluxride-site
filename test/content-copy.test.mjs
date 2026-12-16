@@ -968,6 +968,51 @@ check("the longest rewritten customer blocks stay under their word caps, like th
   assert.deepEqual(CAPS.filter(([, text, cap]) => wordCount(text) > cap).map(([name, text, cap]) => `${name}: ${wordCount(text)} words, cap ${cap}`), []);
 });
 
+check("the Executive Sedan and Electric Class give their bag room, 2 large and 1 small bag, as /faq and the booking cards do: the fleet table, cards and class lines, the chauffeur, Brooklyn, limo guide and pet pages, and no page holds the figure back", () => {
+  const fleet = pages.get("fleet.html").document;
+  const rows = [...fleet.querySelectorAll("table tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map((td) => squash(td.textContent)));
+  for (const cls of ["Executive Sedan", "Electric Class", "First Class"]) {
+    const found = rows.filter((cells) => cells[0] === cls);
+    assert.ok(found.length > 0, cls);
+    assert.deepEqual(found.map((cells) => cells[2]), found.map(() => "2 large, 1 small"), cls);
+  }
+  assert.equal(fleet.getElementById("fleet-note-bags"), null);
+  assert.equal(fleet.querySelectorAll("table sup").length, 0);
+  assert.equal(squash(fleet.querySelector("#h-executive-sedan").nextElementSibling.textContent), "Sedans for up to 3 passengers with 2 large and 1 small bag, at our lowest hourly rate.");
+  assert.equal(squash(fleet.querySelector("#h-electric-class").nextElementSibling.textContent), "All-electric cars for up to 3 passengers with 2 large and 1 small bag.");
+  const cards = [];
+  for (const [file, p] of pages) {
+    for (const article of p.document.querySelectorAll("article.fleet-card")) {
+      const cls = squash(article.querySelector("figcaption.slate")?.textContent || "").replace(/^\S+ /, "");
+      if (!/(Executive Sedan|Electric Class)$/.test(cls)) continue;
+      cards.push([file, cls, [...article.querySelectorAll(".fleet-card__specs li")].map((li) => squash(li.textContent))]);
+    }
+  }
+  assert.ok(cards.length >= 5, JSON.stringify(cards));
+  assert.deepEqual(cards.filter(([, , specs]) => !specs.includes("2 large and 1 small bag")), []);
+  const said = {
+    "chauffeur-service-nyc.html": "The Executive Sedan and Electric Class each take 2 large and 1 small bag.",
+    "black-car-service-brooklyn.html": "An Executive Sedan or Electric Class car takes 2 large and 1 small bag.",
+    "blog/nyc-limo-service-comparison-guide-april-29.html": "An Executive Sedan or Electric Class car seats 3 with 2 large and 1 small too.",
+    "pet-friendly-car-service-nyc.html": "The Executive Sedan, Electric Class and First Class cars each take up to 3 passengers with 2 large bags and 1 small bag.",
+  };
+  for (const [file, sentence] of Object.entries(said)) assert.ok(pages.get(file).blocks.some((block) => block.includes(sentence)), `${file}: ${sentence}`);
+  const held = [...pages].filter(([, p]) => /tell us your bags/i.test(p.text)).map(([file]) => file);
+  assert.deepEqual(held, []);
+});
+
+check("privacy-policy.html: section 3 ends with one sentence that names Vercel, which hosts the site, and Supabase, which keeps the booking and contact details, and no other sentence names them", () => {
+  const doc = pages.get("privacy-policy.html").document;
+  const sentence = "This site runs on Vercel, and NYC LUX RIDE keeps your booking and contact details in a database at Supabase.";
+  const last = doc.getElementById("how-we-use").previousElementSibling;
+  assert.equal(last.tagName, "P");
+  assert.equal(squash(last.textContent), sentence);
+  assert.ok(squash(last.previousElementSibling.textContent).startsWith("Your trip and contact details are sent to NYC LUX RIDE to prepare the booking."));
+  const text = pages.get("privacy-policy.html").text;
+  assert.equal(text.split("Supabase").length, 2);
+  assert.equal(text.split("Vercel").length, 2);
+});
+
 if (failures) {
   console.error(`\n${failures} content copy assertion(s) failed`);
   process.exit(1);

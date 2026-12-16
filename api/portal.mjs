@@ -26,7 +26,7 @@ import { localById } from "./_places.mjs";
 import { googleUp } from "./_google.mjs";
 import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, mailStop, pauseSite } from "./_site-stop.mjs";
 import { DRIVER_OPS as HOST_OPS, DRIVER_GUEST, DRIVER_ORIGIN, driverOn, onDriverHost } from "./_driver-host.mjs";
-import { manualOn, planNew, payOf, priceFor, newWarnings, possibleTwins, priceFar, reviewRows, manualView, riderTexts } from "./_manual.mjs";
+import { manualOn, planNew, payOf, priceFor, newWarnings, possibleTwins, priceFar, reviewRows, manualView, riderTexts, notInPrice } from "./_manual.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -213,20 +213,29 @@ async function sendDetails(ctx, d) {
   if (found.emailed_at && Date.now() - Date.parse(found.emailed_at) < DETAILS_MAIL_GAP_MS) throw new Refusal(409, "already-sent");
   if (!clientBudget(ctx.request, "portal-details", DETAILS_MAILS_PER_MINUTE)) throw new Refusal(429, "slow-down");
   if (!person.email) throw new Refusal(409, "no-email");
-  const mailed = await mailRider({
-    kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE chauffeur, trip ${found.ref}`,
-    preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your chauffeur", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
-  });
-  if (mailed === "sent") {
-    try {
-      await log();
-    } catch (error) {
-      if (error instanceof Refusal && error.status === 401) throw error;
-      console.error("portal-details-log");
+  const claimed = await service(ctx, "details_claim", { p_assignment: details.assignment });
+  if (!claimed || claimed.ok !== true) throw new Refusal(409, "already-sent");
+  let mailed = "failed";
+  try {
+    mailed = await mailRider({
+      kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE chauffeur, trip ${found.ref}`,
+      preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your chauffeur", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
+    });
+    if (mailed === "sent") {
+      try {
+        await log();
+      } catch (error) {
+        if (error instanceof Refusal && error.status === 401) throw error;
+        console.error("portal-details-log");
+      }
     }
+  } finally {
+    await claimDone(ctx, claimed.claim, mailed === "sent");
   }
   return { mailed };
 }
+
+const claimDone = (ctx, claim, sent) => service(ctx, "claim_done", { p_claim: claim, p_sent: sent }).catch(() => console.error("portal-mail-claim"));
 
 async function guestCode(ctx, email) {
   const generated = await adminCall(ctx.settings, "POST", "generate_link", { type: "magiclink", email });
@@ -1145,6 +1154,7 @@ function priceBox(b, website, owner) {
   return {
     version: p.version, paid_cents: p.paid_cents, agreed_cents: p.agreed_cents, owed_cents: p.owed_cents, auto: p.auto && b.source !== "manual", ready, card_cents: p.card_cents, site_cents: p.site_cents,
     website_cents: website ? website.cents : null, ...(website && website.code && { code: website.code, saving: website.saving }), route: website ? website.route : "",
+    ...(b.source === "manual" && website && notInPrice(website.later) && { website_note: notInPrice(website.later) }),
     completed: allDone(b), email: Boolean(b.rider_email), link: p.link, check: p.check, set: p.set, manual: b.source === "manual",
   };
 }
@@ -1244,7 +1254,16 @@ async function saveEdit(ctx, d) {
   let rider = "none";
   if (d.notify === true && b.source !== "manual" && (live.length || cancelled) && row.rider_email) {
     const held = unread(session, result.session) ? "failed" : mailedSoon(b) ? "already-sent" : !clientBudget(ctx.request, "portal-change-mail", DETAILS_MAILS_PER_MINUTE) ? "slow-down" : "";
-    rider = held || (await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`));
+    const claimed = held ? null : await service(ctx, "followup_claim", { p_booking: b.id }).catch(() => null);
+    rider = held || (!claimed ? "failed" : claimed.ok !== true ? "already-sent" : "");
+    if (!rider) {
+      rider = "failed";
+      try {
+        rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, result.edit_version), cancelled ? wallOf(b.return_at) : null), `changed-${result.ref}`);
+      } finally {
+        await claimDone(ctx, claimed.claim, rider === "sent");
+      }
+    }
     if (rider !== "off") await service(ctx, "edit_followup", { p_booking: b.id, p_version: result.edit_version, p_rider: rider === "sent" ? "sent" : "failed" }).catch(() => console.error("ride-edit", "followup"));
   }
   const seen = driverLegs(plan);
@@ -1290,8 +1309,15 @@ async function mailAgain(ctx, d) {
   const session = await stripeSession(row.session);
   if (unread(session, row.session)) throw new Refusal(502, "stripe");
   const view = overlay(session, row);
-  const rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, `${b.edit_version} again ${Date.now()}`), removed ? wallOf(removed) : null), `changed-${b.ref}`);
-  if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: b.edit_version, p_rider: rider });
+  const claimed = await service(ctx, "followup_claim", { p_booking: b.id });
+  if (!claimed || claimed.ok !== true) throw new Refusal(409, "already-sent");
+  let rider = "failed";
+  try {
+    rider = await mailLetter(changeLetter(view, viewLegs(live), letterId(b.id, `${b.edit_version} again ${Date.now()}`), removed ? wallOf(removed) : null), `changed-${b.ref}`);
+    if (rider === "sent" || rider === "failed") await service(ctx, "edit_followup", { p_booking: b.id, p_version: b.edit_version, p_rider: rider });
+  } finally {
+    await claimDone(ctx, claimed.claim, rider === "sent");
+  }
   return { rider };
 }
 
@@ -1350,7 +1376,7 @@ async function setPrice(ctx, b, d, view = null) {
     p_auto: !why, p_why: why || null,
   });
   const sent = await sendPlan(ctx.settings, planOf(fresh, result), { origin: origin(ctx.request) });
-  const stopped = closed && !(result.send || []).some((x) => x.kind === "link");
+  const stopped = closed && !(result.send || []).some((x, at) => x.kind === "link" && sent[at] && sent[at].state === "open");
   console.log("price-set", result.ref, result.step, result.auto ? "auto" : result.why || "manual");
   return priceAnswer(ctx, b.id, { step: result.step, owed: result.owed, auto: result.auto, why: result.why, sent: sent.map(({ payment, state, code, mailed }) => ({ payment, state, code, mailed })), mailed: sent.mailed || "", ...(stopped && { stopped: true }) });
 }
@@ -1431,14 +1457,14 @@ async function twinRows(ctx, times) {
   return found.flat();
 }
 
-async function newPlan(ctx, d, gate, saving = false) {
+async function newPlan(ctx, d, gate) {
   if (!clientBudget(ctx.request, "portal-new-booking", NEW_PER_MINUTE)) throw new Refusal(429, "slow-down");
   const draft = planNew(d);
   const pay = payOf(d, gate.owner);
   const livemode = production();
   const times = [draft.booking.pickup_at, draft.booking.return_at].filter(Boolean).map((value) => Date.parse(value));
   const twins = possibleTwins(await twinRows(ctx, times), draft, livemode);
-  const website = gate.owner || saving ? await websitePrice(manualView({ ...draft.booking, ends: draft.ends || {}, livemode, pay_method: pay.method }), { route: gate.owner ? str(d.route, 600) : "" }) : null;
+  const website = await websitePrice(manualView({ ...draft.booking, ends: draft.ends || {}, livemode, pay_method: pay.method }), { route: gate.owner ? str(d.route, 600) : "" });
   const cents = gate.owner ? priceFor(pay, website) : null;
   const needs = [...(times[0] < Date.now() ? ["past"] : []), ...(twins.length ? ["twins"] : []), ...(gate.owner && pay.cents && priceFar(website, pay.cents) ? ["price"] : [])];
   return { draft, pay, livemode, twins, website, cents, needs };
@@ -1449,13 +1475,16 @@ async function checkNew(ctx, d) {
   const x = await newPlan(ctx, d, gate);
   return {
     rows: reviewRows(x.draft, x.pay, gate.owner, x.cents), warnings: newWarnings(x.draft), twins: x.twins, needs: x.needs, legs: x.draft.legs,
-    ...(gate.owner && { price: { website_cents: x.website ? x.website.cents : null, route: x.website ? x.website.route : "", far: x.needs.includes("price"), cents: x.cents, typed: Boolean(x.pay.cents) } }),
+    ...(gate.owner && { price: { website_cents: x.website ? x.website.cents : null, route: x.website ? x.website.route : "", far: x.needs.includes("price"), cents: x.cents, typed: Boolean(x.pay.cents),
+      ...(x.website && notInPrice(x.website.later) && { website_note: notInPrice(x.website.later) }) } }),
+    ...(!gate.owner && x.website && notInPrice(x.website.later) && { website_note: notInPrice(x.website.later, "the website price") }),
   };
 }
 
 async function quoteNew(ctx, id, website) {
   try {
     const done = await service(ctx, "manual_quote", { p_booking: id, p_version: 0, p_cents: website.cents, p_lines: website.lines });
+    if (done && done.made && notInPrice(website.later)) await service(ctx, "quote_note", { p_step: done.step, p_note: notInPrice(website.later) }).catch(() => console.error("manual-booking", "quote-note"));
     return Boolean(done && done.made);
   } catch {
     console.error("manual-booking", "quote");
@@ -1483,7 +1512,7 @@ async function saveNew(ctx, d) {
   const gate = await newGate(ctx);
   const known = await user(ctx, "manual_saved", { p_key: key });
   if (known) return { saved: { id: known.id, ref: known.ref, created: false } };
-  const x = await newPlan(ctx, d, gate, true);
+  const x = await newPlan(ctx, d, gate);
   const ticked = Array.isArray(d.confirm) ? d.confirm : [];
   const missing = x.needs.filter((need) => !ticked.includes(need));
   if (missing.length) throw new Refusal(409, "ticks-needed", { needs: missing });

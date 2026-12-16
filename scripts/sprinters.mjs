@@ -169,7 +169,7 @@ export function seatsLine() {
 export function fleetPage(html) {
   let out = once(html, /(<h2 id="h-luxury-sprinter">Luxury Sprinter<\/h2>\n<p>)[^\n]*?(By the hour)/, (_, a, b) => `${a}${seatsLine()}, for wedding parties, prom groups and cruise terminal transfers. ${b}`, "intro");
   out = once(out, /(<div class="fleet-grid">\n\n)(<article class="fleet-card" data-seats="\d+">\n<div class="fleet-card__link">\n<figure class="plate plate--card plate--product">\n<div class="plate__img"><picture><source type="image\/avif" srcset="\/fleet\/sprinter-[\s\S]*?<\/article>\n\n)(<\/div>\n<div class="fleet-grid fleet-photos")/, (_, a, _b, c) => `${a}${SPRINTERS.map((key) => `${fleetCard(key)}\n`).join("")}${c}`, "fleet cards");
-  out = once(out, /(<td>Ask us<sup><a href="#fleet-note-bags" aria-label="Note 1">1<\/a><\/sup><\/td>\n<\/tr>\n)((?:<tr>\n<th scope="row">[^\n]*<\/th>\n<td>Luxury Sprinter<\/td>\n[\s\S]*?<\/tr>\n)+)(<\/tbody>)/, (_, a, _b, c) => `${a}${SPRINTERS.map(fitRow).join("")}${c}`, "fit table");
+  out = once(out, /(<td>Electric Class<\/td>\n<td>\d+<\/td>\n<td>[^\n]*<\/td>\n<\/tr>\n)((?:<tr>\n<th scope="row">[^\n]*<\/th>\n<td>Luxury Sprinter<\/td>\n[\s\S]*?<\/tr>\n)+)(<\/tbody>)/, (_, a, _b, c) => `${a}${SPRINTERS.map(fitRow).join("")}${c}`, "fit table");
   out = once(out, /(<h2 id="h-coach-bus">)[^<]*(<\/h2>\n<p>[^\n]*<\/p>\n)(?:<ul (?:class="fleet-coaches" )?role="list">\n(?:<li>[^\n]*<\/li>\n)+<\/ul>\n)?/, (_, a, b) => `${a}Coach buses${b}<ul role="list">\n${COACHES.map(({ name }) => `<li>${name}</li>\n`).join("")}</ul>\n`, "coaches");
   return out;
 }

@@ -6,6 +6,7 @@ export const TICKET = /^v1\.[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{43}$/;
 export const ROUTE = /^r1\.[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{43}$/;
 export const TICKET_TTL = 21600;
 const INFO = "nlr place ticket v1";
+const SEAL_INFO = "nlr ride end seal v1";
 const SKEW_S = 300;
 const REGION = /^(?:\d{4}|[A-Z]{2})$/;
 const REGIONED = ["outside", "hpn", "airport-other"];
@@ -18,6 +19,19 @@ export function ticketKey() {
   if (server) return createHmac("sha256", server).update(INFO).digest();
   if (googleMock()) return createHmac("sha256", "nlr-mock-ticket").update(INFO).digest();
   return null;
+}
+
+export function sealKeys() {
+  const stable = String(process.env.BOOKING_REF_SECRET || "").trim();
+  const secret = String(process.env.PLACE_TICKET_SECRET || "").trim();
+  const server = String(process.env.GOOGLE_MAPS_SERVER_KEY || "").trim();
+  const keys = [
+    stable ? createHmac("sha256", stable).update(SEAL_INFO).digest() : null,
+    secret.length >= 32 ? Buffer.from(secret, "utf8") : null,
+    server ? createHmac("sha256", server).update(INFO).digest() : null,
+    googleMock() ? createHmac("sha256", "nlr-mock-ticket").update(INFO).digest() : null,
+  ].filter(Boolean);
+  return keys.filter((key, at) => keys.findIndex((other) => other.equals(key)) === at);
 }
 
 export function labelHash(label) {

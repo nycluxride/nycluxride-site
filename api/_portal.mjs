@@ -203,6 +203,8 @@ export function sessionShape(body) {
   return { access_token: body.access_token, refresh_token: body.refresh_token };
 }
 
+const refreshing = new Map();
+
 export async function resolveSession(request, settings, guest) {
   const { access, refresh } = readCookies(request, guest);
   const seen = {};
@@ -212,6 +214,19 @@ export async function resolveSession(request, settings, guest) {
   const left = guest ? DRIVER_HOURS * 3600 : STAFF_DAYS * 86400;
   if (held ? !(guest ? held.sub === guest && roleOf(held) === "driver" : STAFF.includes(roleOf(held))) || held.exp <= Date.now() / 1000 - left : !seen.unread || keyCache.has(settings.url)) return null;
   if (guest && (await linkGone(settings, guest))) return null;
+  const key = `${guest || "staff"} ${held ? held.sub : ""} ${refresh}`;
+  const pending = refreshing.get(key);
+  if (pending) return pending;
+  const run = refreshNow(request, settings, guest, held, refresh, left);
+  refreshing.set(key, run);
+  try {
+    return await run;
+  } finally {
+    if (refreshing.get(key) === run) refreshing.delete(key);
+  }
+}
+
+async function refreshNow(request, settings, guest, held, refresh, left) {
   const server = guest ? "portal-refresh-driver" : "portal-refresh-staff";
   const mine = held ? `portal-refresh-token ${held.sub}` : "";
   const back = (taken) => mine && instanceBudgetBack(mine, taken);

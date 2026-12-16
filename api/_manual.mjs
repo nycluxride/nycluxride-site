@@ -110,7 +110,14 @@ export function newWarnings({ base, plan }, now = Date.now()) {
   if (at < now) out.push(`The pickup was ${agoText(now - at)} ago. Check AM or PM.`);
   else if (at < now + SOON_MS) out.push("The pickup is less than 2 hours away.");
   if (at >= now && Number(HOUR_OF.format(new Date(at))) < NIGHT_HOUR) out.push(`Pickup at ${CLOCK.format(new Date(at))}. Check AM or PM.`);
+  const back = plan.next.return_at ? Date.parse(plan.next.return_at) : NaN;
+  if (back >= now && Number(HOUR_OF.format(new Date(back))) < NIGHT_HOUR) out.push(`Return at ${CLOCK.format(new Date(back))}. Check AM or PM.`);
   return [...out, ...rideWarnings(base, plan, now, { times: false })];
+}
+
+export function notInPrice(later, price = "this price") {
+  const found = /^(.+) (is|are) charged to your card after the ride\.$/.exec(typeof later === "string" ? later : "");
+  return found ? `${found[1]} ${found[2]} not in ${price}.` : "";
 }
 
 const phoneKey = (value) => {

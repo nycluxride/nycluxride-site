@@ -13,7 +13,7 @@ import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf
 import { signTicket, signRoute, routeRide, routeKey, freeKey } from "../api/_ticket.mjs";
 import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
 import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc, placeMeta } from "../api/_trip.mjs";
-import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView } from "../api/_manual.mjs";
+import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView, newWarnings } from "../api/_manual.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
 import { withTables, FACTORY } from "../api/_book.mjs";
 import { localById } from "../api/_places.mjs";
@@ -1078,6 +1078,94 @@ await test("a booking paid before whose Google pick has no ZIP code keeps the /b
   } finally {
     delete process.env.PLACE_TICKET_SECRET;
     delete process.env.GOOGLE_MOCK;
+  }
+});
+
+await test("a late pickup moved past midnight by its time alone shows its day in the review and the owners' email, and a live ride warns on a time before 6 AM and on a move of 12 hours or more, both ways and for the return, while a short move in the day stays as it was", () => {
+  const at = Date.parse("2026-12-15T15:00:00Z");
+  const base = { id: "b40", state: "confirmed", service: "distance", direction: null, airport: null, booked_at: "2026-12-10T12:00:00+00:00", from_text: "200 Park Ave, New York, NY 10166", to_text: "350 5th Ave, New York, NY 10118",
+    car_class: "suv", vehicle: null, vehicle_name: "Business SUV", passengers: 2, ends: null, rider_name: "Ana Lopez", legs: [{ leg: 1, status: "assigned" }, { leg: 2, status: null }] };
+  const review = (b, fields) => {
+    const plan = planEdit(b, { fields }, at);
+    return { rows: changeRows(pairsOf(b, plan.fields)).map((row) => [row.label, row.old, row.new]), warnings: rideWarnings(b, plan, at), lines: changeLines(pairsOf(b, plan.fields)) };
+  };
+  const late = { ...base, pickup_at: "2026-12-17T04:30:00+00:00", return_at: "2026-12-18T04:30:00+00:00" };
+  assert.deepEqual(review(late, { time: "00:30" }), {
+    rows: [["Pickup time", "Wed, Dec 16, 11:30 PM", "Wed, Dec 16, 12:30 AM"]],
+    warnings: ["The new pickup is at 12:30 AM on Wed, Dec 16. Check the day and AM or PM.", "The pickup moves 23 hours earlier."],
+    lines: ["Pickup time Wed, Dec 16, 11:30 PM to Wed, Dec 16, 12:30 AM"],
+  });
+  assert.deepEqual(review(late, { return_time: "00:30" }), {
+    rows: [["Return time", "Thu, Dec 17, 11:30 PM", "Thu, Dec 17, 12:30 AM"]],
+    warnings: ["The new return is at 12:30 AM on Thu, Dec 17. Check the day and AM or PM.", "The return moves 23 hours earlier."],
+    lines: ["Return time Thu, Dec 17, 11:30 PM to Thu, Dec 17, 12:30 AM"],
+  });
+  const early = { ...base, pickup_at: "2026-12-17T05:30:00+00:00", return_at: "2026-12-19T15:00:00+00:00" };
+  assert.deepEqual(review(early, { time: "23:30" }), {
+    rows: [["Pickup time", "Thu, Dec 17, 12:30 AM", "Thu, Dec 17, 11:30 PM"]],
+    warnings: ["The pickup moves 23 hours later."],
+    lines: ["Pickup time Thu, Dec 17, 12:30 AM to Thu, Dec 17, 11:30 PM"],
+  });
+  const day = { ...base, pickup_at: "2026-12-16T14:00:00+00:00", return_at: null, legs: [{ leg: 1, status: "assigned" }] };
+  assert.deepEqual(review(day, { time: "21:00" }), { rows: [["Pickup time", "Wed, Dec 16, 9:00 AM", "Wed, Dec 16, 9:00 PM"]], warnings: ["The pickup moves 12 hours later."], lines: ["Pickup time Wed, Dec 16, 9:00 AM to Wed, Dec 16, 9:00 PM"] });
+  assert.deepEqual(review(day, { time: "10:00" }), { rows: [["Pickup time", "9:00 AM", "10:00 AM"]], warnings: [], lines: ["Pickup time 9:00 AM to 10:00 AM"] });
+  assert.deepEqual(review(day, { date: "2026-12-19" }).warnings, ["The pickup moves 3 days later."]);
+  assert.deepEqual(review(day, { time: "05:30" }).warnings, ["The new pickup is at 5:30 AM on Wed, Dec 16. Check the day and AM or PM."]);
+  const done = { ...late, legs: [{ leg: 1, status: "completed" }, { leg: 2, status: "completed" }] };
+  assert.deepEqual(review(done, { time: "00:30" }).warnings, []);
+});
+
+await test("New booking checks AM or PM on a return before 6 AM as it does on the pickup", () => {
+  const at = Date.parse("2026-12-15T15:00:00Z");
+  const fields = { date: "2026-12-17", time: "15:00", return_date: "2026-12-19", return_time: "01:30", from: { text: localById("lga").label, id: "lga" }, to: { text: localById("jfk-t4").label, id: "jfk-t4" }, class: "suv", passengers: 2, rider_name: "Ana Lopez" };
+  const back = `The return goes from ${localById("jfk-t4").label} to ${localById("lga").label}.`;
+  assert.deepEqual(newWarnings(planNew({ trip: "round", fields }, at), at), ["Return at 1:30 AM. Check AM or PM.", back]);
+  assert.deepEqual(newWarnings(planNew({ trip: "round", fields: { ...fields, return_time: "13:30" } }, at), at), [back]);
+  assert.deepEqual(newWarnings(planNew({ trip: "round", fields: { ...fields, time: "02:00" } }, at), at), ["Pickup at 2:00 AM. Check AM or PM.", "Return at 1:30 AM. Check AM or PM.", back]);
+});
+
+await test("the website price keeps the note /book shows about what is charged after the ride, so a manual hourly booking can say what its price leaves out", async () => {
+  const at = Date.parse("2026-12-15T15:00:00Z");
+  const hourly = planNew({ trip: "hour", fields: { date: "2026-12-20", time: "13:30", from: { text: localById("lga").label, id: "lga" }, hours: 4, class: "suv", passengers: 2, rider_name: "Ana Lopez" } }, at);
+  const site = await websitePrice(manualView({ ...hourly.booking, ends: hourly.ends, livemode: false, pay_method: "cash" }), { now: at });
+  assert.ok(site && site.cents > 0);
+  assert.equal(site.later, "Tolls and parking are charged to your card after the ride.");
+});
+
+await test("saved trip ends keep their place, zone and ZIP code when the place ticket key or the Google server key changes: an end sealed with the older key still reads, the next Edit ride seals it again with the booking reference key, and a forged end still reads as forged", () => {
+  const names = ["PLACE_TICKET_SECRET", "GOOGLE_MAPS_SERVER_KEY", "BOOKING_REF_SECRET", "GOOGLE_MOCK"];
+  const was = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  try {
+    for (const name of names) delete process.env[name];
+    process.env.GOOGLE_MAPS_SERVER_KEY = "seal-test-google-server-key-AAAAAAAAAAAAAAAAAAAA";
+    const at = Date.parse("2026-12-15T15:00:00Z");
+    const court = "100 Court Street, Brooklyn, NY, USA";
+    const draft = planNew({ trip: "one", fields: { date: "2026-12-20", time: "10:00", from: { text: localById("lga").label, id: "lga" }, to: { text: court, ticket: signTicket("gid-court", "brooklyn", court, at, 0, "", "11201") }, class: "suv", passengers: 2, rider_name: "Ana Lopez" } }, at);
+    const row = { ...draft.booking, ends: draft.ends, livemode: false, pay_method: "cash" };
+    const read = (value) => [manualView(value).metadata.zones || "", manualView(value).metadata.places || ""];
+    const whole = ["from lga, to brooklyn", "from lga, to gid-court, to zip 11201"];
+    assert.deepEqual(read(row), whole);
+    process.env.PLACE_TICKET_SECRET = "seal-test-place-ticket-secret-0123456789abcdef";
+    assert.deepEqual(read(row), whole);
+    process.env.BOOKING_REF_SECRET = "seal-test-booking-ref-secret-0123456789abcdef";
+    assert.deepEqual(read(row), whole);
+    const booking = { ...row, id: "b41", state: "confirmed", legs: [], edit_version: 1, zips: {} };
+    const edited = planEdit(booking, { fields: { time: "10:30" } }, at);
+    assert.deepEqual(Object.entries(edited.ends || {}).map(([end, value]) => [end, value.zone, value.place, value.zip || ""]), [["from", "lga", "lga", ""], ["to", "brooklyn", "gid-court", "11201"]]);
+    assert.deepEqual(edited.changed, ["pickup_at"]);
+    const saved = { ...row, ...edited.next, ends: { ...row.ends, ...edited.ends } };
+    assert.equal(planEdit({ ...booking, ...saved }, { fields: { time: "11:00" } }, at).ends, null);
+    process.env.GOOGLE_MAPS_SERVER_KEY = "seal-test-google-server-key-BBBBBBBBBBBBBBBBBBBB";
+    delete process.env.PLACE_TICKET_SECRET;
+    assert.deepEqual(read(saved), whole);
+    assert.deepEqual(read(row), ["", ""]);
+    assert.deepEqual(read({ ...saved, ends: { ...saved.ends, to: { ...saved.ends.to, zip: "11937" } } }), ["from lga", "from lga"]);
+    assert.deepEqual(read({ ...saved, ends: { ...saved.ends, to: { zone: "brooklyn", place: "anything" } } }), ["from lga", "from lga"]);
+  } finally {
+    for (const name of names) {
+      if (was[name] === undefined) delete process.env[name];
+      else process.env[name] = was[name];
+    }
   }
 });
 

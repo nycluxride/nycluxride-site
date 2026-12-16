@@ -1440,8 +1440,9 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
   const status = { open: "needs a driver", refunded: offWord(leg).toLowerCase(), "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
   const from = place(leg.from).split(",")[0].trim();
   const twin = twinText(leg.twins);
-  const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linked.toLowerCase(), warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
-  return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-key": key ? `${key}-${leg.booking_id}-${leg.leg}` : null },
+  const linkWord = warning && linked && warning.toLowerCase().startsWith(linked.toLowerCase()) ? "" : linked.toLowerCase();
+  const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linkWord, warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
+  return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-key": key ? `${key}-${leg.booking_id}-${leg.leg}` : null, "data-focus": `ride-${key || "a"}-${leg.booking_id}-${leg.leg}` },
     h("span", { class: "ride__time" }, h("b", {}, clock(leg.starts_at)), h("span", {}, showDay ? shortWhen(leg.starts_at) : leg.leg === 2 ? "Return" : leg.service === "hourly" ? "Start" : "Pickup")),
     h("span", { class: "ride__route" },
       h("span", { class: "ride__line" }, h("i", { class: "dot", "aria-hidden": "true" }), h("span", {}, place(leg.from) || "Pickup to be confirmed")),
@@ -3789,9 +3790,12 @@ function countsOf(text, kinds) {
   return out;
 }
 
+const nightTime = (value) => Number(formats.hour.format(at(value))) < 6;
+const farApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) >= 12 * 3600000;
+
 function fieldText(key, value, other) {
   if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : "None";
-  if (key === "pickup_at" || key === "return_at") return other && dayKey(other) === dayKey(value) ? time(value) : when(value);
+  if (key === "pickup_at" || key === "return_at") return other && dayKey(other) === dayKey(value) && !nightTime(value) && !nightTime(other) && !farApart(value, other) ? time(value) : when(value);
   if (key === "meet_greet") return value ? "Yes" : "No";
   if (key === "contact_by") return CONTACT[value] || String(value);
   if (key === "passenger_phone" || key === "rider_phone") return phoneText(value);
@@ -3972,10 +3976,27 @@ function draftOf(b) {
   return null;
 }
 
-function tellKeep(id, v, drivers) {
+function tellKeep(id, drivers, times = [], starts = {}) {
   const all = keptRead(TELL_KEY);
-  if (drivers.length) all[id] = { v, drivers };
+  const now = (e) => Object.entries(e.starts || {}).every(([n, value]) => !starts[n] || Date.parse(starts[n]) === Date.parse(value));
+  const old = (all[id] && Array.isArray(all[id].drivers) ? all[id].drivers : []).filter(now);
+  const news = drivers.map((x) => {
+    const timed = x.off ? [] : legsOf(x).filter((n) => times.includes(n));
+    return { ...x, times: timed, starts: Object.fromEntries(timed.filter((n) => starts[n]).map((n) => [n, starts[n]])) };
+  });
+  const covers = (a, b) => legsOf(b).every((n) => legsOf(a).includes(n));
+  const kept = old.filter((e) => !news.some((x) => x.driver === e.driver && Boolean(x.off) === Boolean(e.off) && covers(x, e) && (e.times || []).every((n) => x.times.includes(n))));
+  const fresh = news.filter((x) => x.off || !kept.some((e) => e.driver === x.driver && !e.off && covers(e, x) && !x.times.length));
+  const list = [...kept, ...fresh];
+  if (list.length) all[id] = { drivers: list };
   else delete all[id];
+  keptWrite(TELL_KEY, all);
+  return list;
+}
+
+function tellDrop(id) {
+  const all = keptRead(TELL_KEY);
+  delete all[id];
   keptWrite(TELL_KEY, all);
 }
 
@@ -3990,8 +4011,8 @@ function tellUsed(id, x) {
 function tellLeft(b) {
   const kept = keptRead(TELL_KEY)[b.id];
   if (!kept) return [];
-  if (kept.v === (b.edit_version || 0) && b.state === "confirmed" && Array.isArray(kept.drivers)) return kept.drivers;
-  tellKeep(b.id, 0, []);
+  if (b.state === "confirmed" && Array.isArray(kept.drivers)) return kept.drivers;
+  tellDrop(b.id);
   return [];
 }
 
@@ -4327,9 +4348,9 @@ function newDraft() {
   return typeof kept.key === "string" && /^[0-9a-f-]{36}$/.test(kept.key) ? kept : { key: crypto.randomUUID() };
 }
 
-function newDraftWrite(value) {
+function newDraftWrite(value, typed = Boolean(value && value.fields)) {
   keptWrite(NEW_KEY, value || {});
-  leaveGuard(Boolean(value && value.fields), "new");
+  leaveGuard(typed, "new");
 }
 
 function newReview(check, { owner, save, done, again, returnTo }) {
@@ -4341,6 +4362,8 @@ function newReview(check, { owner, save, done, again, returnTo }) {
   const price = owner && quote ? h("p", { class: `link-state${quote.far ? " link-state--warn" : ""}`, "data-website": "" }, icon(quote.far ? "alert" : "tag"),
     h("span", {}, quote.website_cents ? `Website price now ${money(quote.website_cents)} for this car.${quote.cents && quote.cents !== quote.website_cents ? ` Your price is ${money(quote.cents)}.` : ""}`
       : quote.cents ? "No website price for this trip." : "No website price for this trip. Set the price after you save.")) : null;
+  const note = owner && quote && quote.website_cents && quote.website_note && (!quote.cents || quote.cents === quote.website_cents) ? h("p", { class: "small muted", "data-website-note": "" }, quote.website_note)
+    : !owner && check.website_note ? h("p", { class: "small muted", "data-website-note": "" }, check.website_note) : null;
   const yes = h("button", { class: "btn", type: "button", "data-autofocus": true }, "Save booking");
   const unticked = h("p", { class: "error-text", role: "alert" });
   const error = h("p", { class: "error-text", role: "alert" });
@@ -4350,6 +4373,7 @@ function newReview(check, { owner, save, done, again, returnTo }) {
     check.warnings.length ? h("ul", { class: "warnings" }, check.warnings.map((text) => h("li", { class: "review__warn" }, icon("alert"), h("span", {}, text)))) : null,
     twins,
     price,
+    note,
     ticks.map(({ need, input }) => h("label", { class: "check" }, input, NEW_TICKS[need])),
     unticked,
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back")),
@@ -4431,6 +4455,7 @@ async function newBookingView(ctx) {
   const review = h("button", { class: "btn", type: "submit" }, "Review booking");
   const error = h("p", { class: "error-text wide", role: "alert" });
   const places = { from, stop1, stop2, to };
+  const blank = {};
   let auto = null;
   const fieldsOf = () => {
     const kind = tripKind();
@@ -4467,7 +4492,9 @@ async function newBookingView(ctx) {
       if (price.value === auto.value) price.value = "";
       auto = null;
     }
-    newDraftWrite({ key: draft.key, trip: kind, fields: fieldsOf(), pay: payOf(), ...(auto && { auto }) });
+    const fields = fieldsOf();
+    const pay = payOf();
+    newDraftWrite({ key: draft.key, trip: kind, fields, pay, ...(auto && { auto }) }, Boolean(blank[kind]) && JSON.stringify([fields, pay]) !== blank[kind]);
   }
   const fillPrice = (cents) => {
     price.value = (cents / 100).toFixed(2);
@@ -4542,7 +4569,7 @@ async function newBookingView(ctx) {
   editCard("Sign and notes", h("label", { class: "check wide" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }),
     editField("Notes for the driver", notes, { wide: true, hint: "The driver sees these notes. Keep prices out." })),
   editCard("Payment", editField("How the rider pays", method),
-    owner ? editField("Price", price, { hint: "Leave it empty to take the website price for this trip, with tolls and no gratuity. Type a price to change it." }) : h("p", { class: "small muted wide" }, "The website price is used. Only the owner sees it."),
+    owner ? editField("Price", price, { hint: "Leave it empty to take the website price for this trip, with no gratuity. Type a price to change it." }) : h("p", { class: "small muted wide" }, "The website price is used. Only the owner sees it."),
     owner ? editField("Paid already", paid, { hint: "Leave it empty if nothing is paid yet. Money paid later goes in with Paid another way." }) : null,
     noteField),
   h("div", { class: "form-foot edit__foot" }, review, h("a", { class: "btn btn--quiet", href: "#/", onclick: () => newDraftWrite(null) }, "Cancel")),
@@ -4551,6 +4578,13 @@ async function newBookingView(ctx) {
     h("a", { class: "back", href: "#/" }, icon("chevron"), "Today"),
     h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Bookings"), h("h1", { class: "title", tabindex: "-1" }, "New booking"), h("p", { class: "muted" }, NEW_NOTE))),
     form);
+  const chosen = tripKind();
+  for (const kind of kinds) {
+    kind.input.checked = true;
+    fillVehicles();
+    blank[kind.value] = JSON.stringify([fieldsOf(), payOf()]);
+  }
+  for (const kind of kinds) kind.input.checked = kind.value === chosen;
   const f = draft.fields || {};
   const put = (input, value) => {
     if (typeof value === "string") input.value = value;
@@ -4655,6 +4689,7 @@ function priceBox(p, { name = "price", optional = false } = {}) {
       h("div", {}, h("span", {}, "Paid so far"), h("span", { class: "num" }, money(p.paid_cents))),
       now !== p.paid_cents ? h("div", {}, h("span", {}, "Price now"), h("span", { class: "num" }, money(now))) : null,
       p.website_cents ? h("div", {}, h("span", {}, "Website price now"), h("span", { class: "num" }, money(p.website_cents))) : h("p", { class: "small muted" }, "Website price not available for this ride."),
+      p.website_cents && p.website_note ? h("p", { class: "small muted", "data-website-note": "" }, p.website_note) : null,
       p.code ? h("div", { class: "discount" }, h("span", {}, `Code ${p.code}, ${money(p.saving)} off`)) : null),
     h("fieldset", { class: "choices" }, h("legend", { class: "sr-only" }, "Price"),
       open ? null : h("label", { class: "choice" }, keep, h("span", {}, h("b", {}, `Keep ${money(now)}`))),
@@ -4662,7 +4697,7 @@ function priceBox(p, { name = "price", optional = false } = {}) {
       h("label", { class: "choice" }, other, h("span", {}, h("b", {}, "Other price")))),
     h("div", { class: "field" }, h("label", { class: "field__label", for: dollars.id }, "New price in dollars"), dollars, h("span", { class: "field__hint", id: `${name}-low` }, "The lowest price is $1.00.")),
     outcome);
-  dollars.addEventListener("focus", () => {
+  dollars.addEventListener("input", () => {
     other.checked = true;
     update();
   });
@@ -4708,7 +4743,8 @@ const tellLater = (told) => setTimeout(() => toast(told.warns.join(" ") || told.
 
 function tellRows(b, leg) {
   const shown = b.legs.map((x) => x.leg);
-  const still = (x) => x.off || legsOf(x).every((n) => b.legs.some((y) => y.leg === n && y.driver === x.driver));
+  const still = (x) => x.off || (legsOf(x).every((n) => b.legs.some((y) => y.leg === n && y.driver === x.driver && y.status !== "completed"))
+    && Object.entries(x.starts || {}).every(([n, value]) => b.legs.some((y) => y.leg === Number(n) && Date.parse(y.starts_at) === Date.parse(value))));
   return tellLeft(b).filter(still).filter((x) => legsOf(x)[0] === leg.leg || (!shown.includes(legsOf(x)[0]) && leg.leg === shown[0])).map((x) => {
     const first = firstName(x.driver) || "the driver";
     return h("div", { class: "link-state link-state--warn", "data-tell": legsOf(x).join(" ") }, icon("alert"),
@@ -4724,6 +4760,10 @@ const UNSENT = {
   "slow-down": "Email not sent. Too many emails just now. Send it again from the booking in a minute.",
 };
 const mailNote = (out) => ((out.sent || []).some((x) => x.state === "open" && x.mailed !== "sent") ? "Pay link email not sent." : ["failed", "off"].includes(out.mailed) ? "Refund email not sent." : "");
+const NO_ANSWER = "Stripe did not answer, so the rider has no pay link yet.";
+const SAID_NO = "Stripe said no. Nothing was charged or refunded.";
+const waitsLink = (out) => out.owed > 0 && (out.sent || []).some((x) => x.state === "sending");
+const sentNote = (out) => ((out.sent || []).some((x) => x.state === "failed") ? SAID_NO : waitsLink(out) ? NO_ANSWER : "");
 
 function editReview(b, check, fields, returnTo) {
   const owner = isOwner();
@@ -4771,9 +4811,12 @@ function editReview(b, check, fields, returnTo) {
       const saved = out.saved;
       const message = saved.check ? "Saved. If the price changes, the owner will check it." : saved.record ? "Record fixed" : "Ride changed";
       draftWrite(b.id, 0, null);
-      tellKeep(b.id, saved.edit_version, saved.drivers || []);
-      const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", out.price ? stoppedText(out.price, check.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
-      const told = { id: b.id, b: { ...b, edit_version: saved.edit_version }, drivers: saved.drivers || [], warns, message };
+      const news = saved.drivers || [];
+      const times = [["date", "time"].some((key) => Object.hasOwn(fields, key)) ? 1 : 0, ["return_date", "return_time"].some((key) => Object.hasOwn(fields, key)) ? 2 : 0].filter(Boolean);
+      const starts = Object.fromEntries((out.booking && Array.isArray(out.booking.legs) ? out.booking.legs : []).map((leg) => [leg.leg, leg.starts_at]));
+      const pending = tellKeep(b.id, news, times, starts);
+      const warns = [out.price && out.price.refused ? "Ride saved. Price not saved, check it again." : "", out.price ? mailNote(out.price) : "", out.price ? sentNote(out.price) || stoppedText(out.price, check.price) : "", UNSENT[saved.rider] || ""].filter(Boolean);
+      const told = { id: b.id, b: { ...b, edit_version: saved.edit_version }, drivers: pending.filter((x) => news.some((y) => y.driver === x.driver)), warns, message };
       session.tell = told.drivers.length ? told : null;
       go(`#/booking/${b.id}`);
       if (!session.tell) tellLater(told);
@@ -4788,9 +4831,21 @@ function editReview(b, check, fields, returnTo) {
   });
 }
 
-function lastFollowup(b) {
-  const list = (b.events || []).filter((e) => e.kind === "updated" && e.detail && e.detail.rider && e.detail.n === b.edit_version);
-  return list.length ? list.at(-1).detail.rider : "";
+function mailOwed(b) {
+  const letters = new Map();
+  const owed = new Set();
+  for (const e of b.events || []) {
+    const d = e.kind === "updated" && e.detail;
+    if (!d) continue;
+    if (d.fields) letters.set(d.n, Array.isArray(d.legs) && d.legs.length ? d.legs : [1, 2]);
+    else if (d.rider) {
+      const legs = letters.get(d.n);
+      letters.delete(d.n);
+      if (d.rider === "sent") for (const n of legs || [1, 2]) owed.delete(n);
+      else for (const n of legs || []) owed.add(n);
+    }
+  }
+  return [...owed].some((n) => !b.legs.some((leg) => leg.leg === n && leg.status === "completed"));
 }
 
 function mailAgain(b, refresh) {
@@ -4805,7 +4860,7 @@ function mailAgain(b, refresh) {
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       await release();
-      toast(errorText(err), { warn: true });
+      toast(err.code === "already-sent" ? UNSENT["already-sent"] : errorText(err), { warn: true });
     }
   });
   return h("div", { class: "link-state link-state--warn", "data-key": "mail-again" }, icon("alert"), h("span", {}, "Email not sent"), button);
@@ -4813,7 +4868,7 @@ function mailAgain(b, refresh) {
 
 const STEP_TEXT = {
   check: (s) => `${s.who || "Dispatch"} changed the ride.${s.website_cents ? ` Website price now ${money(s.website_cents)}.` : ""}`,
-  price: (s) => (s.manual_why === "not-collected" ? `Not collected, ${money(Math.abs(s.was_cents - s.paid_cents))}.${noteText(s.note)}` : s.role === "system" ? `Set to the website price, ${money(s.price_cents)}.` : `${s.who || "Owner"} set ${money(s.price_cents)}.`),
+  price: (s) => (s.manual_why === "not-collected" ? `Not collected, ${money(Math.abs(s.was_cents - s.paid_cents))}.${noteText(s.note)}` : s.role === "system" ? `Set to the website price, ${money(s.price_cents)}.${noteText(s.note)}` : `${s.who || "Owner"} set ${money(s.price_cents)}.`),
   "paid-outside": (s) => `Paid another way, ${money(Math.abs(s.paid_cents - s.was_cents))}.${noteText(s.note)}`,
   "refunded-outside": (s) => `Refunded another way, ${money(Math.abs(s.paid_cents - s.was_cents))}.${noteText(s.note)}`,
 };
@@ -4901,9 +4956,10 @@ async function changePriceSheet(b, refresh, button) {
       await release2({ reset: false });
       s.close({ silent: true });
       const failed = (out.sent || []).some((x) => x.state === "failed");
+      const waiting = !failed && waitsLink(out);
       const unsent = mailNote(out);
       const stopped = stoppedText(out, quote);
-      toast(out.kept ? "Price kept" : failed ? "Stripe said no. Nothing was charged or refunded." : unsent ? `Price saved. ${unsent}` : stopped ? `Price saved. ${stopped}` : "Price saved", { warn: failed || Boolean(unsent) || Boolean(stopped) });
+      toast(out.kept ? "Price kept" : failed ? SAID_NO : waiting ? `Price saved. ${NO_ANSWER}` : unsent ? `Price saved. ${unsent}` : stopped ? `Price saved. ${stopped}` : "Price saved", { warn: failed || waiting || Boolean(unsent) || Boolean(stopped) });
       refresh({ focus: "[data-change-price]" });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
@@ -4941,7 +4997,7 @@ function priceBlock(b, refresh) {
       const open = sent.some((x) => x.state === "open");
       const unsent = mailNote(out);
       if (manual) toast(open ? "Pay link made. Send it to the rider." : sent.some((x) => x.state === "failed") ? "Stripe said no. No pay link was made." : "Stripe did not answer. Press Make pay link again.", { warn: !open });
-      else toast(unsent ? `${unsent} Copy pay link and send it yourself.` : "Pay link sent", { warn: Boolean(unsent) });
+      else toast(!open ? (sent.some((x) => x.state === "failed") ? "Stripe said no. No pay link was sent." : NO_ANSWER) : unsent ? `${unsent} Copy pay link and send it yourself.` : "Pay link sent", { warn: !open || Boolean(unsent) });
       refresh();
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
@@ -4954,6 +5010,8 @@ function priceBlock(b, refresh) {
   const settle = (kind, label) => h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-settle": kind, onclick: () => settleSheet(b, kind, refresh) }, label);
   const failed = p.failed;
   const unmailed = !manual && Boolean(link && link.mailed && link.mailed !== "sent");
+  const waiting = !manual && Boolean(link && link.state === "sending");
+  const stuck = waiting && !link.session && Date.now() - Date.parse(link.created_at) > 60000;
   const canLink = manual && b.state === "confirmed" && p.set && p.owed_cents >= 50 && !p.check && !(link && link.state === "open");
   const payWa = manual && texts.pay_whatsapp ? h("a", { class: "btn btn--sm wa", href: texts.pay_whatsapp, target: "_blank", rel: "noopener noreferrer", "data-pay-wa": "" }, icon("whatsapp", "icon--fill"), "Send pay link on WhatsApp") : null;
   return h("div", { class: "card__pad price-now", "data-key": "price-now" },
@@ -4969,6 +5027,7 @@ function priceBlock(b, refresh) {
       payWa ? null : h("p", { class: "small muted" }, "No rider mobile on this booking. Copy the pay link and send it yourself.")) : null,
     link && link.state === "open" && !manual ? h("div", { class: `link-state${unmailed ? " link-state--warn" : ""}` }, icon(unmailed ? "alert" : "clock"), h("span", {}, unmailed ? "Pay link not emailed. Copy pay link and send it yourself." : `Pay link sent ${when(link.created_at)}. Not paid yet.`), link.url ? copyButton("Copy pay link", link.url, "Pay link copied", { cls: "btn btn--ghost btn--sm" }) : null) : null,
     link && link.state === "sending" && manual ? h("p", { class: "link-state" }, icon("clock"), h("span", {}, "Stripe has not answered yet. Wait a minute, then press Make pay link.")) : null,
+    waiting ? h("div", { class: "link-state link-state--warn", "data-pay-wait": "" }, icon("alert"), h("span", {}, stuck ? NO_ANSWER : p.auto ? "Stripe has not answered yet. Wait a minute, then press Send a new pay link." : "Stripe has not answered yet."), stuck && p.auto && p.owed_cents >= 50 ? relink : null) : null,
     link && link.state === "expired" ? h("div", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "Pay link expired. Not paid."), p.auto && !manual && p.owed_cents >= 50 ? relink : null) : null,
     failed ? h("p", { class: "link-state link-state--warn", "data-failed": "" }, icon("alert"), h("span", {}, failed.error === "auto-off" ? "Refund not sent. Automatic was turned off." : `${failed.kind === "refund" ? "Refund" : "Pay link"} not sent. ${["timeout", "stripe"].includes(failed.error) ? "Stripe did not answer." : "Stripe said no."}`)) : null,
     canLink ? h("div", { class: "btn-row" }, relink) : null,
@@ -5044,6 +5103,8 @@ function autoCard(state) {
     h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Automatic"), text, notes, error));
 }
 
+const legOfFocus = (key) => (/data-focus="leg(\d)-/.exec(key || "") || [])[1] || "";
+
 function patchDetail(root, kids, { focus = "", key = "" } = {}) {
   const out = { added: [], removed: [], replaced: [], kept: [] };
   flip(root.querySelectorAll(".card, .hero"), () => reconcile(root, kids, out));
@@ -5061,7 +5122,11 @@ function patchDetail(root, kids, { focus = "", key = "" } = {}) {
     }
     for (const [el, before] of added.changed) if (el.matches(".step--now") && !/\bstep--now\b/.test(before)) el.classList.add("is-entering");
   }
-  if (key || focus) refocus(root, key, focus, ".leg [data-focus]", ".leg a");
+  if (key || focus) {
+    const n = legOfFocus(focus) || legOfFocus(key);
+    const safe = ":not([data-link]):not([data-code])";
+    refocus(root, key, focus, n && `[data-focus="leg${n}-finish"]`, n && `.leg[data-leg="${n}"] [data-focus]${safe}`, `.leg [data-focus]${safe}`, ".leg a");
+  }
   watchLive(root);
 }
 
@@ -5223,7 +5288,7 @@ function detailBody(b, drivers, refresh) {
             b.twins && b.twins.length ? h("span", { class: "chip chip--open" }, icon("alert"), "Possible duplicate") : null,
             b.livemode ? null : h("span", { class: "chip" }, "Test booking"))),
         twinNote(b),
-        canEdit() && b.edit_version && lastFollowup(b) === "failed" ? mailAgain(b, refresh) : null,
+        canEdit() && b.edit_version && mailOwed(b) ? mailAgain(b, refresh) : null,
         h("section", { class: "card", "aria-labelledby": "h-driver", "data-key": "driver" },
           h("div", { class: "card__head" }, h("h2", { id: "h-driver" }, roundTrip ? "Drivers" : "Driver")),
           h("div", { class: "card__pad" }, b.legs.map((leg) => legPanel(b, leg, drivers, refresh)))),
@@ -5492,6 +5557,7 @@ async function driverForm(ctx, { id }) {
       if (missing.length) {
         for (const [input] of missing) describe(input, true);
         error.textContent = missing.map(([, , text]) => text).join(" ");
+        toast(error.textContent, { warn: true, quiet: true, top: true });
         missing[0][0].focus();
         return;
       }
@@ -5510,6 +5576,7 @@ async function driverForm(ctx, { id }) {
         if (err instanceof SignedOut) return expired(err);
         await release();
         error.textContent = errorText(err);
+        toast(error.textContent, { warn: true, quiet: true, top: true });
         if (err.code === "tlc-taken") {
           describe(tlc, true);
           tlc.focus();

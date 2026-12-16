@@ -44,7 +44,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "" };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "" };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -444,6 +444,7 @@ function linkNotice(link) {
 async function closedNotice(ask = false) {
   const guest = guestId();
   let link = null;
+  let lost = null;
   try {
     const mine = ask && guest ? await api("ride", { guest }) : null;
     if (guest !== guestId()) return;
@@ -451,8 +452,11 @@ async function closedNotice(ask = false) {
   } catch {}
   try {
     link = guest ? await api("link-state", { guest }) : null;
-  } catch {}
+  } catch (err) {
+    lost = err;
+  }
   if (guest !== guestId()) return;
+  if (lost) return failed(lost);
   if (link && link.state === "open") return codeView();
   if (link && (link.reason || link.state !== "ended") && linkNotice(link)) return;
   notice(link && link.done ? "ended" : "closed");
@@ -1007,6 +1011,7 @@ async function passed(status) {
 }
 
 const sheetLeft = () => (state.finished ? toDate(state.finished.ends).getTime() - Date.now() : 0);
+const newDay = () => state.drawn !== dayKey(Date.now());
 
 function sheetEnded() {
   if (state.view === "finished") notice("ended");
@@ -1043,6 +1048,7 @@ function showFinished(result, focus = true) {
     return sheetEnded();
   }
   const shown = again && app.firstElementChild && app.firstElementChild.matches(".rd-finished") ? app.firstElementChild : null;
+  state.drawn = dayKey(Date.now());
   if (shown) morph(shown, finishedPage());
   else {
     show("finished", finishedPage());
@@ -1130,7 +1136,7 @@ async function recheck() {
     if (result && result.state === "live") return start();
     if (!result || result.state !== "finished") return closedNotice();
     const same = JSON.stringify([result.ride, result.timeline, result.sheet_ends_at]) === JSON.stringify([state.finished.ride, state.finished.timeline, state.finished.ends]);
-    if (!same && !sheetClose && !viewShut) showFinished(result, false);
+    if ((!same || newDay()) && !sheetClose && !viewShut) showFinished(result, false);
     else if (!same) pdfOff(result.ride);
   } catch (err) {
     if (closedFailure(err)) await closedNotice();
@@ -1293,6 +1299,7 @@ function nextBar(ride) {
 function draw() {
   const ride = state.ride;
   if (!ride) return;
+  state.drawn = dayKey(Date.now());
   const scroll = window.scrollY;
   const focusStatus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.status : "";
   const bar = nextBar(ride);
@@ -1344,6 +1351,7 @@ function draw() {
 }
 
 function tick() {
+  if (state.view === "ride" && state.ride && !sheetClose && newDay()) return draw();
   const el = document.querySelector("[data-rel]");
   if (el && state.ride) el.textContent = relative(state.ride.starts_at);
 }
@@ -1365,7 +1373,7 @@ async function refresh() {
     const wasChanged = changedOf(state.ride);
     state.ride = result.ride;
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
-    if (JSON.stringify([state.ride, state.timeline]) !== before && state.view === "ride") {
+    if ((JSON.stringify([state.ride, state.timeline]) !== before || newDay()) && state.view === "ride") {
       draw();
       const nowChanged = changedOf(state.ride);
       if (nowChanged && (!wasChanged || wasChanged.at !== nowChanged.at)) toast("Dispatch changed this ride");
@@ -1392,7 +1400,10 @@ async function start() {
   if (!guest) return notice("incomplete");
   try {
     const result = await api("ride", { guest });
-    if (result && (result.state === "finished" || result.state === "live")) keepFiles();
+    if (result && (result.state === "finished" || result.state === "live")) {
+      keepFiles();
+      state.signed = "";
+    }
     if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();

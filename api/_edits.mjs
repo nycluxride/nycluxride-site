@@ -3,10 +3,11 @@ import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_S
 import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES, ZIP_ZONES } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
 import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
-import { verifyTicket, signTicket, ticketKey } from "./_ticket.mjs";
+import { verifyTicket, signTicket, sealKeys } from "./_ticket.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
 import { readPhone } from "./_phone.mjs";
+import { POLICY } from "./_copy.mjs";
 
 export const editsOn = (env = process.env) => String(env.RIDE_EDITS || "").trim() === "on";
 
@@ -27,6 +28,8 @@ const AHEAD_DAYS = 400;
 const BEFORE_BOOKED_DAYS = 2;
 const SOON_MS = 2 * HOUR_MS;
 const MOVE_MS = 3 * HOUR_MS;
+const FAR_MS = 12 * HOUR_MS;
+const NIGHT_HOUR = 6;
 export const MANUAL_BACK_MS = 2 * HOUR_MS;
 const LINK_DAYS = 6;
 const PLACE_MIN = 3;
@@ -66,6 +69,8 @@ const CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric"
 const WHEN = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 const WALL = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const HOUR_OF = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "numeric", hourCycle: "h23" });
+const DAY_WORDS = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short", month: "short", day: "numeric" });
 
 const has = (object, key) => object && typeof object === "object" && Object.prototype.hasOwnProperty.call(object, key);
 const bad = (code = "edit-bad", extra) => new EditRefusal(400, code, extra);
@@ -79,15 +84,23 @@ export const wallOf = (iso) => {
   return [`${parts.year}-${parts.month}-${parts.day}`, `${parts.hour}:${parts.minute}`];
 };
 const iso = (date, time) => nycToUtc(date, time).toISOString();
+const night = (at) => Number(HOUR_OF.format(new Date(at))) < NIGHT_HOUR;
+const far = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) >= FAR_MS;
+const span = (ms) => (ms < 2 * DAY_MS ? `${Math.round(ms / HOUR_MS)} hours` : `${Math.round(ms / DAY_MS)} days`);
+const sealWith = (key, end, place, zone, text, zip = "") => createHmac("sha256", key).update(JSON.stringify(["nlr ride end v1", end, place, zone, text, ...(zip ? [zip] : [])])).digest("base64url");
 const sealOf = (end, place, zone, text, zip = "") => {
-  const key = ticketKey();
-  return key ? createHmac("sha256", key).update(JSON.stringify(["nlr ride end v1", end, place, zone, text, ...(zip ? [zip] : [])])).digest("base64url") : "";
+  const [key] = sealKeys();
+  return key ? sealWith(key, end, place, zone, text, zip) : "";
 };
-const sealed = (end, value, text) => {
-  if (!value || typeof value !== "object" || typeof value.seal !== "string") return false;
-  const want = sealOf(end, value.place, value.zone, text, value.zip);
-  return Boolean(want) && want.length === value.seal.length && timingSafeEqual(Buffer.from(want), Buffer.from(value.seal));
+const sealAge = (end, value, text) => {
+  if (!value || typeof value !== "object" || typeof value.seal !== "string") return -1;
+  const given = Buffer.from(value.seal);
+  return sealKeys().findIndex((key) => {
+    const want = Buffer.from(sealWith(key, end, value.place, value.zone, text, value.zip));
+    return want.length === given.length && timingSafeEqual(want, given);
+  });
 };
+const sealed = (end, value, text) => sealAge(end, value, text) >= 0;
 const same = (a, b) => (a ?? null) === (b ?? null) || (a && b && typeof a === "string" && typeof b === "string" && Date.parse(a) === Date.parse(b) && /T/.test(a) && /T/.test(b));
 
 export function countsOf(text, sizes) {
@@ -217,6 +230,12 @@ export function planEdit(b, input, now = Date.now()) {
     if (found.end) ends[end] = { ...found.end, seal: sealOf(end, found.end.place, found.end.zone, found.text, found.end.zip) };
     else if (!found.text) ends[end] = null;
   }
+  for (const end of ENDS) {
+    const saved = b.ends && b.ends[end];
+    const text = b[`${end}_text`] || "";
+    if (has(ends, end) || !saved || !same(b[`${end}_text`], next[`${end}_text`]) || sealAge(end, saved, text) < 1) continue;
+    ends[end] = { ...saved, seal: sealOf(end, saved.place, saved.zone, text, saved.zip) };
+  }
   next.zips = Object.fromEntries(Object.entries(b.zips && typeof b.zips === "object" ? b.zips : {}).filter(([end, zip]) => ENDS.includes(end) && zipOk(zip) && same(b[`${end}_text`], next[`${end}_text`])));
   if (has(f, "flight")) next.flight = flightOf(f.flight);
   if (has(f, "return_flight")) next.return_flight = flightOf(f.return_flight);
@@ -327,7 +346,7 @@ function notesOf(value) {
 
 export function valueText(key, value, other) {
   if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : "None";
-  if (key === "pickup_at" || key === "return_at") return other && dayOf(other) === dayOf(value) ? CLOCK.format(new Date(value)) : WHEN.format(new Date(value));
+  if (key === "pickup_at" || key === "return_at") return other && dayOf(other) === dayOf(value) && !night(value) && !night(other) && !far(value, other) ? CLOCK.format(new Date(value)) : WHEN.format(new Date(value));
   if (key === "meet_greet") return value ? "Yes" : "No";
   if (key === "contact_by") return CONTACT_WORDS[value] || String(value);
   if (key === "passenger_phone" || key === "rider_phone") return phoneShown(value);
@@ -396,6 +415,8 @@ export function rideWarnings(b, plan, now = Date.now(), { times = true } = {}) {
     }
     if (at < now) out.push(`The new ${word} time is in the past.`);
     else if (at < now + SOON_MS) out.push(`The new ${word} is less than 2 hours away.`);
+    if (at >= now && night(at)) out.push(`The new ${word} is at ${CLOCK.format(new Date(at))} on ${DAY_WORDS.format(new Date(at))}. Check the day and AM or PM.`);
+    if (b[key] && far(n[key], b[key])) out.push(`The ${word} moves ${span(Math.abs(at - Date.parse(b[key])))} ${at < Date.parse(b[key]) ? "earlier" : "later"}.`);
   }
   if (plan.added || plan.changed.some((key) => ["from_text", "to_text"].includes(key))) if (n.return_at) out.push(`The return goes from ${String(n.to_text || "").replace(/, USA$/, "")} to ${String(n.from_text || "").replace(/, USA$/, "")}.`);
   const trip = {
@@ -594,11 +615,13 @@ export async function websitePrice(view, { now = Date.now(), route = "", context
       const coded = /^([A-Z0-9]{3,20}) ([1-9][0-9]{0,6})$/.exec(typeof data.discount === "string" ? data.discount : "");
       const done = coded ? applyCode(plain, trip, { code: coded[1], kind: "amount", amount_cents: Number(coded[2]), classes: CODE_CLASSES, trips: CODE_TRIPS, min_cents: null, version: 0 }) : null;
       const price = done && done.price ? done.price : plain;
+      const after = (plain.notes || []).find((note) => Object.values(POLICY.later).includes(note));
       return {
         cents: price.total,
         lines: shownLines(price.lines).map((line) => ({ label: line.label, cents: line.cents })),
         ...(done && done.price && { code: coded[1], saving: done.cents }),
         route: trip.route || route || "",
+        ...(after && { later: after }),
       };
     });
   } catch {

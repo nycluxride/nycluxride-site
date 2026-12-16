@@ -11,7 +11,7 @@ export const pricesOn = (env = process.env) => String(env.RIDE_PRICES || "").tri
 const ZONE = "America/New_York";
 const STRIPE_MS = 5000;
 const LINK_S = 86400 - 600;
-const STUCK_LINK_MS = 2 * 3600000;
+const STUCK_LINK_MS = 10 * 60000;
 const RETRY_REFUND_MS = 24 * 3600000;
 const SESSION_ID = /^cs_(live|test)_[A-Za-z0-9]{10,200}$/;
 const REFUND_ID = /^re_[A-Za-z0-9]{6,200}$/;
@@ -98,9 +98,10 @@ const WHOLE_CARD = "A Stripe refund of the whole card payment cancels the bookin
 async function notSent(settings, failed, why) {
   if (!failed || !failed.first) return;
   const kind = failed.kind === "link" ? "pay link" : "refund";
-  const whole = failed.kind !== "link" && failed.whole === true;
-  const first = why === "stripe-permission" ? "Stripe said no. Nothing was charged or refunded." : why === "auto-off" ? "Automatic is off, so the refund was not sent. Nothing was refunded." : "Stripe did not take it. Nothing was charged or refunded.";
-  const next = failed.kind === "link" ? "Set the price again to send a new pay link, or ask Ali to check the Stripe key." : whole ? keepRide(why) : why === "auto-off" ? `Refund ${money(failed.cents)} in Stripe, or turn Automatic on and set the price again.` : `Refund ${money(failed.cents)} in Stripe, or ask Ali to check the Stripe key.`;
+  const owed = why !== "not-needed";
+  const whole = failed.kind !== "link" && failed.whole === true && owed;
+  const first = why === "stripe-permission" ? "Stripe said no. Nothing was charged or refunded." : why === "auto-off" ? "Automatic is off, so the refund was not sent. Nothing was refunded." : !owed ? "The rider is no longer owed this refund, so it was not sent." : "Stripe did not take it. Nothing was charged or refunded.";
+  const next = failed.kind === "link" ? "Set the price again to send a new pay link, or ask Ali to check the Stripe key." : !owed ? "Nothing more was refunded." : whole ? keepRide(why) : why === "auto-off" ? `Refund ${money(failed.cents)} in Stripe, or turn Automatic on and set the price again.` : `Refund ${money(failed.cents)} in Stripe, or ask Ali to check the Stripe key.`;
   const lines = [first, ...(failed.auto_off ? ["Automatic is now off."] : []), ...(failed.told ? ["The rider was emailed that this refund is on its way. Call or text the rider."] : []), next, ...(whole ? [WHOLE_CARD] : [])];
   await mailOwners({ kind: "price-fail", subject: `Trip ${failed.ref}: ${kind} not sent`, who: "Portal", at: new Date().toISOString(), lines, ref: `price-fail-${failed.ref}-${why}-${failed.cents}-${Date.now()}` });
 }
@@ -287,8 +288,10 @@ export async function priceSweep(settings, now = Date.now()) {
       const listed = await listRefunds(item.intent, key, STRIPE_MS);
       const data = listed.ok && listed.body && Array.isArray(listed.body.data) ? listed.body.data : null;
       const found = data ? data.find((r) => metaOf(r).payment === String(item.payment)) : null;
-      const why = found ? "" : PERMISSION.includes(listed.status) ? "stripe-permission" : listed.status === 404 ? "resource_missing" : !listed.ok ? "" : age >= RETRY_REFUND_MS ? "timeout" : item.auto !== true ? "auto-off" : "";
-      const done = found ? await refunded(settings, item.payment, found, listed.body.has_more === true ? null : liveCents(data)) : listed.ok && !why ? await sendRefund(settings, { ref: item.ref, step: item.step }, { payment: item.payment, cents: item.cents, intent: item.intent }) : null;
+      const owed = ![item.paid_cents, item.agreed_cents, item.waiting_cents].every(Number.isInteger) || item.paid_cents - item.agreed_cents >= item.waiting_cents;
+      const uncounted = Boolean(data) && Number.isInteger(item.charge_refunded_cents) && data.some((r) => live(r) && !metaOf(r).payment) && liveCents(data) > item.charge_refunded_cents;
+      const why = found ? "" : PERMISSION.includes(listed.status) ? "stripe-permission" : listed.status === 404 ? "resource_missing" : !listed.ok ? "" : !owed ? "not-needed" : age >= RETRY_REFUND_MS ? "timeout" : uncounted ? "" : item.auto !== true ? "auto-off" : "";
+      const done = found ? await refunded(settings, item.payment, found, listed.body.has_more === true ? null : liveCents(data)) : listed.ok && !why && !uncounted ? await sendRefund(settings, { ref: item.ref, step: item.step }, { payment: item.payment, cents: item.cents, intent: item.intent }) : null;
       if (why) await failPayment(settings, item.payment, why);
       else if (!found && done && done.state === "sending" && done.status >= 500) await failPayment(settings, item.payment, "stripe");
       const who = done && done.state === "refunded" && done.first ? done.booking : null;
