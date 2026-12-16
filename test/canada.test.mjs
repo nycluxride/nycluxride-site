@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, distanceFare, classReason, laterNotes, nycToUtc } from "../api/_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, distanceFare, classReason, laterNotes, nycToUtc, sessionNote, canadaEnd } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
-import { CANADA_PROVINCES, CANADA_SWAP_CLASSES, LONG_MILES, VEHICLES, FIRST_BUSY_HOURS, ALL_IN_RATES, ELECTRIC_RANGE_MILES } from "../api/_rates.mjs";
-import { REASONS, CANADA_SWAP, FIRST_BUSY, SPRINTER_NOTES } from "../api/_copy.mjs";
+import { CANADA_PROVINCES, CANADA_SWAP_CLASSES, LONG_MILES, VEHICLES, ALL_IN_RATES, ELECTRIC_RANGE_MILES } from "../api/_rates.mjs";
+import { REASONS, ERRORS, CANADA_OFF, CANADA_SWAP, SPRINTER_NOTES } from "../api/_copy.mjs";
 import { bookingLetters } from "../api/_mail.mjs";
 import { classifyText, textRegion, placeRegion, classifyPlace, placeFits } from "../api/_places.mjs";
 import { routeKey, signRoute, verifyTicket, placeProof } from "../api/_ticket.mjs";
@@ -12,12 +12,17 @@ import { POST as PLACES } from "../api/places.mjs";
 const SITE = "https://www.nycluxride.com";
 const SESSION = "3f2b8c1e-4a5d-4e6f-9a7b-1c2d3e4f5a6b";
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
+const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
+const CHECKOUT = "https://checkout.stripe.com/c/pay/cs_test_CanadaUsTrip0001";
 const MANHATTAN = "350 5th Ave, New York, NY 10118";
+const BROOKLYN = "277 Bedford Ave, Brooklyn, NY 11211";
+const GREENWICH = "Greenwich, CT 06830";
 const TORONTO = "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9";
 const MONTREAL = "1 Place Ville Marie, Montreal, QC H3B 2B6";
 const TOWER = "CN Tower, Bremner Boulevard, Toronto, ON, Canada";
 const VILLE_MARIE = "Place Ville Marie, Montreal, QC, Canada";
 const PEARSON = "Toronto Pearson International Airport, Silver Dart Drive, Mississauga, ON, Canada";
+const VANCOUVER = "Canada Place, Canada Place, Vancouver, BC, Canada";
 const CARS = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", rider: "me", reach: "phone" };
 const ny = (ms) => {
@@ -27,7 +32,8 @@ const ny = (ms) => {
 const SOON = ny(Date.now() + 6 * 86400000);
 const LATER = ny(Date.now() + 8 * 86400000);
 const BASE = { trip_type: "one", date: SOON, time: "10:00", passengers: "2", class: "suv", tip: "0", ...ME };
-const ENV_KEYS = ["GOOGLE_MOCK", "BOOK_MOCK", "PAYMENTS_ENABLED", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
+const HOURLY = { trip_type: "hour", date: SOON, time: "10:00", passengers: "2", class: "suv", vehicle: "suv-suburban", hours: "4", tip: "0", ...ME };
+const ENV_KEYS = ["GOOGLE_MOCK", "BOOK_MOCK", "PAYMENTS_ENABLED", "STRIPE_SECRET_KEY", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const fetchBefore = globalThis.fetch;
 const logs = [];
 console.error = (...args) => logs.push(args.map(String).join(" "));
@@ -61,24 +67,32 @@ const stripeSum = (params) => {
   for (let i = 0; params.has(`line_items[${i}][price_data][unit_amount]`); i++) sum += Number(params.get(`line_items[${i}][price_data][unit_amount]`)) * Number(params.get(`line_items[${i}][quantity]`));
   return sum;
 };
-const totals = (body) => body.classes.map((c) => [c.class, c.total_cents]);
-const off = (body, cls) => cls === "electric" && body.ride && body.ride.miles >= ELECTRIC_RANGE_MILES;
-const allPriced = (body) => body.classes.every((c) => (off(body, c.class) ? c.total_cents === null && c.reason === "electric-range" : Number.isInteger(c.total_cents) && c.total_cents > 0 && c.reason === "")) && body.vehicles.every((v) => Number.isInteger(v.total_cents) && v.total_cents > 0 && !v.reason);
-const lines = (body) => body.classes.map((c) => [c.class, c.busy || ""]);
-const CANADA_LINES = CARS.map((cls) => [cls, CANADA_SWAP_CLASSES.includes(cls) ? CANADA_SWAP : ""]);
-const FAR_LINES = CANADA_LINES.map(([cls, line]) => [cls, cls === "electric" ? "" : line]);
+const formSum = (body) => stripeSum(new URLSearchParams(body));
 const TN = (key, tenths) => ALL_IN_RATES[key].start + Math.round((ALL_IN_RATES[key].near * (Math.min(Math.max(tenths, 20), 400) - 20) + ALL_IN_RATES[key].far * Math.max(tenths - 400, 0)) / 10);
 const TN_CARDS = (tenths, sprinter) => CARS.map((cls) => [cls, cls === "sprinter" ? sprinter : cls === "electric" ? null : TN(cls, tenths)]);
-const refused = async (fields) => {
-  const body = await json({ ...fields, class: "electric" });
-  assert.deepEqual([body.kind, body.reason, body.text], ["quote", "electric-range", REASONS["electric-range"].text], JSON.stringify(fields));
-  assert.equal((await book({ ...fields, class: "electric", nonce: next() }, true)).headers.get("location"), "/book#q-electric-range");
-};
 const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 const confirmed = async (location) => (await BOOKED(new Request(`${SITE}/api/book?${new URL(location, SITE).searchParams}`))).json();
 const priced = async (fields, cls) => {
   const trip = await resolveTrip(readInput({ ...fields, class: cls }), { now: Date.now() });
   return { trip, price: priceTrip(trip, ON) };
+};
+const cards = async (fields) => {
+  const out = [];
+  for (const cls of CARS) {
+    const { trip, price } = await priced(fields, cls);
+    out.push([cls, classReason(trip, cls) ? null : price.total]);
+  }
+  return out;
+};
+const refusal = (code) => ({ kind: "invalid", code, field: ERRORS[code].field, text: CANADA_OFF });
+const refused = async (fields, code, label) => {
+  for (const action of ["options", "quote", "pay"]) {
+    const res = await book({ ...fields, action, nonce: next() });
+    assert.equal(res.status, 422, `${label} ${action}`);
+    assert.deepEqual(await res.json(), refusal(code), `${label} ${action}`);
+  }
+  const posted = await book({ ...fields, nonce: next() }, true);
+  assert.deepEqual([posted.status, posted.headers.get("location")], [303, `/book#e-${code}`], `${label} form post`);
 };
 const encode = (points) => {
   let out = "";
@@ -98,8 +112,19 @@ const encode = (points) => {
   }
   return out;
 };
+const routeReply = (from, to, meters, seconds, price) => ({
+  routes: [
+    {
+      duration: `${seconds}s`,
+      distanceMeters: meters,
+      polyline: { encodedPolyline: encode([from, [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2], to]) },
+      ...(price && { travelAdvisory: { tollInfo: { estimatedPrice: [price] } } }),
+      legs: [{ startLocation: { latLng: { latitude: from[0], longitude: from[1] } }, endLocation: { latLng: { latitude: to[0], longitude: to[1] } }, ...(price && { travelAdvisory: { tollInfo: { estimatedPrice: [price] } } }) }],
+    },
+  ],
+});
 
-await test("CANADA_PROVINCES holds Ontario and Quebec, and they are the only Canadian ends that are priced", () => {
+await test("CANADA_PROVINCES holds Ontario and Quebec, and the place readers keep reading Canada as before: Ontario and Quebec are outside New York City with their province as the region, the rest of Canada and Mexico are abroad, and a pin outside its province fails", () => {
   assert.deepEqual(CANADA_PROVINCES, ["ON", "QC"]);
   for (const [text, zone, region] of [[TORONTO, "outside", "ON"], [MONTREAL, "outside", "QC"], ["Ottawa, ON K1A 0A9, Canada", "outside", "ON"], ["Vancouver, BC V6B 1A1", "abroad", ""], ["Moncton, NB E1C 4M3", "abroad", ""], ["Mexico City, Mexico", "abroad", ""]]) {
     assert.deepEqual([classifyText(text).zone, textRegion(text)], [zone, region], text);
@@ -112,31 +137,92 @@ await test("CANADA_PROVINCES holds Ontario and Quebec, and they are the only Can
   assert.equal(placeFits("outside", { latitude: 40.748441, longitude: -73.985664 }, "QC"), false, "a Manhattan pin for a Quebec address fails");
 });
 
-await test("Midtown to the CN Tower, 491.3 miles and 526 minutes with $8.75 of tolls, typed or picked from the list, prices the four True North classes at True North minus $10 with the tolls inside and every Sprinter on the long-distance card, Electric Class is off past 400 miles, the price lines and the Stripe line items add up to the total in each, the Business SUV pays $2,402.68 online by JSON and by form post, and First Class and the Sprinters carry the Canada line", async () => {
+await test("the booking page refuses every trip with an end in Canada with one line, CANADA_OFF, on the field of its first end in Canada: no price, no class and no payment, as options, quote and pay by JSON and as a form post to that field's message, in every class and every Sprinter, typed or picked from the list, one way, round trip, with a stop or by the hour, in Ontario, Quebec, the rest of Canada and Canada typed with no province, and no Stripe call, while a US trip still pays on the same settings", async () => {
+  assert.equal(CANADA_OFF, "Trips to and from Canada are not available right now.");
+  assert.deepEqual(["canada-from", "canada-stop1", "canada-stop2", "canada-to"].map((code) => ERRORS[code]), ["from_text", "stop1_text", "stop2_text", "to_text"].map((field) => ({ field, text: CANADA_OFF })));
+  assert.deepEqual(Object.keys(ERRORS).filter((code) => ERRORS[code].text === CANADA_OFF), ["canada-from", "canada-stop1", "canada-stop2", "canada-to"]);
+  Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: KEY });
+  const listed = [["mock-cn-tower", TOWER], ["mock-ville-marie", VILLE_MARIE], ["mock-yyz", PEARSON], ["mock-canada-place", VANCOUVER]];
+  const [tower, ville, pearson, west] = await Promise.all(listed.map(([id, label]) => pick(id, label)));
+  assert.deepEqual([tower, ville, pearson, west].map((p, i) => [p.kind, p.zone, verifyTicket(p.ticket, listed[i][1], Date.now()).region]), [["ok", "outside", "ON"], ["ok", "outside", "QC"], ["ok", "airport-other", "ON"], ["ok", "abroad", undefined]], "the list still gives tickets in Canada");
+  const sent = [];
+  globalThis.fetch = async (url, init = {}) => {
+    sent.push(String(url));
+    return new Response(JSON.stringify({ id: "cs_test_CanadaUsTrip0001", object: "checkout.session", url: CHECKOUT, amount_total: formSum(init.body) }), { status: 200, headers: { "request-id": "req_canada0001" } });
+  };
+  const at = (minutes) => {
+    const ms = Math.ceil((Date.now() + minutes * 60000) / 300000) * 300000;
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms)).map(({ type, value }) => [type, value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  };
+  const cases = [
+    [{ from_text: MANHATTAN, to_text: TORONTO }, "canada-to"],
+    [{ from_text: MANHATTAN, to_text: TOWER, to_ticket: tower.ticket }, "canada-to"],
+    [{ from_text: TORONTO, to_text: MANHATTAN }, "canada-from"],
+    [{ from_text: TOWER, from_ticket: tower.ticket, to_text: MANHATTAN }, "canada-from"],
+    [{ from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: TORONTO }, "canada-to"],
+    [{ from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: TORONTO, class: "first", ...at(110) }, "canada-to"],
+    [{ from_text: "LaGuardia (LGA)", from_id: "lga", to_text: TOWER, to_ticket: tower.ticket }, "canada-to"],
+    [{ from_text: PEARSON, from_ticket: pearson.ticket, to_text: MANHATTAN }, "canada-from"],
+    [{ from_text: MANHATTAN, to_text: MONTREAL }, "canada-to"],
+    [{ from_text: MANHATTAN, to_text: VILLE_MARIE, to_ticket: ville.ticket }, "canada-to"],
+    [{ from_text: MONTREAL, to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, "canada-from"],
+    [{ from_text: "Ottawa, ON K1A 0A9, Canada", to_text: MANHATTAN }, "canada-from"],
+    [{ from_text: MANHATTAN, to_text: "Vancouver, BC V6B 1A1" }, "canada-to"],
+    [{ from_text: MANHATTAN, to_text: "Moncton, NB E1C 4M3" }, "canada-to"],
+    [{ from_text: MANHATTAN, to_text: VANCOUVER, to_ticket: west.ticket }, "canada-to"],
+    [{ from_text: MANHATTAN, to_text: "Toronto, Canada" }, "canada-to"],
+    [{ from_text: "Ottawa, Canada", to_text: MANHATTAN }, "canada-from"],
+    [{ from_text: TORONTO, to_text: MONTREAL }, "canada-from"],
+    [{ from_text: MANHATTAN, to_text: TORONTO, return: "1", return_date: LATER, return_time: "10:00" }, "canada-to"],
+    [{ from_text: MANHATTAN, stop1_text: TORONTO, to_text: BROOKLYN }, "canada-stop1"],
+    [{ from_text: MANHATTAN, stop1_text: "Niagara Falls, NY 14303", stop2_text: MONTREAL, to_text: GREENWICH }, "canada-stop2"],
+    [{ from_text: MANHATTAN, stop1_text: "Niagara Falls, NY 14303", to_text: TORONTO }, "canada-to"],
+  ];
+  for (const [ends, code] of cases) await refused({ ...BASE, ...ends }, code, JSON.stringify(ends));
+  for (const start of [{ from_text: TOWER, from_ticket: tower.ticket }, { from_text: TORONTO }, { from_text: MONTREAL }]) await refused({ ...HOURLY, ...start }, "canada-from", `by the hour from ${start.from_text}`);
+  for (const [cls, sprinter] of [...CARS.filter((cls) => cls !== "sprinter").map((cls) => [cls, ""]), ...SPRINTERS.map((key) => ["sprinter", key])]) {
+    await refused({ ...BASE, from_text: MANHATTAN, to_text: TORONTO, class: cls, ...(sprinter && { sprinter, passengers: "6" }) }, "canada-to", sprinter || cls);
+    await refused({ ...BASE, from_text: TOWER, from_ticket: tower.ticket, to_text: "John F. Kennedy (JFK)", to_id: "jfk", class: cls, ...(sprinter && { sprinter, passengers: "6" }) }, "canada-from", `${sprinter || cls} back`);
+  }
+  assert.deepEqual(sent, [], "no Stripe call for a trip with an end in Canada");
+  const us = await json({ ...BASE, from_text: MANHATTAN, to_text: GREENWICH, class: "first" });
+  assert.deepEqual([us.kind, us.url], ["pay", CHECKOUT], "a US trip still pays on the same settings");
+  assert.deepEqual(sent, ["https://api.stripe.com/v1/checkout/sessions"]);
+});
+
+await test("a trip with an end in Canada is refused before any route lookup: with Google on, no route or place request goes out for a typed or picked end in Canada, while a US trip asks Google for its route", async () => {
   mocked();
-  const typed = { ...BASE, from_text: MANHATTAN, to_text: TORONTO };
+  const tower = await pick("mock-cn-tower", TOWER);
+  delete process.env.GOOGLE_MOCK;
+  process.env.GOOGLE_MAPS_SERVER_KEY = "canada-test-key";
+  const sent = [];
+  globalThis.fetch = async (url) => (sent.push(String(url)), new Response(JSON.stringify(routeReply([40.748441, -73.985664], [41.026, -73.628], 50534, 3120)), { status: 200, headers: { "content-type": "application/json" } }));
+  for (const [fields, code] of [[{ ...BASE, from_text: MANHATTAN, to_text: TORONTO }, "canada-to"], [{ ...BASE, from_text: MANHATTAN, to_text: TOWER, to_ticket: tower.ticket }, "canada-to"], [{ ...BASE, from_text: TORONTO, to_text: MONTREAL }, "canada-from"], [{ ...HOURLY, from_text: TOWER, from_ticket: tower.ticket }, "canada-from"]]) {
+    await refused(fields, code, fields.to_text || fields.from_text);
+  }
+  assert.deepEqual(sent, [], "no Google request for a trip with an end in Canada");
+  const trip = await resolveTrip(readInput({ ...BASE, from_text: MANHATTAN, to_text: TORONTO }), { now: Date.now(), canada: false });
+  assert.deepEqual([canadaEnd(trip), trip.route, trip.legs.length, trip.legs.every((leg) => !leg.ride)], ["to", "", 1, true], "resolveTrip with canada: false stops before the route");
+  const usFields = { ...BASE, from_text: MANHATTAN, to_text: GREENWICH, action: "options" };
+  const us = await json(usFields);
+  assert.equal(us.kind, "options");
+  assert.ok(sent.length > 0 && sent.every((url) => url === "https://routes.googleapis.com/directions/v2:computeRoutes"), sent.join(" "));
+  assert.equal(canadaEnd(await resolveTrip(readInput(usFields), { now: Date.now() })), "");
+});
+
+await test("the staff portal still prices Canada trips as before through the shared pricing: Midtown to the CN Tower, 491.3 miles and 526 minutes with $8.75 of tolls, prices the four True North classes at True North minus $10 with the tolls inside and every Sprinter on the long-distance card, Electric Class off past 400 miles, the price lines and the Stripe line items add up to the total in each, and the Business SUV is $2,402.68", async () => {
+  mocked();
   const picked = await pick("mock-cn-tower", TOWER);
-  assert.deepEqual([picked.kind, picked.zone, picked.area, picked.airport, verifyTicket(picked.ticket, TOWER, Date.now()).region], ["ok", "outside", "Outside New York City", false, "ON"]);
-  const chosen = { ...BASE, from_text: MANHATTAN, to_text: TOWER, to_ticket: picked.ticket };
-  for (const fields of [typed, chosen]) {
-    const options = await json({ ...fields, action: "options" });
-    assert.deepEqual([options.kind, options.reason, options.pay, options.ride], ["options", "", true, { kind: "ok", minutes: 526, miles: 491.3, attribution: "Google Maps" }]);
-    assert.deepEqual(totals(options), [["suv", 240268], ["premium", 278065], ["first", 332945], ["sedan", 225085], ["electric", null], ["sprinter", 538025]]);
-    assert.deepEqual(totals(options), TN_CARDS(4913, 538025));
-    assert.ok(allPriced(options), JSON.stringify(options.classes));
-    assert.deepEqual(lines(options), FAR_LINES);
-    assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), [["sprinter-luxury-jet", 660465], ["sprinter-limo-10", 660465], ["sprinter-presidential", 753002], ["sprinter-executive", 538025], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
-    const split = { fare: 214525, fee: 25743 };
-    assert.deepEqual(options.price.lines, [{ label: "Fare", cents: split.fare }, { label: "Service fee", cents: split.fee }]);
-    assert.equal(options.price.total_cents, 240268);
-    assert.ok(decodeURIComponent(options.whatsapp).endsWith(`\nTotal shown: $${(240268 / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`), options.whatsapp);
-    await refused({ ...fields, route: options.route });
-    const paid = await json({ ...fields, route: options.route });
-    assert.deepEqual([paid.kind, "url" in paid], ["pay", true]);
-    assert.match((await book({ ...fields, route: options.route, nonce: next() }, true)).headers.get("location"), /^\/booking-confirmed\?session_id=cs_mock_/);
+  for (const fields of [{ ...BASE, from_text: MANHATTAN, to_text: TORONTO }, { ...BASE, from_text: MANHATTAN, to_text: TOWER, to_ticket: picked.ticket }]) {
+    assert.deepEqual(await cards(fields), [["suv", 240268], ["premium", 278065], ["first", 332945], ["sedan", 225085], ["electric", null], ["sprinter", 538025]]);
+    assert.deepEqual(await cards(fields), TN_CARDS(4913, 538025));
+    const sprinters = [];
+    for (const key of SPRINTERS) sprinters.push([key, (await priced({ ...fields, sprinter: key }, "sprinter")).price.total]);
+    assert.deepEqual(sprinters, [["sprinter-luxury-jet", 660465], ["sprinter-limo-10", 660465], ["sprinter-presidential", 753002], ["sprinter-executive", 538025], ["sprinter-limo", 814498], ["sprinter-white-limo", 844951]]);
     for (const cls of CARS) {
       const { trip, price } = await priced(fields, cls);
-      assert.deepEqual([trip.to, trip.ends.to.region, trip.legs.map((leg) => [leg.reason, leg.ride.tenths, leg.ride.minutes, leg.ride.tolls])], ["outside", "ON", [["", 4913, 526, 875]]], cls);
+      assert.deepEqual([canadaEnd(trip), trip.to, trip.ends.to.region, trip.legs.map((leg) => [leg.reason, leg.ride.tenths, leg.ride.minutes, leg.ride.tolls])], ["to", "outside", "ON", [["", 4913, 526, 875]]], cls);
       assert.deepEqual([checkTrip(trip, Date.now(), ON).kind, classReason(trip, cls)], ["price", cls === "electric" ? "electric-range" : ""], cls);
       if (cls === "electric") continue;
       assert.ok(trip.legs[0].ride.tenths >= LONG_MILES * 10);
@@ -144,187 +230,86 @@ await test("Midtown to the CN Tower, 491.3 miles and 526 minutes with $8.75 of t
       else assert.deepEqual([price.total, price.fare + price.fee + price.tolls], [TN(cls, 4913), TN(cls, 4913)], `${cls}: True North minus $10 with the tolls inside`);
       const params = sessionParams(trip, price, "48213592", ON, Date.now(), SITE);
       assert.deepEqual([stripeSum(params), Number(params.get("metadata[total_cents]")), price.lines.reduce((sum, l) => sum + l.cents, 0), price.tolls], [price.total, price.total, price.total, cls === "sprinter" ? 875 : 0], cls);
-      assert.equal(params.get("custom_text[submit][message]").includes(CANADA_SWAP), CANADA_SWAP_CLASSES.includes(cls), cls);
-      const quote = await json({ ...fields, class: cls, route: options.route, action: "quote" });
-      assert.deepEqual([quote.kind, quote.pay, quote.price.total_cents], ["options", true, options.classes.find((c) => c.class === cls).total_cents], cls);
-      assert.equal((await json({ ...fields, class: cls, route: options.route })).kind, "pay", cls);
-      assert.match((await book({ ...fields, class: cls, route: options.route, nonce: next() }, true)).headers.get("location"), /^\/booking-confirmed\?session_id=cs_mock_/, cls);
+      assert.equal(params.get("custom_text[submit][message]").includes(CANADA_SWAP), false, `${cls}: no new Stripe page carries the Canada line`);
     }
+    const { price } = await priced(fields, "suv");
+    assert.deepEqual([price.lines, price.total], [[{ label: "Fare", cents: 214525 }, { label: "Service fee", cents: 25743 }], 240268]);
   }
 });
 
-await test("CANADA_SWAP_CLASSES is First Class, Electric Class and the Sprinters: on a Canada trip each of them and each of the five Sprinters pays by JSON and form post with the Canada line in the Stripe submit text and first on the confirmation, the Executive Sedan, Business SUV and Business Premium SUV pay with no line, a stop in Ontario counts as Canada and a trip with no Canadian end has no line", async () => {
-  mocked();
-  assert.deepEqual(CANADA_SWAP_CLASSES, ["first", "electric", "sprinter"]);
-  assert.equal(CANADA_SWAP, "On Canada trips, we may send a similar vehicle if this one isn't available.");
-  assert.equal("canada-class" in REASONS, false);
-  const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO };
-  const options = await json({ ...fields, action: "options" });
-  await refused({ ...fields, route: options.route });
-  for (const [cls, sprinter] of [...CARS.filter((cls) => cls !== "sprinter" && cls !== "electric").map((cls) => [cls, ""]), ...SPRINTERS.map((key) => ["sprinter", key])]) {
-    const pick = { ...fields, class: cls, ...(sprinter && { sprinter, passengers: "6" }), route: options.route };
-    const paid = await json(pick);
-    assert.equal(paid.kind, "pay", sprinter || cls);
-    const notes = (await confirmed(paid.url)).notes;
-    assert.equal(notes[0] === CANADA_SWAP, CANADA_SWAP_CLASSES.includes(cls), `${sprinter || cls}: ${notes[0]}`);
-    assert.equal(notes.filter((n) => n === CANADA_SWAP).length, CANADA_SWAP_CLASSES.includes(cls) ? 1 : 0, sprinter || cls);
-    const posted = (await book({ ...pick, nonce: next() }, true)).headers.get("location");
-    assert.match(posted, /^\/booking-confirmed\?session_id=cs_mock_/, sprinter || cls);
-    assert.equal((await confirmed(posted)).notes.includes(CANADA_SWAP), CANADA_SWAP_CLASSES.includes(cls), sprinter || cls);
-  }
-  const stop = await json({ ...BASE, from_text: MANHATTAN, stop1_text: TORONTO, to_text: "277 Bedford Ave, Brooklyn, NY 11211", action: "options" });
-  assert.deepEqual(lines(stop), CANADA_LINES, "a stop in Ontario is a Canada trip");
-  const montreal = await json({ ...BASE, from_text: MANHATTAN, to_text: MONTREAL, class: "electric" });
-  assert.equal(montreal.kind, "pay", "Electric Class pays to Montreal, under 400 miles");
-  assert.equal((await confirmed(montreal.url)).notes[0], CANADA_SWAP, "with the Canada line first on the confirmation");
-  const home = await json({ ...BASE, from_text: MANHATTAN, to_text: "277 Bedford Ave, Brooklyn, NY 11211", class: "first", action: "options" });
-  assert.deepEqual(lines(home), CARS.map((cls) => [cls, ""]), "a trip with no Canadian end has no Canada line");
-  const usPaid = await json({ ...BASE, from_text: MANHATTAN, to_text: "Greenwich, CT 06830", class: "first" });
-  assert.ok(!(await confirmed(usPaid.url)).notes.includes(CANADA_SWAP), "a US trip in First Class pays with no Canada line");
-});
-
-await test("the short-notice line wins over the Canada line: First Class from JFK to the CN Tower under FIRST_BUSY_HOURS shows only the Escalade line on its card, at checkout and on the confirmation, and two hours or more away it shows the Canada line, while Electric Class is off on this 512 mile trip with no line", async () => {
-  mocked();
-  assert.equal(FIRST_BUSY_HOURS, 2);
-  const at = (ms) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms)).map(({ type, value }) => [type, value]));
-    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
-  };
-  const slot = (minutes) => at(Math.ceil((Date.now() + minutes * 60000) / 300000) * 300000);
-  for (const [minutes, line] of [[110, FIRST_BUSY], [150, CANADA_SWAP]]) {
-    const fields = { ...BASE, ...slot(minutes), class: "first", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: TORONTO };
-    const options = await json({ ...fields, action: "options" });
-    assert.deepEqual([options.kind, options.pay, options.classes.find((c) => c.class === "first").busy], ["options", true, line], `${minutes} minutes`);
-    assert.deepEqual(["reason", "busy"].map((k) => options.classes.find((c) => c.class === "electric")[k]), ["electric-range", undefined], `${minutes} minutes: Electric Class is off past 400 miles`);
-    const { trip, price } = await priced(fields, "first");
-    const submit = sessionParams(trip, price, "48213592", ON, Date.now(), SITE).get("custom_text[submit][message]");
-    assert.deepEqual([submit.includes(line), submit.includes(line === FIRST_BUSY ? CANADA_SWAP : FIRST_BUSY)], [true, false], `${minutes} minutes: ${submit}`);
-    const paid = await json({ ...fields, route: options.route });
-    const notes = (await confirmed(paid.url)).notes;
-    assert.deepEqual([notes[0], notes.includes(line === FIRST_BUSY ? CANADA_SWAP : FIRST_BUSY)], [line, false], `${minutes} minutes`);
-  }
-});
-
-for (const [name, from, tenths, minutes, drive, tolls, normal, sprinters] of [
-  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, "9 h 11 min", 1925, [["suv", 250148], ["premium", 289505], ["first", 346465], ["sedan", 234445], ["electric", null], ["sprinter", 561873]], [689511, 689511, 785977, 561873, 850081, 881825]],
-  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, "8 h 49 min", 875, [["suv", 244733], ["premium", 283235], ["first", 339055], ["sedan", 229315], ["electric", null], ["sprinter", 547101]], [671612, 671612, 765711, 547101, 828245, 859216]],
+for (const [name, from, tenths, minutes, tolls, normal, sprinters] of [
+  ["JFK Terminal 4", { from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4" }, 5121, 551, 1925, [["suv", 250148], ["premium", 289505], ["first", 346465], ["sedan", 234445], ["electric", null], ["sprinter", 561873]], [689511, 689511, 785977, 561873, 850081, 881825]],
+  ["LaGuardia", { from_text: "LaGuardia (LGA)", from_id: "lga" }, 5007, 529, 875, [["suv", 244733], ["premium", 283235], ["first", 339055], ["sedan", 229315], ["electric", null], ["sprinter", 547101]], [671612, 671612, 765711, 547101, 828245, 859216]],
 ]) {
-  await test(`${name} to the CN Tower, ${tenths / 10} miles and ${minutes} minutes, over the old 500 mile limit, typed or picked, is priced and payable in 9 cards, the four True North classes at True North minus $10 with the tolls inside and the Sprinters on the long-distance card, Electric Class off past 400 miles, with the Canada line on First Class and the five Sprinters and not on the Executive Sedan, Business SUV or Business Premium SUV`, async () => {
+  await test(`the staff portal still prices ${name} to the CN Tower, ${tenths / 10} miles and ${minutes} minutes, typed or picked, in 9 cards as before: the four True North classes at True North minus $10 with the tolls inside, the Sprinters on the long-distance card and Electric Class off past 400 miles`, async () => {
     mocked();
-    const cars = normal;
     const picked = await pick("mock-cn-tower", TOWER);
     for (const to of [{ to_text: TORONTO }, { to_text: TOWER, to_ticket: picked.ticket }]) {
       const fields = { ...BASE, ...from, ...to };
-      const options = await json({ ...fields, action: "options" });
-      assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, tenths / 10, minutes], to.to_text);
-      assert.deepEqual(totals(options), cars);
-      assert.deepEqual(totals(options), TN_CARDS(tenths, sprinters[SPRINTERS.indexOf("sprinter-executive")]));
-      assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents]), SPRINTERS.map((key, i) => [key, sprinters[i]]));
-      assert.ok(allPriced(options));
-      assert.deepEqual(lines(options), FAR_LINES);
-      await refused({ ...fields, route: options.route });
-      for (const [cls, sprinter] of [...CARS.filter((cls) => cls !== "sprinter" && cls !== "electric").map((cls) => [cls, ""]), ...SPRINTERS.map((key) => ["sprinter", key])]) {
-        const chosen = { ...fields, class: cls, ...(sprinter && { sprinter }) };
-        const { trip, price } = await priced(chosen, cls);
-        const key = sprinter || cls;
-        assert.deepEqual([trip.legs.map((leg) => [leg.reason, leg.ride.tenths, leg.ride.minutes, leg.ride.tolls]), sprinter ? price.fare : price.fare + price.fee + price.tolls, price.tolls, price.total], [[["", tenths, minutes, tolls]], sprinter ? distanceFare(key, tenths, minutes) : price.total, sprinter ? tolls : 0, sprinter ? sprinters[SPRINTERS.indexOf(sprinter)] : cars.find(([c]) => c === cls)[1]], key);
-        const params = sessionParams(trip, price, "48213592", ON, Date.now(), SITE);
-        assert.deepEqual([stripeSum(params), Number(params.get("metadata[total_cents]")), params.get("metadata[miles]"), params.get("metadata[minutes]")], [price.total, price.total, (tenths / 10).toFixed(1), String(minutes)], key);
-        assert.ok([...params].every(([k, v]) => !k.includes("metadata[") || [...v].length <= 500), key);
-        const paid = await json({ ...chosen, route: options.route });
-        assert.equal(paid.kind, "pay", key);
-        const done = await confirmed(paid.url);
-        assert.deepEqual([done.total_cents, done.notes.includes(CANADA_SWAP), done.summary.endsWith(`, ${(tenths / 10).toFixed(1)} miles and ${drive}.`)], [price.total, CANADA_SWAP_CLASSES.includes(cls), true], `${key}: ${done.summary}`);
-        assert.match((await book({ ...chosen, route: options.route, nonce: next() }, true)).headers.get("location"), /^\/booking-confirmed\?session_id=cs_mock_/, key);
+      assert.deepEqual(await cards(fields), normal, to.to_text);
+      assert.deepEqual(await cards(fields), TN_CARDS(tenths, sprinters[SPRINTERS.indexOf("sprinter-executive")]));
+      for (const [i, key] of SPRINTERS.entries()) {
+        const { trip, price } = await priced({ ...fields, sprinter: key }, "sprinter");
+        assert.deepEqual([trip.legs.map((leg) => [leg.reason, leg.ride.tenths, leg.ride.minutes, leg.ride.tolls]), price.fare, price.tolls, price.total], [[["", tenths, minutes, tolls]], distanceFare(key, tenths, minutes), tolls, sprinters[i]], key);
       }
     }
   });
 }
 
-await test("the CN Tower back to Midtown, 491.9 miles and 485 minutes with $25.54 of tolls, is priced in every class and pays, and the round trip prices both rides and pays", async () => {
+await test("the staff portal still prices the CN Tower back to Midtown, 491.9 miles with $25.54 of tolls inside the all-in Business SUV, the round trip as both rides, Montreal and Place Ville Marie with QC as the region and no New York sales tax, and Toronto Pearson to Midtown by distance with no meet and greet", async () => {
   mocked();
-  const back = await json({ ...BASE, from_text: TORONTO, to_text: MANHATTAN, action: "options" });
-  assert.deepEqual([back.kind, back.reason, back.pay], ["options", "", true]);
-  assert.deepEqual(totals(back), [["suv", 240553], ["premium", 278395], ["first", 333335], ["sedan", 225355], ["electric", null], ["sprinter", 534193]]);
-  assert.deepEqual(totals(back), TN_CARDS(4919, 534193));
-  assert.ok(allPriced(back), JSON.stringify(back.classes));
-  assert.deepEqual(lines(back), FAR_LINES);
-  assert.deepEqual(back.price.lines.map((l) => l.label), ["Fare", "Service fee"], "the all-in Business SUV has the $25.54 of tolls inside");
-  assert.equal((await json({ ...BASE, from_text: TORONTO, to_text: MANHATTAN, route: back.route })).kind, "pay");
-  const round = { ...BASE, from_text: MANHATTAN, to_text: TORONTO, return: "1", return_date: LATER, return_time: "10:00" };
-  const both = await json({ ...round, action: "options" });
-  assert.deepEqual([both.kind, both.reason, both.pay, both.price.total_cents], ["options", "", true, 240268 + 240553]);
-  assert.equal((await json({ ...round, route: both.route })).kind, "pay");
-});
-
-await test("Midtown and JFK to Place Ville Marie in Montreal, typed or picked from the list, and back are priced in every class and pay online, the Quebec end keeps QC as its region and no New York sales tax", async () => {
-  mocked();
-  const picked = await pick("mock-ville-marie", VILLE_MARIE);
-  assert.deepEqual([picked.zone, verifyTicket(picked.ticket, VILLE_MARIE, Date.now()).region], ["outside", "QC"]);
-  const cases = [
+  assert.deepEqual(await cards({ ...BASE, from_text: TORONTO, to_text: MANHATTAN }), [["suv", 240553], ["premium", 278395], ["first", 333335], ["sedan", 225355], ["electric", null], ["sprinter", 534193]]);
+  assert.deepEqual(await cards({ ...BASE, from_text: TORONTO, to_text: MANHATTAN }), TN_CARDS(4919, 534193));
+  assert.deepEqual((await priced({ ...BASE, from_text: TORONTO, to_text: MANHATTAN }, "suv")).price.lines.map((l) => l.label), ["Fare", "Service fee"]);
+  assert.equal((await priced({ ...BASE, from_text: MANHATTAN, to_text: TORONTO, return: "1", return_date: LATER, return_time: "10:00" }, "suv")).price.total, 240268 + 240553);
+  const ville = await pick("mock-ville-marie", VILLE_MARIE);
+  for (const [ends, miles, minutes, suv, tolls] of [
     [{ from_text: MANHATTAN, to_text: MONTREAL }, 367.7, 359, 181558, 717],
-    [{ from_text: MANHATTAN, to_text: VILLE_MARIE, to_ticket: picked.ticket }, 367.7, 359, 181558, 717],
+    [{ from_text: MANHATTAN, to_text: VILLE_MARIE, to_ticket: ville.ticket }, 367.7, 359, 181558, 717],
     [{ from_text: MONTREAL, to_text: MANHATTAN }, 368.1, 364, 181748, 2396],
-    [{ from_text: "John F. Kennedy (JFK)", from_id: "jfk", to_text: MONTREAL }, 386.3, 383, null, 717],
-    [{ from_text: MONTREAL, to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, 385.9, 378, null, 1836],
-  ];
-  for (const [ends, miles, minutes, suv, tolls] of cases) {
-    const options = await json({ ...BASE, ...ends, action: "options" });
-    assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, miles, minutes], JSON.stringify(ends));
-    assert.ok(allPriced(options), JSON.stringify(totals(options)));
-    assert.deepEqual(lines(options), CANADA_LINES);
-    if (suv) assert.deepEqual([options.price.total_cents, TN("suv", Math.round(miles * 10))], [suv, suv]);
-    assert.equal(options.price.lines.some((l) => l.label.startsWith("Tolls")), false, JSON.stringify(options.price.lines));
-    assert.ok(!options.price.lines.some((l) => l.label === "NYC sales tax"));
-    assert.equal((await json({ ...BASE, ...ends, route: options.route })).kind, "pay", JSON.stringify(ends));
-    const { trip } = await priced({ ...BASE, ...ends }, "suv");
-    assert.equal(trip.legs[0].ride.tolls, tolls, "the route's tolls are inside the all-in price");
-    assert.deepEqual([trip.legs[0].salesTax, [trip.ends.from.region, trip.ends.to.region].includes("QC")], [{ area: "", percent: "0" }, true]);
+  ]) {
+    const { trip, price } = await priced({ ...BASE, ...ends }, "suv");
+    assert.deepEqual([trip.legs[0].ride.tenths, trip.legs[0].ride.minutes, trip.legs[0].ride.tolls, price.total, TN("suv", Math.round(miles * 10))], [Math.round(miles * 10), minutes, tolls, suv, suv], JSON.stringify(ends));
+    assert.deepEqual([trip.legs[0].salesTax, [trip.ends.from.region, trip.ends.to.region].includes("QC"), price.lines.some((l) => l.label === "NYC sales tax" || l.label.startsWith("Tolls"))], [{ area: "", percent: "0" }, true, false]);
   }
+  const yyz = await pick("mock-yyz", PEARSON);
+  const { trip } = await priced({ ...BASE, from_text: PEARSON, from_ticket: yyz.ticket, to_text: MANHATTAN }, "suv");
+  assert.deepEqual([trip.from, trip.ends.from.region, trip.legs[0].ride.tenths, trip.legs[0].ride.minutes, trip.meetOffered, checkTrip(trip, Date.now(), ON).kind], ["airport-other", "ON", 4916, 470, false, "price"]);
+  assert.ok((await cards({ ...BASE, from_text: PEARSON, from_ticket: yyz.ticket, to_text: MANHATTAN })).every(([cls, total]) => (cls === "electric" ? total === null : Number.isInteger(total) && total > 0)));
 });
 
-await test("Toronto Pearson picked from the list is another airport in Ontario: the trip to Midtown is priced by distance in every class with no meet and greet and pays, and an airport typed in Ontario is another airport too while a hotel by it stays an address", async () => {
+await test("the staff portal keeps the old Canada answers of the shared checks: a trip with both ends in Canada is outside-us with no route lookup, Canada typed with no province is canada-province with its text, an hourly pickup in Ontario is outside-hourly, a route far over the old 500 miles and 720 minutes still prices, and a stop in Ontario on a trip from New York City is priced over the route", async () => {
   mocked();
-  const picked = await pick("mock-yyz", PEARSON);
-  assert.deepEqual([picked.kind, picked.zone, picked.area, picked.airport, verifyTicket(picked.ticket, PEARSON, Date.now()).region], ["ok", "airport-other", "Other airport", true, "ON"]);
-  const fields = { ...BASE, from_text: PEARSON, from_ticket: picked.ticket, to_text: MANHATTAN };
-  const options = await json({ ...fields, action: "options" });
-  assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes, options.meet_offered ?? false], ["options", "", true, 491.6, 470, false]);
-  assert.ok(allPriced(options), JSON.stringify(totals(options)));
-  assert.equal((await json({ ...fields, route: options.route })).kind, "pay");
-  assert.deepEqual(classifyText("Toronto Pearson International Airport, Mississauga, ON L5P 1B2, Canada"), { zone: "airport-other", id: "" });
-  assert.deepEqual(classifyText("Sheraton Gateway Hotel, Toronto Pearson International Airport, Mississauga, ON L5P 1C4"), { zone: "outside", id: "" });
-});
-
-await test("the server checks fail closed for Canada: a route far over the old 500 miles and 720 minutes still prices and pays, a trip that starts and ends in Canada is outside-us with no route lookup, an hourly booking from a place in Ontario is outside-hourly, and a trip to British Columbia, a label from another province or a pin outside the province is never priced", async () => {
-  mocked();
-  const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO };
-  const key = routeKey({ address: MANHATTAN }, { address: TORONTO }, nycToUtc(SOON, "10:00").toISOString());
-  for (const ride of [[5001, 526], [4913, 721], [9000, 1500]]) {
-    const far = await json({ ...fields, route: signRoute([[key, ...ride]], Date.now()), action: "options" });
-    assert.deepEqual([far.kind, far.reason, far.pay, far.ride.miles, far.ride.minutes], ["options", "", true, ride[0] / 10, ride[1]], JSON.stringify(ride));
-    assert.ok(allPriced(far), JSON.stringify(totals(far)));
-    assert.equal(far.price.total_cents, far.classes.find((c) => c.class === "suv").total_cents);
-    const pay = await json({ ...fields, route: signRoute([[key, ...ride]], Date.now()) });
-    assert.deepEqual([pay.kind, "url" in pay], ["pay", true], JSON.stringify(ride));
-  }
+  assert.deepEqual(REASONS["canada-province"], { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." });
   const tower = await pick("mock-cn-tower", TOWER);
   for (const ends of [{ from_text: TORONTO, to_text: MONTREAL }, { from_text: MONTREAL, to_text: TOWER, to_ticket: tower.ticket }, { from_text: TORONTO, to_text: MONTREAL, return: "1", return_date: LATER, return_time: "10:00" }]) {
     const { trip } = await priced({ ...BASE, ...ends }, "suv");
-    assert.deepEqual([trip.route, trip.legs.every((leg) => leg.reason === "outside-us" && !leg.ride)], ["", true], JSON.stringify(ends));
-    const body = await json({ ...BASE, ...ends, action: "options" });
-    assert.deepEqual([body.kind, body.reason, body.text, "ride" in body], ["quote", "outside-us", REASONS["outside-us"].text, false]);
-    assert.equal((await book({ ...BASE, ...ends, nonce: next() }, true)).headers.get("location"), "/book#q-outside-us");
+    assert.deepEqual([trip.route, trip.legs.every((leg) => leg.reason === "outside-us" && !leg.ride), checkTrip(trip, Date.now(), ON).reason], ["", true, "outside-us"], JSON.stringify(ends));
   }
-  const hourly = { trip_type: "hour", date: SOON, time: "10:00", passengers: "2", class: "suv", vehicle: "suv-suburban", hours: "4", tip: "0", ...ME };
+  for (const text of ["Toronto, Canada", "Ottawa, Canada"]) {
+    const { trip } = await priced({ ...BASE, from_text: MANHATTAN, to_text: text }, "suv");
+    assert.deepEqual([trip.to, checkTrip(trip, Date.now(), ON).reason, canadaEnd(trip)], ["abroad", "canada-province", "to"], text);
+  }
   for (const start of [{ from_text: TOWER, from_ticket: tower.ticket }, { from_text: TORONTO }]) {
-    const body = await json({ ...hourly, ...start, action: "options" });
-    assert.deepEqual([body.kind, body.reason], ["quote", "outside-hourly"], start.from_text);
+    const { trip } = await priced({ ...HOURLY, ...start }, "suv");
+    assert.deepEqual([checkTrip(trip, Date.now(), ON).reason, canadaEnd(trip)], ["outside-hourly", "from"], start.from_text);
   }
-  const west = await pick("mock-canada-place", "Canada Place, Canada Place, Vancouver, BC, Canada");
+  const key = routeKey({ address: MANHATTAN }, { address: TORONTO }, nycToUtc(SOON, "10:00").toISOString());
+  for (const ride of [[5001, 526], [4913, 721], [9000, 1500]]) {
+    const { trip, price } = await priced({ ...BASE, from_text: MANHATTAN, to_text: TORONTO, route: signRoute([[key, ...ride]], Date.now()) }, "suv");
+    assert.deepEqual([trip.legs[0].ride.tenths, trip.legs[0].ride.minutes, checkTrip(trip, Date.now(), ON).kind, price.total], [ride[0], ride[1], "price", TN("suv", ride[0])], JSON.stringify(ride));
+  }
+  const { trip } = await priced({ ...BASE, from_text: MANHATTAN, stop1_text: MONTREAL, to_text: GREENWICH }, "suv");
+  assert.ok(trip.route && trip.legs.every((leg) => !leg.reason && leg.ride), JSON.stringify(trip.legs));
+  const stop = await priced({ ...BASE, from_text: MANHATTAN, stop1_text: "Niagara Falls, NY 14303", to_text: TORONTO }, "suv");
+  assert.deepEqual([stop.trip.legs[0].ride.tenths, stop.trip.legs[0].ride.minutes, stop.price.lines.map((l) => [l.label, l.label === "Extra stop" ? l.cents : 0])], [4941, 535, [["Fare", 0], ["Service fee", 0], ["Extra stop", 2000]]]);
+  assert.equal(stop.price.lines.reduce((sum, l) => sum + l.cents, 0), stop.price.total);
+});
+
+await test("the place checks still fail closed for Canada: a label from another province, Canada with no province on the CN Tower or a US label on it get no ticket, an Ontario place pinned in Manhattan or a label in Ontario on a place in New York is refused, and Google's own Ontario place is outside New York City", async () => {
+  mocked();
+  const west = await pick("mock-canada-place", VANCOUVER);
   assert.deepEqual([west.zone, west.area], ["abroad", "Outside the United States"]);
-  const far = await json({ ...BASE, from_text: MANHATTAN, to_text: "Canada Place, Canada Place, Vancouver, BC, Canada", to_ticket: west.ticket, action: "options" });
-  assert.deepEqual([far.kind, far.reason], ["quote", "outside-us"]);
   logs.length = 0;
   for (const label of ["CN Tower, Toronto, Canada", "CN Tower, Toronto, QC, Canada", "1 Main St, Greenwich, CT 06830"]) assert.deepEqual(await pick("mock-cn-tower", label), { kind: "error" }, label);
   assert.deepEqual(logs, Array(3).fill("places-pick label"));
@@ -332,85 +317,61 @@ await test("the server checks fail closed for Canada: a route far over the old 5
   process.env.GOOGLE_MAPS_SERVER_KEY = "canada-test-key";
   const sent = [];
   const details = (lat, lng) => ({ id: "ChIJtower", formattedAddress: "290 Bremner Blvd, Toronto, ON M5V 3L9, Canada", addressComponents: [{ longText: "Ontario", shortText: "ON", types: ["administrative_area_level_1", "political"] }, { longText: "M5V 3L9", shortText: "M5V 3L9", types: ["postal_code"] }, { longText: "Canada", shortText: "CA", types: ["country", "political"] }], types: ["point_of_interest"], location: { latitude: lat, longitude: lng } });
-  let at = [40.748441, -73.985664];
-  globalThis.fetch = async (url) => (sent.push(String(url)), new Response(JSON.stringify(details(...at)), { status: 200, headers: { "content-type": "application/json" } }));
+  let spot = [40.748441, -73.985664];
+  globalThis.fetch = async (url) => (sent.push(String(url)), new Response(JSON.stringify(details(...spot)), { status: 200, headers: { "content-type": "application/json" } }));
   assert.deepEqual(await pick("ChIJtower", TOWER), { kind: "error" }, "an Ontario place pinned in Manhattan is refused");
-  at = [43.642566, -79.387057];
+  spot = [43.642566, -79.387057];
   assert.equal((await pick("ChIJtower", TOWER)).zone, "outside");
-  globalThis.fetch = async (url) => (sent.push(String(url)), new Response(JSON.stringify({ ...details(...at), addressComponents: [{ longText: "New York", shortText: "NY", types: ["administrative_area_level_1", "political"] }, { longText: "United States", shortText: "US", types: ["country", "political"] }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  globalThis.fetch = async (url) => (sent.push(String(url)), new Response(JSON.stringify({ ...details(...spot), addressComponents: [{ longText: "New York", shortText: "NY", types: ["administrative_area_level_1", "political"] }, { longText: "United States", shortText: "US", types: ["country", "political"] }] }), { status: 200, headers: { "content-type": "application/json" } }));
   assert.deepEqual(await pick("ChIJtower", TOWER), { kind: "error" }, "a label in Ontario on a place in New York is refused");
   assert.equal(sent.length, 3);
   assert.deepEqual(logs.slice(3), ["places-pick spot", "places-pick label"]);
 });
 
-await test("a stop on the way to Canada is priced over the whole route like any stop: Midtown to the CN Tower with a stop at Niagara Falls, NY, 494.1 miles and 535 minutes with $12.75 of tolls, adds the stop fee, the price lines add up and it pays, and a stop in Ontario on a trip from New York City is priced too", async () => {
-  mocked();
-  const fields = { ...BASE, from_text: MANHATTAN, stop1_text: "Niagara Falls, NY 14303", to_text: TORONTO };
-  const options = await json({ ...fields, action: "options" });
-  assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, 494.1, 535]);
-  assert.deepEqual(options.price.lines.map((l) => [l.label, l.label === "Extra stop" ? l.cents : 0]), [["Fare", 0], ["Service fee", 0], ["Extra stop", 2000]], "the $12.75 of tolls are inside the all-in Business SUV price");
-  assert.equal(options.price.lines.reduce((sum, l) => sum + l.cents, 0), options.price.total_cents);
-  assert.equal((await json({ ...fields, route: options.route })).kind, "pay");
-  const { trip } = await priced({ ...BASE, from_text: MANHATTAN, stop1_text: MONTREAL, to_text: "Greenwich, CT 06830" }, "suv");
-  assert.ok(trip.route && trip.legs.every((leg) => !leg.reason && leg.ride), JSON.stringify(trip.legs));
-});
-
-await test("tolls come from the route where Google gives them: a route to Toronto whose toll estimate Google gives in Canadian dollars is still priced and paid, with no tolls line, the tolls charged after the ride in a Sprinter and inside the all-in Business SUV total, while the US dollar estimate is the Sprinter's Tolls line", async () => {
-  Object.assign(process.env, { BOOK_MOCK: "true", PAYMENTS_ENABLED: "true", GOOGLE_MAPS_SERVER_KEY: "canada-test-key" });
+await test("tolls still come from the route for the staff pricing: a route to Toronto whose toll estimate Google gives in Canadian dollars is priced with no tolls line, the tolls charged after the ride in a Sprinter and inside the all-in Business SUV total, while the US dollar estimate is the Sprinter's Tolls line", async () => {
+  Object.assign(process.env, { PAYMENTS_ENABLED: "true", GOOGLE_MAPS_SERVER_KEY: "canada-test-key" });
   delete process.env.GOOGLE_MOCK;
-  const line = encode([[40.748441, -73.985664], [41.6, -75.6], [43.642566, -79.387057]]);
-  const routes = (price) => ({
-    routes: [
-      {
-        duration: "31560s",
-        distanceMeters: 790670,
-        polyline: { encodedPolyline: line },
-        travelAdvisory: { tollInfo: { estimatedPrice: [price] } },
-        legs: [{ startLocation: { latLng: { latitude: 40.748441, longitude: -73.985664 } }, endLocation: { latLng: { latitude: 43.642566, longitude: -79.387057 } }, travelAdvisory: { tollInfo: { estimatedPrice: [price] } } }],
-      },
-    ],
-  });
   const sent = [];
   for (const [price, tolls] of [[{ currencyCode: "CAD", units: "12", nanos: 500000000 }, null], [{ currencyCode: "USD", units: "8", nanos: 750000000 }, 875]]) {
     sent.length = 0;
-    globalThis.fetch = async (url, init) => (sent.push([String(url), init && init.body ? JSON.parse(init.body) : null]), new Response(JSON.stringify(routes(price)), { status: 200, headers: { "content-type": "application/json" } }));
+    globalThis.fetch = async (url, init) => (sent.push([String(url), init && init.body ? JSON.parse(init.body) : null]), new Response(JSON.stringify(routeReply([40.748441, -73.985664], [43.642566, -79.387057], 790670, 31560, price)), { status: 200, headers: { "content-type": "application/json" } }));
     const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO, time: tolls ? "11:00" : "12:00" };
-    const options = await json({ ...fields, action: "options" });
-    assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, 491.3, 526], price.currencyCode);
+    const { trip, price: suv } = await priced(fields, "suv");
+    assert.deepEqual([trip.legs[0].ride.tenths, trip.legs[0].ride.minutes], [4913, 526], price.currencyCode);
     assert.equal(sent[0][0], "https://routes.googleapis.com/directions/v2:computeRoutes");
     assert.deepEqual([sent[0][1].destination, sent[0][1].extraComputations], [{ address: TORONTO }, ["TOLLS"]]);
-    const tollLine = options.price.lines.find((l) => l.label.startsWith("Tolls"));
+    const tollLine = suv.lines.find((l) => l.label.startsWith("Tolls"));
     assert.deepEqual(tollLine ? tollLine.cents : null, null, price.currencyCode);
-    assert.deepEqual(options.price.notes, laterNotes("distance", "", false, true, true), price.currencyCode);
-    assert.equal(options.price.total_cents, TN("suv", 4913), "the all-in total does not move with the tolls");
-    assert.equal(options.price.lines.reduce((sum, l) => sum + l.cents, 0), options.price.total_cents);
-    assert.equal((await json({ ...fields, route: options.route })).kind, "pay", price.currencyCode);
-    const van = await json({ ...fields, class: "sprinter", passengers: "6", route: options.route, action: "options" });
-    assert.deepEqual(van.price.notes, laterNotes("distance", "", false, tolls !== null), `${price.currencyCode} Sprinter`);
-    assert.equal(van.price.lines.reduce((sum, l) => sum + l.cents, 0), van.price.total_cents);
-    const vanLine = van.price.lines.find((l) => l.label.startsWith("Tolls"));
+    assert.deepEqual(suv.notes, laterNotes("distance", "", false, true, true), price.currencyCode);
+    assert.equal(suv.total, TN("suv", 4913), "the all-in total does not move with the tolls");
+    assert.equal(suv.lines.reduce((sum, l) => sum + l.cents, 0), suv.total);
+    const van = priceTrip(await resolveTrip(readInput({ ...fields, class: "sprinter", passengers: "6", route: trip.route }), { now: Date.now() }), ON);
+    assert.deepEqual(van.notes, laterNotes("distance", "", false, tolls !== null), `${price.currencyCode} Sprinter`);
+    assert.equal(van.lines.reduce((sum, l) => sum + l.cents, 0), van.total);
+    const vanLine = van.lines.find((l) => l.label.startsWith("Tolls"));
     assert.deepEqual(vanLine ? vanLine.cents : null, tolls, `${price.currencyCode} Sprinter tolls line`);
   }
 });
 
-await test("a Sprinter to the CN Tower shows one swap line, the Canada line, on the Stripe page, in the options answer, on the confirmation and in the customer email, with no Sprinter swap note beside it, while the same Sprinter to JFK keeps only its swap note", async () => {
+await test("a Canada booking paid before Canada came off keeps its Canada line: the confirmation note and both booking emails of a First Class, Electric Class or Sprinter session whose Stripe page carried CANADA_SWAP show it once with no Sprinter swap note, a Business SUV session shows none, and a new Stripe page for a US Sprinter trip keeps only its swap note", async () => {
   mocked();
-  const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO, class: "sprinter" };
-  const options = await json({ ...fields, sprinter: "sprinter-executive", action: "options" });
-  assert.equal(options.classes.find((c) => c.class === "sprinter").busy, CANADA_SWAP);
-  for (const key of SPRINTERS) {
-    const { trip, price } = await priced({ ...fields, sprinter: key }, "sprinter");
-    const message = sessionParams(trip, price, "48213592", ON, Date.now(), SITE).get("custom_text[submit][message]");
-    assert.deepEqual([message.split(CANADA_SWAP).length - 1, /SUVs/.test(message), message.endsWith(` ${CANADA_SWAP}`)], [1, false, true], `${key}: ${message}`);
-    const paid = await json({ ...fields, sprinter: key, route: options.route });
-    assert.equal(paid.kind, "pay", key);
-    const done = await confirmed(paid.url);
-    assert.deepEqual([done.notes[0], "sprinter_note" in done, JSON.stringify(done).includes("SUVs")], [CANADA_SWAP, false, false], key);
-    const metadata = Object.fromEntries([...sessionParams(trip, price, "48213592", ON, Date.now(), SITE)].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
-    const session = { id: "cs_test_CanadaSprinter0001", object: "checkout.session", livemode: false, status: "complete", payment_status: "paid", amount_total: price.total, currency: "usd", client_reference_id: metadata.ref, payment_intent: null, created: Math.floor(Date.now() / 1000), customer_details: { email: ME.email, name: ME.name, phone: "+12125550100" }, custom_text: { submit: { message } }, metadata };
-    const [customer] = bookingLetters(session, { owners: [], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } });
-    assert.equal(customer.kind, "customer", key);
-    for (const body of [customer.text, customer.html]) assert.deepEqual([body.split(CANADA_SWAP.replace("'", "&#39;")).length - 1 + body.split(CANADA_SWAP).length - 1, /SUVs/.test(body)], [1, false], `${key} email`);
+  assert.deepEqual(CANADA_SWAP_CLASSES, ["first", "electric", "sprinter"]);
+  assert.equal(CANADA_SWAP, "On Canada trips, we may send a similar vehicle if this one isn't available.");
+  const fields = { ...BASE, from_text: MANHATTAN, to_text: TORONTO };
+  for (const [cls, sprinter] of [["suv", ""], ["premium", ""], ["sedan", ""], ["first", ""], ["electric", ""], ...SPRINTERS.map((key) => ["sprinter", key])]) {
+    const { trip, price } = await priced({ ...fields, ...(sprinter && { sprinter, passengers: "6" }) }, cls);
+    const params = sessionParams(trip, price, "48213592", ON, Date.now(), SITE);
+    const current = params.get("custom_text[submit][message]");
+    const swapNote = Object.values(SPRINTER_NOTES).find((note) => current.endsWith(` ${note}`));
+    const has = CANADA_SWAP_CLASSES.includes(cls);
+    const message = has ? `${swapNote ? current.slice(0, -swapNote.length - 1) : current} ${CANADA_SWAP}` : current;
+    assert.equal(current.includes(CANADA_SWAP), false, `${sprinter || cls}: a new Stripe page never carries the Canada line`);
+    const metadata = Object.fromEntries([...params].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
+    const session = { id: "cs_test_CanadaPaid000001", object: "checkout.session", livemode: false, status: "complete", payment_status: "paid", amount_total: price.total, currency: "usd", client_reference_id: metadata.ref, payment_intent: null, created: Math.floor(Date.now() / 1000), customer_details: { email: ME.email, name: ME.name, phone: "+12125550100" }, custom_text: { submit: { message } }, metadata };
+    assert.equal(sessionNote(session, cls, metadata.pickup_at), has ? CANADA_SWAP : "", sprinter || cls);
+    for (const letter of bookingLetters(session, { owners: ["owner@example.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } })) {
+      for (const body of [letter.text, letter.html]) assert.equal(body.split(CANADA_SWAP.replace("'", "&#39;")).length - 1 + body.split(CANADA_SWAP).length - 1, has ? 1 : 0, `${sprinter || cls} ${letter.kind}`);
+    }
   }
   const home = { ...BASE, from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", class: "sprinter", sprinter: "sprinter-white-limo" };
   const { trip, price } = await priced(home, "sprinter");
@@ -418,6 +379,21 @@ await test("a Sprinter to the CN Tower shows one swap line, the Canada line, on 
   assert.deepEqual([message.includes(CANADA_SWAP), message.endsWith(` ${SPRINTER_NOTES[2]}`)], [false, true], message);
   const done = await confirmed((await json(home)).url);
   assert.deepEqual([done.sprinter_note, done.notes.includes(CANADA_SWAP)], [SPRINTER_NOTES[2], false]);
+});
+
+await test("trips near Canada stay as they were: Secaucus to Niagara Falls, New York is priced in every card but Electric Class and pays, Midtown to Greenwich in First Class pays with no Canada line, and a trip to Mexico keeps the outside-us request with its text and redirect", async () => {
+  mocked();
+  const niagara = { ...BASE, from_text: "806 6th Street, Secaucus, NJ", to_text: "Niagara Falls, NY 14303" };
+  const options = await json({ ...niagara, action: "options" });
+  assert.deepEqual([options.kind, options.reason, options.pay, options.ride.miles, options.ride.minutes], ["options", "", true, 400, 420]);
+  assert.ok(options.classes.every((c) => (c.class === "electric" ? c.total_cents === null && c.reason === "electric-range" : Number.isInteger(c.total_cents) && c.total_cents > 0 && !c.busy)), JSON.stringify(options.classes));
+  assert.equal((await json({ ...niagara, route: options.route })).kind, "pay");
+  const usPaid = await json({ ...BASE, from_text: MANHATTAN, to_text: GREENWICH, class: "first" });
+  assert.ok(!(await confirmed(usPaid.url)).notes.includes(CANADA_SWAP), "a US trip in First Class pays with no Canada line");
+  const mexico = { ...BASE, from_text: MANHATTAN, to_text: "Mexico City, Mexico" };
+  const body = await json({ ...mexico, action: "options" });
+  assert.deepEqual([body.kind, body.reason, body.text, "price" in body, body.classes.every((c) => c.total_cents === null && c.reason === "outside-us")], ["quote", "outside-us", REASONS["outside-us"].text, false, true]);
+  assert.equal((await book({ ...mexico, nonce: next() }, true)).headers.get("location"), "/book#q-outside-us");
 });
 
 if (failures) {

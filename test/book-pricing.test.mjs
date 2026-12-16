@@ -37,10 +37,10 @@ import {
   bookingData,
   rateKey,
   classReason,
-  canadaNote,
+  canadaEnd,
   midtownMiles,
 } from "../api/_trip.mjs";
-import { ERRORS, REASONS, NOTES, POLICY, LABELS, CANADA_SWAP } from "../api/_copy.mjs";
+import { ERRORS, REASONS, NOTES, POLICY, LABELS, CANADA_OFF } from "../api/_copy.mjs";
 import { MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, AUTO_LEAD_MINUTES, DISTANCE_RATES, DISTANCE_SKIP_ZIPS, AIRPORT_TOTALS, AIRPORT_FARES, AIRPORT_PLACES, CLASSES, VEHICLES, STOP_FEE_CENTS, HAMPTONS_FACTOR, percentCents } from "../api/_rates.mjs";
 import * as RATES from "../api/_rates.mjs";
 import { ROUTE, routeKey, freeKey, signRoute, readRoute, signTicket, TICKET_TTL } from "../api/_ticket.mjs";
@@ -1956,14 +1956,15 @@ await test("child seats on a round trip are charged once for the booking, not on
   assert.deepEqual([one.legs.length, one.seats, one.total - none.total, one.tip], [2, 2000, 2000, none.tip]);
   assert.equal(one.lines.filter((l) => l.label.startsWith("Child seats")).length, 1);
   assert.deepEqual(one.lines.at(-2), { label: "Child seats (1 x $20.00)", cents: 2000 });
-  const full = await priced({ ...BASE, ...ROUND_TRIP, class: "suv", passengers: "4", infant_seats: "1", toddler_seats: "1" });
-  assert.equal(full.total, 2 * AIRPORT_TOTALS.suv.jfk + 4000, "the most a Business SUV takes, 2 child seats with 4 passengers");
+  const full = await priced({ ...BASE, ...ROUND_TRIP, class: "suv", passengers: "5", infant_seats: "1", toddler_seats: "1", booster_seats: "1" });
+  assert.equal(full.total, 2 * AIRPORT_TOTALS.suv.jfk + 6000, "the most a Business SUV takes, 3 child seats with 2 adults and 3 children");
+  assert.deepEqual(pairs(full.lines).at(-1), seatLine(3));
   const max = await priced({ ...BASE, ...ROUND_TRIP, class: "sprinter", passengers: "13", ...SEATS_MAX });
   assert.deepEqual([max.legs.length, max.seats, max.total], [2, 24000, 2 * AIRPORT_TOTALS["sprinter-executive"].jfk + 24000]);
   assert.deepEqual(pairs(max.lines).at(-1), seatLine(12));
 });
 
-await test("child seats on an hourly booking: 0, 1 and the maximum (2 in a Business SUV with 4 passengers) add count x $20.00 once, after the fare and the service fee, and the gratuity stays a percent of the fare", async () => {
+await test("child seats on an hourly booking: 0, 1 and the maximum (3 in a Business SUV with 2 adults and 3 children) add count x $20.00 once, after the fare and the service fee, and the gratuity stays a percent of the fare", async () => {
   const [fare, fee] = [VEHICLES.sedan.hourly * 3, FEE(VEHICLES.sedan.hourly * 3)];
   assert.deepEqual([fare, fee, fare + fee, HOUR_TOTAL("sedan", 3)], [25500, 3060, 28560, 28560]);
   const none = await priced({ ...HOURLY, tip: "20" });
@@ -1971,10 +1972,10 @@ await test("child seats on an hourly booking: 0, 1 and the maximum (2 in a Busin
   const one = await priced({ ...HOURLY, tip: "20", infant_seats: "1" });
   assert.deepEqual(pairs(one.lines), [["Fare, 3 hours", fare], [FEE_LINE, fee], seatLine(1), ["Gratuity for your chauffeur (20%)", 5100]]);
   assert.deepEqual([one.total - none.total, one.value, one.tip], [2000, fare + 2000, percentCents(fare, "20")]);
-  const max = await priced({ ...HOURLY, class: "suv", vehicle: "suv-denali", passengers: "4", toddler_seats: "1", booster_seats: "1" });
-  assert.deepEqual(pairs(max.lines), [["Fare, 3 hours", 30000], [FEE_LINE, 3600], seatLine(2)]);
-  assert.equal(max.total, HOUR_TOTAL("suv-denali", 3) + 4000);
-  assert.equal(max.total, 37600);
+  const max = await priced({ ...HOURLY, class: "suv", vehicle: "suv-denali", passengers: "5", toddler_seats: "1", booster_seats: "1", infant_seats: "1" });
+  assert.deepEqual(pairs(max.lines), [["Fare, 3 hours", 30000], [FEE_LINE, 3600], seatLine(3)]);
+  assert.equal(max.total, HOUR_TOTAL("suv-denali", 3) + 6000);
+  assert.equal(max.total, 39600);
 });
 
 await test("child seats on trips priced by distance and time: one way and return trip add count x $20.00 once on top of the route fare and the service fee", async () => {
@@ -3551,7 +3552,7 @@ await test("the reserve by email and WhatsApp messages and the dispatch quote pa
 
 await test("child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, the Business SUV and Business Premium SUV seat 6 with up to 3 child seats, at least 1 adult, 2 child seats with only 1 adult and at most SEATS_BY_PASSENGERS for the passenger count, and the Sprinters keep one child seat per passenger", async () => {
   const { childReason } = await import("../api/_trip.mjs");
-  assert.deepEqual(RATES.SEATS_BY_PASSENGERS, { 1: 3, 2: 3, 3: 3, 4: 2, 5: 1, 6: 0 });
+  assert.deepEqual(RATES.SEATS_BY_PASSENGERS, { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 0 });
   assert.deepEqual(RATES.CHILD_SEAT_LIMITS, { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, first: { seats: 1, adults: 1 }, sedan: { seats: 1, adults: 1 }, electric: { seats: 1, adults: 1 }, sprinter: { seats: 14, adults: 1 } });
   assert.deepEqual([CLASSES.suv.seats, CLASSES.premium.seats, CLASSES.first.seats, CLASSES.sedan.seats, CLASSES.electric.seats], [6, 6, 3, 3, 3]);
   for (const cls of ["sedan", "electric", "first"]) {
@@ -3571,7 +3572,7 @@ await test("child seat limits per class: the Executive Sedan, Electric Class and
     assert.equal((await priced({ ...BASE, class: cls, passengers: "5", toddler_seats: "1" })).seatCount, 1, `${cls}: 4 adults and 1 child seat`);
     assert.equal((await priced({ ...BASE, class: cls, passengers: "3", toddler_seats: "2" })).seatCount, 2, `${cls}: 1 adult and 2 child seats`);
     assert.equal((await priced({ ...BASE, class: cls, passengers: "2", booster_seats: "1" })).seatCount, 1, `${cls}: 1 adult and 1 child seat`);
-    for (const [passengers, seats, reason] of [[4, 2, ""], [4, 3, "one-adult"], [5, 1, ""], [5, 2, "child-seats"], [5, 3, "child-seats"], [6, 0, ""], [6, 1, "child-seats"], [6, 2, "child-seats"], [6, 3, "child-seats"]]) {
+    for (const [passengers, seats, reason] of [[4, 2, ""], [4, 3, "one-adult"], [5, 1, ""], [5, 2, ""], [5, 3, ""], [5, 4, "child-seats"], [6, 0, ""], [6, 1, "child-seats"], [6, 2, "child-seats"], [6, 3, "child-seats"]]) {
       await isClass({ ...BASE, class: cls, passengers: String(passengers), toddler_seats: String(seats) }, reason);
       await isClass({ ...HOURLY, class: cls, ...(cls === "suv" && { vehicle: "suv-denali" }), passengers: String(passengers), infant_seats: String(seats) }, reason);
     }
@@ -3598,28 +3599,72 @@ await test("child seat limits per class: the Executive Sedan, Electric Class and
   await isError({ ...BASE, class: "sedan", passengers: "1", infant_seats: "2" }, "child_seats");
   const four = { passengers: "4", seats: { toddler: "3" } };
   assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason(four, cls)), ["one-adult", "one-adult", "child-seats", "child-seats", "child-seats", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "2" } }, cls)), ["child-seats", "child-seats", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "2" } }, cls)), ["", "", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "3" } }, cls)), ["", "", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "4" } }, cls)), ["child-seats", "child-seats", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: { infant: "1" } }, cls)), ["child-seats", "child-seats", "", "", "", ""]);
   assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: {} }, cls)), ["", "", "", "", "", ""]);
   assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "3", seats: { infant: "1" } }, cls)), ["", "", "", "", "", ""]);
   assert.deepEqual(["child-seats", "adult", "one-adult"].map((r) => [REASONS[r].group, REASONS[r].text]), [
-    ["phone", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, fewer with 4 or more passengers. Choose another car or send the trip."],
+    ["phone", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers. Choose another car or send the trip."],
     ["phone", "Every car needs at least 1 adult on board. Children count as passengers. Add an adult, or send us the trip."],
     ["phone", "With only 1 adult, a Business SUV or Business Premium SUV takes up to 2 child seats. Choose another car, or send us the trip."],
   ]);
 });
 
-await test("a trip to Canada is priced in every class but Electric Class, which is too far at 491.3 miles to Toronto, CANADA_SWAP_CLASSES carry the Canada note and the other classes none, and a trip with no Canadian end keeps every class with no note", async () => {
+await test("2 adults and 3 children book 3 child seats in a Business SUV or Business Premium SUV, one way, on a round trip and by the hour, at 3 times the seat price of the book in use, the starting prices or a saved book with another seat price, 1 adult and 3 children get one-adult and 6 riders with 1 child seat get child-seats", async () => {
+  const { FACTORY, withTables } = await import("../api/_book.mjs");
+  const P = await import("../api/_prices.mjs");
+  const saved = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "live-book-113.json"), "utf8")).book;
+  const books = [[FACTORY, 2000, "Child seats (3 x $20.00)"], [P.tablesOf(P.fillBook({ ...saved, "extra.seat": 2500 })), 2500, "Child seats (3 x $25.00)"]];
+  assert.equal(RATES.CHILD_SEAT_CENTS, 2000);
+  for (const [table, seat, label] of books) {
+    assert.equal(table.EXTRAS.seat, seat);
+    await withTables(table, async () => {
+      for (const cls of ["suv", "premium"]) {
+        const hour = { ...HOURLY, class: cls, vehicle: cls === "suv" ? "suv-denali" : "premium" };
+        for (const fields of [{ ...BASE, class: cls }, { ...BASE, ...ROUND_TRIP, class: cls }, hour]) {
+          const none = await priced({ ...fields, passengers: "5" });
+          const three = await priced({ ...fields, passengers: "5", infant_seats: "1", toddler_seats: "1", booster_seats: "1" });
+          assert.deepEqual([three.seatCount, three.seats, three.total - none.total, three.lines.filter((l) => l.label.startsWith("Child seats")).map((l) => [l.label, l.cents])], [3, 3 * seat, 3 * seat, [[label, 3 * seat]]], `${cls} ${fields.trip_type} ${fields.return ? "round trip" : ""}`);
+          assert.equal((await priced({ ...fields, passengers: "5", toddler_seats: "3" })).total, three.total, `${cls}: 3 seats of one type cost the same`);
+          await isClass({ ...fields, passengers: "4", infant_seats: "1", toddler_seats: "1", booster_seats: "1" }, "one-adult");
+          await isClass({ ...fields, passengers: "4", toddler_seats: "3" }, "one-adult");
+          await isClass({ ...fields, passengers: "6", infant_seats: "1" }, "child-seats");
+          await isClass({ ...fields, passengers: "6", booster_seats: "1" }, "child-seats");
+        }
+      }
+    });
+  }
+});
+
+await test("a trip to Canada is still priced by the shared checks in every class but Electric Class, which is too far at 491.3 miles to Toronto, with no class kept off, while the handler refuses it and every trip with an end in Canada with the canada code of its first end in Canada, CANADA_OFF and that field: the pickup, each stop, the drop-off and an hourly pickup", async () => {
   assert.ok(!("CANADA_CLASSES" in RATES), "no class is kept off Canada trips");
+  const toronto = { ...BASE, from_text: MANHATTAN, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", to_id: "" };
   await withMock(async () => {
-    const toronto = { ...BASE, from_text: MANHATTAN, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", to_id: "" };
     for (const cls of Object.keys(CLASSES)) {
       const { result, trip } = await run({ ...toronto, class: cls });
       const reason = cls === "electric" ? "electric-range" : "";
-      assert.deepEqual([result, classReason(trip, cls), canadaNote(trip, cls)], [{ kind: "price", reason, hold: "" }, reason, RATES.CANADA_SWAP_CLASSES.includes(cls) ? CANADA_SWAP : ""], cls);
-      assert.equal(canadaNote((await run({ ...RIDE, class: cls })).trip, cls), "", `${cls}: no note on a US trip`);
+      assert.deepEqual([result, classReason(trip, cls), canadaEnd(trip)], [{ kind: "price", reason, hold: "" }, reason, "to"], cls);
+      assert.equal(canadaEnd((await run({ ...RIDE, class: cls })).trip), "", `${cls}: no end in Canada on a US trip`);
     }
     for (const cls of Object.keys(CLASSES)) assert.deepEqual((await run({ ...RIDE, class: cls })).result, { kind: "price", reason: "", hold: "" }, cls);
   });
+  const { POST } = await import("../api/book.mjs");
+  const at = new Date(realNow() + 5 * 86400000).toISOString().slice(0, 10);
+  const who = { name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100" };
+  for (const [fields, code] of [
+    [{ ...toronto, date: at, ...who }, "canada-to"],
+    [{ ...BASE, from_text: "Toronto, ON", to_text: MANHATTAN, to_id: "", date: at, ...who }, "canada-from"],
+    [{ ...RIDE, stop1_text: "Montreal, QC H3B 2B6", date: at, ...who }, "canada-stop1"],
+    [{ ...RIDE, stop1_text: BROOKLYN, stop2_text: "Ottawa, ON K1A 0A9", date: at, ...who }, "canada-stop2"],
+    [{ ...HOURLY, from_text: "Toronto, ON", date: at, ...who }, "canada-from"],
+  ]) {
+    const res = await POST(new Request("https://www.nycluxride.com/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "https://www.nycluxride.com" }, body: JSON.stringify(fields) }));
+    const body = await res.json();
+    assert.deepEqual([res.status, body], [422, { kind: "invalid", code, field: ERRORS[code].field, text: CANADA_OFF }], code);
+    seenErrors.add(body.code);
+  }
 });
 
 await test("the handler refuses a pay post whose discount code is not valid with the code field before Stripe, and ignores the code with DISCOUNT_CODES off", async () => {

@@ -11,7 +11,7 @@ const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL, SPRINTER_NOTE
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
-const HOSTS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
+const HOSTS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
 const FULL_HOSTS = 6;
 
 const norm = (s) => s.replace(/\s+/g, " ").trim();
@@ -125,10 +125,12 @@ check("book.html main is the band with the heading and the four notes, the step 
   assert.doesNotMatch(norm(main.textContent), /See all rates/);
 });
 
-check("book.html holds every #e- message and every #q- block a 303 can land on", () => {
-  const ids = [...Object.keys(ERRORS).map((c) => `e-${c}`), ...Object.keys(REASONS).map((r) => `q-${r}`), ...Object.keys(REASONS).filter((r) => REASONS[r].short).map((r) => `q-${r}-short`), "q-error"];
+check("book.html holds every #e- message and every #q- block a 303 can land on, the four Canada lines among them, and no block for canada-province, which the booking handler never answers since a trip with an end in Canada is refused first", () => {
+  const ids = [...Object.keys(ERRORS).map((c) => `e-${c}`), ...Object.keys(REASONS).filter((r) => r !== "canada-province").map((r) => `q-${r}`), ...Object.keys(REASONS).filter((r) => REASONS[r].short).map((r) => `q-${r}-short`), "q-error"];
   assert.ok(ids.includes("q-no-airport-short"));
+  assert.deepEqual(["e-canada-from", "e-canada-stop1", "e-canada-stop2", "e-canada-to"].filter((id) => !ids.includes(id)), []);
   assert.deepEqual(ids.filter((id) => !$(id)), []);
+  assert.equal($("q-canada-province"), null);
 });
 
 check("booking-confirmed.html carries every id of the contract", () => assert.deepEqual(CONFIRMED_IDS.filter((id) => !$(id, confirmed.document)), []));
@@ -240,8 +242,8 @@ for (const [name, { document }] of [["book.html", book], ["booking-confirmed.htm
   });
 }
 
-check("the pay script loads in the head of the six FULL hosts, lux.js brings it to the 77 SEARCH hosts, the confirmation page loads the done script, and nowhere else checked here", () => {
-  assert.equal(HOSTS.length, 83);
+check("the pay script loads in the head of the six FULL hosts, lux.js brings it to the 80 SEARCH hosts, the confirmation page loads the done script, and nowhere else checked here", () => {
+  assert.equal(HOSTS.length, 86);
   for (const f of HOSTS.slice(0, FULL_HOSTS)) assert.ok(readFileSync(join(ROOT, f), "utf8").includes(`/assets/${payName}`), f);
   for (const f of [...HOSTS.slice(FULL_HOSTS), "booking-confirmed.html"]) assert.ok(!readFileSync(join(ROOT, f), "utf8").includes("/assets/pay."), f);
   assert.ok(doneName && readFileSync(join(ROOT, "booking-confirmed.html"), "utf8").includes(`/assets/${doneName}`));
@@ -362,6 +364,45 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BQ:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
   assert.ok(PAY.includes('[$("q-fix"),N("fix"),N("bar-fix")].map(b=>b.onclick=()=>fx(b.dataset.r));') && PAY.includes('[cs(N("bar"),"is-q")?cs(N("bar"),"is-f")?"bk-fix":"q-mail":'));
   assert.ok(PAY.includes('k?\'<span class="bk-fig">\'+Kx(k,l)+"</span>"'));
+});
+
+const { childReason } = await load("_trip.mjs");
+const { SEATS_BY_PASSENGERS } = await load("_rates.mjs");
+const CARD_REASON = 'l=>{let d=l.dataset,s=SN(),a=+PA.value-s;return d.fits&&!LF(d.fits)?"too-many-bags":d.kids==null?"":s>d.kids?"child-seats":a<d.adults?"adult":a==1&&s>d.kids1?"one-adult":s>kl(d)?"child-seats":""}';
+const CARD_LIMIT = 'd=>d.kidsp?Math.min(d.kids,+d.kidsp.split(",")[PA.value-1]||0):+d.kids';
+check("the server and the booking page agree on child seats: on every car card of the six FULL hosts, the card rules of pay.js give each party the card seats, with 0 child seats up to one per passenger, the reason childReason gives, so 2 adults and 3 children book 3 child seats in a Business SUV or Business Premium SUV, 1 adult and 3 children get one-adult and 6 riders with 1 child seat get child-seats", () => {
+  assert.ok(PAY.includes(`KR=${CARD_REASON}`) && PAY.includes(`kl=${CARD_LIMIT}`), "the card rules run here are the ones pay.js ships");
+  assert.deepEqual(SEATS_BY_PASSENGERS, { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 0 });
+  const rules = new Function("SN", "PA", "LF", `const kl=${CARD_LIMIT};return ${CARD_REASON}`);
+  const onPage = (card, passengers, seats) => rules(() => seats, { value: String(passengers) }, () => true)(card);
+  const most = {};
+  const differ = [];
+  let parties = 0;
+  for (const f of HOSTS.slice(0, FULL_HOSTS)) {
+    const cards = [...read(f).document.querySelectorAll("#bk-cards label.bk-card")];
+    assert.equal(cards.length, 11, f);
+    for (const card of cards) {
+      const input = card.querySelector("input[name=class]");
+      const key = input.dataset.v || input.value;
+      const cls = input.dataset.v ? VEHICLES[input.dataset.v].cls : input.value;
+      for (let passengers = 1; passengers <= Number(card.dataset.seats); passengers++) {
+        for (let seats = 0; seats <= passengers; seats++) {
+          parties++;
+          const [page, server] = [onPage(card, passengers, seats), childReason({ passengers: String(passengers), seats: { toddler: String(seats) } }, cls)];
+          if (page !== server) differ.push(`${f} ${key}, ${passengers} passengers with ${seats} child seats: the page says ${page || "fits"}, the server ${server || "fits"}`);
+          if (f === "book.html" && !server) most[key] = { ...most[key], [passengers]: Math.max(seats, (most[key] || {})[passengers] || 0) };
+        }
+      }
+    }
+  }
+  assert.deepEqual(differ, []);
+  assert.ok(parties > 1000, String(parties));
+  const mixed = (n) => ({ infant: String(Math.min(n, 1)), toddler: String(Math.min(Math.max(n - 1, 0), 1)), booster: String(Math.max(n - 2, 0)) });
+  for (const key of ["suv", "premium"]) {
+    assert.deepEqual(most[key], { 1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 0 }, `${key}: the most child seats for 1 to 6 passengers`);
+    const card = $(`bk-c-${key}`).parentElement;
+    assert.deepEqual([[5, 3], [4, 3], [6, 1], [6, 0], [3, 3]].map(([passengers, seats]) => [onPage(card, passengers, seats), childReason({ passengers: String(passengers), seats: mixed(seats) }, key)]), [["", ""], ["one-adult", "one-adult"], ["child-seats", "child-seats"], ["", ""], ["adult", "adult"]], key);
+  }
 });
 
 check("an all-in note stays in view and Electric Class never invites a request past its range: pay.js marks the tolls included note is-in, book.css keeps it on step 2 and in the desktop price box, and the electric-range reason offers another car with no email or WhatsApp request", () => {

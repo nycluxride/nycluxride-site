@@ -417,16 +417,16 @@ test("the fixed-price routes table gives the highest total for each car class be
   assert.deepEqual([...page.querySelectorAll(".jumps a")].map((a) => [a.getAttribute("href"), squash(a)]), [["#airport", "Airport transfers"], ["#hourly", "Hourly"], ["#routes", "Fixed-price routes"], ["#distance", "Other trips"], ["#add-ons", "Add-ons and terms"], ["#policies", "Policies"]]);
 });
 
-test("the quotes section says other one-way trips at any distance show their total before you pay, each stop adds the stop fee, long distance from LONG_MILES shows its price when you book and pays online, and we drive to Canada with Electric Class under 400 miles, Toronto, Montreal and the rest of Ontario and Quebec, with Canada trips 24/7 in the three cars and a car within an hour for a last-minute call, the price shown when you book and paid online, with no quote line left", () => {
+test("the quotes section says other one-way trips at any distance show their total before you pay, each stop adds the stop fee, and long distance from LONG_MILES shows its price when you book and pays online, with no Canada line and no quote line left", () => {
   assert.equal(LONG_MILES, 75);
   assert.equal(squash(row("distance").querySelector("h2")), "Other trips");
   assert.deepEqual([...row("distance").querySelectorAll(".prose.c1-4 p")].map(squash), [`For other one-way trips at any distance, you see the total before you pay, with tolls in the price. Each stop adds ${dollars(STOP_FEE_CENTS)}, or more if it takes the car out of the way. Parking is charged after the ride.`]);
   const quotes = [...row("quotes").querySelectorAll("dt")].map((dt) => [squash(dt), squash(dt.nextElementSibling), [...dt.nextElementSibling.querySelectorAll("a")].map((a) => [a.getAttribute("href"), squash(a)])]);
   assert.deepEqual(quotes, [
     ["Long distance", `For ${LONG_MILES} miles or more, the price shows when you book and you can pay online`, [["/long-distance-car-service", `For ${LONG_MILES} miles or more`]]],
-    ["Canada", "We drive to Canada, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online", [["/long-distance-car-service#canada", "We drive to Canada"]]],
   ]);
-  assert.doesNotMatch(squash(row("distance")), /quote|Sprinter/i);
+  assert.doesNotMatch(squash(row("distance")), /quote|Sprinter|canada|toronto|montreal|ontario|quebec/i);
+  assert.doesNotMatch(squash(row("quotes")), /canada|toronto|montreal|ontario|quebec/i);
 });
 
 test("the airport section says that a trip between JFK, LaGuardia, Newark or Teterboro and an address outside New York City shows its total before payment, links the fixed-price routes, and api/_trip.mjs never prices the Fare line of Electric Class or a Sprinter below the airport fare", () => {

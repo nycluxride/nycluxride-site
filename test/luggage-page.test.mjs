@@ -9,7 +9,7 @@ const ORIGIN = "https://www.nycluxride.com";
 const FILE = "extra-luggage-car-service-nyc.html";
 const ROUTE = "/extra-luggage-car-service-nyc";
 const URL_ = `${ORIGIN}${ROUTE}`;
-const TODAY = "2026-12-10";
+const TODAY = "2026-12-16";
 const LUGGAGE = "We accommodate and help with extra luggage.";
 const { LUGGAGE_FITS, CLASSES, VEHICLES, BAG_INCHES, MAX_BAGS } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { bodyBlocks, measure } = await import(pathToFileURL(join(ROOT, "test", "uniqueness-lib.mjs")).href);
@@ -56,7 +56,7 @@ const allCopy = [doc.title, ...metas, ...ldStrings, ...blocks];
 check("the page has one canonical to its own route, is indexable and keeps the title, description and Open Graph copies in step", () => {
   assert.deepEqual([...doc.querySelectorAll('link[rel="canonical"]')].map((l) => l.getAttribute("href")), [URL_]);
   assert.equal(meta(doc, 'meta[name="robots"]'), "max-image-preview:large");
-  assert.equal(doc.title, "Car Service with Extra Luggage NYC, SUVs and Sprinters | NYC LUX RIDE");
+  assert.equal(doc.title, "Airport Car Service with Extra Luggage NYC | NYC LUX RIDE");
   assert.equal(meta(doc, 'meta[property="og:title"]'), doc.title);
   assert.equal(meta(doc, 'meta[property="og:description"]'), meta(doc, 'meta[name="description"]'));
   assert.equal(meta(doc, 'meta[property="og:url"]'), URL_);
@@ -112,7 +112,7 @@ check("the FAQPage JSON-LD equals the visible questions and answers, in order", 
   assert.equal(faq.url, URL_);
   const ld = faq.mainEntity.map((q) => [q.name, q.acceptedAnswer.text]);
   const seen = [...doc.querySelectorAll("#faq details.acc")].map((d) => [norm(d.querySelector("summary").textContent), norm(d.querySelector(".acc__body").textContent)]);
-  assert.equal(seen.length, 5);
+  assert.equal(seen.length, 6);
   assert.deepEqual(ld, seen);
 });
 
@@ -133,6 +133,18 @@ check("what fits in each car comes from LUGGAGE_FITS: the sedan list, the SUV li
   assert.ok(text.includes(`car takes up to ${CLASSES.sedan.seats} passengers and one of these mixes of bags:`));
   assert.ok(text.includes(`takes up to ${CLASSES.suv.seats} passengers and one of these:`));
   for (const key of Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")) assert.deepEqual(LUGGAGE_FITS[key].at(-1), { large: 0, medium: 0, small: VEHICLES[key].seats }, key);
+});
+
+check("the Suburban, Escalade and Sprinter answers and the large suitcase line come from LUGGAGE_FITS, CLASSES and VEHICLES", () => {
+  const ans = (id) => norm(doc.getElementById(id).querySelector(".acc__body").textContent);
+  const [suv] = LUGGAGE_FITS.suv;
+  const [van] = LUGGAGE_FITS.sprinter;
+  assert.equal(ans("q-suv-bags"), `${suv.large} large and ${suv.small} small bags, with up to ${CLASSES.suv.seats} passengers. That is the ${CLASSES.suv.name}, a ${VEHICLES["suv-suburban"].model}, and the ${CLASSES.premium.name}, a ${VEHICLES.premium.model}. The list on this page gives the other mixes.`);
+  const seats = [...new Set(Object.values(VEHICLES).filter((v) => v.cls === "sprinter").map((v) => v.seats))].sort((a, b) => a - b);
+  assert.equal(ans("q-sprinter-bags"), `${van.large} large and ${van.small} small bags, or one small bag for each seat, in any of our Sprinters. No vehicle you can book online takes more. They seat ${seats.slice(0, -1).join(", ")} or ${seats.at(-1)} passengers, by model.`);
+  const most = Math.max(...["sedan", "electric", "first", "suv", "premium"].flatMap((k) => LUGGAGE_FITS[k].map((r) => r.large)));
+  assert.equal(most, 3);
+  assert.ok(norm(mainCopy.textContent).includes(`Four or more large suitcases need one, since no car or SUV takes more than ${most}.`));
 });
 
 check("the Sprinter seats and SUV models match VEHICLES", () => {
@@ -242,7 +254,7 @@ check("every internal link of the page goes to a page on disk, and every hash li
     else if (u.hash && !load(file).getElementById(u.hash.slice(1))) bad.push(a.getAttribute("href"));
   }
   assert.deepEqual(bad, []);
-  for (const href of ["/book", "/rates#add-ons", "/fleet", "/sprinters-and-coach-buses-nyc", "/long-distance-car-service", "/cruise-terminal-car-service-nyc", "/car-service-with-car-seat-nyc", "/pet-friendly-car-service-nyc", "/locations/jfk-airport"]) assert.ok(doc.querySelector(`main a[href="${href}"]`), href);
+  for (const href of ["/book", "/rates#add-ons", "/fleet", "/sprinters-and-coach-buses-nyc", "/long-distance-car-service", "/cruise-terminal-car-service-nyc", "/car-service-with-car-seat-nyc", "/pet-friendly-car-service-nyc", "/locations/jfk-airport", "/sprinter-van-service-nyc", "/family-airport-transportation-nyc"]) assert.ok(doc.querySelector(`main a[href="${href}"]`), href);
 });
 
 check("the cruise terminal line names the terminals that page covers", () => {
@@ -273,7 +285,7 @@ check("the FAQ answer on extra luggage links the new page from its own words, an
 });
 
 check("uniqueness: at least 500 words of body text no other service page shares and at most 30% of its 8-word phrases on any one, and the other service pages keep theirs", () => {
-  const SERVICES = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "corporate-car-service-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html", FILE];
+  const SERVICES = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "corporate-car-service-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", FILE];
   const all = new Map(SERVICES.map((f) => [f, bodyBlocks(read(f))]));
   for (const f of SERVICES) {
     const r = measure(f, all.get(f), [...all].filter(([o]) => o !== f));

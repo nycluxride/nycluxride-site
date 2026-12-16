@@ -269,6 +269,15 @@
   "colons": 1,
   "questions": 1
  },
+ "family-airport-transportation-nyc.html": {
+  "so": 0,
+  "sostart": 0,
+  "which": 0,
+  "places": 0,
+  "triads": 0,
+  "colons": 0,
+  "questions": 0
+ },
  "faq.html": {
   "so": 0,
   "sostart": 0,
@@ -279,6 +288,24 @@
   "questions": 0
  },
  "fleet.html": {
+  "so": 0,
+  "sostart": 0,
+  "which": 0,
+  "places": 0,
+  "triads": 0,
+  "colons": 0,
+  "questions": 0
+ },
+ "holiday-car-service-nyc.html": {
+  "so": 0,
+  "sostart": 0,
+  "which": 0,
+  "places": 0,
+  "triads": 0,
+  "colons": 0,
+  "questions": 0
+ },
+ "hotel-car-service-nyc.html": {
   "so": 0,
   "sostart": 0,
   "which": 0,

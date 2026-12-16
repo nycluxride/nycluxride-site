@@ -1,7 +1,7 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY, SPRINTER_HOURS_TEXT } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaEnd, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
@@ -77,7 +77,7 @@ function classList(trip, tripReason, now, rule = null) {
   const pickup = nycToUtc(trip.date, trip.time).getTime();
   return Object.keys(CLASSES).map((cls) => {
     const reason = tripReason || noticeReason(trip, cls, now) || classReason(trip, cls);
-    const busy = reason ? "" : busyNote(cls, pickup, now) ? BUSY_NOTES[cls] : canadaNote(trip, cls);
+    const busy = !reason && busyNote(cls, pickup, now) ? BUSY_NOTES[cls] : "";
     const coded = rule && (!reason || reason === "first-notice") ? withCode(classPrice(rideOnly(trip), cls), { ...trip, class: cls }, rule) : null;
     return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: !reason || reason === "first-notice" ? classTotal(rideOnly(trip), cls) : null, reason, ...(busy && { busy }), ...coded };
   });
@@ -330,8 +330,10 @@ async function handlePost(request, seen) {
   const now = new Date();
   const size = input.action === "options" ? mapOf(fields.map) : null;
   const draw = fields.draw === "1";
-  const trip = await resolveTrip(input, { env: process.env, request, now, map: size });
+  const trip = await resolveTrip(input, { env: process.env, request, now, map: size, canada: false });
   if (trip.busy) return fail(503, "busy", contactLinks(trip, ref));
+  const canada = canadaEnd(trip);
+  if (canada) return invalid(`canada-${canada}`);
   const check = checkTrip(trip, now, settings);
   if (check.kind === "invalid") return invalid(check.code);
   const late = noticeReason(trip, trip.class, now);

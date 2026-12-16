@@ -42,11 +42,12 @@ export function seatText(list) {
   }).join(" ");
 }
 export const H1 = "Luxury Sprinters and coach buses";
+const SEAT_COUNTS = [...new Set(sprinterList().map((s) => s.seats))].sort((a, b) => a - b);
 export const FAQ = [
   ["How many passengers fit in a Sprinter?", "Up to 14. Each card above shows how many seats that Sprinter has."],
   ["How far ahead do I book a Sprinter?", AHEAD],
   ["Is there an hourly minimum?", "Yes, 4 hours in every Sprinter."],
-  ["How much luggage fits in a Sprinter?", "10 large and 2 small bags, or one small bag per seat for a full group. Extra luggage is welcome."],
+  ["How much luggage fits in a Sprinter?", `10 large and 2 small bags, or one small bag for each seat, in any of our Sprinters. No vehicle you can book online takes more. They seat ${SEAT_COUNTS.slice(0, -1).join(", ")} or ${SEAT_COUNTS.at(-1)} passengers, by model.`],
   ["What if no Sprinter is available?", "For an 8 or 10 seat Sprinter, we will send two SUVs. For 12 to 14 seats, we will send three SUVs."],
   ["What does inside pickup cost?", `${MEET}.`],
   ["Do I tip the chauffeur?", `Tips are optional, and ${TIP_SHARE.field}.`],

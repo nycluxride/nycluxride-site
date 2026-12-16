@@ -15,7 +15,7 @@ const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
 const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
 const HOSTS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
-const SEARCH_HOSTS = ["services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
+const SEARCH_HOSTS = ["services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
 const WIDGET = [...HOSTS, ...SEARCH_HOSTS];
 const BANNER_PAGES = [...SEARCH_HOSTS, "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const AIRPORT_PAGES = { "locations/jfk-airport.html": ["John F. Kennedy (JFK)", "jfk"], "locations/laguardia-airport.html": ["LaGuardia (LGA)", "lga"], "locations/newark-airport.html": ["Newark Liberty (EWR)", "ewr"], "locations/teterboro-airport.html": ["Teterboro (TEB)", "teb"] };
@@ -80,10 +80,11 @@ const HOURLY = [
   ['class="bk-adds bk-js-only" id="bk-adds"', 'class="bk-adds bk-js-only is-shown" id="bk-adds"'],
   ['class="field is-shown" id="bk-hours-f"', 'class="field" id="bk-hours-f"'],
 ];
-const HOURLY_HOSTS = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "roadshow-transportation-nyc.html", "wedding-car-service-nyc.html"];
+const HOURLY_HOSTS = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "roadshow-transportation-nyc.html", "wedding-car-service-nyc.html", "holiday-car-service-nyc.html"];
 const revertSearch = (f, part) => (HOURLY_HOSTS.includes(f) ? HOURLY.reduce((t, [a, b]) => (t.split(a).length === 2 ? t.replace(a, b) : t + "\nmissing " + a), unprivate(f, part)) : unprivate(f, part));
+const CANADA_LINES = ["from", "stop1", "stop2", "to"].map((end) => `<p class="bk-e field__hint" id="e-canada-${end}">${ERRORS[`canada-${end}`].text}</p>`);
 const derive = (full) => {
-  const t = full.replace(START, SEARCH_START).replace(VIEW, SEARCH_VIEW);
+  const t = CANADA_LINES.reduce((rest, line) => rest.split(line).join(""), full.replace(START, SEARCH_START).replace(VIEW, SEARCH_VIEW));
   return t.slice(0, t.indexOf(CUT_FROM)) + t.slice(t.indexOf(CUT_TO) + CUT_TO.length);
 };
 function pages(dir = ROOT) {
@@ -145,8 +146,10 @@ check("the six full forms open on the owner's defaults, gratuity None and Curbsi
   }
 });
 
-check("the 15 SEARCH copies equal the markup derived from book.html, after reverting the hourly start of chauffeur-service-nyc.html", () => {
+check("the 15 SEARCH copies equal the markup derived from book.html without the four Canada lines, which only a booking page answers, after reverting the hourly start of chauffeur-service-nyc.html", () => {
+  assert.deepEqual(CANADA_LINES.map((line) => parts["book.html"].split(line).length - 1), [1, 1, 1, 1]);
   const want = derive(parts["book.html"]);
+  assert.ok(!want.includes("e-canada-"));
   assert.ok(!want.includes('id="bk-sum"') && !want.includes('id="bk-nonce"') && !want.includes("bk-hp") && want.includes('<datalist id="bk-places">') && want.includes('id="bk-assure"') && !want.includes('id="bk-help"'));
   for (const f of SEARCH_HOSTS) assert.equal(revertSearch(f, parts[f]), want, f);
   assert.ok(HOURLY_HOSTS.every((f) => parts[f] !== want && parts[f].includes('<input type="radio" id="bk-hour" name="trip_type" value="hour" checked>')) && parts["services.html"] === want);
@@ -248,7 +251,7 @@ check("each place box has its label, input, hidden fields, badge, clear button a
     assert.ok($(`bk-${end}-pop`).matches("div.bk-pop[hidden]") && $(`bk-${end}-list`).parentElement === $(`bk-${end}-pop`));
     assert.equal($(`bk-${end}-list`).getAttribute("role"), "listbox");
     assert.equal($(`bk-${end}-list`).getAttribute("aria-label"), `${label} suggestions`);
-    assert.deepEqual([box.lastElementChild.previousElementSibling.id, box.lastElementChild.id], [`e-${end}`, `e-${end}-zip`]);
+    assert.deepEqual([...box.children].slice(-3).map((e) => e.id), [`e-${end}`, `e-${end}-zip`, `e-canada-${end}`]);
     assert.ok($(`e-${end}-zip`).matches("p.bk-e.field__hint") && nt($(`e-${end}-zip`).textContent) === "Add the ZIP code after the name, like this: The New York EDITION, 10010.", end);
   }
   assert.equal($("bk-stop1-f").dataset.show, "stop1");
@@ -383,13 +386,13 @@ check("step 1: the child seats fieldset sits in its own sheet behind the Child s
   assert.deepEqual([...f.querySelectorAll(":scope > div.field > label")].map((l) => l.firstChild.data.trim() + "s"), Object.values(LABELS.seatTypes), "the messages name each seat as the server does");
   for (const s of f.querySelectorAll("select")) assert.deepEqual([...s.options].map((o) => [o.value, o.textContent, o.defaultSelected]), Array.from({ length: PASSENGERS.max + 1 }, (_, n) => [String(n), String(n), n === 0]), s.id);
   assert.deepEqual([...f.children].map((c) => c.id || c.tagName.toLowerCase() + "." + c.className), ["bk-xr-kids-h", "div.field", "div.field", "div.field", "bk-kids-h", "bk-kids-l", "bk-kids-n", "e-child_seats"]);
-  assert.ok($("bk-kids-l").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-kids-l").textContent) === "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, fewer with 4 or more passengers.", "the short seat line, the adult rules stay in q-adult and q-one-adult");
-  assert.deepEqual([CHILD_LIMITS.sedan, CHILD_LIMITS.suv], ["An Executive Sedan, Electric Class or First Class car takes 1 child seat.", "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes 2 with 4 passengers, 1 with 5 and none with 6. Every car needs at least 1 adult."]);
-  for (const h of HOSTS) assert.ok(parts[h].includes('<p class="field__hint" id="bk-kids-l">An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, fewer with 4 or more passengers.</p>'), h);
+  assert.ok($("bk-kids-l").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-kids-l").textContent) === "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers." && REASONS["child-seats"].text === `${nt($("bk-kids-l").textContent)} Choose another car or send the trip.`, "the short seat line, the adult rules stay in q-adult and q-one-adult");
+  assert.deepEqual([CHILD_LIMITS.sedan, CHILD_LIMITS.suv], ["An Executive Sedan, Electric Class or First Class car takes 1 child seat.", "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult."]);
+  for (const h of HOSTS) assert.ok(parts[h].includes('<p class="field__hint" id="bk-kids-l">An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers.</p>'), h);
   for (const h of HOSTS) assert.ok(parts[h].includes(`<div class="bk-q" id="q-child-seats"><h3>${HEADINGS[REASONS["child-seats"].group]}</h3><p>${REASONS["child-seats"].text}</p></div>`), `${h}: the request block without JavaScript states the limits`);
   assert.ok(nt(new JSDOM(readFileSync(join(ROOT, "faq.html"), "utf8")).window.document.querySelector("#q-children-passengers").textContent).includes(`${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`), "the FAQ states the same limits");
   assert.ok(nt(new JSDOM(readFileSync(join(ROOT, "car-service-with-car-seat-nyc.html"), "utf8")).window.document.querySelector("main").textContent).includes(`${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`), "the car seat page states the same limits");
-  assert.ok(REASONS["child-seats"].text.includes("an SUV up to 3, fewer with 4 or more passengers") && REASONS["child-seats"].text.includes("or First Class takes 1 child seat") && REASONS.adult.text.includes("needs at least 1 adult") && REASONS["one-adult"].text.includes("takes up to 2 child seats"), "the full seat rules show when they apply");
+  assert.ok(REASONS["child-seats"].text.includes("an SUV up to 3, none with 6 passengers") && REASONS["child-seats"].text.includes("or First Class takes 1 child seat") && REASONS.adult.text.includes("needs at least 1 adult") && REASONS["one-adult"].text.includes("takes up to 2 child seats"), "the full seat rules show when they apply");
   assert.ok($("bk-kids-h").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-kids-h").textContent) === SEATS.hint && SEATS.hint === "Charged once per trip. Add ages and the seat you'd like in the notes." && SEATS.notes.includes("age, weight and height"));
   assert.equal($("bk-kids-n").outerHTML, `<p class="bk-nj" id="bk-kids-n"><a class="lnk" href="/rates#add-ons" target="_blank" rel="noopener">See the child seat price${EXT}</a></p>`);
   assert.ok($("e-child_seats").matches("p.bk-e.field__hint") && nt($("e-child_seats").textContent) === ERRORS.child_seats.text);
@@ -514,7 +517,7 @@ check("five class rows, a row for each Sprinter in the order of VEHICLES with an
   assert.deepEqual([...$("bk-cards").children].filter((c) => !c.matches("legend, p.bk-e, #bk-vehicle-f")).map((c) => c.id || c.getAttribute("for")).slice(-4), ["bk-c-sprinter-white-limo", "bk-coach-mini", "bk-coach-standard", "bk-coach-large"], "the three coach cards end the list");
   assert.deepEqual([...$("bk-pills").querySelectorAll(".bk-pill")].map((b) => [b.dataset.c, nt(b.firstElementChild.textContent)]), order.map((c, i) => [c, names[i]]));
   assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.seats), ["6", "6", "3", "3", "3", "8", "10", "14", "14", "14", "10"]);
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => [c.dataset.kids, c.dataset.adults, c.dataset.kids1, c.dataset.kidsp]), [["3", "1", "2", "3,3,3,2,1,0"], ["3", "1", "2", "3,3,3,2,1,0"], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ...Array(6).fill(["14", "1", undefined, undefined])]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => [c.dataset.kids, c.dataset.adults, c.dataset.kids1, c.dataset.kidsp]), [["3", "1", "2", "3,3,3,3,3,0"], ["3", "1", "2", "3,3,3,3,3,0"], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ...Array(6).fill(["14", "1", undefined, undefined])]);
   const cardOf = (k) => form.querySelector(`label[for="bk-c-${k === "sprinter" ? CLASS_DEFAULT_VEHICLE.sprinter : k}"]`);
   for (const [k, l] of Object.entries(CHILD_SEAT_LIMITS)) assert.equal(cardOf(k).dataset.kidsp, l.byPassengers && Object.keys(l.byPassengers).map((p, i) => (assert.equal(Number(p), i + 1), l.byPassengers[p])).join(","), k);
   assert.equal(CHILD_SEAT_LIMITS.suv.byPassengers, SEATS_BY_PASSENGERS);
@@ -598,7 +601,7 @@ check("each Sprinter row follows VEHICLES like a class row: a radio whose value 
   for (const h of HOSTS) assert.equal([...parts[h].slice(parts[h].indexOf('id="bk-cards"'), parts[h].indexOf("</fieldset>", parts[h].indexOf('id="bk-cards"'))).matchAll(/<input type="radio" id="([^"]+)" name="class"/g)].map((m) => m[1]).at(-1), "bk-c-sprinter-white-limo", `${h}: no radio is removed at start, so restored radio states keep their order`);
 });
 
-check("the summary card: wait line, choice, route list, price section with the later-charges list and the policy line, then the request blocks in REASONS order, the three ways to finish, the T6 list and the form error", () => {
+check("the summary card: wait line, choice, route list, price section with the later-charges list and the policy line, then the request blocks in REASONS order without the staff-only canada-province request, the three ways to finish, the T6 list and the form error", () => {
   assert.ok($("bk-side").matches('aside.bk-side[aria-label="Your booking"]'));
   assert.ok($("bk-choice").matches("p.bk-choice") && $("bk-choice").textContent === "");
   assert.ok($("bk-route").matches("ol.bk-route[hidden]") && $("bk-route-n").matches("p.bk-route__note[hidden]"));
@@ -617,8 +620,10 @@ check("the summary card: wait line, choice, route list, price section with the l
   assert.equal($("price-notes").dataset.allIn, NOTES.flatTolled + "|" + POLICY.later.waiting, "a one-way trip in the Executive Sedan, a Business SUV, the Business Premium SUV or First Class loads with the notes of an all-in price");
   assert.equal($("quote").getAttribute("aria-label"), "Booking request");
   const blocks = [...$("quote").querySelectorAll("div.bk-q")];
-  assert.deepEqual(blocks.map((b) => b.id), [...Object.keys(REASONS).flatMap((r) => (REASONS[r].short ? [`q-${r}`, `q-${r}-short`] : [`q-${r}`])), "q-error", "q-busy"]);
-  for (const [r, { group, text, short }] of Object.entries(REASONS)) {
+  const shown = Object.entries(REASONS).filter(([r]) => r !== "canada-province");
+  assert.deepEqual([Boolean(REASONS["canada-province"]), $("q-canada-province"), shown.length, Object.keys(REASONS).length], [true, null, Object.keys(REASONS).length - 1, 29]);
+  assert.deepEqual(blocks.map((b) => b.id), [...shown.flatMap(([r]) => (REASONS[r].short ? [`q-${r}`, `q-${r}-short`] : [`q-${r}`])), "q-error", "q-busy"]);
+  for (const [r, { group, text, short }] of shown) {
     assert.equal(nt($(`q-${r}`).querySelector("h3").textContent), HEADINGS[group], r);
     assert.equal(nt($(`q-${r}`).querySelector("p").textContent), text, r);
     if (short) assert.deepEqual([nt($(`q-${r}-short`).querySelector("h3").textContent), nt($(`q-${r}-short`).querySelector("p").textContent), $(`q-${r}-short`).children.length], [HEADINGS[group], short, 2], `${r} without the hourly sentence, for a pickup outside New York City without javascript`);
@@ -717,7 +722,7 @@ check("both mobile numbers have a country select that ships with only United Sta
 
 check("every ERRORS code has its message with the exact text in the place of its control, plus the browser-only messages", () => {
   const after = (id, prev) => () => $(id).previousElementSibling === $(prev);
-  const where = { code: "bk-code-in", tip_amount: "bk-tipamt-f", trip_type: after("e-trip_type", "bk-mode"), from: "bk-from-f", to: "bk-to-f", date: "bk-date-f", "date-past": "bk-date-f", "return-date": "bk-rdate-f", passengers: "bk-pax-f", hours: "bk-hours-f", class: "bk-cards", "sprinter-notice": after("e-sprinter-notice", "e-class"), "first-notice": after("e-first-notice", "e-sprinter-notice"), vehicle: "bk-vehicle-f", "sprinter-hours": "bk-hours-f", child_seats: "bk-kids", dogs: "bk-pets", bags: "bk-bags", flight: "bk-flight-f", return_flight: "bk-rflight-f", tip: "bk-tip", form: after("e-form", "q-sent"), rider: after("e-rider", "bk-who"), reach: after("e-reach", "bk-reach"), name: "bk-name-f", email: "bk-email-f", phone: "bk-phone-f", pname: "bk-pname-f", pphone: "bk-pphone-f" };
+  const where = { code: "bk-code-in", tip_amount: "bk-tipamt-f", trip_type: after("e-trip_type", "bk-mode"), from: "bk-from-f", to: "bk-to-f", "canada-from": "bk-from-f", "canada-stop1": "bk-stop1-f", "canada-stop2": "bk-stop2-f", "canada-to": "bk-to-f", date: "bk-date-f", "date-past": "bk-date-f", "return-date": "bk-rdate-f", passengers: "bk-pax-f", hours: "bk-hours-f", class: "bk-cards", "sprinter-notice": after("e-sprinter-notice", "e-class"), "first-notice": after("e-first-notice", "e-sprinter-notice"), vehicle: "bk-vehicle-f", "sprinter-hours": "bk-hours-f", child_seats: "bk-kids", dogs: "bk-pets", bags: "bk-bags", flight: "bk-flight-f", return_flight: "bk-rflight-f", tip: "bk-tip", form: after("e-form", "q-sent"), rider: after("e-rider", "bk-who"), reach: after("e-reach", "bk-reach"), name: "bk-name-f", email: "bk-email-f", phone: "bk-phone-f", pname: "bk-pname-f", pphone: "bk-pphone-f" };
   assert.deepEqual(Object.keys(where).sort(), Object.keys(ERRORS).sort());
   for (const [code, { text }] of Object.entries(ERRORS)) {
     const p = $(`e-${code}`);
@@ -730,7 +735,8 @@ check("every ERRORS code has its message with the exact text in the place of its
   assert.equal(nt($("e-stop1").textContent), "Add the address of stop 1, or remove the stop.");
   assert.equal(nt($("e-stop2").textContent), "Add the address of stop 2, or remove the stop.");
   assert.ok($("e-time").matches("p.bk-e.field__hint") && $("bk-time-f").contains($("e-time")) && nt($("e-time").textContent) === "Add a pickup time.");
-  assert.equal(Object.keys(ERRORS).length, 29);
+  assert.equal(Object.keys(ERRORS).length, 33);
+  assert.deepEqual(["from", "stop1", "stop2", "to"].map((end) => [$(`e-canada-${end}`).previousElementSibling.id, $(`e-canada-${end}`).nextElementSibling]), ["from", "stop1", "stop2", "to"].map((end) => [`e-${end}-zip`, null]), "each Canada line closes its place field, right after the ZIP code hint");
   assert.ok($("bk-cards").contains($("e-sprinter-notice")) && $("e-sprinter-notice").nextElementSibling === $("e-first-notice") && $("e-first-notice").nextElementSibling === null, "the Sprinter and First Class notice messages close the vehicle cards");
   assert.ok($("e-dflight").matches("p.bk-e.field__hint") && $("e-dflight").previousElementSibling === $("bk-dflight") && nt($("e-dflight").textContent) === ERRORS.flight.text, "the step 3 flight number has its own message");
   assert.equal(form.querySelectorAll(".bk-e").length, Object.keys(ERRORS).length + 8);

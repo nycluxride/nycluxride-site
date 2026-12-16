@@ -69,7 +69,7 @@ check("the pages of airports with no flat price say the price shows when you boo
   }
   for (const f of ["locations/bradley-airport.html", "locations/philadelphia-airport.html"]) assert.match(pages.get(f).querySelector('meta[name="description"]').getAttribute("content"), / Book online\.$/, f);
   const sprinter = pages.get("sprinter-van-service-nyc.html").querySelector('meta[name="description"]').getAttribute("content");
-  assert.equal(sprinter, "A Mercedes-Benz Sprinter and chauffeur for groups, airport transfers, events and trips to Boston, Philadelphia or the Hamptons. Book online.");
+  assert.equal(sprinter, "A Luxury Sprinter with a chauffeur for large families and groups to JFK, LaGuardia, Newark and Teterboro, with room for 10 large bags. Book online.");
   const county = pages.get("locations/westchester-county.html").querySelector('meta[name="description"]').getAttribute("content");
   assert.match(county, /to JFK, LaGuardia, Newark and Manhattan\. See your price and book online\.$/);
   assert.doesNotMatch(county, /the airports/);
@@ -136,7 +136,7 @@ check("every page's business entity serves New York, New Jersey, Connecticut, Ph
     assert.ok(!JSON.stringify(ld(f)).includes("streetAddress"), f);
   }
   assert.match(main("locations.html"), /We also cover all of New York, New Jersey and Connecticut, plus Philadelphia and Pennsylvania\./);
-  assert.match(ldAnswer("long-distance-car-service.html", "How far will you drive?"), /^As far as you need, with no distance limit\. Boston, Washington, North Carolina, Michigan, Toronto and Montreal all book online\.$/);
+  assert.match(ldAnswer("long-distance-car-service.html", "How far will you drive?"), /^As far as you need, with no distance limit\. Boston, Washington, North Carolina and Michigan all book online\.$/);
 });
 
 check("child seats name the three seats on the owner's sheet, the Nuna RAVA, the Safety 1st Grow and Go and a backless booster, no page names Graco, and no page tells parents to bring their own seat", () => {

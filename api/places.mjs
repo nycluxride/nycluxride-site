@@ -1,5 +1,5 @@
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
-import { AREA_LABELS, AIRPORT_ZONES, ADDRESS_TYPES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, clearMatch } from "./_places.mjs";
+import { AREA_LABELS, AIRPORT_ZONES, ADDRESS_TYPES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, localById, areaText, placeLevel, clearMatch } from "./_places.mjs";
 import { googleOn, mapOn, mapJsOn, autocomplete, placeDetails, reverseGeocode, geocodeAddress, geocodePlace, spot } from "./_google.mjs";
 import { signTicket, verifyTicket, placeProof, proofOk } from "./_ticket.mjs";
 import { airportZip } from "./_trip.mjs";
@@ -49,8 +49,6 @@ const kinds = (item) => (Array.isArray(item.types) ? item.types : []);
 
 function typedRow(input, zone) {
   if (zone === "unknown" && airportZip(input)) return { zone, area: LABELS.airportZip, hint: REASONS["airport-zip"].text };
-  if (zone === "unknown" && provinceNamed(input)) return { zone, area: "", hint: REASONS["canada-province"].google };
-  if (zone === "abroad" && provinceMissing(input)) return { zone, area: LABELS.province };
   return { zone, area: AREA_LABELS[zone] };
 }
 

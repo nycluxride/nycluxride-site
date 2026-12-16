@@ -63,6 +63,7 @@ const FORMS_64 = new Set([
   "If no Sprinter is free, we send two SUVs.",
   "You see the price when you book, and you can pay online.",
   "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference.",
+  ...sentences(COPY.CHILD_LIMITS.suv),
 ]);
 const VALUE_FORMS = {
   "Free waiting": "45 minutes after a domestic landing, 60 after an international landing, 15 at any other pickup.",

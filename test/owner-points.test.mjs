@@ -155,7 +155,7 @@ check("faq.html: the extra luggage question closes the Fleet and amenities group
   assert.deepEqual([...q.querySelectorAll("a")].map((a) => a.getAttribute("href")), ["/extra-luggage-car-service-nyc", "#q-passengers-and-bags"]);
   const tolls = norm(doc.querySelector("#q-tolls-and-gratuity .acc__body").textContent);
   assert.ok(tolls.endsWith(`Tips are optional, and ${TIP_SHARE.field}.`) && ld["Are tolls and tips included in the rate?"] === tolls);
-  assert.equal(content(doc, 'meta[name="description"]'), "Answers on booking notice, cancellation, meet and greet, flight tracking, waiting time, vehicle capacity, tolls, tips and corporate accounts.");
+  assert.equal(content(doc, 'meta[name="description"]'), "Answers on booking notice, cancellation, meet and greet, flight tracking, waiting time, vehicle capacity, tolls, tips and company bookings.");
 });
 
 check("rates.html: the Tip fact says 100% goes to the chauffeur, the Bags fact says bags are free and we accommodate and help with extra luggage, the add-on lines say tip, and the JFK answer says the tip goes 100% to the chauffeur in the page and in JSON-LD", () => {

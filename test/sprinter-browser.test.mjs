@@ -10,7 +10,7 @@ const { VEHICLES, AIRPORT_TOTALS, FEE_PERCENT, percentCents, SPRINTER_NOTICE_HOU
 const { allInTotal } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
 const keptJfk = (cls) => (cls === "suv" ? AIRPORT_TOTALS.suv.jfk : Object.hasOwn(OWNER_FLATS, cls) && Object.hasOwn(OWNER_FLATS[cls], "jfk") ? OWNER_FLATS[cls].jfk : null);
 const jfkTotal = (cls) => (!Object.hasOwn(ALL_IN_RATES, cls) ? AIRPORT_TOTALS[cls].jfk : keptJfk(cls) !== null ? keptJfk(cls) : allInTotal(cls, 168, ["NY"]));
-const { HEADINGS, REASONS, SPRINTER_NOTES, FIRST_BUSY, NOTES, POLICY, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const { HEADINGS, REASONS, SPRINTER_NOTES, FIRST_BUSY, NOTES, POLICY, CANADA_SWAP, CANADA_OFF } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
@@ -1004,35 +1004,17 @@ await check("S24 without javascript a Sprinter under 3 hours away posts to the s
 
 await page.context().close();
 for (const width of [390, 1440]) {
-  await check(`S41 at ${width} on a Canada trip the short-notice line wins: First Class from JFK to Place Ville Marie in Montreal under 2 hours away shows only the Escalade line in the price box and first on the confirmation, Electric Class shows the Canada line, and 2 hours or more away First Class shows the Canada line instead`, async () => {
-    const line = (p) => p.evaluate(() => { const e = document.getElementById("price-busy"); return [e.checkVisibility(), e.textContent]; });
+  await check(`S41 at ${width} a trip to Canada opened from a search link, First Class from JFK to Place Ville Marie in Montreal under 2 hours away or 2 hours or more away, comes back to the trip step with the Canada line under the drop-off and no price box, so neither the Escalade line nor the Canada swap line shows`, async () => {
     const url = (at) => `/book?pickup=JFK&dropoff=${encodeURIComponent("1 Place Ville Marie, Montreal, QC H3B 2B6")}&date=${at.date}&time=${at.time}&class=first`;
-    const p = await open(url(slotAt(Date.now() + 110 * 60000)), { width, height: 900 });
-    await view(p);
-    await settled(p);
-    await p.waitForFunction(() => !document.getElementById("price-busy").hidden);
-    assert.deepEqual(await line(p), [true, FIRST_BUSY]);
-    await p.click('label[for="bk-c-electric"]');
-    await p.waitForFunction((t) => document.getElementById("price-busy").textContent === t && !document.getElementById("price-total").getAttribute("aria-busy"), CANADA_SWAP);
-    assert.deepEqual(await line(p), [true, CANADA_SWAP]);
-    await p.click('label[for="bk-c-first"]');
-    await p.waitForFunction((t) => document.getElementById("price-busy").textContent === t && !document.getElementById("price-total").getAttribute("aria-busy"), FIRST_BUSY);
-    await p.click("#bk-next");
-    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
-    for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
-    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
-    await p.waitForFunction((t) => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelector("#cf-notes li")?.textContent === t, FIRST_BUSY, { timeout: 15000 });
-    const notes = await p.$$eval("#cf-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.textContent]));
-    assert.deepEqual([notes[0], notes.some(([, t]) => t === CANADA_SWAP)], [["#i-clock", FIRST_BUSY], false]);
-    assert.deepEqual(p.errors, []);
-    await p.context().close();
-    const q = await open(url(slotAt(Date.now() + 150 * 60000)), { width, height: 900 });
-    await view(q);
-    await settled(q);
-    await q.waitForFunction(() => !document.getElementById("price-busy").hidden);
-    assert.deepEqual(await line(q), [true, CANADA_SWAP], "150 minutes away");
-    assert.deepEqual(q.errors, []);
-    await q.context().close();
+    for (const minutes of [110, 150]) {
+      const p = await open(url(slotAt(Date.now() + minutes * 60000)), { width, height: 900 });
+      await p.click("#bk-view");
+      await p.waitForFunction(() => document.getElementById("e-canada-to").getClientRects().length > 0 && document.getElementById("book-form").dataset.step === "search");
+      assert.deepEqual(await p.evaluate(() => [document.getElementById("e-canada-to").textContent, !document.getElementById("price").getClientRects().length && !/\d/.test(document.getElementById("price-total").textContent), document.getElementById("price-busy").textContent, document.getElementById("bk-to").getAttribute("aria-invalid")]), [CANADA_OFF, true, "", "true"], `${minutes} minutes`);
+      assert.deepEqual(await p.evaluate((lines) => lines.map((t) => document.body.innerText.includes(t)), [FIRST_BUSY, CANADA_SWAP]), [false, false], `${minutes} minutes`);
+      assert.deepEqual(p.errors, []);
+      await p.context().close();
+    }
   });
 }
 

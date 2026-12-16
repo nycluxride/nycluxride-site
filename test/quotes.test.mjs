@@ -6,7 +6,7 @@ import { JSDOM } from "jsdom";
 import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, chargedTrip, priceRide, distanceFare, billedMinutes, routeCap, capPrice, classReason, classTotal, feeOf, nycToUtc, rateKey, hamptonsTrip } from "../api/_trip.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
 import { CLASSES, AIRPORT_TOTALS, AIRPORT_FARES, LONG_RATES, LONG_MILES, ROUTE_CAPS, TIME_CAP_PER_MILE, TIME_CAP_BASE, DISTANCE_RATES, VEHICLES, HAMPTONS_ZIPS, HAMPTONS_FACTOR, ALL_IN_RATES, ALL_IN_HAMPTONS_FACTOR, NY_NJ_CENTS, STOP_FEE_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, TRUE_NORTH_HOURLY } from "../api/_rates.mjs";
-import { REASONS, HEADINGS } from "../api/_copy.mjs";
+import { REASONS, HEADINGS, ERRORS, CANADA_OFF } from "../api/_copy.mjs";
 import { classifyText } from "../api/_places.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
 import { POST } from "../api/book.mjs";
@@ -101,18 +101,15 @@ await test("no page shows a per-mile, per-minute or base fare figure or names th
   assert.deepEqual(hits, []);
 });
 
-await test("the public pages say long-distance trips, Sprinters and airports with no flat price show their price when you book and pay online, we drive to Toronto, Montreal and the rest of Ontario and Quebec, Electric Class under 400 miles, with the price shown when you book and paid online, Canada trips run 24/7 in the three cars with a car within an hour for a last-minute call, and no public page keeps any quote or request wording outside the booking form's request blocks", () => {
+await test("the public pages say long-distance trips, Sprinters and airports with no flat price show their price when you book and pay online, the long-distance page, the FAQ and the rates page offer no trip to Canada, and no public page keeps any quote or request wording outside the booking form's request blocks", () => {
   assert.equal(LONG_MILES, 75);
   const text = (file) => new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document.querySelector("main").textContent.replace(/\s+/g, " ");
-  const canada = `We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. ${PRICE_SHOWN} We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.`;
-  assert.ok(text("long-distance-car-service.html").includes(canada));
-  assert.ok(text("faq.html").includes(`Yes. ${canada}`));
-  assert.ok(text("rates.html").includes("We drive to Canada, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online"));
-  for (const file of ["long-distance-car-service.html", "faq.html", "rates.html"]) assert.doesNotMatch(text(file), /For Canada, call|Call or WhatsApp us to book\./, file);
-  const call = new JSDOM(readFileSync(join(ROOT, "long-distance-car-service.html"), "utf8")).window.document.getElementById("canada").nextElementSibling;
-  assert.deepEqual([...call.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), []);
-  const rates = [...new JSDOM(readFileSync(join(ROOT, "rates.html"), "utf8")).window.document.querySelectorAll("#quotes dt")].find((dt) => dt.textContent === "Canada").nextElementSibling;
-  assert.deepEqual([...rates.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent]), [["/long-distance-car-service#canada", "We drive to Canada"]], "the rates page links the Canada section of the long-distance page");
+  for (const file of ["long-distance-car-service.html", "faq.html", "rates.html"]) {
+    const d = new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document;
+    assert.deepEqual([d.getElementById("canada"), d.getElementById("q-canada"), d.querySelector('a[href*="#canada"]'), /canada|toronto|montreal|ontario|quebec/i.test(text(file))], [null, null, null, false], file);
+    assert.doesNotMatch(text(file), /For Canada, call|Call or WhatsApp us to book\./, file);
+  }
+  assert.deepEqual([...new JSDOM(readFileSync(join(ROOT, "rates.html"), "utf8")).window.document.querySelectorAll("#quotes dt")].map((dt) => dt.textContent), ["Long distance"], "the rates page quotes section keeps only the long-distance line");
   const longDay = (file) => new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document.querySelector("main").innerHTML;
   assert.ok(longDay("roadshow-transportation-nyc.html").includes('For more than 12 hours, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us.'));
   assert.ok(longDay("blog/roadshow-day-manhattan-planning-november-19.html").includes('For more than 12 hours or a second car, <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556">WhatsApp</a> us.'));
@@ -135,7 +132,7 @@ await test("the public pages say long-distance trips, Sprinters and airports wit
     if (m) hits.push(`${file}: ${parts.slice(Math.max(0, m.index - 60), m.index + 60)}`);
   }
   assert.deepEqual(hits, []);
-  for (const t of [canada, PRICE_SHOWN, REASONS["too-many-bags"].text, REASONS["hours-range"].text, HEADINGS.bags]) assert.doesNotMatch(t, /[\u2013\u2014;]/, t);
+  for (const t of [CANADA_OFF, PRICE_SHOWN, REASONS["too-many-bags"].text, REASONS["hours-range"].text, HEADINGS.bags]) assert.doesNotMatch(t, /[\u2013\u2014;]/, t);
 });
 
 await test("no booking form, reason or pay.js label is left for a long-distance, Sprinter or other airport request, and the bar has no Request a quote or Request this Sprinter label", () => {
@@ -143,7 +140,7 @@ await test("no booking form, reason or pay.js label is left for a long-distance,
   assert.deepEqual(["quote", "check"].filter((k) => k in HEADINGS), []);
   for (const file of ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"]) {
     const d = new JSDOM(readFileSync(join(ROOT, file), "utf8")).window.document;
-    assert.deepEqual([d.getElementById("q-long-distance"), d.getElementById("q-sprinter-check"), d.getElementById("q-sprinter-quote"), d.getElementById("q-other-airport"), d.getElementById("q-long-trip"), d.getElementById("q-canada-class"), d.getElementById("q-canada-province").nextElementSibling.id, d.getElementById("q-seats").nextElementSibling.id], [null, null, null, null, null, null, "q-outside-city", "q-too-many-bags"], file);
+    assert.deepEqual([d.getElementById("q-long-distance"), d.getElementById("q-sprinter-check"), d.getElementById("q-sprinter-quote"), d.getElementById("q-other-airport"), d.getElementById("q-long-trip"), d.getElementById("q-canada-class"), d.getElementById("q-canada-province"), d.getElementById("q-outside-us").nextElementSibling.id, d.getElementById("q-seats").nextElementSibling.id], [null, null, null, null, null, null, null, "q-outside-city", "q-too-many-bags"], file);
     assert.doesNotMatch(d.getElementById("quote").textContent, /Request a quote|Request this Sprinter|by quote|is free before you pay/, file);
   }
   const book = readFileSync(join(ROOT, "book.html"), "utf8");
@@ -479,7 +476,7 @@ await test("ROUTE_CAPS.boston: Manhattan to Boston and back in the Luxury Jet, P
   });
 });
 
-await test("long trips are paid online like any other trip: a ride of LONG_MILES miles or more shows its price on the cards and the price box, as options, quote and pay and a form post, the Stripe line items add up to the total, while 74.9 miles prices on the same rule, a long trip in the Executive Sprinter pays too, a trip to Toronto pays and a trip to British Columbia is still a quote", async () => {
+await test("long trips are paid online like any other trip: a ride of LONG_MILES miles or more shows its price on the cards and the price box, as options, quote and pay and a form post, the Stripe line items add up to the total, while 74.9 miles prices on the same rule, a long trip in the Executive Sprinter pays too, and a trip to Toronto or British Columbia is refused with the Canada line on the drop-off", async () => {
   await mocked(async () => {
     const departure = nycToUtc(SOON, "10:00").toISOString();
     const key = routeKey({ address: MANHATTAN }, { address: GREENWICH }, departure);
@@ -505,11 +502,11 @@ await test("long trips are paid online like any other trip: a ride of LONG_MILES
       const body = await (await post({ ...fields, to_text, nonce: `nonce-quotes-far-${to_text.length}` })).json();
       assert.deepEqual([body.kind, "url" in body], ["pay", true], to_text);
     }
-    const canada = await (await post({ ...fields, to_text: "Vancouver, BC V6B 1A1", action: "options", nonce: "nonce-quotes-canada-001" })).json();
-    assert.deepEqual([canada.kind, canada.reason, "price" in canada, canada.classes.every((c) => c.total_cents === null)], ["quote", "outside-us", false, true]);
-    assert.equal((await post({ ...fields, to_text: "Vancouver, BC V6B 1A1" }, true)).headers.get("location"), "/book#q-outside-us");
-    const toronto = await (await post({ ...fields, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", nonce: "nonce-quotes-canada-002" })).json();
-    assert.deepEqual([toronto.kind, "url" in toronto], ["pay", true]);
+    for (const [to_text, n] of [["Vancouver, BC V6B 1A1", 1], ["CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", 2]]) {
+      const res = await post({ ...fields, to_text, action: "options", nonce: `nonce-quotes-canada-00${n}` });
+      assert.deepEqual([res.status, await res.json()], [422, { kind: "invalid", code: "canada-to", field: ERRORS["canada-to"].field, text: CANADA_OFF }], to_text);
+      assert.equal((await post({ ...fields, to_text }, true)).headers.get("location"), "/book#e-canada-to", to_text);
+    }
   });
   await withEnv({ GOOGLE_MOCK: "true" }, async () => {
     const trip = await resolveTrip(readInput({ ...BASE, from_text: MANHATTAN, to_text: PHILADELPHIA }), { now: NOW });

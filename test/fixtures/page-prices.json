@@ -9,11 +9,14 @@
     "blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html": 1,
     "blog/stewart-westchester-macarthur-airports-by-car-november-19.html": 1,
     "blog/teterboro-airport-fbos-manhattan-november-19.html": 1,
-    "car-service-with-car-seat-nyc.html": 14,
+    "car-service-with-car-seat-nyc.html": 15,
     "chauffeur-service-nyc.html": 1,
     "cruise-terminal-car-service-nyc.html": 1,
+    "family-airport-transportation-nyc.html": 2,
     "faq.html": 2,
     "fleet.html": 1,
+    "holiday-car-service-nyc.html": 1,
+    "hotel-car-service-nyc.html": 1,
     "limousine-service-nyc.html": 3,
     "locations/alpine-tenafly.html": 1,
     "locations/atlantic-county-nj.html": 1,
@@ -37,8 +40,8 @@
     "locations/hudson-county-nj.html": 1,
     "locations/hunterdon-county-nj.html": 1,
     "locations/jersey-city.html": 1,
-    "locations/jfk-airport.html": 5,
-    "locations/laguardia-airport.html": 3,
+    "locations/jfk-airport.html": 6,
+    "locations/laguardia-airport.html": 4,
     "locations/long-island-city.html": 1,
     "locations/long-island-macarthur-airport.html": 1,
     "locations/long-island.html": 1,
@@ -95,6 +98,8 @@
     "chauffeur-service-nyc.html": 1,
     "cruise-terminal-car-service-nyc.html": 1,
     "faq.html": 1,
+    "holiday-car-service-nyc.html": 2,
+    "hotel-car-service-nyc.html": 2,
     "limousine-service-nyc.html": 1,
     "locations/greenwich-ct.html": 1,
     "locations/secaucus.html": 2,
@@ -117,6 +122,7 @@
     "contact.html": 1,
     "corporate-car-service-nyc.html": 1,
     "faq.html": 1,
+    "hotel-car-service-nyc.html": 1,
     "index.html": 1,
     "limousine-service-nyc.html": 5,
     "locations.html": 1,
@@ -149,6 +155,9 @@
     "chauffeur-service-nyc.html": 1,
     "cruise-terminal-car-service-nyc.html": 1,
     "extra-luggage-car-service-nyc.html": 1,
+    "family-airport-transportation-nyc.html": 1,
+    "holiday-car-service-nyc.html": 1,
+    "hotel-car-service-nyc.html": 1,
     "index.html": 1,
     "limousine-service-nyc.html": 1,
     "locations/alpine-tenafly.html": 1,
@@ -261,7 +270,8 @@
     "blog/nyc-prom-limo-booking-guide-march-13.html": 1
   },
   "Online you can book from {hours.car} to 12 hours.": {
-    "blog/roadshow-day-manhattan-planning-november-19.html": 1
+    "blog/roadshow-day-manhattan-planning-november-19.html": 1,
+    "holiday-car-service-nyc.html": 2
   },
   "by the hour, from {hours.car} to 12 hours online": {
     "blog/roadshow-day-manhattan-planning-november-19.html": 1
@@ -278,10 +288,12 @@
     "car-service-with-car-seat-nyc.html": 1
   },
   "{hours.car} to <span class=\"nowrap\">12 hours</span> online, with a <span class=\"nowrap\">{hours.car}-hour</span> minimum.": {
-    "chauffeur-service-nyc.html": 1
+    "chauffeur-service-nyc.html": 1,
+    "holiday-car-service-nyc.html": 1
   },
   "by the hour, from {hours.car} hours,": {
-    "chauffeur-service-nyc.html": 2
+    "chauffeur-service-nyc.html": 2,
+    "holiday-car-service-nyc.html": 2
   },
   "A <span class=\"nowrap\">{hours.car}-hour</span> booking that ends after <span class=\"nowrap\">2 hours</span> is billed as {hours.car}.": {
     "chauffeur-service-nyc.html": 1
@@ -309,6 +321,16 @@
   "every Sprinter has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
     "fleet.html": 1
   },
+  "seat up to 14 and book by the hour, with a {hours.sprinter}-hour minimum": {
+    "holiday-car-service-nyc.html": 1,
+    "limousine-service-nyc.html": 2
+  },
+  "Sprinter by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
+    "holiday-car-service-nyc.html": 1,
+    "limousine-service-nyc.html": 1,
+    "roadshow-transportation-nyc.html": 1,
+    "services.html": 3
+  },
   "<b>{extra.seat}</b> per seat": {
     "index.html": 1
   },
@@ -317,14 +339,6 @@
   },
   "<p class=\"pets__n\">Large dog</p><p class=\"pets__s\"><b>{extra.dog-large}</b> per dog</p>": {
     "index.html": 1
-  },
-  "seat up to 14 and book by the hour, with a {hours.sprinter}-hour minimum": {
-    "limousine-service-nyc.html": 2
-  },
-  "Sprinter by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
-    "limousine-service-nyc.html": 1,
-    "roadshow-transportation-nyc.html": 1,
-    "services.html": 3
   },
   "You book them by the hour, with a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
     "limousine-service-nyc.html": 1

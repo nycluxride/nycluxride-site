@@ -7,6 +7,7 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const ORIGIN = "https://www.nycluxride.com";
 const TXT = readFileSync(join(ROOT, "llms.txt"), "utf8");
 const R = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { CHILD_LIMITS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const { staticFiles } = await import(pathToFileURL(join(ROOT, "scripts", "pages-build.mjs")).href);
 const WORDS = JSON.parse(readFileSync(join(ROOT, "test/fixtures/prose-words.json"), "utf8"));
 const SITEMAP = [...readFileSync(join(ROOT, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -34,7 +35,7 @@ check("llms.txt follows the llms.txt shape: one H1 with the business name, a quo
   assert.equal(lines[0], "# NYC LUX RIDE");
   assert.equal(lines.filter((l) => l.startsWith("# ")).length, 1);
   assert.match(lines[2], /^> NYC LUX RIDE is a chauffeur and black car service in New York City\. /);
-  assert.deepEqual(line("## "), ["## Services", "## Fixed airport prices", "## Areas", "## Cars", "## Child seats, dogs and extra luggage", "## How to book", "## Main pages"]);
+  assert.deepEqual(line("## "), ["## Services", "## Fixed airport prices", "## Areas", "## Cars", "## Child seats, dogs and extra luggage", "## Families", "## Holidays", "## How to book", "## Main pages"]);
   assert.ok(TXT.endsWith("\n") && !TXT.endsWith("\n\n"));
 });
 
@@ -47,7 +48,7 @@ check("every link is a live page of the site that the sitemap lists, apart from 
     const path = new URL(u).pathname;
     assert.ok(existsSync(join(ROOT, path === "/" ? "index.html" : `${path.slice(1)}.html`)), u);
   }
-  for (const page of ["book", "rates", "fleet", "faq", "car-service-with-car-seat-nyc", "pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "sprinters-and-coach-buses-nyc"]) assert.ok(TXT.includes(`(${ORIGIN}/${page})`), page);
+  for (const page of ["book", "rates", "fleet", "faq", "car-service-with-car-seat-nyc", "pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "sprinters-and-coach-buses-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc"]) assert.ok(TXT.includes(`(${ORIGIN}/${page})`), page);
 });
 
 check("the contact lines are the site's phone, WhatsApp and email", () => {
@@ -71,12 +72,17 @@ check("the car lines name the models and seats of VEHICLES and CLASSES", () => {
   assert.equal(new Set(vans.map((v) => v.name.replace(/, \d+ passengers$/, ""))).size, 5);
 });
 
-check("the luggage, child seat and dog lines come from LUGGAGE_FITS, CHILD_SEAT_LIMITS and MAX_DOGS", () => {
+check("the luggage, child seat and dog lines come from LUGGAGE_FITS, CHILD_SEAT_LIMITS and MAX_DOGS, the child seat line ends with CHILD_LIMITS word for word, and its SUV seat counts come from SEATS_BY_PASSENGERS", () => {
   const [sedan, suv, van] = ["sedan", "suv", "sprinter"].map((k) => R.LUGGAGE_FITS[k][0]);
   assert.deepEqual(line("- Extra luggage:"), [`- Extra luggage: bags are free. An Executive Sedan, Electric Class or First Class car takes ${sedan.large} large and ${sedan.small} small bag, a Business SUV or Business Premium SUV ${suv.large} large and ${suv.small} small, and a Luxury Sprinter ${van.large} large and ${van.small} small. The booking form shows if your bags fit the car you pick.`]);
   const L = R.CHILD_SEAT_LIMITS;
-  assert.deepEqual([L.sedan.seats, L.electric.seats, L.first.seats, L.suv.seats, L.premium.seats], [1, 1, 1, 3, 3]);
-  assert.ok(line("- Child seats:")[0].endsWith(`takes ${L.sedan.seats} child seat, and a Business SUV or Business Premium SUV up to ${L.suv.seats}.`));
+  assert.deepEqual([L.sedan.seats, L.electric.seats, L.first.seats, L.suv.seats, L.premium.seats, L.suv.byPassengers, L.premium.byPassengers], [1, 1, 1, 3, 3, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS]);
+  assert.deepEqual(line("- Child seats:"), [`- Child seats: child, infant and booster seats, chosen when you book and fitted before the car leaves. ${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`]);
+  assert.ok(CHILD_LIMITS.sedan.endsWith(`takes ${L.sedan.seats} child seat.`) && CHILD_LIMITS.suv.includes(`takes up to ${L.suv.seats} child seats, or ${L.suv.oneAdult} with only ${L.suv.adults} adult.`));
+  const most = Math.max(...Object.values(R.SEATS_BY_PASSENGERS));
+  const fewer = Object.entries(R.SEATS_BY_PASSENGERS).filter(([, n]) => n < most).map(([p, n]) => `${n || "none"} with ${p}`);
+  assert.deepEqual([most, fewer], [L.suv.seats, ["none with 6"]]);
+  assert.ok(line("- Child seats:")[0].endsWith(`A Business SUV or Business Premium SUV takes up to ${most} child seats, or ${L.suv.oneAdult} with only ${L.suv.adults} adult. It takes ${fewer.join(", ")} passengers. Every car needs at least ${L.suv.adults} adult.`));
   assert.deepEqual(line("- Dogs:"), [`- Dogs: up to ${R.MAX_DOGS} small and ${R.MAX_DOGS} large dogs on one booking, in any class. Service animals ride free.`]);
   const rates = readFileSync(join(ROOT, "rates.html"), "utf8");
   assert.ok(rates.includes("<dt>Bags</dt><dd>Free. We accommodate and help with extra luggage</dd>"), "the rates page still says bags are free");
@@ -95,6 +101,15 @@ check("the airports with a fixed price are the AIRPORT_PLACES, Westchester's is 
   assert.ok(line("- Airport transfers:")[0].startsWith("- Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class to or from Manhattan, and Westchester for cars,"));
   assert.doesNotMatch(line("- Westchester (HPN)")[0], /Sprinter/);
   assert.ok(!line("- Other airports and airfields:")[0].includes("Westchester"));
+});
+
+check("the Families and Holidays sections link their pages and carry no figure, since a build rewrites only the airport price section", () => {
+  const section = (name) => { const at = TXT.indexOf(`\n## ${name}\n`); assert.ok(at > 0, name); return TXT.slice(at, TXT.indexOf("\n## ", at + 1)); };
+  for (const [name, page] of [["Families", "family-airport-transportation-nyc"], ["Holidays", "holiday-car-service-nyc"]]) {
+    const body = section(name);
+    assert.ok(body.includes(`Details: ${ORIGIN}/${page}\n`), name);
+    assert.doesNotMatch(body.replace(/https?:\/\/\S+/g, " "), /\d/, name);
+  }
 });
 
 check("no price that can go stale: no dollar figure outside the airport price section a build rewrites, prices link to /rates", () => {

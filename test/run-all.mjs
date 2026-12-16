@@ -84,6 +84,7 @@ const STATIC = [
   "price-check",
   "luggage-page",
   "llms-txt",
+  "seo-pages",
   "tracking-funnel",
   "review-emails",
   "ride-back-link",

@@ -12,7 +12,7 @@ const api = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, FEE_PERCENT, percentCents, DISTANCE_RATES, ALL_IN_RATES, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS, OWNER_FLATS } = await api("_rates.mjs");
 const { readPhone } = await api("_phone.mjs");
 const { rateKey, hourlyPrice, allInTotal, fixPrice, priceLeg } = await api("_trip.mjs");
-const { HEADINGS, NOTES, REASONS, POLICY, CANADA_SWAP } = await api("_copy.mjs");
+const { HEADINGS, NOTES, REASONS, POLICY, CANADA_SWAP, CANADA_OFF } = await api("_copy.mjs");
 
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "FLIGHT_API_KEY", "PLACE_TICKET_SECRET", "SALES_TAX_RATE_ID", "SALES_TAX_PERCENT"];
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
@@ -7699,9 +7699,9 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.equal((await hint())[0], false, "a stop priced over the whole route has no hint");
     await place(p, "stop1", "white plains", "Westchester County (HPN)");
     assert.equal((await hint())[0], false, "a stop at another airport is priced over the route");
-    await place(p, "stop1", "Vancouver, BC V6B 1A1");
+    await place(p, "stop1", "Mexico City, Mexico");
     await p.waitForFunction(() => !document.getElementById("bk-stop1-h").hidden, null, { timeout: 8000 }).catch(() => {});
-    assert.deepEqual(await hint(), [true, "With this stop, we'll send you a price."], "a stop in British Columbia goes to dispatch");
+    assert.deepEqual(await hint(), [true, "With this stop, we'll send you a price."], "a stop in Mexico goes to dispatch");
     await place(p, "stop1", "laguardia", "LaGuardia (LGA)");
     assert.deepEqual(await hint(), [false, "With this stop, we'll send you a price."], "the stop by LaGuardia to JFK on the ride out takes the stop rule");
     await place(p, "to", "edition", "The New York EDITION");
@@ -9231,6 +9231,23 @@ for (const width of [1440, 390]) {
     await p.waitForFunction(([e, a]) => document.querySelector(`#bk-${e}-list [data-kind="typed"] .bk-opt__area`)?.textContent === a, [end, area]);
     await p.keyboard.press("Escape");
   };
+  const canadaOn = async (p, end) => {
+    await p.click("#bk-view");
+    await p.waitForFunction((e) => document.getElementById(`e-canada-${e}`).getClientRects().length > 0 && document.getElementById("book-form").dataset.step === "search" && document.activeElement === document.getElementById(`bk-${e}`), end);
+    await settle(p, 400);
+    const seen = await p.evaluate((e) => {
+      const input = document.getElementById(`bk-${e}`);
+      return {
+        line: document.getElementById(`e-canada-${e}`).textContent,
+        invalid: input.getAttribute("aria-invalid"),
+        described: (input.getAttribute("aria-describedby") || "").split(" ").includes(`e-canada-${e}`),
+        price: !document.getElementById("price").getClientRects().length && !/\d/.test(document.getElementById("price-total").textContent),
+        requests: document.querySelectorAll("#quote .bk-q.is-on").length,
+        shown: [...document.querySelectorAll(".bk-e, .field__hint")].filter((x) => x.getClientRects().length && /canada|price/i.test(x.textContent)).map((x) => x.id),
+      };
+    }, end);
+    assert.deepEqual(seen, { line: CANADA_OFF, invalid: "true", described: true, price: true, requests: 0, shown: [`e-canada-${end}`] }, end);
+  };
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     const ctx = await context(G, { viewport: { width, height } });
     await check(`B190 at ${width} the owner's trip from 806 6th Street, Secaucus, NJ to Niagara Falls, NY, 400.0 miles and 420 minutes, is 75 miles or more and shows its price on the cards, with Electric Class off at 400 miles, and the panel with no tolls line and the all-in note, every Sprinter card shows its price, no request block shows, CLS stays 0, and it pays the same total, shown on the confirmation`, async () => {
@@ -9338,21 +9355,15 @@ for (const width of [1440, 390]) {
       assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), p.errors, p.failed], [false, [], []]);
       await p.close();
     });
-    await check(`B191 at ${width} a trip to British Columbia typed with its province and postal code reads Outside the United States on its typed row and its field, then shows only the outside-us request with its text, no price, the request bar line and the end named in the WhatsApp message, with CLS 0`, async () => {
+    await check(`B191 at ${width} a trip to British Columbia typed with its province and postal code reads Outside the United States on its typed row and its field, and View prices brings back the trip step with the Canada line, CANADA_OFF, under the drop-off and focus on it, no price and no request, with CLS 0`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "806 6th Street, Secaucus, NJ", "Outside New York City");
       await typedRow(p, "to", "Vancouver, BC V6B 1A1", "Outside the United States");
       assert.equal(await p.textContent("#bk-to-area"), "Outside the United States");
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "09:00");
-      await p.click("#bk-view");
-      await p.waitForSelector("#q-outside-us", { state: "visible" });
-      await settle(p, 600);
-      const b = await reqBar(p);
-      assert.deepEqual([await p.textContent("#q-outside-us p"), await p.evaluate(() => [...document.querySelectorAll("#quote .bk-q")].filter((e) => e.getClientRects().length).map((e) => e.id)), await p.isHidden("#price"), b.isq, b.line, b.fix, b.qline], [REASONS["outside-us"].text, ["q-outside-us"], true, true, "We'll send you a price", "", "Price on request for this trip."]);
-      assert.equal(REASONS["outside-us"].text, "For trips that start or end outside the United States, we'll send you a price.");
-      assert.deepEqual((await cards(p)).filter((t) => /\$|\d/.test(t)), []);
-      assert.ok(b.wa.includes("\nDrop-off: Vancouver, BC V6B 1A1 (Outside the United States)\n"), b.wa);
+      await canadaOn(p, "to");
+      assert.equal(CANADA_OFF, "Trips to and from Canada are not available right now.");
       const [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       assert.deepEqual([p.errors, p.failed], [[], []]);
@@ -9453,121 +9464,61 @@ for (const width of [1440, 390]) {
       await p.close();
     });
     const farCards = (tenths) => [...["suv", "premium", "first", "sedan"].map((c) => cash(allIn(c, tenths).total)), "Too far for this car"];
-    await check(`B280 at ${width} 350 5th Ave to the CN Tower in Toronto, picked from the list, 491.3 miles and 526 minutes, shows the all-in classes at True North minus $10, $2,402.68 in the Business SUV with the route's $8.75 of tolls inside, Electric Class off and the Sprinters on the long-distance card, no request block, CLS 0, and pays that total to the confirmation`, async () => {
+    await check(`B280 at ${width} 350 5th Ave to the CN Tower in Toronto, picked from the list, and to 1 Place Ville Marie in Montreal, typed, each bring back the trip step with the Canada line under the drop-off, no price and no request, and the line goes once the drop-off changes to a US address, which is then priced`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
       await place(p, "to", "cn tow", "CN Tower");
       await p.waitForFunction(() => /^v1\./.test(document.getElementById("bk-to-ticket").value));
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "10:00");
-      await view(p);
-      await priced(p);
-      await settle(p, 600);
-      assert.deepEqual(await cards(p), [...farCards(4913), "$6,604.65", "$6,604.65", "$7,530.02", "$5,380.25", "$8,144.98", "$8,449.51"]);
-      assert.deepEqual(farCards(4913).slice(0, 4), ["$2,402.68", "$2,780.65", "$3,329.45", "$2,250.85"]);
-      assert.deepEqual([await p.isVisible("#price-busy"), await p.textContent("#price-busy")], [false, ""], "the Business SUV has no Canada line");
-      const toronto = allIn("suv", 4913, ["NY"]);
-      assert.deepEqual(await panel(p), { lines: [["Fare", cash(toronto.fare)], [L_FEES, cash(toronto.fee)]], total: "$2,402.68", notes: ALL_IN_NOTE });
-      assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#bk-next"), await p.isVisible("#bk-meet")], [false, true, false]);
-      let [value, shifts] = await cls(p);
-      assert.equal(value, 0, shifts.join(" | "));
-      await next(p);
-      await details(p);
-      await priced(p);
-      assert.ok((await waText(p, "#q-wa")).includes(`\nTotal shown: ${"$2,402.68"}\n`));
-      await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
-      await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-      assert.deepEqual(await p.$$eval("#cf-lines tr", (r) => r.map((x) => [x.cells[0].textContent, x.cells[1].textContent])), [["Fare", cash(toronto.fare)], [L_FEES, cash(toronto.fee)]]);
-      assert.equal(await p.textContent("#cf-total"), "$2,402.68");
-      assert.ok((await p.textContent("#cf-summary")).endsWith("Business SUV, 491.3 miles and 8 h 46 min."), await p.textContent("#cf-summary"));
-      [value, shifts] = await cls(p);
-      assert.equal(value, 0, shifts.join(" | "));
-      assert.deepEqual([p.errors, p.failed], [[], []]);
-      await p.close();
-    });
-    await check(`B281 at ${width} 350 5th Ave to 1 Place Ville Marie in Montreal, typed and not picked, reads Outside New York City on its typed row, shows every card priced, and the Executive Sedan pays $1,694.65 with the route's $7.17 of tolls inside to the confirmation`, async () => {
-      const p = await open(ctx, G, "/book");
-      await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
+      await canadaOn(p, "to");
       await typedRow(p, "to", "1 Place Ville Marie, Montreal, QC H3B 2B6", "Outside New York City");
-      await pickDate(p, "#bk-date-btn", DATE);
-      await setTime(p, "10:00");
+      await canadaOn(p, "to");
+      await typedRow(p, "to", "Greenwich, CT 06830", "Outside New York City");
+      assert.equal(await p.isVisible("#e-canada-to"), false, "the line goes when the drop-off changes");
       await view(p);
       await priced(p);
-      await settle(p, 600);
-      assert.deepEqual((await cards(p)).map((c) => /^\$\d/.test(c)), Array(11).fill(true));
-      assert.deepEqual([(await cards(p))[0], cash(allIn("suv", 3677).total)], ["$1,815.58", "$1,815.58"]);
-      await p.click('label[for="bk-c-sedan"]');
-      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), "$1,694.65");
-      assert.deepEqual((await panel(p)).lines.map(([label]) => label), ["Fare", L_FEES], "the route's $7.17 of tolls are inside the Executive Sedan price");
-      assert.equal(await p.isVisible("#quote .bk-q.is-on"), false);
-      await next(p);
-      await details(p);
-      await priced(p);
-      await Promise.all([p.waitForURL(/\/booking-confirmed/), p.click(await payBtn(p))]);
-      await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
-      assert.equal(await p.textContent("#cf-total"), "$1,694.65");
-      assert.ok((await p.textContent("#cf-summary")).endsWith("Executive Sedan, 367.7 miles and 5 h 59 min."), await p.textContent("#cf-summary"));
+      assert.deepEqual([await p.isVisible("#e-canada-to"), await p.isVisible("#quote .bk-q.is-on")], [false, false]);
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B282 at ${width} a trip from Toronto to Montreal, both in Canada, shows only the outside-us request with no price, while a stop in Ontario on a trip from New York City gets no request hint`, async () => {
+    await check(`B282 at ${width} a trip from Toronto to Montreal, both in Canada, puts the Canada line under the pickup, a stop in Ontario on a trip from New York City shows no stop hint and gets the Canada line under the stop, and a stop in British Columbia shows the stop hint until View prices, when the Canada line takes its place`, async () => {
       let p = await open(ctx, G, "/book");
       await typedRow(p, "from", "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", "Outside New York City");
       await typedRow(p, "to", "1 Place Ville Marie, Montreal, QC H3B 2B6", "Outside New York City");
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "10:00");
-      await p.click("#bk-view");
-      await p.waitForSelector("#q-outside-us", { state: "visible" });
-      await settle(p, 600);
-      assert.deepEqual([await p.textContent("#q-outside-us p"), await p.isHidden("#price")], [REASONS["outside-us"].text, true]);
-      assert.deepEqual((await cards(p)).filter((t) => /\$|\d/.test(t)), []);
+      await canadaOn(p, "from");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
-      p = await open(ctx, G, "/book");
-      await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
-      await typedRow(p, "to", "1 Place Ville Marie, Montreal, QC H3B 2B6", "Outside New York City");
-      await p.click("#bk-addstop");
-      await typedRow(p, "stop1", "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", "Outside New York City");
-      await settle(p, 600);
-      assert.equal(await p.isVisible("#bk-stop1-h"), false, "a stop in Ontario is priced over the route");
-      await typedRow(p, "stop1", "Vancouver, BC V6B 1A1", "Outside the United States");
-      await p.waitForFunction(() => !document.getElementById("bk-stop1-h").hidden);
-      assert.equal((await p.textContent("#bk-stop1-h")).trim(), "With this stop, we'll send you a price.");
-      assert.deepEqual([p.errors, p.failed], [[], []]);
-      await p.close();
-    });
-    await check(`B284 at ${width} to the CN Tower, First Class and the Executive Luxury Sprinter are priced with the Canada line in the price box and no request, the Business SUV is priced with no line, and Toronto, Canada typed with no province reads Province needed and asks for the province`, async () => {
-      let p = await open(ctx, G, "/book");
-      await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
-      await typedRow(p, "to", "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", "Outside New York City");
-      await pickDate(p, "#bk-date-btn", DATE);
-      await setTime(p, "10:00");
-      await view(p);
-      await priced(p);
-      for (const [card, total] of [["first", "$3,329.45"], ["sprinter-executive", "$5,380.25"]]) {
-        await p.click(`label[for="bk-c-${card}"]`);
-        await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("price-busy").hidden, total);
-        assert.deepEqual([await p.textContent("#price-busy"), await p.isVisible("#price"), await p.isVisible("#bk-next"), await p.isVisible("#quote .bk-q.is-on")], [CANADA_SWAP, true, true, false], card);
+      for (const [stop, area, hint] of [["CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", "Outside New York City", false], ["Vancouver, BC V6B 1A1", "Outside the United States", true]]) {
+        p = await open(ctx, G, "/book");
+        await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
+        await typedRow(p, "to", "Greenwich, CT 06830", "Outside New York City");
+        await p.click("#bk-addstop");
+        await typedRow(p, "stop1", stop, area);
+        await pickDate(p, "#bk-date-btn", DATE);
+        await setTime(p, "10:00");
+        await settle(p, 600);
+        assert.deepEqual([await p.isVisible("#bk-stop1-h"), hint ? (await p.textContent("#bk-stop1-h")).trim() : ""], [hint, hint ? "With this stop, we'll send you a price." : ""], stop);
+        await canadaOn(p, "stop1");
+        assert.equal(await p.isVisible("#bk-stop1-h"), false, `${stop}: the Canada line replaces the stop hint`);
+        assert.deepEqual([p.errors, p.failed], [[], []]);
+        await p.close();
       }
-      await p.click('label[for="bk-c-suv"]');
-      await p.waitForFunction((t) => document.getElementById("price-total").textContent.includes(t) && !document.getElementById("price-total").getAttribute("aria-busy"), "$2,402.68");
-      assert.deepEqual([await p.isVisible("#quote .bk-q.is-on"), await p.isVisible("#price-busy")], [false, false]);
-      assert.deepEqual([p.errors, p.failed], [[], []]);
-      await p.close();
-      p = await open(ctx, G, "/book");
+    });
+    await check(`B284 at ${width} Toronto, Canada typed with no province reads Outside the United States and gets the Canada line under the drop-off, with no province request on the page`, async () => {
+      const p = await open(ctx, G, "/book");
+      assert.equal(await p.$("#q-canada-province"), null);
       await typedRow(p, "from", "350 5th Ave, New York, NY 10118", "Manhattan");
-      await typedRow(p, "to", "Toronto, Canada", "Province needed");
+      await typedRow(p, "to", "Toronto, Canada", "Outside the United States");
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "10:00");
-      await p.click("#bk-view");
-      await p.waitForSelector("#q-canada-province", { state: "visible" });
-      await settle(p, 600);
-      assert.ok([REASONS["canada-province"].text, REASONS["canada-province"].google].includes((await p.textContent("#q-canada-province p")).trim()), await p.textContent("#q-canada-province p"));
-      assert.deepEqual([await p.isHidden("#price"), await p.isVisible("#q-outside-us")], [true, false]);
+      await canadaOn(p, "to");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    const LINE_CARDS = [["suv", ""], ["premium", ""], ["first", CANADA_SWAP], ["sedan", ""], ...SPRINTERS.map((card) => [card, CANADA_SWAP])];
+    const LINE_CARDS = ["suv", "premium", "first", "sedan", ...SPRINTERS];
     const lineIs = (p, card, want) => p.waitForFunction(([c, w]) => document.getElementById(`bk-c-${c}`).checked && !document.getElementById("price").hidden && !document.getElementById("price-total").getAttribute("aria-busy") && document.getElementById("price-busy").textContent === w && document.getElementById("price-busy").hidden === !w, [card, want]);
     const dropOff = (days, time) => `About ${new Date(Date.parse(`${DATE}T12:00:00Z`) + days * 864e5).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" })} ${time}`;
     const payTo = async (p) => {
@@ -9578,25 +9529,15 @@ for (const width of [1440, 390]) {
       await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent) && document.querySelectorAll("#cf-notes li").length > 0);
       return { total: await p.textContent("#cf-total"), summary: await p.textContent("#cf-summary"), notes: await p.$$eval("#cf-notes li", (l) => l.map((x) => x.textContent)), route: await p.$$eval("#cf-route li", (l) => l.map((x) => x.textContent)) };
     };
-    for (const [id, from, total, miles, minutes, drive] of [["B285", ["jfk t4", "John F. Kennedy (JFK), Terminal 4"], [...farCards(5121), "$6,895.11", "$6,895.11", "$7,859.77", "$5,618.73", "$8,500.81", "$8,818.25"], "512.1", 551, "9 h 11 min"], ["B286", ["lga", "LaGuardia (LGA)"], [...farCards(5007), "$6,716.12", "$6,716.12", "$7,657.11", "$5,471.01", "$8,282.45", "$8,592.16"], "500.7", 529, "8 h 49 min"]]) {
-      await check(`${id} at ${width} ${from[1]} to the CN Tower picked from the list, ${miles} miles and ${minutes} minutes, over the old 500 mile limit, prices every card but Electric Class, which is off at 400 miles, with no request, the price box of First Class and each Sprinter shows the Canada line and the Executive Sedan, Business SUV and Business Premium SUV show none, and the White Limo Sprinter pays to the confirmation with the line first`, async () => {
+    for (const [id, from] of [["B285", ["jfk t4", "John F. Kennedy (JFK), Terminal 4"]], ["B286", ["lga", "LaGuardia (LGA)"]]]) {
+      await check(`${id} at ${width} ${from[1]} to the CN Tower picked from the list brings back the trip step with the Canada line under the drop-off, with no price and no request`, async () => {
         const p = await open(ctx, G, "/book");
         await place(p, "from", ...from);
         await place(p, "to", "cn tow", "CN Tower");
         await p.waitForFunction(() => /^v1\./.test(document.getElementById("bk-to-ticket").value));
         await pickDate(p, "#bk-date-btn", DATE);
         await setTime(p, "10:00");
-        await view(p);
-        await priced(p);
-        await settle(p, 600);
-        assert.deepEqual(await cards(p), total);
-        for (const [card, want] of LINE_CARDS) {
-          await p.click(`label[for="bk-c-${card}"]`);
-          await lineIs(p, card, want);
-          assert.deepEqual([await p.isVisible("#price-busy"), await p.isVisible("#bk-next"), await p.isVisible("#quote .bk-q.is-on"), await overflow(p)], [Boolean(want), true, false, 0], card);
-        }
-        const done = await payTo(p);
-        assert.deepEqual([done.notes[0], done.summary.endsWith(`White Limo Sprinter, ${miles} miles and ${drive}.`)], [CANADA_SWAP, true], done.summary);
+        await canadaOn(p, "to");
         assert.deepEqual([p.errors, p.failed], [[], []]);
         await p.close();
       });
@@ -9613,7 +9554,7 @@ for (const width of [1440, 390]) {
         await settle(p, 600);
         assert.deepEqual(await cards(p), total, to);
         assert.ok((await p.textContent("#bk-route-n")).startsWith(note), await p.textContent("#bk-route-n"));
-        for (const [card] of LINE_CARDS) {
+        for (const card of LINE_CARDS) {
           await p.click(`label[for="bk-c-${card}"]`);
           await lineIs(p, card, "");
           assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, card);
@@ -9651,19 +9592,18 @@ for (const width of [1440, 390]) {
     await ctx.close();
   }
   const ctx = await context(G, { viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
-  await check("B283 without javascript a trip from 350 5th Ave to the CN Tower in Toronto typed in full pays True North minus $10 for 491.3 miles with $8.75 of tolls inside", async () => {
+  await check("B283 without javascript a trip from 350 5th Ave to the CN Tower in Toronto typed in full lands on the Canada line under the drop-off, with no request, no payment and no WhatsApp to reserve", async () => {
     const p = await open(ctx, G, "/book");
     await p.fill("#bk-from", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-to", "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9");
     await p.fill("#bk-date", DATE);
     await setTime(p, "10:00");
     await details(p);
-    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
-    const session = await (await fetch(`${G.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
-    assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents, session.notes, session.summary.endsWith(". Business SUV, 491.3 miles and 8 h 46 min.")], [[["Fare", allIn("suv", 4913, ["NY"]).fare], [L_FEES, allIn("suv", 4913, ["NY"]).fee]], 240268, [NOTES.flatTolled, POLICY.later.waiting], true]);
+    await Promise.all([p.waitForURL(/\/book#e-canada-to$/), p.click("#bk-submit")]);
+    assert.deepEqual([await p.isVisible("#e-canada-to"), (await p.textContent("#e-canada-to")).trim(), await p.isVisible("#quote"), await p.isVisible("#q-wa"), await p.isVisible("#q-body")], [true, CANADA_OFF, false, false, false]);
     await p.close();
   });
-  await check("B192 without javascript a trip to British Columbia lands on the outside-us request with its static text and WhatsApp to reserve, and the owner's trip to Niagara Falls, NY pays True North minus $10 for 400.0 miles", async () => {
+  await check("B192 without javascript a trip to British Columbia lands on the Canada line under the drop-off, a trip to Mexico lands on the outside-us request with its static text and WhatsApp to reserve, and the owner's trip to Niagara Falls, NY pays True North minus $10 for 400.0 miles", async () => {
     const p = await open(ctx, G, "/book");
     const fill = async (from, to) => {
       await p.fill("#bk-from", from);
@@ -9673,6 +9613,10 @@ for (const width of [1440, 390]) {
       await details(p);
     };
     await fill("806 6th Street, Secaucus, NJ", "Vancouver, BC V6B 1A1");
+    await Promise.all([p.waitForURL(/\/book#e-canada-to$/), p.click("#bk-submit")]);
+    assert.deepEqual([await p.isVisible("#e-canada-to"), (await p.textContent("#e-canada-to")).trim(), await p.isVisible("#q-outside-us"), await p.isVisible("#q-wa")], [true, CANADA_OFF, false, false]);
+    await p.goto(`${G.base}/book`, { waitUntil: "load" });
+    await fill("806 6th Street, Secaucus, NJ", "Mexico City, Mexico");
     await Promise.all([p.waitForURL(/\/book#q-outside-us$/), p.click("#bk-submit")]);
     assert.deepEqual([await p.isVisible("#q-outside-us"), await p.textContent("#q-outside-us p"), await p.isVisible("#q-wa")], [true, REASONS["outside-us"].text, true]);
     await p.goto(`${G.base}/book`, { waitUntil: "load" });
@@ -9844,15 +9788,15 @@ for (const width of [1440, 390]) {
       const q = await open(ctx, P, "/book");
       await hourlyTrip(q);
       await plain(q);
-      await pax(q, 4);
+      await pax(q, 5);
       await priced(q);
-      for (const [type, n] of [["infant", 1], ["toddler", 1]]) await seats(q, type, n);
+      for (const [type, n] of [["infant", 1], ["toddler", 1], ["booster", 1]]) await seats(q, type, n);
       await priced(q);
       await settle(q, 400);
       const { fare, fee: hourFee } = hourlyPrice("suv-suburban", 3);
-      assert.deepEqual(await panel(q), { lines: [["Fare, 3 hours", cash(fare)], [L_FEES, cash(hourFee)], [SEAT(2), cash(2 * CHILD_SEAT_CENTS)]], total: cash(hourly("suv-suburban") + 2 * CHILD_SEAT_CENTS), notes: POLICY.later.hourly });
-      assert.ok((await waText(q, "#q-wa")).includes("\nChild seats: 1\nInfant seats: 1\n"));
-      assert.deepEqual((await steppers(q)).map((x) => x[6]), ["true", "true", "true"], "a Business SUV with 4 passengers takes 2 child seats, so every More is off");
+      assert.deepEqual(await panel(q), { lines: [["Fare, 3 hours", cash(fare)], [L_FEES, cash(hourFee)], [SEAT(3), cash(3 * CHILD_SEAT_CENTS)]], total: cash(hourly("suv-suburban") + 3 * CHILD_SEAT_CENTS), notes: POLICY.later.hourly });
+      assert.ok((await waText(q, "#q-wa")).includes("\nChild seats: 1\nInfant seats: 1\nBooster seats: 1\n"));
+      assert.deepEqual((await steppers(q)).map((x) => x[6]), ["true", "true", "true"], "a Business SUV with 2 adults and 3 children takes 3 child seats, so every More is off");
       assert.deepEqual([p.errors, q.errors], [[], []]);
       await p.close();
       await q.close();
@@ -9862,7 +9806,7 @@ for (const width of [1440, 390]) {
   {
     const ctx = await context(P, { viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
     const { REASONS: REASONS_COPY } = await api("_copy.mjs");
-    await check("B195 without javascript the booking form asks the child, infant and booster seat counts with the hint and a link to the price, more seats than passengers lands on the seat message, more seats than the Business SUV takes lands on its request block, and a booking with seats pays the seat line once with the total", async () => {
+    await check("B195 without javascript the booking form asks the child, infant and booster seat counts with the hint and a link to the price, more seats than passengers lands on the seat message, more seats than the Business SUV takes lands on its request block, 1 adult with 3 children on the one adult block, and a booking with seats, 2 adults and 3 children included, pays the seat line once with the total", async () => {
       const p = await open(ctx, P, "/book");
       const fill = async (pax, seats) => {
         await p.fill("#bk-from", "John F. Kennedy (JFK)");
@@ -9882,14 +9826,23 @@ for (const width of [1440, 390]) {
       await Promise.all([p.waitForURL(/\/book#q-adult$/), p.click("#bk-submit")]);
       assert.deepEqual([await p.isVisible("#q-adult"), (await p.textContent("#q-adult p")).trim()], [true, REASONS_COPY.adult.text], "a Business SUV with 3 children and no adult lands on its request block");
       await p.goto(`${P.base}/book`, { waitUntil: "load" });
-      await fill("5", { infant: "1", toddler: "1", booster: "1" });
+      await fill("6", { infant: "1" });
       await Promise.all([p.waitForURL(/\/book#q-child-seats$/), p.click("#bk-submit")]);
-      assert.deepEqual([await p.isVisible("#q-child-seats"), (await p.textContent("#q-child-seats p")).trim()], [true, REASONS_COPY["child-seats"].text], "a Business SUV with 5 passengers takes 1 child seat, so 3 land on its request block");
+      assert.deepEqual([await p.isVisible("#q-child-seats"), (await p.textContent("#q-child-seats p")).trim()], [true, REASONS_COPY["child-seats"].text], "a Business SUV with 6 passengers takes no child seat, so 1 lands on its request block");
+      await p.goto(`${P.base}/book`, { waitUntil: "load" });
+      await fill("4", { infant: "1", toddler: "1", booster: "1" });
+      await Promise.all([p.waitForURL(/\/book#q-one-adult$/), p.click("#bk-submit")]);
+      assert.deepEqual([await p.isVisible("#q-one-adult"), (await p.textContent("#q-one-adult p")).trim()], [true, REASONS_COPY["one-adult"].text], "a Business SUV with 1 adult and 3 children lands on the one adult block");
       await p.goto(`${P.base}/book`, { waitUntil: "load" });
       await fill("4", { infant: "1", booster: "1" });
       await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
       const session = await (await fetch(`${P.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
       assert.deepEqual([session.lines.map((l) => [l.label, l.cents]), session.total_cents], [[["Fare", FARE], [L_FEES, FEE], [L_TOLLS, TOLLS], [SEAT(2), 2 * CHILD_SEAT_CENTS]], TOTAL + 2 * CHILD_SEAT_CENTS], "without JavaScript the JFK pickup keeps the Curbside pickup it opens on");
+      await p.goto(`${P.base}/book`, { waitUntil: "load" });
+      await fill("5", { infant: "1", toddler: "1", booster: "1" });
+      await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-submit")]);
+      const three = await (await fetch(`${P.base}/api/book?session_id=${new URL(p.url()).searchParams.get("session_id")}`)).json();
+      assert.deepEqual([three.lines.map((l) => [l.label, l.cents]), three.total_cents], [[["Fare", FARE], [L_FEES, FEE], [L_TOLLS, TOLLS], [SEAT(3), 3 * CHILD_SEAT_CENTS]], TOTAL + 3 * CHILD_SEAT_CENTS], "2 adults and 3 children pay 3 child seats in a Business SUV without JavaScript");
       await p.close();
     });
     await ctx.close();
@@ -9908,7 +9861,7 @@ for (const width of [1440, 390]) {
       },
       "outside-us": async (p) => {
         await typed(p, "from", "806 6th Street, Secaucus, NJ");
-        await typed(p, "to", "Vancouver, BC V6B 1A1");
+        await typed(p, "to", "Mexico City, Mexico");
       },
     };
     for (const [what, pick] of [["an hourly booking typed outside New York City and not picked", "outside-hourly"], ["a trip outside the United States", "outside-us"]]) {
@@ -10192,7 +10145,7 @@ for (const width of [1440, 390]) {
     const ctx = await context(G, { viewport: { width, height } });
     await check(`B214 at ${width} a trip outside the United States that our dispatch team prices asks the dog counts on the Dogs row of step 1, after the child seats and above the cars, the request text and its notes, and both the WhatsApp and the email text list each chosen size, with CLS 0`, async () => {
       const p = await open(ctx, G, "/book");
-      for (const [end, text] of [["from", "806 6th Street, Secaucus, NJ"], ["to", "Vancouver, BC V6B 1A1"]]) {
+      for (const [end, text] of [["from", "806 6th Street, Secaucus, NJ"], ["to", "Mexico City, Mexico"]]) {
         await type(p, end, text);
         await p.waitForFunction((e) => document.querySelector(`#bk-${e}-list [data-kind="typed"]`), end);
         await p.keyboard.press("Escape");
@@ -10401,7 +10354,7 @@ for (const width of [1440, 390]) {
   const ownRow = (cls) => [cls, true, false, true, true];
   for (const [width, height] of [[320, 700], [390, 844], [1440, 900]]) {
     const ctx = await context(P, { viewport: { width, height } });
-    await check(`B225 at ${width} the child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, a Business SUV or Business Premium SUV needs an adult and takes up to 3, or 2 with only 1 adult, and fewer with 4 to 6 passengers, a card over its limit turns off with a short reason, the chosen one shows its request block with Email and WhatsApp and Show cars that fit, and the short limits are stated in the seats sheet, the full rules in the request block`, async () => {
+    await check(`B225 at ${width} the child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, a Business SUV or Business Premium SUV needs an adult and takes up to 3, or 2 with only 1 adult, 3 with 2 adults and 3 children and none with 6 passengers, a card over its limit turns off with a short reason, the chosen one shows its request block with Email and WhatsApp and Show cars that fit, and the short limits are stated in the seats sheet, the full rules in the request block`, async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
       await view(p);
@@ -10411,7 +10364,7 @@ for (const width of [1440, 390]) {
       await p.click('label[for="bk-c-sedan"]');
       await priced(p);
       await p.click("#bk-xr-kids-b");
-      assert.deepEqual([await p.isVisible("#bk-kids-l"), (await p.textContent("#bk-kids-l")).trim()], [true, "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, fewer with 4 or more passengers."]);
+      assert.deepEqual([await p.isVisible("#bk-kids-l"), (await p.textContent("#bk-kids-l")).trim()], [true, "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers."]);
       await p.click(more("infant"));
       await priced(p);
       assert.equal((await panel(p)).total, cash(START_OF("sedan", "jfk") + CHILD_SEAT_CENTS), "an Executive Sedan takes 1 child seat");
@@ -10420,7 +10373,7 @@ for (const width of [1440, 390]) {
       let s = await state(p);
       assert.deepEqual([s.blocks, s.shown, s.fix, s.bar, s.wide], [block("child-seats"), [false, true, true, false], "Show cars that fit", "Too many child seats for this car", 0]);
       assert.equal(await p.textContent("#bk-xr-kids-d .bk-xr__sum"), "Too many child seats for this car", "the open sheet says why the car is off");
-      assert.ok(REASONS["child-seats"].text.startsWith(CHILD_LIMITS.sedan.replace(/ car takes 1 child seat\.$/, " takes 1 child seat, an SUV up to 3, ")), "the request block states the limits");
+      assert.ok(REASONS["child-seats"].text.startsWith(CHILD_LIMITS.sedan.replace(/ car takes 1 child seat\.$/, " takes 1 child seat, an SUV up to 3, ")) && REASONS["child-seats"].text === `${(await p.textContent("#bk-kids-l")).trim()} Choose another car or send the trip.`, "the request block states the limits");
       await p.click("#bk-xr-kids-d .bk-xr__done");
       await settledCards(p);
       s = await state(p);
@@ -10457,7 +10410,7 @@ for (const width of [1440, 390]) {
       await pax(p, 5);
       await settledCards(p);
       s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2)], ["suv", fixBlock("child-seats"), [["suv", true, "Fits 1 child seat"], ["premium", true, "Fits 1 child seat"]]], "5 passengers take 1 child seat in an SUV");
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2), (await panel(p)).total, await p.isVisible("#bk-next")], ["suv", [], [at("suv", 3 * CHILD_SEAT_CENTS), at("premium", 3 * CHILD_SEAT_CENTS)], cash(START_OF("suv", "jfk") + 3 * CHILD_SEAT_CENTS), true], "2 adults and 3 children take 3 child seats in an SUV");
       await pax(p, 6);
       await settledCards(p);
       s = await state(p);
@@ -10502,45 +10455,43 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B261 at ${width} a Business SUV or Business Premium SUV takes at most SEATS_BY_PASSENGERS child seats for the passenger count: with 4 passengers More turns off at 2 seats and a press on it says how many the car takes, 5 passengers turn the card off with Fits 1 child seat and Show cars that fit, 6 passengers with no seat book the SUV, and the Sprinter takes the seats the SUV cannot`, async () => {
+    await check(`B261 at ${width} a Business SUV or Business Premium SUV takes at most SEATS_BY_PASSENGERS child seats for the passenger count: 2 adults and 3 children book 3 child seats at the car's total plus 3 seats, More turns off at 3 seats and a press on it says how many the car takes, 1 adult with the 3 children turns both SUVs off with Fits 2 with 1 adult, 6 passengers turn them off with No room for child seats and Show cars that fit, the Sprinter takes the seats the SUV cannot, and 6 passengers with no seat book the SUV`, async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
       await view(p);
       await priced(p);
       await plain(p);
-      await pax(p, 4);
-      await priced(p);
-      await p.click("#bk-xr-kids-b");
-      for (let i = 0; i < 2; i++) { await p.click(more("infant")); await priced(p); }
-      assert.deepEqual([await p.inputValue("#bk-k-infant"), (await panel(p)).total], ["2", cash(START_OF("suv", "jfk") + 2 * CHILD_SEAT_CENTS)]);
-      assert.deepEqual(await p.$$eval("#bk-kids .bk-stepper", (l) => l.map((x) => x.lastChild.getAttribute("aria-disabled"))), ["true", "true", "true"], "every More is off at the 2 seats a Business SUV takes with 4 passengers");
-      await p.click(more("booster"), { force: true });
-      await p.waitForSelector("#e-child_seats", { state: "visible" });
-      assert.deepEqual([await p.textContent("#e-child_seats"), await p.inputValue("#bk-k-booster"), await p.textContent("#bk-status")], ["A Business SUV with 4 passengers takes up to 2 child seats.", "0", "A Business SUV with 4 passengers takes up to 2 child seats."]);
-      await p.click(FEWER_SEATS("infant"));
-      await priced(p);
-      assert.equal(await p.isVisible("#e-child_seats"), false, "the next change clears the message");
-      await p.click("#bk-xr-kids-d .bk-xr__done");
-      await p.click('label[for="bk-c-premium"]');
-      await priced(p);
       await pax(p, 5);
       await priced(p);
       await p.click("#bk-xr-kids-b");
-      assert.deepEqual(await p.$$eval("#bk-kids .bk-stepper", (l) => l.map((x) => x.lastChild.getAttribute("aria-disabled"))), ["true", "true", "true"], "5 passengers take 1 child seat");
-      await p.click(more("toddler"), { force: true });
+      for (const type of ["infant", "toddler", "booster"]) { await p.click(more(type)); await priced(p); }
+      assert.deepEqual([await p.inputValue("#bk-k-infant"), await p.inputValue("#bk-k-toddler"), await p.inputValue("#bk-k-booster"), (await panel(p)).total], ["1", "1", "1", cash(START_OF("suv", "jfk") + 3 * CHILD_SEAT_CENTS)], "2 adults and 3 children book 3 child seats in a Business SUV");
+      assert.deepEqual(await p.$$eval("#bk-kids .bk-stepper", (l) => l.map((x) => x.lastChild.getAttribute("aria-disabled"))), ["true", "true", "true"], "every More is off at the 3 seats a Business SUV takes with 5 passengers");
+      await p.click(more("booster"), { force: true });
       await p.waitForSelector("#e-child_seats", { state: "visible" });
-      assert.equal(await p.textContent("#e-child_seats"), "A Business Premium SUV with 5 passengers takes up to 1 child seat.");
+      assert.deepEqual([await p.textContent("#e-child_seats"), await p.inputValue("#bk-k-booster"), await p.textContent("#bk-status")], ["A Business SUV with 5 passengers takes up to 3 child seats.", "1", "A Business SUV with 5 passengers takes up to 3 child seats."]);
+      await p.click(FEWER_SEATS("booster"));
+      await priced(p);
+      assert.equal(await p.isVisible("#e-child_seats"), false, "the next change clears the message");
+      await p.click(more("booster"));
+      await priced(p);
       await p.click("#bk-xr-kids-d .bk-xr__done");
-      await pax(p, 6);
+      await p.click('label[for="bk-c-premium"]');
+      await priced(p);
+      assert.deepEqual([(await panel(p)).total, await p.isVisible("#bk-next")], [cash(START_OF("premium", "jfk") + 3 * CHILD_SEAT_CENTS), true], "2 adults and 3 children book 3 child seats in a Business Premium SUV");
+      await pax(p, 4);
       await settledCards(p);
       let s = await state(p);
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2), s.bar], ["premium", fixBlock("one-adult"), [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"]], "Too many child seats for 1 adult"], "1 adult with 3 children");
+      await pax(p, 6);
+      await settledCards(p);
+      s = await state(p);
       assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 2), s.fix], ["premium", fixBlock("child-seats"), [["suv", true, "No room for child seats"], ["premium", true, "No room for child seats"]], "Show cars that fit"], "6 passengers leave no room for a child seat");
       await p.click("#q-fix");
       await priced(p);
-      assert.deepEqual([await p.evaluate(() => document.querySelector("[name=class]:checked").dataset.v), (await panel(p)).total], ["sprinter-executive", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)], "the Sprinter takes the child seat");
+      assert.deepEqual([await p.evaluate(() => document.querySelector("[name=class]:checked").dataset.v), (await panel(p)).total], ["sprinter-executive", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + 3 * CHILD_SEAT_CENTS)], "the Sprinter takes the child seats");
       await p.click("#bk-xr-kids-b");
-      await p.click(FEWER_SEATS("infant"));
-      await priced(p);
+      for (const type of ["infant", "toddler", "booster"]) { await p.click(FEWER_SEATS(type)); await priced(p); }
       await p.click("#bk-xr-kids-d .bk-xr__done");
       await p.click('label[for="bk-c-suv"]');
       await priced(p);

@@ -71,7 +71,7 @@ import {
   CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
 import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY, SPRINTER_NOTES } from "./_copy.mjs";
-import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants } from "./_places.mjs";
+import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceNamed, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants } from "./_places.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
 import { googleOn, placeDetails, computeRoute, geocodePlace, geocodeAddress, spot } from "./_google.mjs";
@@ -312,7 +312,6 @@ export function sprinterFrom(now) {
 const BUSY_HOURS = { first: FIRST_BUSY_HOURS };
 const busyFor = (cls, pickup, now) => has(BUSY_HOURS, cls) && Number.isFinite(pickup) && pickup < Number(now) + BUSY_HOURS[cls] * HOUR_MS;
 export const busyNote = (cls, pickup, now) => (busyFor(cls, pickup, now) ? BUSY_LINES[cls] : "");
-export const canadaNote = (trip, cls) => (CANADA_SWAP_CLASSES.includes(cls) && canadaTrip(trip) ? CANADA_SWAP : "");
 
 export function sessionBusy(session, cls, pickupAt) {
   const said = session.custom_text && session.custom_text.submit && session.custom_text.submit.message;
@@ -451,7 +450,7 @@ export async function resolveEnd(end, trip, context = {}) {
 
 export async function resolveTrip(trip, context = {}) {
   const resolved = await placeTrip(trip, context);
-  return resolved.busy ? resolved : driveTrip(resolved, trip.route, context);
+  return resolved.busy || (context.canada === false && canadaEnd(resolved)) ? resolved : driveTrip(resolved, trip.route, context);
 }
 
 export async function placeTrip(trip, context = {}) {
@@ -609,7 +608,8 @@ export function childReason(trip, cls) {
   return "";
 }
 
-const canadaTrip = (trip) => trip.trip_type === "one" && ENDS.some((name) => endsOf(trip)[name] && canadaRoad(endsOf(trip)[name].region));
+const inCanada = (end) => Boolean(end) && (canadaRoad(end.region) || (end.zone === "abroad" && (provinceNamed(end.text) || provinceMissing(end.text))));
+export const canadaEnd = (trip) => ENDS.find((name) => inCanada(endsOf(trip)[name])) || "";
 
 export function classReason(trip, cls) {
   if (!has(CLASSES, cls)) return "";

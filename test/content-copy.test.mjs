@@ -3,7 +3,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { CHECKOUT as CHECKOUT_COPY, ERRORS } from "../api/_copy.mjs";
+import { CHECKOUT as CHECKOUT_COPY, ERRORS, CANADA_OFF } from "../api/_copy.mjs";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 
@@ -99,8 +99,7 @@ const USED = {
 
 const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. Tolls are in the price on one-way trips. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. Tips are optional, and 100% goes to your chauffeur.";
 const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and gratuity you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
-const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
-const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
+const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
 const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $175 for Newark, tolls and fees included.";
@@ -303,24 +302,24 @@ check("faq.html: the tolls and gratuity answer is exact, visible and in json-ld,
   assert.equal(faqAnswer(p, question), FAQ_TOLLS);
 });
 
-check("faq.html: the outside New York City answer prices one-way trips when you book with no distance limit and online payment, each stop at the stop fee or more, and says Canada trips book online too, exact, visible and in json-ld, and the next answer says we drive to Toronto, Montreal and the rest of Ontario and Quebec, Electric Class takes trips under 400 miles, shows the price when you book and pays online, and the Executive Sedan, Business SUV and Business Premium SUV run 24/7 with a car within an hour for a last-minute call", () => {
+check("faq.html: the outside New York City answer prices one-way trips when you book with no distance limit and online payment and each stop at the stop fee or more, exact, visible and in json-ld, it closes its group of answers, and no question or answer, visible or in json-ld, offers a trip to Canada", () => {
   const p = pages.get("faq.html");
   const question = "Do you drive outside New York City?";
   assert.equal(visibleAnswer(p, question), FAQ_OUTSIDE);
   assert.equal(faqAnswer(p, question), FAQ_OUTSIDE);
   assert.doesNotMatch(FAQ_OUTSIDE, /\$/);
   assert.deepEqual([...p.document.querySelectorAll("#q-outside-city a")].map((a) => [a.getAttribute("href"), squash(a.textContent)]), [["/rates#distance", "priced when you book"]]);
-  assert.equal(visibleAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
-  assert.equal(faqAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
-  assert.equal(p.document.getElementById("q-outside-city").nextElementSibling.id, "q-canada");
-  assert.doesNotMatch(FAQ_CANADA + FAQ_OUTSIDE, /quote|every vehicle|Sprinter|WhatsApp|[\u2013\u2014;]/);
-  assert.deepEqual([...p.document.querySelectorAll("#q-canada a")].map((a) => a.getAttribute("href")), []);
+  assert.deepEqual([visibleAnswer(p, "Do you drive to Canada?"), faqAnswer(p, "Do you drive to Canada?"), p.document.getElementById("q-canada")], [undefined, undefined, null]);
+  assert.equal(p.document.getElementById("q-outside-city").nextElementSibling, null);
+  const node = p.graph.find((n) => [].concat(n["@type"]).includes("FAQPage"));
+  assert.deepEqual([...node.mainEntity.map((q) => `${q.name} ${q.acceptedAnswer.text}`), ...[...p.document.querySelectorAll("main details")].map((d) => d.textContent)].filter((t) => /canada|toronto|montreal|ontario|quebec/i.test(t)), []);
+  assert.doesNotMatch(FAQ_OUTSIDE, /quote|every vehicle|Sprinter|WhatsApp|[\u2013\u2014;]/);
 });
 
-check("faq.html: the pets answer is exact, visible and in json-ld, right after the family answer, says the dog is chosen under Pets, charged once even on a round trip at the price on the rates page, and that service animals ride free, links the pet page, with no price of its own on the page", () => {
+check("faq.html: the pets answer is exact, visible and in json-ld, right after the family answer, says the dog is chosen under Dogs, the row of the booking form, charged once even on a round trip at the price on the rates page, and that service animals ride free, links the pet page, with no price of its own on the page", () => {
   const p = pages.get("faq.html");
   const question = "Can I bring my dog?";
-  const want = "Yes. Choose a small or large dog under Pets when you book and tell us about your dog in the notes. Each dog is charged once, even on a round trip, at the price on our rates page. Our page on pet friendly car service covers airports and long trips with a dog. Service animals ride free.";
+  const want = "Yes. Choose a small or large dog under Dogs when you book and tell us about your dog in the notes. Each dog is charged once, even on a round trip, at the price on our rates page. Our page on pet friendly car service covers airports and long trips with a dog. Service animals ride free.";
   assert.equal(visibleAnswer(p, question), want);
   assert.equal(faqAnswer(p, question), want);
   const q = p.document.getElementById("q-pets");
@@ -386,7 +385,7 @@ const WESTCHESTER = [
   ["corporate-car-service-nyc.html", "Fixed airport prices", ["Fixed prices to JFK, LaGuardia, Newark and Teterboro", "Fixed prices to JFK, LaGuardia, Newark, Teterboro and Westchester"]],
   ["corporate-car-service-nyc.html", "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book.", ["A fixed total to or from JFK, LaGuardia, Newark and Teterboro, shown before you book.", "A fixed total to or from JFK, LaGuardia, Newark, Teterboro and Westchester, shown before you book."]],
   ["corporate-car-service-nyc.html", "A hotel concierge or front desk can send a guest by car to JFK, LaGuardia, Newark, Teterboro or Westchester Airport at a fixed price from the hotel door, or book a car by the hour for an evening out.", "send a guest to JFK, LaGuardia, Newark or Teterboro at a fixed price"],
-  ["chauffeur-service-nyc.html", "We also offer corporate accounts and fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices to JFK, LaGuardia, Newark and Teterboro."],
+  ["chauffeur-service-nyc.html", "We also offer fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices to JFK, LaGuardia, Newark and Teterboro."],
   ["wedding-car-service-nyc.html", "Guests flying in for the weekend can book their own ride from JFK, LaGuardia, Newark, Teterboro or Westchester at a fixed airport price.", "from JFK, LaGuardia, Newark or Teterboro at a fixed airport price."],
   ["car-service-with-car-seat-nyc.html", "A ride between New York City and any of these four airports has a fixed price for your class, shown before you book. Cars between New York City and Westchester Airport have a fixed price too.", "any of the four airports"],
   ["locations.html", "Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro, and for cars to Westchester Airport.", ["from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro.", "Newark Liberty, Teterboro and Westchester."]],
@@ -446,7 +445,7 @@ const WESTCHESTER_FIXED = {
   ],
   "blog/wedding-event-limo-nyc-march-27.html": ["Guests flying in the day before can use our fixed airport prices from JFK, LaGuardia, Newark, Teterboro and Westchester."],
   "car-service-with-car-seat-nyc.html": ["Cars between New York City and Westchester Airport have a fixed price too."],
-  "chauffeur-service-nyc.html": ["We also offer corporate accounts and fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester."],
+  "chauffeur-service-nyc.html": ["We also offer fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester."],
   "corporate-car-service-nyc.html": [
     "A car and chauffeur for your team in New York City, by the hour for meeting days or one way to JFK, LaGuardia, Newark, Teterboro and Westchester at a fixed price.",
     "A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book.",
@@ -665,12 +664,10 @@ const HOUR_ELSEWHERE = [
   "If you'll spend an hour or more at one address, keeping the car by the hour usually costs less than two one-way bookings.",
   "An hour in the park with the photographer, and the Sprinter comes back to the same gate at the end.",
 ];
-const CANADA_HOUR = ["For a last-minute call, a car can be with you within an hour.", "with a car within an hour for a last-minute call."];
-const CANADA_PAGES = ["faq.html", "long-distance-car-service.html", "rates.html"];
-const unCanada = (value) => CANADA_HOUR.reduce((rest, s) => rest.split(s).join(" "), String(value));
+const LAST_MINUTE = ["For a last-minute call, a car can be with you within an hour.", "with a car within an hour for a last-minute call."];
 const HOUR = /\b(an?|one|1)[ -]hours?\b(?!-)/gi;
 const hourHits = (value) => {
-  let rest = unCanada(value);
+  let rest = String(value);
   for (const s of HOUR_ELSEWHERE) rest = rest.split(s).join(" ");
   return [...rest.matchAll(HOUR)].map((m) => rest.slice(Math.max(0, m.index - 50), m.index + 40));
 };
@@ -690,8 +687,8 @@ check(`the online cutoff is MIN_NOTICE_MINUTES, ${MIN_NOTICE_MINUTES} minutes, w
 for (const [file, p] of pages) {
   check(`${file}: no "1 hour" or "within the next hour" notice wording in text, attributes or json-ld, and an hour appears only about extending an hourly booking, waiting at one address or a wedding photo stop`, () => {
     const all = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings];
-    assert.equal(all.some((v) => CANADA_HOUR.some((s) => String(v).includes(s))), CANADA_PAGES.includes(file), "the car within an hour for a last-minute call is said only about Canada");
-    assert.deepEqual(all.filter((v) => OLD_NOTICE.some((re) => re.test(unCanada(v)))).map((v) => v.slice(0, 160)), []);
+    assert.deepEqual(all.filter((v) => LAST_MINUTE.some((s) => String(v).includes(s))).map((v) => v.slice(0, 160)), [], "no page promises a car within an hour for a last-minute call");
+    assert.deepEqual(all.filter((v) => OLD_NOTICE.some((re) => re.test(v))).map((v) => v.slice(0, 160)), []);
     assert.deepEqual(all.flatMap(hourHits), []);
   });
   check(`${file}: every online notice sentence says ${MIN_NOTICE_MINUTES} minutes with ${NOTICE_MINUTES.first} for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter, or ${SPRINTER_NOTICE_HOURS} hours in the one Sprinter sentence, and is an approved form`, () => {
@@ -787,7 +784,7 @@ check("no page says Newark or Teterboro costs the same as JFK, since each airpor
 
 check("the Newark, Teterboro, Staten Island, Midtown, private jet, services, locations and Brooklyn pages give the car and SUV price rule in plain sentences, in the page and in json-ld", () => {
   const SAID = [
-    ["locations/newark-airport.html", "From Manhattan, yes, a little more in most cars and SUVs and in every Sprinter. LaGuardia costs less. Tolls, airport fees and the service fee are included. See all rates.", true],
+    ["locations/newark-airport.html", "It depends on the class you book. Each class has its own fixed price at Newark and at JFK, to or from any Manhattan address, with tolls, airport fees and the service fee included. See both airports side by side.", true],
     ["locations/teterboro-airport.html", "A trip between Teterboro and any address in the five boroughs shows its fixed total by class before you book, with tolls, airport fees and the service fee included. See all rates.", true],
     ["locations/staten-island.html", "Yes, from almost the whole island. Newark Liberty is over the Goethals Bridge and down the Turnpike. JFK means crossing the Verrazzano-Narrows Bridge and most of Brooklyn. Each airport shows its fixed total before you book. Choose the airport that suits your flight. LaGuardia uses the same Verrazzano crossing as JFK.", true],
     ["locations/midtown-manhattan.html", "Each class shows its fixed total for Teterboro before you book. It is about 12 miles away through the Lincoln Tunnel.", true],
@@ -853,6 +850,75 @@ check("the owner's seat names: no page, meta, json-ld or site copy offers a todd
   assert.deepEqual(order, []);
   const seatPage = pages.get("car-service-with-car-seat-nyc.html").blocks;
   assert.ok(seatPage.includes("When you book, choose an infant seat for a baby, a child seat for a young child or a booster seat for an older child. The infant seat faces the rear and the child seat faces forward or rear. Both are the Nuna RAVA or the Safety 1st Grow and Go. The booster seat is the backless booster. Tell us which seat you'd like. We check it suits each child's age, weight and height."));
+});
+
+check("the SUV child seat rule is CHILD_LIMITS.suv word for word: the FAQ answer, its json-ld and llms.txt end with CHILD_LIMITS.sedan then CHILD_LIMITS.suv, the booking forms say only the REASONS lines, and no page, meta, json-ld or llms.txt line gives a Business SUV or Business Premium SUV another child seat count, says it takes only 2 or keeps the old passenger table", () => {
+  const { CHILD_LIMITS, REASONS } = COPY;
+  assert.equal(CHILD_LIMITS.suv, "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.");
+  const rule = `${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`;
+  const llms = readFileSync(join(ROOT, "llms.txt"), "utf8");
+  const faq = pages.get("faq.html");
+  const answer = faq.graph.filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).find((q) => q.name === "Do children count as passengers?").acceptedAnswer.text;
+  assert.ok(squash(faq.document.getElementById("q-children-passengers").querySelector(".acc__body").textContent).endsWith(rule) && answer.endsWith(rule), "the FAQ answer and its json-ld");
+  assert.equal(llms.split("\n").filter((l) => l.startsWith("- Child seats: ") && l.endsWith(rule)).length, 1, "llms.txt");
+  const allowed = [rule, CHILD_LIMITS.suv, REASONS["child-seats"].text, REASONS["child-seats"].text.replace(/ Choose another car or send the trip\.$/, ""), REASONS["one-adult"].text, "A family of 6 fits a Business SUV, or a Sprinter when a child needs a car seat."];
+  const SUV = /\b(SUVs?|Suburban|Escalade|Navigator|Denali)\b/;
+  const SEAT = /\b(child|car|infant|booster|toddler) seats?\b/i;
+  const COUNT = /\b(\d+|one|two|three|four|five|six|both|none|no)\s+(more\s+)?(child|car|infant|booster|toddler)\s+seats?\b|\b(\d+|one|two|three|both)\s+fits?\b/i;
+  const UP_TO = /\bup to (\d+|two|three)\b(?!\s+passengers)/i;
+  const OLD = /fewer with \d+ or more passengers|\b\d+ with \d+ passengers, \d+ with \d+|\b(\d+|two|three) (child |car )?seats fit\b|\b(takes?|fits?|holds?) (only|at most) (\d+|two)\b|\bSUVs?\b[^.?!]*\bup to 4 passengers\b/i;
+  const found = [];
+  const scan = (where, text) => {
+    const rest = allowed.reduce((t, s) => t.split(s).join(" "), squash(text));
+    if (!SEAT.test(rest) && !OLD.test(rest)) return;
+    for (const s of sentencesOf(rest)) if ((SUV.test(s) && (COUNT.test(s) || (SEAT.test(s) && UP_TO.test(s)))) || OLD.test(s)) found.push(`${where}: ${s}`);
+  };
+  for (const [file, p] of pages) for (const v of [...p.blocks, ...p.copy.map(([, v]) => v), ...p.strings]) scan(file, v);
+  for (const l of llms.split("\n")) scan("llms.txt", l);
+  assert.deepEqual([...new Set(found)], []);
+});
+
+const SEAT_RULE_PAGES = {
+  "car-service-with-car-seat-nyc.html": "Can I book a car with two car seats?",
+  "family-airport-transportation-nyc.html": "Which car fits a family of five?",
+  "holiday-car-service-nyc.html": null,
+  "locations/jfk-airport.html": "Can we get two car seats for a JFK pickup?",
+  "locations/newark-airport.html": "Can we get two car seats for a Newark pickup?",
+  "locations/laguardia-airport.html": "Can we get two car seats for a LaGuardia pickup?",
+};
+check("the pages that state the SUV child seat rule say CHILD_LIMITS.sedan then CHILD_LIMITS.suv in one paragraph of their copy, their seat question answers with CHILD_LIMITS.suv in the page and in its json-ld, their main text says CHILD_LIMITS.suv twice with a seat question and once without, the FAQ once, and only these pages and the FAQ state it", () => {
+  const { CHILD_LIMITS } = COPY;
+  const rule = `${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`;
+  const said = (p) => { const main = p.document.querySelector("main").cloneNode(true); for (const n of main.querySelectorAll("#book-form, script")) n.remove(); return squash(main.textContent).split(CHILD_LIMITS.suv).length - 1; };
+  assert.equal(said(pages.get("faq.html")), 1, "faq.html");
+  for (const [file, q] of Object.entries(SEAT_RULE_PAGES)) {
+    const p = pages.get(file);
+    assert.equal(said(p), q ? 2 : 1, `${file}: CHILD_LIMITS.suv in the main text`);
+    assert.equal([...p.document.querySelectorAll("main p")].filter((n) => !n.closest("details, #book-form") && squash(n.textContent).includes(rule)).length, 1, file);
+    if (!q) continue;
+    const shown = [...p.document.querySelectorAll("main details")].find((d) => squash(d.querySelector("summary").textContent) === q);
+    assert.ok(shown && squash(shown.querySelector(".acc__body").textContent).includes(CHILD_LIMITS.suv), `${file}: ${q}`);
+    const ld = p.graph.filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).find((x) => x.name === q);
+    assert.ok(ld && ld.acceptedAnswer.text.includes(CHILD_LIMITS.suv), `${file} json-ld: ${q}`);
+  }
+  const stating = [...pages].filter(([, p]) => squash(p.document.body.textContent).includes(CHILD_LIMITS.suv)).map(([file]) => file);
+  assert.deepEqual(stating, [...Object.keys(SEAT_RULE_PAGES), "faq.html"].sort());
+});
+
+check("the pages name the booking form's dog row as the form names it, Dogs, in their text and json-ld, and never Pets", () => {
+  const row = squash(pages.get("book.html").document.getElementById("bk-xr-pets-h").textContent);
+  assert.equal(row, "Dogs");
+  const ROW = /\b(?:under|Under|open|Leave) (Pets|Dogs)\b/g;
+  const named = [...pages].flatMap(([file, p]) => [p.text, ...p.strings].flatMap((t) => [...t.matchAll(ROW)].map((m) => [file, m[1]])));
+  assert.ok(new Set(named.map(([file]) => file)).size >= 22, "the scan finds the pages that name the row");
+  assert.deepEqual([...new Set(named.filter(([, name]) => name !== row).map(([file, name]) => `${file}: ${name}`))], []);
+});
+
+check("no page says guided, narrated, fully insured or DOT registered, in its text, copy attributes, metas or json-ld", () => {
+  const WORDS = [/\bguided\b/i, /\bnarrated\b/i, /\bfully insured\b/i, /\bDOT registered\b/i];
+  const hits = [...pages].flatMap(([file, p]) => [p.title, squash(p.document.body.textContent), ...p.copy.map(([, v]) => v), ...p.strings].flatMap((t) => WORDS.filter((re) => re.test(t)).map((re) => `${file}: ${re.source}`)));
+  assert.deepEqual([...new Set(hits)], []);
+  assert.ok(WORDS.every((re) => re.test(re.source.replace(/\\b/g, ""))), "the words match themselves");
 });
 
 check("the owner's bag sizes: the booking forms ask Large suitcase, Medium suitcase and Small suitcase or hand carry in that order, and the bags error and the privacy policy name the medium size", () => {
@@ -1011,6 +1077,43 @@ check("privacy-policy.html: section 3 ends with one sentence that names Vercel, 
   const text = pages.get("privacy-policy.html").text;
   assert.equal(text.split("Supabase").length, 2);
   assert.equal(text.split("Vercel").length, 2);
+});
+
+const CANADA_PLACE = /\b(?:canada|ontario|qu[eé]bec|toronto|montr[eé]al|ottawa|cn tower|london,? (?:on|ontario)\b)|\bniagara falls,? (?:on|ontario|canada)\b/i;
+const NOT_PLACES = [/\bAir Canada\b/g];
+const BILLING = /billed monthly|monthly billing|monthly invoice|invoice (?:a|each) month|bill (?:us|you|them) monthly|(?:on )?one invoice|corporate accounts?\b|account holders?|priority scheduling|(?:enters?|entering) a card (?:each time|for each ride)|no payment per ride|open an account|on the account\b|accounts? (?:are |is )?billed/i;
+const CANADA_LINES = ["from", "stop1", "stop2", "to"].map((end) => `e-canada-${end}`);
+const llmsText = readFileSync(join(ROOT, "llms.txt"), "utf8");
+
+check("the place and billing bans catch what they should: Canada places, Niagara Falls on the Canadian side and every monthly billing or account promise, while Air Canada, Niagara Falls, New York and the receipt or invoice lines of the corporate checklist pass", () => {
+  for (const t of ["We drive to Toronto.", "Montréal", "Quebec City", "Ottawa, ON", "the CN Tower", "London, Ontario", "London, ON", "Niagara Falls, Ontario", "Niagara Falls, ON", "Niagara Falls, Canada", "Ontario or Quebec", "Canada trips book online too."]) assert.match(t, CANADA_PLACE, t);
+  for (const t of ["Niagara Falls, New York", "Niagara Falls, NY 14303", "a trip to Niagara Falls", "London, KY", "Mexico City"]) assert.doesNotMatch(t, CANADA_PLACE, t);
+  assert.doesNotMatch(NOT_PLACES.reduce((rest, re) => rest.replace(re, " "), "Terminal B serves American, Air Canada and United."), CANADA_PLACE);
+  for (const t of ["corporate accounts billed monthly", "Monthly billing for companies", "One monthly invoice, no payment per ride", "Can you bill us monthly?", "a month of rides on one invoice", "Corporate accounts get priority scheduling.", "Your team books without entering a card each time.", "nobody enters a card for each ride", "Can my company open an account?", "Can my whole team book rides on the account?", "Account holders get priority scheduling", "what each fare includes and how accounts are billed", "Your account is billed"]) assert.match(t, BILLING, t);
+  for (const t of ["the receipt goes to your email", "A New York black car invoice includes public charges", "Check every invoice line against its confirmation.", "A 2-hour dinner trip is billed as 3.", "Corporate travel"]) assert.doesNotMatch(t, BILLING, t);
+});
+
+for (const [file, p] of pages) {
+  check(`${file}: no place in Canada in text, copy attributes, metas or json-ld, apart from the airline Air Canada and the one line CANADA_OFF under each place field of a booking form`, () => {
+    const body = p.document.body.cloneNode(true);
+    const lines = CANADA_LINES.map((id) => body.querySelector(`#${id}`)).filter(Boolean);
+    assert.deepEqual(lines.map((el) => [el.matches("p.bk-e.field__hint"), squash(el.textContent)]), lines.map(() => [true, CANADA_OFF]));
+    assert.ok([0, 4].includes(lines.length), `${lines.length} Canada lines`);
+    for (const el of [...lines, ...body.querySelectorAll("script, style, template")]) el.remove();
+    const clean = (v) => NOT_PLACES.reduce((rest, re) => rest.replace(re, " "), String(v));
+    const hits = [p.title, squash(body.textContent), ...p.copy.map(([, v]) => v), ...p.strings].map(clean).filter((v) => CANADA_PLACE.test(v)).map((v) => v.slice(Math.max(0, v.search(CANADA_PLACE) - 60), v.search(CANADA_PLACE) + 60));
+    assert.deepEqual(hits, []);
+  });
+  check(`${file}: no monthly billing, invoice or corporate account promise in text, attributes or json-ld`, () => {
+    const hits = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings].filter((v) => BILLING.test(v)).map((v) => v.slice(Math.max(0, v.search(BILLING) - 60), v.search(BILLING) + 60));
+    assert.deepEqual(hits, []);
+  });
+}
+
+check("llms.txt names no place in Canada and makes no monthly billing or corporate account promise, and its long distance and corporate lines are exact", () => {
+  assert.deepEqual(llmsText.split("\n").filter((l) => CANADA_PLACE.test(l) || BILLING.test(l)), []);
+  assert.equal(llmsText.split("\n").filter((l) => l === "- Long distance: one-way trips anywhere in the US, priced when you book and paid online.").length, 1);
+  assert.equal(llmsText.split("\n").filter((l) => l === "- Corporate travel, roadshows, weddings, proms and events, cruise terminals and private jet FBOs.").length, 1);
 });
 
 if (failures) {

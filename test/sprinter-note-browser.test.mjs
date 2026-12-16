@@ -7,7 +7,7 @@ import { chromium, webkit } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const { VEHICLES, CLASSES } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
-const { SPRINTER_NOTES, CANADA_SWAP } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
+const { SPRINTER_NOTES, CANADA_SWAP, CANADA_OFF } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const NOTE = (v) => SPRINTER_NOTES[VEHICLES[v].seats <= 10 ? 2 : 3];
 const SUVS = /If a Sprinter is not available/;
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "SMTP_USER", "SMTP_PASS"];
@@ -204,28 +204,15 @@ for (const [engine, browser] of ENGINES) {
       await q.context().close();
     });
 
-    await check(`N6 ${engine} ${width}: on a Canada trip a Sprinter shows only the Canada line, in the price box with no swap note beside it and on the confirmation with no swap note in the trip card, also in a new tab, while its card keeps the size note`, async () => {
+    await check(`N6 ${engine} ${width}: a trip to Canada in a Sprinter, opened from a search link, comes back to the trip step with the Canada line under the drop-off, no price box, no Canada swap line and no swap note, while its card keeps the size note`, async () => {
       const p = await open(browser, CANADA_URL, viewport);
-      await view(p);
-      for (const v of ["sprinter-executive", "sprinter-white-limo"]) {
-        await pick(p, v);
-        await p.waitForFunction(() => !document.getElementById("price-busy").hidden);
-        assert.deepEqual([await p.textContent("#price-busy"), (await priceNote(p)).slice(0, 2)], [CANADA_SWAP, [false, ""]], v);
-        assert.equal(await p.evaluate(() => [...document.querySelectorAll("#price p")].filter((e) => e.checkVisibility() && /SUVs|similar vehicle/.test(e.innerText)).length), 1, v);
-      }
+      await p.click("#bk-view");
+      await p.waitForFunction(() => document.getElementById("e-canada-to").getClientRects().length > 0 && document.getElementById("book-form").dataset.step === "search");
+      assert.deepEqual(await p.evaluate(() => [document.getElementById("e-canada-to").textContent, !document.getElementById("price").getClientRects().length && !/\d/.test(document.getElementById("price-total").textContent), document.getElementById("price-busy").textContent]), [CANADA_OFF, true, ""]);
+      assert.deepEqual(await p.evaluate((t) => [document.body.innerText.includes(t), [...document.querySelectorAll("#price p")].filter((e) => e.checkVisibility() && /SUVs|similar vehicle/.test(e.innerText)).length], CANADA_SWAP), [false, 0]);
       assert.equal((await cardNotes(p)).find((n) => n.v === "sprinter-white-limo").note, NOTE("sprinter-white-limo"));
-      await payAndConfirm(p);
-      await p.waitForFunction(() => document.querySelectorAll("#cf-notes li").length > 0);
-      const seen = () => p.evaluate(() => ({ spn: document.getElementById("cf-spn").checkVisibility(), notes: [...document.querySelectorAll("#cf-notes li")].map((l) => l.textContent), suvs: /SUVs/.test(document.body.innerText) }));
-      assert.deepEqual(await seen(), { spn: false, notes: [CANADA_SWAP, ...(await seen()).notes.slice(1)], suvs: false });
-      const id = await p.evaluate(() => JSON.parse(sessionStorage.getItem("nlr-cf")).id);
       assert.deepEqual(p.errors, []);
       await p.context().close();
-      const fresh = await open(browser, `/booking-confirmed?session_id=${id}`, viewport);
-      await fresh.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length > 0, null, { timeout: 15000 });
-      assert.deepEqual(await fresh.evaluate(() => [document.getElementById("cf-spn").checkVisibility(), document.querySelector("#cf-notes li").textContent, /SUVs/.test(document.body.innerText)]), [false, CANADA_SWAP, false]);
-      assert.deepEqual(fresh.errors, []);
-      await fresh.context().close();
     });
 
     await check(`N5 ${engine} ${width}: without JavaScript the six Sprinter cards show, each with the swap note of its size in its own row inside the card, and no other car or coach has one`, async () => {

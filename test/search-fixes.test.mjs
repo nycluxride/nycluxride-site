@@ -29,7 +29,7 @@ function check(name, fn) {
 
 const PAGES = {
   "limousine-service-nyc.html": ["Luxury Limo Service NYC for Prom and Groups | NYC LUX RIDE", "Luxury limo service in New York City for prom and group nights. Luxury Sprinters seat up to 14 and book by the hour, with a 4-hour minimum."],
-  "chauffeur-service-nyc.html": ["Hourly Luxury Chauffeur Service NYC | NYC LUX RIDE", "Luxury chauffeur service in New York City by the hour, from 3 hours, with one car and chauffeur for every stop. Corporate accounts on monthly billing."],
+  "chauffeur-service-nyc.html": ["Hourly Luxury Chauffeur Service NYC | NYC LUX RIDE", "Luxury chauffeur service in New York City by the hour, from 3 hours, with one car and chauffeur for every stop. Book and pay online."],
   "rates.html": ["Car Service Rates and Airport Cost from $143 | NYC LUX RIDE", "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $175 for Newark, tolls and fees included."],
   "locations/soho.html": ["SoHo Car Service with a Chauffeur | NYC LUX RIDE", "SoHo car service from a corner on West Broadway, Sixth Avenue, Lafayette or Houston Street. A fixed total to JFK, LaGuardia, Newark and Teterboro."],
   "car-service-with-car-seat-nyc.html": ["Car Service with Car Seats NYC, $20 per seat | NYC LUX RIDE", null],
@@ -158,15 +158,12 @@ check("rates.html: the two cost questions in searchers' words come first and fou
 });
 
 const COUNTIES = ["atlantic", "bergen", "burlington", "camden", "cape-may", "cumberland", "essex", "gloucester", "hudson", "hunterdon", "mercer", "middlesex", "monmouth", "morris", "ocean", "passaic", "salem", "somerset", "sussex", "union", "warren"];
-check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-04 when their tip copy changed, the rates and limousine pages carry 2026-12-07 since they link the Sprinters and coach buses page, and the car seat page carries 2026-12-07 since it gained the owner's answers that day, until each page but the rates page moved to 2026-12-09 when its trail gained Home", () => {
+check("sitemap.xml: the 21 New Jersey county pages, live since 2026-11-25, and the pages whose copy changed then carry 2026-12-01 once their booking box, share image or route links changed on that day, while the rates page and the car seat post went from 2026-11-25 to 2026-12-04 when their tip copy changed, the rates and limousine pages carry 2026-12-07 since they link the Sprinters and coach buses page, and the car seat page carries 2026-12-07 since it gained the owner's answers that day, until each page but the rates page moved to 2026-12-09 when its trail gained Home, and every one of them moved to 2026-12-16 when its footer changed", () => {
   const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
   const mods = Object.fromEntries([...xml.matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
   const want = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "car-service-with-car-seat-nyc", "rates", "chauffeur-service-nyc", "limousine-service-nyc", "locations/soho", "blog/car-seats-nyc-car-service-parents-november-19"];
-  const december = [...COUNTIES.map((c) => `locations/${c}-county-nj`), "chauffeur-service-nyc", "locations/soho"];
-  const linked = ["rates", "limousine-service-nyc"];
-  const answered = ["car-service-with-car-seat-nyc"];
-  const trailed = want.filter((p) => p !== "rates");
-  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== (trailed.includes(p) ? "2026-12-09" : [...linked, ...answered].includes(p) ? "2026-12-07" : december.includes(p) ? "2026-12-01" : "2026-12-04")), [], "the pages whose booking box, share image or links changed on December 1 carry that date, or 2026-12-09 once their trail changed");
+  assert.equal(want.length, 27);
+  assert.deepEqual(want.filter((p) => mods[`${ORIGIN}/${p}`] !== "2026-12-16"), [], "each of these pages carries 2026-12-16, when its footer changed");
   assert.equal(Object.keys(mods).filter((u) => /-county-nj$/.test(u)).length, 21);
 });
 

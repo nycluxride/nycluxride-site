@@ -17,11 +17,11 @@ const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
 const seatCount = (n) => `${n} child seat${n === 1 ? "" : "s"}`;
 const SMALL_CARS = `${CLASSES.sedan.name}, ${CLASSES.electric.name} or ${CLASSES.first.name}`;
-const FEWER = Object.entries(SUV_SEATS.byPassengers).filter(([, n]) => n < SUV_SEATS.seats);
-const FEWER_TEXT = FEWER.map(([p, n], i) => `${n || "none"} with ${p}${i ? "" : " passengers"}`);
+const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join(""));
+const FEWER = list(Object.entries(SUV_SEATS.byPassengers).filter(([, n]) => n < SUV_SEATS.seats).map(([p, n], i) => `${n || "none"} with ${p}${i ? "" : " passengers"}`));
 export const CHILD_LIMITS = {
   sedan: `An ${SMALL_CARS} car takes ${seatCount(SEDAN_SEATS.seats)}.`,
-  suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER_TEXT.slice(0, -1).join(", ")} and ${FEWER_TEXT.at(-1)}. Every car needs at least ${SUV_SEATS.adults} adult.`,
+  suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER}. Every car needs at least ${SUV_SEATS.adults} adult.`,
 };
 
 export const TIP_SHARE = { field: "100% goes to your chauffeur", paid: "100% of any tip goes to your chauffeur", short: "100% to your chauffeur" };
@@ -55,7 +55,7 @@ export const REASONS = {
   seats: { group: "phone", text: "This car doesn't seat that many people. Choose a larger car, or send us the trip for a price." },
   "too-many-bags": { group: "bags", text: "Choose a bigger car to see its price and book online." },
   "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },
-  "child-seats": { group: "phone", text: `An ${SMALL_CARS} takes ${seatCount(SEDAN_SEATS.seats)}, an SUV up to ${SUV_SEATS.seats}, fewer with ${FEWER[0][0]} or more passengers. Choose another car or send the trip.` },
+  "child-seats": { group: "phone", text: `An ${SMALL_CARS} takes ${seatCount(SEDAN_SEATS.seats)}, an SUV up to ${SUV_SEATS.seats}, ${FEWER}. Choose another car or send the trip.` },
   adult: { group: "phone", text: `Every car needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Add an adult, or send us the trip.` },
   "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, a ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
   "sprinter-notice": { group: "sprinter", text: `We need ${SPRINTER_NOTICE_HOURS} hours to arrange a Sprinter. Choose a later pickup or another car, or send us the trip.` },
@@ -67,11 +67,16 @@ export const REASONS = {
 };
 export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link.", busy: "Prices are busy right now. Try again in a minute.", options: "Prices didn't load. Try again, or send us the trip." };
 export const SPRINTER_HOURS_TEXT = "A Sprinter is booked for {hours} hours or more.";
+export const CANADA_OFF = "Trips to and from Canada are not available right now.";
 export const ERRORS = {
   form: { field: "form", text: "We couldn't read that request. Email the trip to info@nycluxride.com or send it on WhatsApp." },
   trip_type: { field: "trip_type", text: "Choose One way or By the hour." },
   from: { field: "from_text", text: "Add the pickup address, airport or hotel." },
   to: { field: "to_text", text: "Add the drop-off address, airport or hotel." },
+  "canada-from": { field: "from_text", text: CANADA_OFF },
+  "canada-stop1": { field: "stop1_text", text: CANADA_OFF },
+  "canada-stop2": { field: "stop2_text", text: CANADA_OFF },
+  "canada-to": { field: "to_text", text: CANADA_OFF },
   date: { field: "date", text: "Add a date." },
   "date-past": { field: "date", text: "Choose a date and time in the future." },
   "return-date": { field: "return_date", text: "Choose a return date and time after the pickup." },
@@ -211,7 +216,6 @@ export const LABELS = {
   returnFlat: "{class}, {miles} miles and {time}, return at the flat airport rate",
   outFlat: "{class}, {transfers} airport transfers, return {miles} miles and {time}",
   airportZip: "Airport ZIP code",
-  province: "Province needed",
 };
 export const CHECKOUT = {
   terms: "I agree to the [terms of service](https://www.nycluxride.com/terms-of-service#payments) and the [cancellation, no-show and waiting terms](https://www.nycluxride.com/rates#policies). I allow charges to this card after the ride for extra waiting, stops added during the ride, parking and any tolls not in the price.",
