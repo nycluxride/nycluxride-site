@@ -135,19 +135,20 @@ check("car-service-with-car-seat-nyc.html: Car seats in taxis and car services f
   assert.deepEqual(ld.map(([q]) => q), visible.map(([, q]) => q));
 });
 
-check("blog/car-seats-nyc-car-service-parents-november-19.html: Car seats and New York law is the second body section, in both In this guide lists, and dateModified is 2026-12-04, when its tip sentence changed, in the post, blog.html and the date line", () => {
+check("blog/car-seats-nyc-car-service-parents-november-19.html: Car seats and New York law is the second body section, in both In this guide lists, and dateModified is 2026-12-16, when its JFK Terminals 5 and 7 sentence left, in the post, blog.html and the date line", () => {
   const doc = load("blog/car-seats-nyc-car-service-parents-november-19.html");
   const heads = [...doc.querySelectorAll("main .prose > h2[id]")].map((h) => h.id);
   assert.equal(heads[1], "car-seats-and-new-york-law");
   assert.equal(norm(doc.getElementById("car-seats-and-new-york-law").textContent), "Car seats and New York law");
   assert.equal(doc.querySelectorAll('nav.toc-post a[href="#car-seats-and-new-york-law"]').length, 2);
-  assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").dateModified, "2026-12-04T12:00:00.000Z");
+  assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").dateModified, "2026-12-16T12:00:00.000Z");
+  assert.ok(norm(doc.querySelector("main>article>section.band .rail>p:not(.lede)").textContent).startsWith("November 19, 2026, updated December 16, 2026, "));
   assert.equal(graph(doc).find((n) => n["@type"] === "BlogPosting").description, content(doc, 'meta[name="description"]'));
   const nodes = [];
   const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { nodes.push(v); Object.values(v).forEach(walk); } };
   walk(graph(load("blog.html")));
   const listed = nodes.find((x) => x.url === `${ORIGIN}/blog/car-seats-nyc-car-service-parents-november-19` && x.dateModified);
-  assert.deepEqual([listed?.dateModified, listed?.description], ["2026-12-04T12:00:00.000Z", content(doc, 'meta[name="description"]')]);
+  assert.deepEqual([listed?.dateModified, listed?.description], ["2026-12-16T12:00:00.000Z", content(doc, 'meta[name="description"]')]);
 });
 
 const RATES_FAQ_ORDER = ["How much does a car service to the airport cost?", "How much is a car from Manhattan to JFK?", "How much is a car to LaGuardia?", "How much is a car service by the hour in NYC?", "What is the shortest hourly booking?", "When is my fare confirmed?"];

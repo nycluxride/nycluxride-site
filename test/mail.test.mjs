@@ -862,19 +862,21 @@ await test("table cells wrap a long email address or name so the owner email fit
   }
 });
 
-await test("a trip to JFK Terminal 5 with a return pickup there: the pickup wording, the return wording for someone else with the Terminals 5 and 7 note, and a return flight is tracked with its free waiting on the return pickup", async () => {
+await test("a trip to JFK Terminal 5 with a return pickup there: the pickup wording, the return wording for someone else with the curb sentence of every JFK terminal and no Howard Beach note, and a return flight is tracked with its free waiting on the return pickup", async () => {
   setEnv();
   const [customer] = bookingLetters(paid(TERMINAL), SETTINGS);
   assert.ok(customer.text.includes("\nTrip: Round trip\n"));
   assert.ok(customer.text.includes("\nReturn flight: B6 1234\n"));
-  assert.deepEqual(sectionOf(customer.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.terminalsOther} ${MAIL.day.bagsOther} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
+  assert.deepEqual(sectionOf(customer.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.curbOther} ${MAIL.day.bagsOther} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
   const [mine] = bookingLetters(paid(TERMINAL, { metadata: { rider: "me", passenger_name: "", passenger_phone: "" } }), SETTINGS);
-  assert.deepEqual(sectionOf(mine.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.day.terminals} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
+  assert.deepEqual(sectionOf(mine.text, MAIL.where.heading), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
   const [unflown] = bookingLetters(paid(TERMINAL, { metadata: { rider: "me", passenger_name: "", passenger_phone: "", return_flight: "" } }), SETTINGS);
-  assert.deepEqual(sectionOf(unflown.text, MAIL.where.heading).slice(0, 2), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.day.terminals} ${MAIL.day.bags}`], "no return flight, no tracking line");
+  assert.deepEqual(sectionOf(unflown.text, MAIL.where.heading).slice(0, 2), [`Ride out: ${MAIL.day.pickup}`, `Return ride: ${MAIL.where.curb} ${MAIL.day.bags}`], "no return flight, no tracking line");
   const [pickup] = bookingLetters(paid(ROUND, { metadata: { meet: "0", meet_cents: "0", sign_name: "", rider: "me", from_place: "jfk-t5", from_text: "John F. Kennedy (JFK), Terminal 5" } }), SETTINGS);
-  assert.deepEqual(sectionOf(pickup.text, MAIL.where.heading), [`Ride out: ${MAIL.day.terminals} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`, `Return ride: ${fill(MAIL.where.returnAddress, { place: MANHATTAN })}`]);
-  assert.ok(!pickup.text.includes(MAIL.where.curb) && !customer.text.includes(MAIL.where.curbOther), "the Terminals 5 and 7 lot stands in for the curb sentence");
+  assert.deepEqual(sectionOf(pickup.text, MAIL.where.heading), [`Ride out: ${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`, `Return ride: ${fill(MAIL.where.returnAddress, { place: MANHATTAN })}`]);
+  const [four] = bookingLetters(paid(ROUND, { metadata: { meet: "0", meet_cents: "0", sign_name: "", rider: "me" } }), SETTINGS);
+  assert.deepEqual(sectionOf(pickup.text, MAIL.where.heading), sectionOf(four.text, MAIL.where.heading), "Terminal 5 reads like Terminal 4");
+  for (const letter of [customer, mine, unflown, pickup]) assert.doesNotMatch(`${letter.text} ${letter.html}`, /Howard Beach|AirTrain|Terminals 5 and 7/);
 });
 
 await test("a trip with two stops: Stop 1 and Stop 2 in order between the pickup and the drop-off, in the text and the HTML of both emails, with every price line and the airport pickup wording", async () => {
@@ -1076,7 +1078,9 @@ await test("the booking email of a round trip with a return before 5 AM says the
 await test("the email wording is the confirmation page's wording, word for word, from one source", () => {
   const page = new JSDOM(readFileSync(join(ROOT, "booking-confirmed.html"), "utf8")).window.document;
   const day = page.getElementById("cf-day").dataset;
-  assert.deepEqual([MAIL.day.pickup, MAIL.day.meet, MAIL.day.bags, MAIL.day.bagsOther, MAIL.day.back, MAIL.day.backOther, MAIL.day.long, MAIL.day.terminals], [day.p, day.m, day.b1, day.b2, day.r1, day.r2, day.x, day.t]);
+  assert.deepEqual([MAIL.day.pickup, MAIL.day.meet, MAIL.day.bags, MAIL.day.bagsOther, MAIL.day.back, MAIL.day.backOther, MAIL.day.long], [day.p, day.m, day.b1, day.b2, day.r1, day.r2, day.x]);
+  assert.deepEqual(Object.keys(day).sort(), ["b1", "b2", "m", "p", "r1", "r2", "x"], "the page carries no Terminals 5 and 7 line");
+  assert.deepEqual(["terminals", "terminalsOther", "farCar", "farCarOther"].filter((k) => k in MAIL.day || k in MAIL.where), []);
   const next = [...page.querySelectorAll("#cf-next > li")].map((li) => [li.querySelector("b").textContent, li.querySelector("span") ? li.querySelector("span").textContent : ""]);
   assert.deepEqual(MAIL.steps, next.slice(0, 2));
   assert.equal(next[2][0], MAIL.day.label);
@@ -1085,7 +1089,8 @@ await test("the email wording is the confirmation page's wording, word for word,
   assert.equal(page.getElementById("cf-receipt-h").textContent, MAIL.payment);
   const done = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((f) => /^done\..+\.js$/.test(f))), "utf8");
   assert.ok(done.includes('"We track your flight. "') && MAIL.day.tracked === "We track your flight.");
-  assert.ok(done.includes('hd("fl",!(q&&!fl||X[2]&&!fr))'), "the page links its flight number request for an airport pickup with no flight or an airport return pickup with no return flight");
+  assert.ok(done.includes('hd("fl",!(q&&!fl||X&&!fr))'), "the page links its flight number request for an airport pickup with no flight or an airport return pickup with no return flight");
+  assert.doesNotMatch(done, /\[57\]|dataset\.t\b|\bt7=/, "done.js has no Terminals 5 and 7 rule");
   assert.equal(page.getElementById("cf-fl").getAttribute("href"), "https://wa.me/16467750556");
   assert.equal(fill(MAIL.day.askFlight, { ref: REF }), "Send us your flight number on WhatsApp with your reference 83558982.");
   assert.ok(done.includes('"The same car and chauffeur stay with "+(R?"them":"you")+" for the hours you booked. "'));

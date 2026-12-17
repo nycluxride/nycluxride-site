@@ -7,7 +7,7 @@
 - Airport transfers: JFK, LaGuardia, Newark and Teterboro have a fixed price by vehicle class to or from Manhattan, and Westchester for cars, with tolls, airport fees and the service fee included.
 - Other airports and airfields: Long Island MacArthur, Stewart, Republic, Morristown, Philadelphia and Bradley. The price shows when you book.
 - By the hour: any class, with the shortest booking shown when you book.
-- Long distance: one-way trips anywhere in the US, priced when you book and paid online.
+- Long distance: one-way trips anywhere in the US, Ontario or Quebec, priced when you book and paid online.
 - Corporate travel, roadshows, weddings, proms and events, cruise terminals and private jet FBOs.
 - Groups: six Luxury Sprinters for 8 to 14 passengers, booked online, and coach buses for larger groups.
 

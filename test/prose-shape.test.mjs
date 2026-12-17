@@ -52,8 +52,6 @@ const FORMS_64 = new Set([
   "45 minutes after a domestic landing, 60 after an international landing, 15 at any other pickup.",
   "Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included.",
   "Airport prices include tolls, airport fees and the service fee.",
-  "For now, car service pickups at Terminals 5 and 7 use a lot at the Howard Beach AirTrain station, a free AirTrain ride from the terminal.",
-  "For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from your terminal.",
   "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.",
   "For a pickup sooner than that, email or WhatsApp us.",
   `Child, infant and booster seats, ${SEAT}, charged at booking.`,

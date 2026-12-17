@@ -37,10 +37,10 @@ import {
   bookingData,
   rateKey,
   classReason,
-  canadaEnd,
+  canadaNote,
   midtownMiles,
 } from "../api/_trip.mjs";
-import { ERRORS, REASONS, NOTES, POLICY, LABELS, CANADA_OFF } from "../api/_copy.mjs";
+import { ERRORS, REASONS, NOTES, POLICY, LABELS, CANADA_SWAP } from "../api/_copy.mjs";
 import { MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, AUTO_LEAD_MINUTES, DISTANCE_RATES, DISTANCE_SKIP_ZIPS, AIRPORT_TOTALS, AIRPORT_FARES, AIRPORT_PLACES, CLASSES, VEHICLES, STOP_FEE_CENTS, HAMPTONS_FACTOR, percentCents } from "../api/_rates.mjs";
 import * as RATES from "../api/_rates.mjs";
 import { ROUTE, routeKey, freeKey, signRoute, readRoute, signTicket, TICKET_TTL } from "../api/_ticket.mjs";
@@ -3638,33 +3638,18 @@ await test("2 adults and 3 children book 3 child seats in a Business SUV or Busi
   }
 });
 
-await test("a trip to Canada is still priced by the shared checks in every class but Electric Class, which is too far at 491.3 miles to Toronto, with no class kept off, while the handler refuses it and every trip with an end in Canada with the canada code of its first end in Canada, CANADA_OFF and that field: the pickup, each stop, the drop-off and an hourly pickup", async () => {
+await test("a trip to Canada is priced in every class but Electric Class, which is too far at 491.3 miles to Toronto, CANADA_SWAP_CLASSES carry the Canada note and the other classes none, and a trip with no Canadian end keeps every class with no note", async () => {
   assert.ok(!("CANADA_CLASSES" in RATES), "no class is kept off Canada trips");
-  const toronto = { ...BASE, from_text: MANHATTAN, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", to_id: "" };
   await withMock(async () => {
+    const toronto = { ...BASE, from_text: MANHATTAN, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", to_id: "" };
     for (const cls of Object.keys(CLASSES)) {
       const { result, trip } = await run({ ...toronto, class: cls });
       const reason = cls === "electric" ? "electric-range" : "";
-      assert.deepEqual([result, classReason(trip, cls), canadaEnd(trip)], [{ kind: "price", reason, hold: "" }, reason, "to"], cls);
-      assert.equal(canadaEnd((await run({ ...RIDE, class: cls })).trip), "", `${cls}: no end in Canada on a US trip`);
+      assert.deepEqual([result, classReason(trip, cls), canadaNote(trip, cls)], [{ kind: "price", reason, hold: "" }, reason, RATES.CANADA_SWAP_CLASSES.includes(cls) ? CANADA_SWAP : ""], cls);
+      assert.equal(canadaNote((await run({ ...RIDE, class: cls })).trip, cls), "", `${cls}: no note on a US trip`);
     }
     for (const cls of Object.keys(CLASSES)) assert.deepEqual((await run({ ...RIDE, class: cls })).result, { kind: "price", reason: "", hold: "" }, cls);
   });
-  const { POST } = await import("../api/book.mjs");
-  const at = new Date(realNow() + 5 * 86400000).toISOString().slice(0, 10);
-  const who = { name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100" };
-  for (const [fields, code] of [
-    [{ ...toronto, date: at, ...who }, "canada-to"],
-    [{ ...BASE, from_text: "Toronto, ON", to_text: MANHATTAN, to_id: "", date: at, ...who }, "canada-from"],
-    [{ ...RIDE, stop1_text: "Montreal, QC H3B 2B6", date: at, ...who }, "canada-stop1"],
-    [{ ...RIDE, stop1_text: BROOKLYN, stop2_text: "Ottawa, ON K1A 0A9", date: at, ...who }, "canada-stop2"],
-    [{ ...HOURLY, from_text: "Toronto, ON", date: at, ...who }, "canada-from"],
-  ]) {
-    const res = await POST(new Request("https://www.nycluxride.com/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "https://www.nycluxride.com" }, body: JSON.stringify(fields) }));
-    const body = await res.json();
-    assert.deepEqual([res.status, body], [422, { kind: "invalid", code, field: ERRORS[code].field, text: CANADA_OFF }], code);
-    seenErrors.add(body.code);
-  }
 });
 
 await test("the handler refuses a pay post whose discount code is not valid with the code field before Stripe, and ignores the code with DISCOUNT_CODES off", async () => {

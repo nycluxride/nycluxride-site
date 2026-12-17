@@ -3,7 +3,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { CHECKOUT as CHECKOUT_COPY, ERRORS, CANADA_OFF } from "../api/_copy.mjs";
+import { CHECKOUT as CHECKOUT_COPY, ERRORS } from "../api/_copy.mjs";
 
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 
@@ -99,7 +99,8 @@ const USED = {
 
 const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. Tolls are in the price on one-way trips. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. Tips are optional, and 100% goes to your chauffeur.";
 const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and gratuity you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
-const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way.";
+const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
+const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
 const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $175 for Newark, tolls and fees included.";
@@ -302,18 +303,18 @@ check("faq.html: the tolls and gratuity answer is exact, visible and in json-ld,
   assert.equal(faqAnswer(p, question), FAQ_TOLLS);
 });
 
-check("faq.html: the outside New York City answer prices one-way trips when you book with no distance limit and online payment and each stop at the stop fee or more, exact, visible and in json-ld, it closes its group of answers, and no question or answer, visible or in json-ld, offers a trip to Canada", () => {
+check("faq.html: the outside New York City answer prices one-way trips when you book with no distance limit and online payment, each stop at the stop fee or more, and says Canada trips book online too, exact, visible and in json-ld, and the next answer says we drive to Toronto, Montreal and the rest of Ontario and Quebec, Electric Class takes trips under 400 miles, shows the price when you book and pays online, and the Executive Sedan, Business SUV and Business Premium SUV run 24/7 with a car within an hour for a last-minute call", () => {
   const p = pages.get("faq.html");
   const question = "Do you drive outside New York City?";
   assert.equal(visibleAnswer(p, question), FAQ_OUTSIDE);
   assert.equal(faqAnswer(p, question), FAQ_OUTSIDE);
   assert.doesNotMatch(FAQ_OUTSIDE, /\$/);
   assert.deepEqual([...p.document.querySelectorAll("#q-outside-city a")].map((a) => [a.getAttribute("href"), squash(a.textContent)]), [["/rates#distance", "priced when you book"]]);
-  assert.deepEqual([visibleAnswer(p, "Do you drive to Canada?"), faqAnswer(p, "Do you drive to Canada?"), p.document.getElementById("q-canada")], [undefined, undefined, null]);
-  assert.equal(p.document.getElementById("q-outside-city").nextElementSibling, null);
-  const node = p.graph.find((n) => [].concat(n["@type"]).includes("FAQPage"));
-  assert.deepEqual([...node.mainEntity.map((q) => `${q.name} ${q.acceptedAnswer.text}`), ...[...p.document.querySelectorAll("main details")].map((d) => d.textContent)].filter((t) => /canada|toronto|montreal|ontario|quebec/i.test(t)), []);
-  assert.doesNotMatch(FAQ_OUTSIDE, /quote|every vehicle|Sprinter|WhatsApp|[\u2013\u2014;]/);
+  assert.equal(visibleAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
+  assert.equal(faqAnswer(p, "Do you drive to Canada?"), FAQ_CANADA);
+  assert.equal(p.document.getElementById("q-outside-city").nextElementSibling.id, "q-canada");
+  assert.doesNotMatch(FAQ_CANADA + FAQ_OUTSIDE, /quote|every vehicle|Sprinter|WhatsApp|[\u2013\u2014;]/);
+  assert.deepEqual([...p.document.querySelectorAll("#q-canada a")].map((a) => a.getAttribute("href")), []);
 });
 
 check("faq.html: the pets answer is exact, visible and in json-ld, right after the family answer, says the dog is chosen under Dogs, the row of the booking form, charged once even on a round trip at the price on the rates page, and that service animals ride free, links the pet page, with no price of its own on the page", () => {
@@ -664,10 +665,12 @@ const HOUR_ELSEWHERE = [
   "If you'll spend an hour or more at one address, keeping the car by the hour usually costs less than two one-way bookings.",
   "An hour in the park with the photographer, and the Sprinter comes back to the same gate at the end.",
 ];
-const LAST_MINUTE = ["For a last-minute call, a car can be with you within an hour.", "with a car within an hour for a last-minute call."];
+const CANADA_HOUR = ["For a last-minute call, a car can be with you within an hour.", "with a car within an hour for a last-minute call."];
+const CANADA_PAGES = ["faq.html", "long-distance-car-service.html", "rates.html"];
+const unCanada = (value) => CANADA_HOUR.reduce((rest, s) => rest.split(s).join(" "), String(value));
 const HOUR = /\b(an?|one|1)[ -]hours?\b(?!-)/gi;
 const hourHits = (value) => {
-  let rest = String(value);
+  let rest = unCanada(value);
   for (const s of HOUR_ELSEWHERE) rest = rest.split(s).join(" ");
   return [...rest.matchAll(HOUR)].map((m) => rest.slice(Math.max(0, m.index - 50), m.index + 40));
 };
@@ -687,8 +690,8 @@ check(`the online cutoff is MIN_NOTICE_MINUTES, ${MIN_NOTICE_MINUTES} minutes, w
 for (const [file, p] of pages) {
   check(`${file}: no "1 hour" or "within the next hour" notice wording in text, attributes or json-ld, and an hour appears only about extending an hourly booking, waiting at one address or a wedding photo stop`, () => {
     const all = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings];
-    assert.deepEqual(all.filter((v) => LAST_MINUTE.some((s) => String(v).includes(s))).map((v) => v.slice(0, 160)), [], "no page promises a car within an hour for a last-minute call");
-    assert.deepEqual(all.filter((v) => OLD_NOTICE.some((re) => re.test(v))).map((v) => v.slice(0, 160)), []);
+    assert.equal(all.some((v) => CANADA_HOUR.some((s) => String(v).includes(s))), CANADA_PAGES.includes(file), "the car within an hour for a last-minute call is said only about Canada");
+    assert.deepEqual(all.filter((v) => OLD_NOTICE.some((re) => re.test(unCanada(v)))).map((v) => v.slice(0, 160)), []);
     assert.deepEqual(all.flatMap(hourHits), []);
   });
   check(`${file}: every online notice sentence says ${MIN_NOTICE_MINUTES} minutes with ${NOTICE_MINUTES.first} for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter, or ${SPRINTER_NOTICE_HOURS} hours in the one Sprinter sentence, and is an approved form`, () => {
@@ -1067,22 +1070,36 @@ check("the Executive Sedan and Electric Class give their bag room, 2 large and 1
   assert.deepEqual(held, []);
 });
 
-check("privacy-policy.html: section 3 ends with one sentence that names Vercel, which hosts the site, and Supabase, which keeps the booking and contact details, and no other sentence names them", () => {
+check("privacy-policy.html: section 3 names the flight data provider by role and ends with one sentence that names the website host and the database by role, a web hosting service and a cloud provider, the lede no longer says the policy names every third-party service, and section 6 links its 5 policies", () => {
   const doc = pages.get("privacy-policy.html").document;
-  const sentence = "This site runs on Vercel, and NYC LUX RIDE keeps your booking and contact details in a database at Supabase.";
+  const sentence = "This site runs on a web hosting service, and NYC LUX RIDE keeps your booking and contact details in a database at a cloud provider.";
   const last = doc.getElementById("how-we-use").previousElementSibling;
   assert.equal(last.tagName, "P");
   assert.equal(squash(last.textContent), sentence);
-  assert.ok(squash(last.previousElementSibling.textContent).startsWith("Your trip and contact details are sent to NYC LUX RIDE to prepare the booking."));
+  const sent = squash(last.previousElementSibling.textContent);
+  assert.ok(sent.startsWith("Your trip and contact details are sent to NYC LUX RIDE to prepare the booking."));
+  assert.ok(sent.includes(" A flight number is sent with the pickup date to a flight data provider to show the flight's status. "), sent);
   const text = pages.get("privacy-policy.html").text;
-  assert.equal(text.split("Supabase").length, 2);
-  assert.equal(text.split("Vercel").length, 2);
+  assert.equal(text.split("web hosting service").length, 2);
+  assert.equal(text.split("cloud provider").length, 2);
+  assert.doesNotMatch(text, /supabase|vercel|aerodatabox|api\.market/i);
+  const lede = squash(doc.querySelector("main .lede").textContent);
+  assert.equal(lede, "This policy covers the ride details entered on this site, the messages sent to dispatch, and the Google Ads tag that measures ad results such as Book a car, call, WhatsApp and email clicks.");
+  assert.ok(!text.includes("names every third-party service") && !text.includes("each provider policy"));
+  const links = [...doc.getElementById("third-party-links").nextElementSibling.nextElementSibling.querySelectorAll("li > a")].map((a) => [squash(a.textContent), a.getAttribute("href")]);
+  assert.deepEqual(links, [
+    ["Google Privacy Policy (Google Ads, Google Analytics, Gmail, Maps) (opens in a new tab)", "https://policies.google.com/privacy"],
+    ["WhatsApp Privacy Policy (opens in a new tab)", "https://www.whatsapp.com/legal/privacy-policy"],
+    ["Stripe Privacy Policy (opens in a new tab)", "https://stripe.com/privacy"],
+    ["Meta Privacy Policy (Facebook, Instagram) (opens in a new tab)", "https://www.facebook.com/privacy/policy/"],
+    ["TikTok Privacy Policy (opens in a new tab)", "https://www.tiktok.com/legal/page/eea/privacy-policy/en"],
+  ]);
 });
 
 const CANADA_PLACE = /\b(?:canada|ontario|qu[eé]bec|toronto|montr[eé]al|ottawa|cn tower|london,? (?:on|ontario)\b)|\bniagara falls,? (?:on|ontario|canada)\b/i;
 const NOT_PLACES = [/\bAir Canada\b/g];
 const BILLING = /billed monthly|monthly billing|monthly invoice|invoice (?:a|each) month|bill (?:us|you|them) monthly|(?:on )?one invoice|corporate accounts?\b|account holders?|priority scheduling|(?:enters?|entering) a card (?:each time|for each ride)|no payment per ride|open an account|on the account\b|accounts? (?:are |is )?billed/i;
-const CANADA_LINES = ["from", "stop1", "stop2", "to"].map((end) => `e-canada-${end}`);
+const CANADA_COPY = ["blog/flying-from-new-jersey-jfk-laguardia-november-19.html", "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html", "book.html", "extra-luggage-car-service-nyc.html", "faq.html", "index.html", "locations.html", "locations/bradley-airport.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "rates.html", "services.html", "sprinter-van-service-nyc.html"];
 const llmsText = readFileSync(join(ROOT, "llms.txt"), "utf8");
 
 check("the place and billing bans catch what they should: Canada places, Niagara Falls on the Canadian side and every monthly billing or account promise, while Air Canada, Niagara Falls, New York and the receipt or invoice lines of the corporate checklist pass", () => {
@@ -1094,15 +1111,12 @@ check("the place and billing bans catch what they should: Canada places, Niagara
 });
 
 for (const [file, p] of pages) {
-  check(`${file}: no place in Canada in text, copy attributes, metas or json-ld, apart from the airline Air Canada and the one line CANADA_OFF under each place field of a booking form`, () => {
+  check(`${file}: names a place in Canada in text, copy attributes, metas or json-ld, apart from the airline Air Canada, if and only if it is a CANADA_COPY page`, () => {
     const body = p.document.body.cloneNode(true);
-    const lines = CANADA_LINES.map((id) => body.querySelector(`#${id}`)).filter(Boolean);
-    assert.deepEqual(lines.map((el) => [el.matches("p.bk-e.field__hint"), squash(el.textContent)]), lines.map(() => [true, CANADA_OFF]));
-    assert.ok([0, 4].includes(lines.length), `${lines.length} Canada lines`);
-    for (const el of [...lines, ...body.querySelectorAll("script, style, template")]) el.remove();
+    for (const el of body.querySelectorAll("script, style, template")) el.remove();
     const clean = (v) => NOT_PLACES.reduce((rest, re) => rest.replace(re, " "), String(v));
     const hits = [p.title, squash(body.textContent), ...p.copy.map(([, v]) => v), ...p.strings].map(clean).filter((v) => CANADA_PLACE.test(v)).map((v) => v.slice(Math.max(0, v.search(CANADA_PLACE) - 60), v.search(CANADA_PLACE) + 60));
-    assert.deepEqual(hits, []);
+    assert.equal(hits.length > 0, CANADA_COPY.includes(file), hits.join(" | "));
   });
   check(`${file}: no monthly billing, invoice or corporate account promise in text, attributes or json-ld`, () => {
     const hits = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings].filter((v) => BILLING.test(v)).map((v) => v.slice(Math.max(0, v.search(BILLING) - 60), v.search(BILLING) + 60));
@@ -1110,10 +1124,54 @@ for (const [file, p] of pages) {
   });
 }
 
-check("llms.txt names no place in Canada and makes no monthly billing or corporate account promise, and its long distance and corporate lines are exact", () => {
-  assert.deepEqual(llmsText.split("\n").filter((l) => CANADA_PLACE.test(l) || BILLING.test(l)), []);
-  assert.equal(llmsText.split("\n").filter((l) => l === "- Long distance: one-way trips anywhere in the US, priced when you book and paid online.").length, 1);
+check("llms.txt names a place in Canada only in its long distance line, makes no monthly billing or corporate account promise, and its long distance and corporate lines are exact", () => {
+  assert.deepEqual(llmsText.split("\n").filter((l) => CANADA_PLACE.test(l)), ["- Long distance: one-way trips anywhere in the US, Ontario or Quebec, priced when you book and paid online."]);
+  assert.deepEqual(llmsText.split("\n").filter((l) => BILLING.test(l)), []);
   assert.equal(llmsText.split("\n").filter((l) => l === "- Corporate travel, roadshows, weddings, proms and events, cruise terminals and private jet FBOs.").length, 1);
+});
+
+const VENDORS = /\b(?:supabase|vercel|aerodatabox|api\.market)\b/i;
+check("the vendor ban catches Supabase, Vercel, AeroDataBox and API.Market in any case and in addresses, while the privacy policy's role words pass", () => {
+  for (const t of ["This site runs on Vercel.", "a database at Supabase", "SUPABASE", "nycluxride-site.vercel.app", "https://abc.supabase.co", "a flight data provider, AeroDataBox through API.Market,", "https://aerodatabox.com/privacy/", "https://api.market/privacy_policy"]) assert.match(t, VENDORS, t);
+  for (const t of ["This site runs on a web hosting service, and NYC LUX RIDE keeps your booking and contact details in a database at a cloud provider.", "A flight number is sent with the pickup date to a flight data provider to show the flight's status.", "Supa base", "Vercelli"]) assert.doesNotMatch(t, VENDORS, t);
+});
+for (const [file, p] of pages) {
+  check(`${file}: names none of Supabase, Vercel, AeroDataBox and API.Market in text, attributes, metas or json-ld`, () => {
+    const hits = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings].filter((v) => VENDORS.test(v)).map((v) => v.slice(Math.max(0, v.search(VENDORS) - 60), v.search(VENDORS) + 60));
+    assert.deepEqual(hits, []);
+  });
+}
+check("llms.txt names none of Supabase, Vercel, AeroDataBox and API.Market", () => {
+  assert.deepEqual(llmsText.split("\n").filter((l) => VENDORS.test(l)), []);
+});
+
+const TERMINAL_NOTES = /Terminals 5 and(?: |&nbsp;|\u00a0)7|lot at the Howard Beach|Howard Beach AirTrain station lot|New Terminal One|Terminal One and|being built|being upgraded|construction (?:has|will)|terminal work|What changes at JFK/i;
+check("the terminal note ban catches the Howard Beach lot rule and the JFK construction notes, while Howard Beach as a place and the AirTrain fares pass", () => {
+  for (const t of ["For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from your terminal.", "Terminal 5: for now, a lot at the Howard Beach AirTrain station, a free AirTrain ride from the terminal.", "Terminals 5 and\u00a07", "The new Terminal One and Terminal 6 join the list when they open.", "A new Terminal One and a new Terminal 6 are being built.", "At JFK, construction has moved some pickups away from the terminals.", "the JFK terminal work running into 2027", "What changes at JFK in 2026 and 2027", "The system is being upgraded."]) assert.match(t, TERMINAL_NOTES, t);
+  for (const t of ["In the south: Jamaica, Ozone Park, Howard Beach, Broad Channel and the Rockaways.", "The A train goes to the Howard Beach AirTrain station.", "The Cell Phone Lot near the JFK Expressway is closest to Terminals 5, 7 and 8.", "Terminal 5: the curb or the car service pickup area for your terminal."]) assert.doesNotMatch(t, TERMINAL_NOTES, t);
+});
+for (const [file, p] of pages) {
+  check(`${file}: no Howard Beach lot rule for JFK Terminals 5 and 7 and none of the listed airport construction phrases in text, attributes, metas or json-ld`, () => {
+    const hits = [p.title, p.text, ...p.attrs.map(([, v]) => v), ...p.strings].filter((v) => TERMINAL_NOTES.test(v)).map((v) => v.slice(Math.max(0, v.search(TERMINAL_NOTES) - 60), v.search(TERMINAL_NOTES) + 60));
+    assert.deepEqual(hits, []);
+  });
+}
+check("llms.txt has no Howard Beach lot rule for JFK Terminals 5 and 7 and none of the listed airport construction phrases", () => {
+  assert.deepEqual(llmsText.split("\n").filter((l) => TERMINAL_NOTES.test(l)), []);
+});
+
+check("blog/jfk-lga-ewr-airport-transfer-guide-april-17.html: the JFK paragraph puts the passenger terminals on one loop road with no count or list of them, and names terminals only in its lines as of September 2026", () => {
+  const block = pages.get("blog/jfk-lga-ewr-airport-transfer-guide-april-17.html").blocks.filter((b) => b.startsWith("JFK is in Jamaica, Queens, on Jamaica Bay."));
+  assert.equal(block.length, 1);
+  const [lead, ...dated] = block[0].split(" As of September 2026, ");
+  assert.equal(lead, "JFK is in Jamaica, Queens, on Jamaica Bay. Cars come in from the north on the Van Wyck Expressway (I-678) and from the west on the JFK Expressway off the Belt Parkway. Its passenger terminals are on one loop road, linked by the AirTrain.");
+  assert.equal(dated.length, 1);
+  assert.ok(dated[0].startsWith("Terminal 1 serves international airlines"), dated[0]);
+});
+
+check("the 17 CANADA_COPY pages are pages of the site", () => {
+  assert.equal(new Set(CANADA_COPY).size, 17);
+  assert.deepEqual(CANADA_COPY.filter((file) => !pages.has(file)), []);
 });
 
 if (failures) {

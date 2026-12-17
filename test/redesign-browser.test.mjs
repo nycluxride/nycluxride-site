@@ -331,14 +331,13 @@ for (const route of ["/faq", "/fleet", "/"]) {
     assert.ok(r.text > 800, `only ${r.text} chars of text`);
   });
   if (route === "/faq") {
-    check(`/faq: 26 native details elements render in main without javascript, the pets question among them`, () => {
-      assert.equal(r.details, 26);
+    check(`/faq: 27 native details elements render in main without javascript, the pets and Canada questions among them`, () => {
+      assert.equal(r.details, 27);
     });
     const answers = await p.evaluate(() => document.body.textContent);
     check(`/faq: answers are in the static html, not javascript`, () => {
       assert.match(answers, /Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter/);
       assert.match(answers, /Can I bring my dog\?[\s\S]*Service animals ride free\./);
-      assert.doesNotMatch(answers, /Do you drive to Canada\?|Toronto|Montreal/);
     });
   }
   if (route === "/fleet") {

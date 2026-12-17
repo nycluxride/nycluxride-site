@@ -209,25 +209,24 @@ const meetLines = (letter) => {
   return lines.slice(at + 1, end < 0 ? undefined : end);
 };
 
-await test("T8 the Howard Beach line follows the terminal the place text names and the place picked only when the text names none, so JFK Terminal 5 or 7 picked from the list and then changed to another terminal gets no Howard Beach line in the confirmation, the reminder or the change email, curbside or inside, and the JFK row with Terminal 5 still gets it", async () => {
+await test("T8 JFK Terminal 5 or 7, picked from the list as it is or changed, chosen on the JFK row, typed or set with Edit ride, gets the curb or inside wording of every other JFK terminal in the confirmation, the reminder and the change email, and no letter names Howard Beach, the AirTrain or Terminals 5 and 7", async () => {
   const W = COPY.where;
   const D = COPY.day;
   const JFK = label("jfk");
   const curb = `${W.curb} ${D.bags}`;
-  const far = `${D.terminals} ${D.bags}`;
-  const farInside = `${W.inside} ${W.farCar}`;
+  const clean = (letter, name) => assert.doesNotMatch(`${letter.text} ${letter.html}`, /Howard Beach|AirTrain|Terminals 5 and 7/, name);
   const sign = { meet: "1", sign: "Pat Rider" };
   const outs = [
     ["JFK Terminal 5 picked, then Terminal 8", { from_text: `${JFK}, Terminal 8`, from_id: "jfk-t5" }, curb],
     ["JFK Terminal 7 picked, then Terminal 6", { from_text: `${JFK}, Terminal 6`, from_id: "jfk-t7" }, curb],
     ["JFK Terminal 5 picked with meet and greet, then Terminal 4", { from_text: `${JFK}, Terminal 4`, from_id: "jfk-t5", ...sign }, W.inside],
-    ["JFK Terminal 5 picked as it is", { from_text: short("jfk-t5"), from_id: "jfk-t5" }, far],
-    ["JFK Terminal 7 picked as it is, with meet and greet", { from_text: short("jfk-t7"), from_id: "jfk-t7", ...sign }, farInside],
-    ["JFK Terminal 5 picked, then Not sure yet", { from_text: JFK, from_id: "jfk-t5" }, far],
-    ["the JFK row, then Terminal 5", { from_text: `${JFK}, Terminal 5`, from_id: "jfk" }, far],
-    ["the JFK row, then Terminal 7 with meet and greet", { from_text: `${JFK}, Terminal 7`, from_id: "jfk", ...sign }, farInside],
+    ["JFK Terminal 5 picked as it is", { from_text: short("jfk-t5"), from_id: "jfk-t5" }, curb],
+    ["JFK Terminal 7 picked as it is, with meet and greet", { from_text: short("jfk-t7"), from_id: "jfk-t7", ...sign }, W.inside],
+    ["JFK Terminal 5 picked, then Not sure yet", { from_text: JFK, from_id: "jfk-t5" }, curb],
+    ["the JFK row, then Terminal 5", { from_text: `${JFK}, Terminal 5`, from_id: "jfk" }, curb],
+    ["the JFK row, then Terminal 7 with meet and greet", { from_text: `${JFK}, Terminal 7`, from_id: "jfk", ...sign }, W.inside],
     ["the JFK row, then Terminal 8", { from_text: `${JFK}, Terminal 8`, from_id: "jfk" }, curb],
-    ["the JFK row typed as JFK T5", { from_text: "JFK T5", from_id: "" }, far],
+    ["the JFK row typed as JFK T5", { from_text: "JFK T5", from_id: "" }, curb],
   ];
   for (const [name, fields, want] of outs) {
     const session = await booked({ to_text: MAN, ...fields });
@@ -235,13 +234,16 @@ await test("T8 the Howard Beach line follows the terminal the place text names a
     const [confirmation] = MAIL.bookingLetters(session, { owners: [] });
     assert.equal(meetLines(confirmation)[0], want, `${name}: the confirmation`);
     assert.deepEqual(meetLines(MAIL.reminderLetter(session, ["a"])), [want], `${name}: the reminder`);
+    clean(confirmation, `${name}: the confirmation`);
+    clean(MAIL.reminderLetter(session, ["a"]), `${name}: the reminder`);
   }
   const back = (to_text, to_id) => booked({ from_text: MAN, to_text, to_id, class: "sedan", return: "1", return_date: DATE, return_time: "18:00", return_flight: "DL 402" });
   const landing = `${D.tracked} ${W.landing}`;
-  for (const [name, session, want] of [["a return from JFK Terminal 5 picked, then Terminal 8", await back(`${JFK}, Terminal 8`, "jfk-t5"), `${curb} ${landing}`], ["a return from the JFK row, then Terminal 5", await back(`${JFK}, Terminal 5`, "jfk"), `${far} ${landing}`]]) {
+  for (const [name, session, want] of [["a return from JFK Terminal 5 picked, then Terminal 8", await back(`${JFK}, Terminal 8`, "jfk-t5"), `${curb} ${landing}`], ["a return from the JFK row, then Terminal 5", await back(`${JFK}, Terminal 5`, "jfk"), `${curb} ${landing}`]]) {
     const [confirmation] = MAIL.bookingLetters(session, { owners: [] });
     assert.deepEqual(meetLines(confirmation), [`${W.outLeg}: ${D.pickup}`, `${COPY.reminder.returnLeg}: ${want}`], `${name}: the confirmation`);
     assert.deepEqual(meetLines(MAIL.reminderLetter(session, ["b"])), [want], `${name}: the reminder of the return`);
+    clean(confirmation, `${name}: the confirmation`);
   }
   const t5 = await booked({ from_text: short("jfk-t5"), from_id: "jfk-t5", to_text: MAN });
   const t4 = await booked({ from_text: short("jfk-t4"), from_id: "jfk-t4", to_text: MAN });
@@ -253,11 +255,12 @@ await test("T8 the Howard Beach line follows the terminal the place text names a
   for (const [name, view, place, want] of [
     ["Edit ride sets Terminal 4 on JFK Terminal 5", edited(t5, "4"), "jfk-t5", curb],
     ["Edit ride sets Terminal 8 with meet and greet on JFK Terminal 5", edited(t5, "8", true), "jfk-t5", W.inside],
-    ["Edit ride sets Not sure yet on JFK Terminal 5", edited(t5, ""), "jfk-t5", far],
-    ["Edit ride sets Terminal 5 on JFK Terminal 4", edited(t4, "5"), "jfk-t4", far],
+    ["Edit ride sets Not sure yet on JFK Terminal 5", edited(t5, ""), "jfk-t5", curb],
+    ["Edit ride sets Terminal 5 on JFK Terminal 4", edited(t4, "5"), "jfk-t4", curb],
   ]) {
     assert.equal(view.metadata.places, `from ${place}`, `${name} keeps the booked place`);
     assert.deepEqual(meetLines(MAIL.changeLetter(view, ["a"], `change-${place}`)), [want], `${name}: the change email`);
+    clean(MAIL.changeLetter(view, ["a"], `change-${place}`), `${name}: the change email`);
     assert.deepEqual(meetLines(MAIL.reminderLetter(view, ["a"])), [want], `${name}: the reminder`);
   }
 });

@@ -269,8 +269,9 @@ for (const [engine, browser] of ENGINES) {
       await ctx.close();
     });
 
-    await check(`TB6 ${at}: JFK Terminal 5 picked from the list and then Terminal 8 takes the Howard Beach note out of Where we meet and the booking confirmed page, while Terminal 5 chosen on the JFK row and JFK Terminal 7 kept as picked still show both`, async () => {
-      for (const [from, terminal, place, howard] of [["JFK Terminal 5", "8", "jfk-t5", false], ["JFK Terminal 7", "6", "jfk-t7", false], ["JFK", "5", "jfk", true], ["JFK Terminal 7", null, "jfk-t7", true]]) {
+    await check(`TB6 ${at}: JFK Terminal 5 or 7 picked from the list, changed to Terminal 8 or 6 or kept, and Terminal 5 chosen on the JFK row all get the Where we meet and booking confirmed wording of every JFK terminal, with no Howard Beach note`, async () => {
+      const wheres = new Set();
+      for (const [from, terminal, place] of [["JFK Terminal 5", "8", "jfk-t5"], ["JFK Terminal 7", "6", "jfk-t7"], ["JFK", "5", "jfk"], ["JFK Terminal 7", null, "jfk-t7"]]) {
         const name = `${from}${terminal ? ` then Terminal ${terminal}` : ""}`;
         const { ctx, page } = await open(browser, url(from, MAN), viewport);
         await details(page);
@@ -278,8 +279,10 @@ for (const [engine, browser] of ENGINES) {
         assert.equal((await ends(page))[1], place, `${name} keeps the place picked`);
         await page.click("#bk-back");
         await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
-        const note = await page.evaluate(() => [document.getElementById("bk-meet-t57").hidden, document.getElementById("bk-meet-t57").checkVisibility()]);
-        assert.deepEqual(note, [!howard, howard], `${name}: the Howard Beach note in Where we meet`);
+        const [note, where] = await page.evaluate(() => [!!document.getElementById("bk-meet-t57"), document.getElementById("bk-meet-f").textContent.replace(/\s+/g, " ").trim()]);
+        assert.equal(note, false, `${name}: no terminal note in Where we meet`);
+        assert.doesNotMatch(where, /Howard Beach|AirTrain|Terminals 5 and 7/, `${name}: Where we meet`);
+        wheres.add(where);
         if (terminal === "8") await snap(page, `tb6-where-we-meet-terminal-5-then-8-${tag}`, "#bk-meet-f");
         await page.click("#bk-next");
         await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
@@ -289,12 +292,13 @@ for (const [engine, browser] of ENGINES) {
         assert.deepEqual([pay.from_text, pay.from_id], [terminal ? `${JFK}, Terminal ${terminal}` : from, place], name);
         await page.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
         const [day, copy] = await page.evaluate(() => [document.querySelector("#cf-day span").textContent, { ...document.getElementById("cf-day").dataset }]);
-        assert.equal(day, howard ? `${copy.b1} ${copy.t}` : copy.b1, `${name}: the booking confirmed page`);
-        assert.equal(/Howard Beach/.test(day), howard, name);
+        assert.equal(day, copy.b1, `${name}: the booking confirmed page`);
+        assert.ok(!("t" in copy) && !/Howard Beach|AirTrain/.test(day), name);
         if (terminal === "8") await snap(page, `tb6-booking-confirmed-terminal-5-then-8-${tag}`, "#cf-next");
         assert.deepEqual(page.errors, []);
         await ctx.close();
       }
+      assert.equal(wheres.size, 1, `Where we meet reads the same at each terminal: ${[...wheres].join(" | ")}`);
     });
 
     await check(`TB7 ${at}: on a round trip from JFK and to LaGuardia the side route and Your trip follow the terminal choice and keep the drop-off time, and the terminal field says the return uses this terminal too`, async () => {

@@ -40,7 +40,7 @@ const LUX_CSS = /assets\/lux\.[A-Za-z0-9_-]+\.css/g;
 const FOOTER = ["Fixed airport prices, cars by the hour across the five boroughs, and corporate accounts billed monthly.", "Fixed airport prices and cars by the hour across the five boroughs."];
 const CANADA_LINE = '<dt>Canada</dt><dd><a href="/long-distance-car-service#canada">We drive to Canada</a>, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online</dd>\n';
 const LIVE_RAW = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
-const LIVE_TEMPLATE = LIVE_RAW.replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(CANADA_LINE, "").replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
+const LIVE_TEMPLATE = LIVE_RAW.replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
 
@@ -76,9 +76,9 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing and the Canada line, which is gone, with the same prices on those lines, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer and the footer line with no monthly billing, with the same prices on those lines and the Canada line in both, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
-  assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), /canada|toronto|montreal/i.test(TEMPLATE)], [2, 1, 2, false, false]);
+  assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
   const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
   const live = (await LIVE_RATES.renderRates(LIVE_TEMPLATE, LIVE_BOOK.FACTORY)).split("\n");
   const template = TEMPLATE.split("\n");

@@ -751,7 +751,7 @@ await test("letters for every pickup type: an address, JFK at the curb, JFK Term
   const cases = [
     [ADDRESS, [MAIL.day.pickup], ["Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Vehicle: Business SUV", "Passengers: 2"]],
     [JFK, [`${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`], ["Pickup: John F. Kennedy (JFK), Terminal 4", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: DL 401", "Vehicle: Business SUV", "Passengers: 2"]],
-    [JFK_T5, [`${MAIL.day.terminals} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`], ["Pickup: John F. Kennedy (JFK), Terminal 5", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: B6 1234", "Vehicle: Business SUV", "Passengers: 2"]],
+    [JFK_T5, [`${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.day.tracked} ${MAIL.where.landing}`], ["Pickup: John F. Kennedy (JFK), Terminal 5", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: B6 1234", "Vehicle: Business SUV", "Passengers: 2"]],
     [LGA, [`${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.where.signs} ${MAIL.day.tracked} ${MAIL.where.landing}`], ["Pickup: LaGuardia (LGA)", "Stop 1: 277 Bedford Ave, Brooklyn, NY 11211", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: AA 100", "Vehicle: Business SUV", "Passengers: 2"]],
     [EWR, [`${MAIL.where.curb} ${MAIL.day.bags} ${MAIL.where.signs}`], ["Pickup: Newark Liberty (EWR)", "Drop-off: 350 5th Ave, New York, NY 10118", "Vehicle: Business SUV", "Passengers: 2"]],
     [MEET, [`${MAIL.where.inside} ${MAIL.day.tracked} ${MAIL.where.landing}`], ["Pickup: John F. Kennedy (JFK), Terminal 4", "Drop-off: 350 5th Ave, New York, NY 10118", "Flight: DL 401", "Name for the sign: Lopez Family", "Vehicle: Business SUV", "Passengers: 3"]],
@@ -803,8 +803,8 @@ await test("every meeting sentence the reminder adds is the site's own wording, 
   const swap = (s) => s.replace(/\byou\b/g, "them").replace(/\byour bags\b/g, "their bags");
   assert.deepEqual([W.curbOther, W.lobbyOther], [swap(W.curb), swap(W.lobby)]);
   assert.equal(W.insideOther, W.inside.replace("your bags", "their bags"));
-  assert.deepEqual([W.terminalsOther, W.farCarOther], [MAIL.day.terminals.replace("your terminal", "their terminal"), W.farCar.replace("your terminal", "their terminal")]);
-  assert.equal(W.farCar, MAIL.day.terminals.replace("JFK pickups at Terminals 5 and 7 are", "the car is"));
+  assert.deepEqual(["terminals", "terminalsOther", "farCar", "farCarOther"].filter((k) => k in MAIL.day || k in W), []);
+  for (const value of [...Object.values(W), ...Object.values(MAIL.day)]) assert.doesNotMatch(value, /Howard Beach|AirTrain|Terminals 5 and 7/, value);
   assert.equal(MAIL.reminder.other, MAIL.other.slice(0, MAIL.other.indexOf(".") + 1));
   for (const value of [...Object.values(W), ...Object.values(MAIL.reminder)]) assert.doesNotMatch(value, /[—–;]/, value);
 });
@@ -827,10 +827,12 @@ await test("private aviation and smaller airports: an FBO at Westchester, Stewar
   }
 });
 
-await test("JFK Terminals 5 and 7: with meet and greet the inside sentence comes first and the lot is where the car is, and for someone else the meeting sentences speak of them while flight tracking and free waiting keep the site's one wording", () => {
+await test("JFK Terminals 5 and 7: with meet and greet the inside sentence alone, as at Terminal 4, and for someone else the curb sentence speaks of them while flight tracking and free waiting keep the site's one wording, with no Howard Beach note", () => {
   setEnv();
-  assert.deepEqual(whereOf(reminderLetter(paid(MEET_T5), ["a"])), [`${MAIL.where.inside} ${MAIL.where.farCar} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
-  assert.deepEqual(whereOf(reminderLetter(paid(T5_OTHER), ["a"])), [`${MAIL.where.terminalsOther} ${MAIL.day.bagsOther} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
+  assert.deepEqual(whereOf(reminderLetter(paid(MEET_T5), ["a"])), [`${MAIL.where.inside} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
+  assert.deepEqual(whereOf(reminderLetter(paid(MEET_T5), ["a"])), whereOf(reminderLetter(paid(MEET), ["a"])), "Terminal 5 reads like Terminal 4");
+  assert.deepEqual(whereOf(reminderLetter(paid(T5_OTHER), ["a"])), [`${MAIL.where.curbOther} ${MAIL.day.bagsOther} ${MAIL.day.tracked} ${MAIL.where.landing}`]);
+  for (const fix of [JFK_T5, MEET_T5, T5_OTHER]) assert.doesNotMatch(reminderLetter(paid(fix), ["a"]).text, /Howard Beach|AirTrain|Terminals 5 and 7/, fix.metadata.from_text);
   for (const fix of [T5_OTHER, OTHER]) assert.doesNotMatch(whereOf(reminderLetter(paid(fix), ["a"])).join(" ").replace(MAIL.day.tracked, "").replace(MAIL.where.landing, ""), /\byour (flight|terminal|bags)\b|\bYou get\b/, fix.metadata.from_text);
 });
 

@@ -67,16 +67,11 @@ export const REASONS = {
 };
 export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't available right now. Send us the trip and we'll reply with a payment link.", busy: "Prices are busy right now. Try again in a minute.", options: "Prices didn't load. Try again, or send us the trip." };
 export const SPRINTER_HOURS_TEXT = "A Sprinter is booked for {hours} hours or more.";
-export const CANADA_OFF = "Trips to and from Canada are not available right now.";
 export const ERRORS = {
   form: { field: "form", text: "We couldn't read that request. Email the trip to info@nycluxride.com or send it on WhatsApp." },
   trip_type: { field: "trip_type", text: "Choose One way or By the hour." },
   from: { field: "from_text", text: "Add the pickup address, airport or hotel." },
   to: { field: "to_text", text: "Add the drop-off address, airport or hotel." },
-  "canada-from": { field: "from_text", text: CANADA_OFF },
-  "canada-stop1": { field: "stop1_text", text: CANADA_OFF },
-  "canada-stop2": { field: "stop2_text", text: CANADA_OFF },
-  "canada-to": { field: "to_text", text: CANADA_OFF },
   date: { field: "date", text: "Add a date." },
   "date-past": { field: "date", text: "Choose a date and time in the future." },
   "return-date": { field: "return_date", text: "Choose a return date and time after the pickup." },
@@ -216,6 +211,7 @@ export const LABELS = {
   returnFlat: "{class}, {miles} miles and {time}, return at the flat airport rate",
   outFlat: "{class}, {transfers} airport transfers, return {miles} miles and {time}",
   airportZip: "Airport ZIP code",
+  province: "Province needed",
 };
 export const CHECKOUT = {
   terms: "I agree to the [terms of service](https://www.nycluxride.com/terms-of-service#payments) and the [cancellation, no-show and waiting terms](https://www.nycluxride.com/rates#policies). I allow charges to this card after the ride for extra waiting, stops added during the ride, parking and any tolls not in the price.",
@@ -286,7 +282,6 @@ export const MAIL = {
     long: "If your day might run long, message us an hour ahead so we can keep the car for you.",
     back: "On the return, once you have your bags, your chauffeur calls or messages you with the exact spot.",
     backOther: "On the return, once they have their bags, your chauffeur calls or messages them with the exact spot.",
-    terminals: "For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from your terminal.",
     askFlight: "Send us your flight number on WhatsApp with your reference {ref}.",
   },
   where: {
@@ -303,9 +298,6 @@ export const MAIL = {
     returnAddress: "Your chauffeur comes to {place}.",
     signs: "Don't follow the Ride App Pick Up signs.",
     landing: "You get 45 minutes of free waiting after a domestic landing and 60 minutes after an international landing.",
-    terminalsOther: "For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from their terminal.",
-    farCar: "For now, the car is at the Howard Beach AirTrain station lot, a free AirTrain ride from your terminal.",
-    farCarOther: "For now, the car is at the Howard Beach AirTrain station lot, a free AirTrain ride from their terminal.",
     outLeg: "Ride out",
     askReturn: "Send us your return flight number on WhatsApp with your reference {ref}.",
   },

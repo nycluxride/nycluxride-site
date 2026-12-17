@@ -7,7 +7,7 @@ import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { smsSettings, sendText, fitText } from "./_sms.mjs";
 import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
-import { localById, terminalOf } from "./_places.mjs";
+import { localById } from "./_places.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
 export const REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY";
@@ -75,7 +75,6 @@ const STYLE = {
 const text = (value) => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
 const has = (object, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(object, key);
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-const terminal57 = (spot, zone, words) => (terminalOf(words) ? airportOf(spot, zone) === "jfk" && /^[57]$/.test(terminalOf(words)) : /^jfk-t[57]$/.test(spot));
 const metadataOf = (object) => bookingData(object && object.metadata);
 const intentOf = (session) => {
   const id = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent && session.payment_intent.id;
@@ -193,14 +192,13 @@ function whereText(b, leg) {
   const spot = f(`${end}_place`);
   const zone = f(`${end}_zone`);
   const airport = airportOf(spot, zone);
-  const far = terminal57(spot, zone, f(`${end}_text`));
   const flight = back ? f("return_flight") : f("flight");
   const o = b.other;
   const fbo = airport === "teb" || (localById(spot) || {}).kind === "fbo";
   const parts = [];
   if (fbo) parts.push(!back && f("meet") === "1" ? (o ? W.lobbySignOther : W.lobbySign) : o ? W.lobbyOther : W.lobby);
-  else if (airport && !back && f("meet") === "1") parts.push(o ? W.insideOther : W.inside, ...(far ? [o ? W.farCarOther : W.farCar] : []));
-  else if (airport) parts.push(...(far ? [o ? W.terminalsOther : D.terminals] : LANDING_AIRPORTS.includes(airport) ? [o ? W.curbOther : W.curb] : []), o ? D.bagsOther : D.bags, ...(SIGN_AIRPORTS.includes(airport) ? [W.signs] : []));
+  else if (airport && !back && f("meet") === "1") parts.push(o ? W.insideOther : W.inside);
+  else if (airport) parts.push(...(LANDING_AIRPORTS.includes(airport) ? [o ? W.curbOther : W.curb] : []), o ? D.bagsOther : D.bags, ...(SIGN_AIRPORTS.includes(airport) ? [W.signs] : []));
   else parts.push(back && placeText(f("to_text")) ? fill(W.returnAddress, { place: placeText(f("to_text")) }) : back || b.hourly ? W.address : D.pickup);
   if (airport && flight) parts.push(D.tracked, ...(b.hourly || !LANDING_AIRPORTS.includes(airport) ? [] : [W.landing]));
   if (b.hourly) parts.push(fill(D.hourly, { who: o ? D.them : D.you }), D.long);

@@ -125,12 +125,10 @@ check("book.html main is the band with the heading and the four notes, the step 
   assert.doesNotMatch(norm(main.textContent), /See all rates/);
 });
 
-check("book.html holds every #e- message and every #q- block a 303 can land on, the four Canada lines among them, and no block for canada-province, which the booking handler never answers since a trip with an end in Canada is refused first", () => {
-  const ids = [...Object.keys(ERRORS).map((c) => `e-${c}`), ...Object.keys(REASONS).filter((r) => r !== "canada-province").map((r) => `q-${r}`), ...Object.keys(REASONS).filter((r) => REASONS[r].short).map((r) => `q-${r}-short`), "q-error"];
+check("book.html holds every #e- message and every #q- block a 303 can land on", () => {
+  const ids = [...Object.keys(ERRORS).map((c) => `e-${c}`), ...Object.keys(REASONS).map((r) => `q-${r}`), ...Object.keys(REASONS).filter((r) => REASONS[r].short).map((r) => `q-${r}-short`), "q-error"];
   assert.ok(ids.includes("q-no-airport-short"));
-  assert.deepEqual(["e-canada-from", "e-canada-stop1", "e-canada-stop2", "e-canada-to"].filter((id) => !ids.includes(id)), []);
   assert.deepEqual(ids.filter((id) => !$(id)), []);
-  assert.equal($("q-canada-province"), null);
 });
 
 check("booking-confirmed.html carries every id of the contract", () => assert.deepEqual(CONFIRMED_IDS.filter((id) => !$(id, confirmed.document)), []));
@@ -364,6 +362,10 @@ check("the child seat limits: each class card carries the limits of CHILD_SEAT_L
   assert.ok(PAY.includes('$("q-body").hidden=r=="too-many-bags"&&!!y||er;') && PAY.includes('tc(p,r=="too-many-bags"&&!y?BQ:p.dataset.t)'), "too many bags shows the request steps only when no car takes the bags");
   assert.ok(PAY.includes('[$("q-fix"),N("fix"),N("bar-fix")].map(b=>b.onclick=()=>fx(b.dataset.r));') && PAY.includes('[cs(N("bar"),"is-q")?cs(N("bar"),"is-f")?"bk-fix":"q-mail":'));
   assert.ok(PAY.includes('k?\'<span class="bk-fig">\'+Kx(k,l)+"</span>"'));
+});
+check("Where we meet carries no terminal note: pay.js toggles no meet-t57 line and keeps no JFK Terminal 5 or 7 rule, while the terminal picker still reads and offers the terminals", () => {
+  assert.doesNotMatch(PAY, /meet-t57|jfk-t\[57\]|\^\[57\]\$/);
+  assert.ok(PAY.includes('TMZ={jfk:"1 4 5 6 8",lga:"B C",ewr:"A B C"}') && PAY.includes("tmo=t=>(t=TMR.exec(t))"));
 });
 
 const { childReason } = await load("_trip.mjs");

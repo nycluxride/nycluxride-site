@@ -199,7 +199,7 @@ check("locations/jfk-airport.html: terminal pickup table is built from sentences
   const table = document.querySelector("main table.rate-table");
   assert.ok(table, "no table");
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [norm(tr.querySelector("th").textContent), norm(tr.querySelector("td").textContent)]);
-  assert.deepEqual(rows.map((r) => r[0]), ["Terminals 1, 4 and 8", "Terminals 5 and 7", "Meet and greet"]);
+  assert.deepEqual(rows, [["Terminals 1, 4, 5, 7 and 8", "The curb or the car service pickup area for your terminal"], ["Meet and greet", "Inside the terminal near baggage claim, with a name sign"]]);
   const flat = (s) => norm(s).toLowerCase().replace(/,/g, "");
   const prose = flat([...document.querySelectorAll("main .prose > p:not(.pick-say), main details p")].map((p) => p.textContent).join(" "));
   assert.ok(prose.includes("terminals 1 4 5 7 and 8"), "page prose no longer lists the terminals in use");

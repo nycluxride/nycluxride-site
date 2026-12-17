@@ -520,7 +520,7 @@ await test("suggest without a key answers google false with the typed area and n
   assert.deepEqual((await call(suggest("Niagara Falls, NY 14303"))).body.typed, { zone: "outside", area: "Outside New York City" });
 });
 
-await test("suggest: an address typed in the JFK or LaGuardia ZIP code without the airport's name answers its typed area as an airport ZIP code with the text of the airport ZIP code request as its hint, and no other typed answer has a hint", async () => {
+await test("suggest: an address typed in the JFK or LaGuardia ZIP code without the airport's name answers its typed area as an airport ZIP code with the text of the airport ZIP code request as its hint, and no other typed answer has a hint but Canadian text that names a province with no comma", async () => {
   for (const text of ["TWA Hotel, One Idlewild Dr, Jamaica, NY 11430", "Terminal B, East Elmhurst, NY 11371", "TWA Hotel, 11430 New York"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "unknown", area: LABELS.airportZip, hint: REASONS["airport-zip"].text }, text);
   assert.equal(LABELS.airportZip, "Airport ZIP code");
   assert.deepEqual((await call(suggest("TWA Hotel at JFK, Jamaica, NY 11430"))).body.typed, { zone: "jfk", area: AREA_LABELS.jfk });
@@ -529,11 +529,11 @@ await test("suggest: an address typed in the JFK or LaGuardia ZIP code without t
   assert.equal(calls.length, 0);
 });
 
-await test("suggest: Canada typed with no province reads Outside the United States, a province with no comma asks for the ZIP code like any place it cannot read, no typed answer asks for a province or carries a Canada hint, and a Canadian or US place keeps its own area", async () => {
-  assert.equal("province" in LABELS, false);
-  assert.deepEqual(REASONS["canada-province"], { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." }, "the staff checks still answer it");
-  for (const text of ["Toronto, Canada", "Ottawa, Canada", "CN Tower, Toronto, Canada"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "abroad", area: "Outside the United States" }, text);
-  for (const text of ["Toronto ON", "Montreal Quebec", "Ottawa Ontario"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "unknown", area: "ZIP code needed" }, text);
+await test("suggest: Canada typed with no province answers Province needed, a province with no comma has no ZIP code label and the province hint, and a priced Canadian or US place keeps its own area", async () => {
+  assert.equal(LABELS.province, "Province needed");
+  assert.deepEqual(REASONS["canada-province"], { group: "price", text: "Add the province after a comma to see the price, like this: Toronto, ON.", google: "Add the province after a comma, like Toronto, ON, or pick the place from the list, to see the price." });
+  for (const text of ["Toronto, Canada", "Ottawa, Canada", "CN Tower, Toronto, Canada"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "abroad", area: LABELS.province }, text);
+  for (const text of ["Toronto ON", "Montreal Quebec", "Ottawa Ontario"]) assert.deepEqual((await call(suggest(text))).body.typed, { zone: "unknown", area: "", hint: REASONS["canada-province"].google }, text);
   assert.deepEqual((await call(suggest("Vancouver, BC, Canada"))).body.typed, { zone: "abroad", area: "Outside the United States" });
   assert.deepEqual((await call(suggest("Mexico City, Mexico"))).body.typed, { zone: "abroad", area: "Outside the United States" });
   assert.deepEqual((await call(suggest("Toronto, ON, Canada"))).body.typed, { zone: "outside", area: "Outside New York City" });
