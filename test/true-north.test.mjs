@@ -445,9 +445,9 @@ await test("the price box never says the tolls are the same in every class: JFK 
   });
   for (const cls of ["suv", "sedan", "first", "premium", "electric"]) {
     const routed = await ask({ GOOGLE_MOCK: "true" }, cls);
-    assert.deepEqual([Object.keys(routed.price).sort(), routed.price.lines.some((item) => item.label === "Tolls")], [["currency", "lines", "notes", "total_cents"], cls !== "premium"], cls);
+    assert.deepEqual([Object.keys(routed.price).sort(), routed.price.lines.some((item) => item.label === "Tolls"), routed.price.untipped_cents], [["currency", "lines", "notes", "tips_cents", "total_cents", "untipped_cents"], cls !== "premium", routed.price.total_cents], cls);
     const flat = await ask({}, cls);
-    assert.deepEqual([Object.keys(flat.price).sort(), flat.price.lines.find((item) => item.label === "Tolls").cents], [["currency", "lines", "notes", "total_cents"], 1276], cls);
+    assert.deepEqual([Object.keys(flat.price).sort(), flat.price.lines.find((item) => item.label === "Tolls").cents, flat.price.untipped_cents], [["currency", "lines", "notes", "tips_cents", "total_cents", "untipped_cents"], 1276, flat.price.total_cents], cls);
   }
 });
 

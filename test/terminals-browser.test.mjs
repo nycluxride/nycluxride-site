@@ -25,6 +25,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -169,7 +179,7 @@ for (const [engine, browser] of ENGINES) {
       assert.ok([text, JFK].includes((await ends(page))[0]));
       await choose(page, "from", "6");
       for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-      await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-submit")]);
+      await Promise.all([page.waitForURL(/\/booking-confirmed/), payTip(page)]);
       const pay = page.bodies.filter((b) => b.action === "pay").at(-1);
       assert.deepEqual([pay.from_text, pay.from_id], [`${JFK}, Terminal 6`, "jfk"]);
       assert.equal(Object.keys(pay).some((k) => /term/i.test(k)), false, "no new form field");
@@ -287,7 +297,7 @@ for (const [engine, browser] of ENGINES) {
         await page.click("#bk-next");
         await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
         for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-        await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-submit")]);
+        await Promise.all([page.waitForURL(/\/booking-confirmed/), payTip(page)]);
         const pay = page.bodies.filter((b) => b.action === "pay").at(-1);
         assert.deepEqual([pay.from_text, pay.from_id], [terminal ? `${JFK}, Terminal ${terminal}` : from, place], name);
         await page.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));

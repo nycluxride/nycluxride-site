@@ -30,6 +30,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -418,7 +428,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.click("#bk-next");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-    const [post] = await Promise.all([page.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
+    const [post] = await Promise.all([page.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(page)]);
     const sent = JSON.parse(post.postData());
     assert.deepEqual([sent.large_bags, sent.medium_bags, sent.small_bags, sent.passengers], ["2", "1", "2", "2"]);
     await page.waitForSelector("#cf-receipt", { state: "visible" });
@@ -602,7 +612,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.click("#bk-next");
     await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-    const [post] = await Promise.all([page.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
+    const [post] = await Promise.all([page.waitForRequest((r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay"), page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(page)]);
     const sent = JSON.parse(post.postData());
     assert.deepEqual([sent.class, sent.passengers, sent.large_bags, sent.medium_bags, sent.small_bags], ["sprinter", "6", "2", "3", "3"]);
     assert.deepEqual(page.errors, []);
@@ -663,14 +673,14 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.equal(await page.evaluate(() => document.getElementById("bk-bagfit").offsetHeight), 0);
     await page.goto(`${P.base}/book#e-bags`, { waitUntil: "load" });
     assert.deepEqual(await page.evaluate(() => { const e = document.getElementById("e-bags"); return [e.offsetHeight > 0, e.textContent]; }), [true, ERRORS.bags.text]);
-    const res = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", large_bags: "2", medium_bags: "1", small_bags: "2", class: "suv", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000001" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
+    const res = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", large_bags: "2", medium_bags: "1", small_bags: "2", class: "suv", rider: "me", ...ME, reach: "phone", tip: "0", nonce: "nonce-bags-nojs-00000001" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
     assert.equal(res.status(), 303);
     assert.match(res.headers().location, /^\/booking-confirmed\?session_id=cs_mock_/);
-    const over = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3", class: "suv", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000002" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
+    const over = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3", class: "suv", rider: "me", ...ME, reach: "phone", tip: "0", nonce: "nonce-bags-nojs-00000002" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
     assert.deepEqual([over.status(), over.headers().location], [303, "/book#q-too-many-bags"], "the owner's bags in a Business SUV are refused before Stripe");
     await page.goto(`${P.base}/book#q-too-many-bags`, { waitUntil: "load" });
     assert.deepEqual(await page.evaluate(() => { const q = document.getElementById("q-too-many-bags"); return [q.offsetHeight > 0, q.querySelector("p").textContent]; }), [true, REASONS["too-many-bags"].text]);
-    const van = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3", class: "sprinter", rider: "me", ...ME, reach: "phone", nonce: "nonce-bags-nojs-00000003" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
+    const van = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, action: "", passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3", class: "sprinter", rider: "me", ...ME, reach: "phone", tip: "0", nonce: "nonce-bags-nojs-00000003" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
     assert.match(van.headers().location, /^\/booking-confirmed\?session_id=cs_mock_/, "the Luxury Sprinter takes them and pays");
     const bad = await page.request.post(`${P.base}/api/book`, { form: { ...TRIP, large_bags: "15", class: "suv" }, headers: { accept: "text/html", origin: P.base }, maxRedirects: 0 });
     assert.equal(bad.headers().location, "/book#e-bags");

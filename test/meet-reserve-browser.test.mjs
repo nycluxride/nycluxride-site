@@ -27,6 +27,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -159,7 +169,7 @@ for (const [engine, browser] of ENGINES) {
       assert.deepEqual([await contact(p), await offerShown(p), await p.isVisible("#bk-submit"), await p.textContent("#bk-submit")], [[[false, ""], [false, ""]], false, true, "Book and pay online"], "pay step");
       assert.deepEqual((await lines(p)).filter(([l]) => l === "Meet and greet"), [["Meet and greet", cash(MEET_AND_GREET_SPRINTER)]], "pay step line");
       assert.equal(await sideways(p), 0);
-      await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
+      await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(p)]);
       await p.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-lines tr").length > 1, null, { timeout: 15000 });
       const cf = await p.evaluate(() => [[...document.querySelectorAll("#cf-lines tr")].map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]).filter(([l]) => l === "Meet and greet"), document.getElementById("cf-total").textContent]);
       assert.deepEqual(cf, [[["Meet and greet", cash(MEET_AND_GREET_SPRINTER)]], shown], "confirmation");

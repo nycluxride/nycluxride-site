@@ -42,6 +42,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -323,7 +333,7 @@ for (const [engine, b] of ENGINES) {
       await page.click(width < 1024 ? "#bk-bar-go" : "#bk-next");
       await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
       for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-      await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().postDataJSON().action === "pay"), page.click("#bk-submit")]);
+      await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().postDataJSON().action === "pay"), payTip(page)]);
       await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.getElementById("e-code").classList.contains("is-on"));
       await settled(page);
       await page.waitForTimeout(400);

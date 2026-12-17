@@ -67,7 +67,7 @@ check("book.css: on phones the vehicle step puts Where we meet and the sign name
   assert.equal(CSS.split(rule).length, 2);
   const open = CSS.lastIndexOf("@media (max-width:1023px){\n", CSS.indexOf(rule));
   assert.ok(open > 0 && !CSS.slice(open, CSS.indexOf(rule)).includes("}\n@"), "the rule sits in the plain max-width:1023px block");
-  assert.ok(CSS.includes(".bk-opts>:is(#bk-tip,#bk-meet-f){margin-top:8px}"));
+  assert.ok(CSS.includes(".bk-opts>#bk-meet-f{margin-top:8px}") && !CSS.includes("#bk-tip,#bk-meet-f"), "Where we meet keeps its 8 px, and the tip has left the vehicle step");
 });
 
 check("book.css: the scripting blocks still have their fallback copies rule for rule", () => {
@@ -109,11 +109,11 @@ async function view(page) {
 const tops = (page, ids) => page.evaluate((ids) => ids.map((i) => { const e = document.getElementById(i); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().top) : null; }), ids);
 const events = (page) => page.evaluate(() => [...(window.nlrDataLayer || [])].filter((a) => a[0] === "event").map((a) => [a[1], JSON.parse(JSON.stringify(a[2] || {}))]));
 
-await acheck("390: on an airport pickup Where we meet comes after Passengers and luggage and above the first vehicle card, the sign name under it once Inside pickup is chosen, and the gratuity still after the cards", async () => {
+await acheck("390: on an airport pickup Where we meet comes after Passengers and luggage and above the first vehicle card, the sign name under it once Inside pickup is chosen, and no tip on the vehicle step, since it is chosen in its dialog", async () => {
   const p = await open(JFK_URL, 390);
   await view(p);
   const [party, meet, cards, tip] = await tops(p, ["bk-party", "bk-meet-f", "bk-cards", "bk-tip"]);
-  assert.ok(party !== null && meet !== null && party < meet && meet < cards && cards < tip, `party ${party}, meet ${meet}, cards ${cards}, tip ${tip}`);
+  assert.ok(party !== null && meet !== null && party < meet && meet < cards && tip === null, `party ${party}, meet ${meet}, cards ${cards}, tip ${tip}`);
   await p.click('label[for="bk-meet"]');
   await p.waitForFunction(() => document.getElementById("bk-sign-f").getClientRects().length > 0);
   const [m2, sign, c2] = await tops(p, ["bk-meet-f", "bk-sign-f", "bk-cards"]);
@@ -126,11 +126,11 @@ await acheck("390: on an airport pickup Where we meet comes after Passengers and
   await p.context().close();
 });
 
-await acheck("1440: the desktop order stays as it was, the cards, the gratuity, then Where we meet", async () => {
+await acheck("1440: the desktop order stays the cards, then Where we meet, with no tip on the vehicle step", async () => {
   const p = await open(JFK_URL, 1440);
   await view(p);
   const [cards, tip, meet] = await tops(p, ["bk-cards", "bk-tip", "bk-meet-f"]);
-  assert.ok(cards < tip && tip < meet, `cards ${cards}, tip ${tip}, meet ${meet}`);
+  assert.ok(cards < meet && tip === null, `cards ${cards}, tip ${tip}, meet ${meet}`);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });
@@ -145,7 +145,7 @@ await acheck("390: a city pickup has no Where we meet, and the cards follow the 
   await p.context().close();
 });
 
-await acheck("the booking flow on the page sends view_item_list when prices show, begin_checkout on Continue and add_payment_info on pay, each to GA4 only and once", async () => {
+await acheck("the booking flow on the page sends view_item_list when prices show, begin_checkout on Continue and add_payment_info on Continue to payment in the tip dialog, never on a pay press with empty details, each to GA4 only and once", async () => {
   const p = await open(JFK_URL, 390);
   await view(p);
   await p.waitForFunction(() => (window.nlrDataLayer || []).some((a) => a[1] === "view_item_list"));
@@ -153,10 +153,18 @@ await acheck("the booking flow on the page sends view_item_list when prices show
   await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
   await p.waitForFunction(() => (window.nlrDataLayer || []).some((a) => a[1] === "begin_checkout"));
   await p.click("#bk-submit");
+  await p.waitForFunction(() => document.getElementById("e-name").classList.contains("is-on"));
+  assert.ok(!(await events(p)).some(([n]) => n === "add_payment_info"), "a pay press with empty details sends nothing");
+  for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
+  await p.route("**/api/book", (r) => (JSON.parse(r.request().postData() || "{}").action === "pay" ? r.abort() : r.continue()));
+  await p.click("#bk-submit");
+  await p.waitForSelector("#bk-tipd[open]");
+  await p.check("#bk-t-0");
+  await p.click("#bk-tipd-go");
   await p.waitForFunction(() => (window.nlrDataLayer || []).some((a) => a[1] === "add_payment_info"));
   const sent = (await events(p)).filter(([n]) => ["view_item_list", "begin_checkout", "add_payment_info"].includes(n));
   assert.deepEqual(sent, [["view_item_list", { send_to: "G-9MT2ZW7LPV" }], ["begin_checkout", { send_to: "G-9MT2ZW7LPV" }], ["add_payment_info", { send_to: "G-9MT2ZW7LPV" }]]);
-  assert.equal(await p.evaluate(() => location.pathname), "/book", "pay with empty details stays on the page");
+  assert.equal(await p.evaluate(() => location.pathname), "/book", "the failed payment stays on the page");
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

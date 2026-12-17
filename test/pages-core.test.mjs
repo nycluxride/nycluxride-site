@@ -716,7 +716,7 @@ check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts st
     assert.ok(sec.nextElementSibling.matches(".section--close"));
     assert.deepEqual([...sec.querySelectorAll("dl.facts dt")].map((dt) => [norm(dt.textContent), norm(dt.nextElementSibling.textContent)]), [
       ["Surge pricing", "None. Busy times don't change our rates."],
-      ["Tip", "Optional, and 100% goes to your chauffeur. Chosen when you book, with None as the default."],
+      ["Tip", "Optional, and 100% goes to your chauffeur. You choose it, or No gratuity, before you pay."],
       ["Card details", "Only on a stripe.com payment page. We never ask for card numbers by phone, email, text or WhatsApp."],
       ["Account", "Not needed. You book as a guest."],
       ["Office", "No walk-in office. We send the car to your address."],

@@ -6,7 +6,6 @@ import assert from "node:assert/strict";
 import { chromium, webkit, firefox } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { TIP_DEFAULT } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { TIP_SHARE, MAIL } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
@@ -124,16 +123,6 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
     });
 
     const page = await options(ctx);
-    await check(`${at}: the tip field reads Optional tip, then ${TIP_SHARE.field}, above the choices, with None chosen`, async () => {
-      await page.locator("#bk-tip").scrollIntoViewIfNeeded();
-      const r = await page.evaluate(() => {
-        const box = (e) => e.getBoundingClientRect();
-        const legend = document.querySelector("#bk-tip legend"), lead = document.getElementById("bk-tip-h"), chips = document.getElementById("bk-tip-opts");
-        return { legend: legend.textContent, lead: lead.textContent, order: box(legend).bottom <= box(lead).top + 1 && box(lead).bottom <= box(chips).top, checked: [...document.querySelectorAll("[name=tip]:checked")].map((x) => x.value), visible: lead.checkVisibility() };
-      });
-      assert.deepEqual(r, { legend: "Optional tip", lead: `${TIP_SHARE.field}.`, order: true, checked: [String(TIP_DEFAULT)], visible: true });
-    });
-
     await check(`${at}: bags that fit show the hint with ${LUGGAGE}, bags that do not show the note with it and the hint drops its copy, and the note stays under the cars once the sheet closes`, async () => {
       await bags(page, 2, 1);
       assert.deepEqual([await shown(page, "#bk-bags-h .bk-lug"), await shown(page, "#bk-bagfit")], [true, false]);
@@ -155,10 +144,26 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       await quiet(page);
     });
 
-    await check(`${at}: with 15% the price box names the line Tip (15%) and shows ${TIP_SHARE.field} under it, and no other line gets a note`, async () => {
-      await page.click('label[for="bk-t-15"]');
-      await quiet(page);
-      if ((await page.isVisible("#price-more")) && (await page.getAttribute("#price-more", "aria-expanded")) === "false") await page.click("#price-more");
+    await check(`${at}: Book and pay online opens the tip dialog, which reads Add a tip?, then Optional, ${TIP_SHARE.field}., above the six choices, with nothing chosen`, async () => {
+      await page.click("#bk-next");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
+      await page.click("#bk-submit");
+      await page.waitForSelector("#bk-tipd[open]");
+      const r = await page.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect();
+        const head = document.getElementById("bk-tipd-h"), lead = document.getElementById("bk-tipd-p"), chips = document.getElementById("bk-tip");
+        return { head: head.textContent, lead: lead.textContent, order: box(head).bottom <= box(lead).top + 1 && box(lead).bottom <= box(chips).top, choices: chips.querySelectorAll("input").length, checked: [...document.querySelectorAll("[name=tip]:checked")].map((x) => x.value), visible: lead.checkVisibility() };
+      });
+      assert.deepEqual(r, { head: "Add a tip?", lead: `Optional, ${TIP_SHARE.field}.`, order: true, choices: 6, checked: [], visible: true });
+    });
+
+    await check(`${at}: with 15% the tip dialog shows its dollar figure and the total with it, and the price box names the line Tip (15%) and shows ${TIP_SHARE.field} under it, and no other line gets a note`, async () => {
+      const cents = (t) => Math.round(Number(t.replace(/[^\d.]/g, "")) * 100);
+      const ride = await page.evaluate(() => document.getElementById("price-total").firstChild.textContent);
+      await page.check("#bk-t-15");
+      const [fig, total] = await page.evaluate(() => [document.getElementById("bk-tc-15").textContent, document.getElementById("bk-tipd-t").textContent.replace(/\s+/g, " ")]);
+      assert.ok(/^\$\d+\.\d\d$/.test(fig) && total.startsWith("Total $") && cents(total) === cents(ride) + cents(fig), `${fig} ${total} ${ride}`);
       const rows = await page.evaluate(() => [...document.querySelectorAll("#price-lines th")].map((th) => [th.textContent, th.dataset.sub || "", getComputedStyle(th, "::after").content, getComputedStyle(th, "::after").display, th.getBoundingClientRect().height]));
       const tip = rows.find((r) => r[0].startsWith("Tip"));
       assert.deepEqual(tip.slice(0, 2), ["Tip (15%)", TIP_SHARE.field]);
@@ -166,15 +171,12 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       assert.ok([`"${TIP_SHARE.field}"`, "attr(data-sub)"].includes(tip[2]) && tip[3] === "block", tip.join(" | "));
       assert.ok(tip[4] > rows[0][4] + 12, "the note takes its own line under the label");
       assert.deepEqual(rows.filter((r) => r !== tip).map((r) => [r[1], r[3]]), rows.filter((r) => r !== tip).map((r) => ["", r[3] === "none" ? "none" : r[3]]));
+      assert.equal(await page.evaluate(() => document.getElementById("price-total").firstChild.textContent), total.slice(6), "the price box total is the dialog's total");
     });
 
-    await check(`${at}: Your trip on the details step names the row Tip with Change tip, and the confirmation receipt names the line Tip (15%) and says ${MAIL.tip}`, async () => {
-      await page.click("#bk-next");
-      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
-      const row = await page.evaluate(() => { const b = document.querySelector('#bk-check-rows button[data-c="gratuity"]'), d = b.closest("div"); return [d.querySelector("dt").textContent, d.querySelector("dd").textContent, b.textContent]; });
-      assert.deepEqual(row, ["Tip", "15%", "Change tip"]);
-      for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-      await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-submit")]);
+    await check(`${at}: Your trip on the details step has no Tip row, and after Continue to payment with 15% the confirmation receipt names the line Tip (15%) and says ${MAIL.tip}`, async () => {
+      assert.deepEqual([await page.$$eval("#bk-check-rows dt", (o) => o.some((x) => /^(Tip|Gratuity)$/.test(x.textContent))), await page.$$eval('#bk-check-rows button[data-c="gratuity"]', (b) => b.length)], [false, 0], "the tip is chosen in its dialog, not in Your trip");
+      await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-tipd-go")]);
       await page.waitForSelector("#cf-receipt", { state: "visible" });
       assert.deepEqual([await shown(page, "#cf-tip"), await page.textContent("#cf-tip")], [true, MAIL.tip]);
       const lines = await page.$$eval("#cf-lines th", (t) => t.map((x) => x.textContent));
@@ -185,10 +187,10 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
     await ctx.close();
 
     const nojs = await browser.newContext({ viewport, reducedMotion: "reduce", javaScriptEnabled: false });
-    await check(`${at}, without JavaScript: the form shows no tip field and the bag hint says ${LUGGAGE}`, async () => {
+    await check(`${at}, without JavaScript: the form shows the six tip choices in place with nothing chosen, and the bag hint says ${LUGGAGE}`, async () => {
       const p = await open(nojs, "/book");
-      assert.deepEqual([await shown(p, "#bk-tip"), await shown(p, "#bk-bags-h"), (await p.textContent("#bk-bags-h .bk-lug")).trim()], [false, true, LUGGAGE]);
-      assert.equal(await p.$$eval("input[name=tip]", (i) => i.length), 0);
+      assert.deepEqual([await shown(p, "#bk-tip"), await shown(p, "#bk-bags-h"), (await p.textContent("#bk-bags-h .bk-lug")).trim()], [true, true, LUGGAGE]);
+      assert.deepEqual(await p.$$eval("input[name=tip]", (i) => i.map((x) => [x.required, x.checked])), Array(6).fill([true, false]));
       await p.close();
     });
     await nojs.close();

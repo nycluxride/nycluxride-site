@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CHECKOUT_ORIGINS, MAX_ADVANCE_DAYS, MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, SPRINTER_BUSY_HOURS, AUTO_LEAD_MINUTES, AUTO_GUARD_MINUTES, AIRPORT_FARES, AIRPORT_TOTALS, MEET_AND_GREET, STOP_FEE_CENTS, VEHICLES, SITE_ORIGIN } = await load("_rates.mjs");
-const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, MAIL, SPRINTER_NOTES } = await load("_copy.mjs");
+const { REASONS, ERRORS, NOTES, POLICY, HEADINGS, TIP_SHARE, TIP_ASK, MAIL, SPRINTER_NOTES } = await load("_copy.mjs");
 
 const CONFIRMED_IDS = ["cf", "cf-h", "cf-test", "cf-refrow", "cf-ref", "cf-copy", "cf-noref", "cf-fail", "cf-retry", "cf-missing", "cf-none", "cf-trip", "cf-route", "cf-rows", "cf-other", "cf-next", "cf-day", "cf-policy", "cf-acts", "cf-ics", "cf-return", "cf-quiet", "cf-gcal", "cf-share", "cf-wa", "cf-print", "cf-receipt", "cf-receipt-h", "cf-lines", "cf-total", "cf-notes", "cf-summary", "cf-help", "cf-home", "cf-status"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
@@ -45,9 +45,9 @@ function check(name, fn) {
 
 check("pets: pay.js reprices on a change of either dog count, keys the price on both counts, shows both prices from the answer in the legend, keeps a pending Small dog and Large dog line after the child seats, writes one line per dog size into the messages, gives each count the stepper of the seat counts with Less off at 0 and More off at the last option, shows the dogs message when More is pressed there, clears it with the next change and the next answer, moves the pets with the child seats, and holds no dog price, and done.js keeps the dog lines in the receipt skeleton", () => {
   assert.match(PAY, /DF=\$\("bk-pets"\),DS=\(\)=>\[\.\.\.DF\.elements\]\.filter\(x=>x\.name\)/);
-  assert.match(PAY, /pq=\(\)=>\[E\.class\.value,E\.vehicle\.value,E\.sprinter\.value,E\.hours\.value,\$\("bk-meet"\)\.checked,te\(\),PA\.value,KS\(\)\.map\(x=>x\.value\),DS\(\)\.map\(x=>x\.value\),/);
+  assert.match(PAY, /pq=\(\)=>\[E\.class\.value,E\.vehicle\.value,E\.sprinter\.value,E\.hours\.value,\$\("bk-meet"\)\.checked,PA\.value,KS\(\)\.map\(x=>x\.value\),DS\(\)\.map\(x=>x\.value\),/);
   assert.match(PAY, /r\.small_dog_cents&&T\("pets-p",\(DC=\[M\(r\.small_dog_cents\),M\(r\.large_dog_cents\)\]\)\[0\]\+" small, "\+DC\[1\]\+" large"\)/);
-  assert.match(PAY, /"Child seats",LV\[n\]\|\|"\.\.\."\]\);DS\(\)\.map\(\(x,i\)=>\+x\.value&&r\.push\(\[i=x\.labels\[0\]\.textContent\+\(DC\?" \("\+x\.value\+" x "\+DC\[i\]\+"\)":""\),LV\[i\]\|\|"\.\.\."\]\)\);t&&r\.push/, "the pending dog lines sit after the child seats and before the gratuity, as the answer puts them");
+  assert.match(PAY, /"Child seats",LV\[n\]\|\|"\.\.\."\]\);DS\(\)\.map\(\(x,i\)=>\+x\.value&&r\.push\(\[i=x\.labels\[0\]\.textContent\+\(DC\?" \("\+x\.value\+" x "\+DC\[i\]\+"\)":""\),LV\[i\]\|\|"\.\.\."\]\)\);PTC!=null&&!P\.hidden\?/, "the pending dog lines sit after the child seats, as the answer puts them, and the price box holds no tip before the tip dialog");
   assert.match(PAY, /GO\|\|DS\(\)\.map\(x=>\+x\.value&&l\.push\(x\.labels\[0\]\.textContent\+"s: "\+x\.value\)\)/);
   assert.match(PAY, /KX=KS\(\)\.map\(s=>mS\(s,s\.labels\[0\]\.firstChild\.data\.trim\(\)\.toLowerCase\(\)\+"s"\)\);DX=DS\(\)\.map\(s=>mS\(s,s\.name\.replace\("_"," "\)\)\);/);
   assert.match(PAY, /\[\.\.\.DX,\.\.\.BX\]\.map\(\(x,i\)=>\{let s=\[\.\.\.DS\(\),\.\.\.BS\(\)\]\[i\];i=s\.value;x\.children\[1\]\.textContent!=i&&\(x\.children\[1\]\.textContent=i\);x\.firstChild\.ariaDisabled=i<1;x\.lastChild\.ariaDisabled=i>=s\.length-1\}\);/, "a dog count is written only when it changes, and More stops at the last option of its select");
@@ -66,13 +66,14 @@ check("bags: pay.js gives each bag count the stepper of the pet counts with Less
   assert.ok(PAY.includes('/_bags$/.test(n)&&(tg(N("bagfit"),"keep",0),su(),uk($("e-bags")),y&&(ps(),pz(),sp(),CT(qt),qt=TO(()=>pQ("options"),300)));ch();'), "a bag change marks the cards at once and asks for fresh options once the taps stop");
   assert.ok(PAY.includes('XW=(a,n)=>{let p=a.filter(s=>+s.value).map(s=>[+s.value,s.labels[0].firstChild.data.split(" ")[0].toLowerCase()]);return p.length>1?p.map(x=>x.join(" ")).join(", "):p.length?p[0].join(" ")+" "+n+(p[0][0]>1?"s":""):"None"}') && PAY.includes('s:[BS,KS,DS][j],n:["bag","seat","dog"][j]'), "each row says None, 2 large bags, 1 child seat or 1 small, 1 large");
   assert.match(PAY, /KX=\[\],DX=\[\],BX=\[\],BC=0,BT="",/);
-  assert.match(PAY, /if\(\/\^\(class\|vehicle\|sprinter\|meet\|tip\|passengers\|\\w\+_\(seats\|dogs\)\)\$\/\.test\(n\)\)/);
+  assert.match(PAY, /if\(\/\^\(class\|vehicle\|sprinter\|meet\|passengers\|\\w\+_\(seats\|dogs\)\)\$\/\.test\(n\)\)/);
   assert.ok(PAY.includes("DS().map(x=>x.value),BS().map(x=>x.value),ap()||one()&&fk(1)]"), "the price key holds the bags");
   assert.match(PAY, /GO\|\|l\.push\("Passengers: "\+PA\.value,\.\.\.bl\(\)\);/);
   assert.match(PAY, /a=SV\?SV\[0\]\.split\("\\n"\)\.filter\(l=>!\/\^\(Flight\|\(Large\|Medium\|Small\) suitcase\[\^:\]\*\): \/\.test\(l\)\):wl\(\)/);
   assert.match(PAY, /SV&&\(i=a\.findIndex\(l=>\/\^Passengers: \/\.test\(l\)\)\)>=0&&a\.splice\(i\+1,0,\.\.\.bl\(\)\);/);
   assert.match(PAY, /rw\("Passengers",PA\.value,"pax"\)\+\(bg\(\)&&rw\("Bags",bg\(\),"bags"\)\)\+\(SN\(\)\?rw\("Child seats",XW\(KS\(\),"seat"\),"child_seats"\):""\)\+\(DS\(\)\.some\(x=>\+x\.value\)\?rw\("Dogs",XW\(DS\(\),"dog"\),"dogs"\):""\)\+rw\("Car"/, "Your trip lists the bags, then any child seats and dogs in the words of their rows, before the car");
-  assert.match(PAY, /pax:"passengers",bags:"bags",car:"car",gratuity:"tip"\}/);
+  assert.match(PAY, /pax:"passengers",bags:"bags",car:"car"\}/);
+  assert.doesNotMatch(PAY, /gratuity:"tip"|rw\("Tip"/, "Your trip has no Tip row or Change tip, since the tip is chosen in the dialog");
   assert.match(PAY, /BV=="pax"\?SX\.firstChild:XM\[BV\]\?\(XV\(XM\[BV\],1\),XE&&\(iv\(XE\),XE=0\),qs\(XM\[BV\]\.d,"\.bk-stepper button"\)\):/, "Change on the Bags row of Your trip goes back to step 1, opens the bags sheet and focuses Fewer large suitcases");
   assert.match(PAY, /\|return\(_date\|_time\|_flight\)\?\|passengers\|\(large\|medium\|small\)_bags\)\$\/\.test\(k\)/);
   assert.match(PAY, /R\("trip-type pickup dropoff hours date time passengers large-bags medium-bags small-bags flight class sprinter"\)/);
@@ -213,7 +214,7 @@ check("booking-confirmed.html main uses only booking classes that lux.css or boo
 });
 
 for (const [name, { document }] of [["book.html", book], ["booking-confirmed.html", confirmed]]) {
-  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button and TIP_SHARE.field once in the tip field" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
+  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button and, in the tip dialog, TIP_SHARE.field once in its sentence, the four percent choices and the amount hint" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
     const body = document.body.cloneNode(true);
     for (const n of body.querySelectorAll("script, style")) n.remove();
     const attrs = [...document.querySelectorAll("*")].map((el) => [...el.attributes].map((a) => a.value)).flat();
@@ -221,7 +222,10 @@ for (const [name, { document }] of [["book.html", book], ["booking-confirmed.htm
     assert.equal(text.split(POLICY.cancel).length, name === "book.html" ? 2 : 1);
     const share = name === "book.html" ? TIP_SHARE.field : TIP_SHARE.paid;
     assert.equal(text.split(share).length, 2);
-    const all = [document.title, text.split(POLICY.cancel).join(" ").split(share).join(" "), ...attrs].join(" ");
+    const choices = name === "book.html" ? norm($("bk-tip", document).textContent) : "";
+    assert.equal(choices, name === "book.html" ? `${TIP_ASK.none}10%15%20%25%${TIP_ASK.custom}` : "");
+    assert.equal(text.split(TIP_ASK.hint).length, name === "book.html" ? 2 : 1);
+    const all = [document.title, text.split(POLICY.cancel).join(" ").split(share).join(" ").split(choices || "\u0000").join(" ").split(TIP_ASK.hint).join(" "), ...attrs].join(" ");
     assert.equal(all.match(/\$\s*\d|\d\s*%|\bUSD\b/), null);
   });
 
@@ -478,8 +482,8 @@ check("a short-notice payment tells the rider on the confirmation page that the 
 });
 
 check("child seats: pay.js reprices on a change of any seat count, keys the price on the three counts, shows the price per seat from the answer, keeps a pending seat line in place, writes one line per seat type into the messages, keeps the passenger count from dropping below the seats, gives each seat count the stepper of the passenger count with More off at one seat per passenger and the seat message when it is pressed there, clears that message in the same task as the next change, shows the counts on the Child seats row of step 1 and in its sheet on every step, and holds no seat price, and done.js keeps the seat line of the booking in the receipt skeleton", () => {
-  assert.match(PAY, /if\(\/\^\(class\|vehicle\|sprinter\|meet\|tip\|passengers\|\\w\+_\(seats\|dogs\)\)\$\/\.test\(n\)\)\{/);
-  assert.match(PAY, /KF=\$\("bk-kids"\),KS=\(\)=>\[\.\.\.KF\.elements\]\.filter\(x=>x\.name\),SN=\(\)=>KS\(\)\.reduce\(\(a,x\)=>a\+ \+x\.value,0\),pq=\(\)=>\[E\.class\.value,E\.vehicle\.value,E\.sprinter\.value,E\.hours\.value,\$\("bk-meet"\)\.checked,te\(\),PA\.value,KS\(\)\.map\(x=>x\.value\),/);
+  assert.match(PAY, /if\(\/\^\(class\|vehicle\|sprinter\|meet\|passengers\|\\w\+_\(seats\|dogs\)\)\$\/\.test\(n\)\)\{/);
+  assert.match(PAY, /KF=\$\("bk-kids"\),KS=\(\)=>\[\.\.\.KF\.elements\]\.filter\(x=>x\.name\),SN=\(\)=>KS\(\)\.reduce\(\(a,x\)=>a\+ \+x\.value,0\),pq=\(\)=>\[E\.class\.value,E\.vehicle\.value,E\.sprinter\.value,E\.hours\.value,\$\("bk-meet"\)\.checked,PA\.value,KS\(\)\.map\(x=>x\.value\),/);
   assert.match(PAY, /let E=F\.elements,PA=E\.passengers,/);
   assert.doesNotMatch(PAY, /E\.passengers\.value/);
   assert.match(PAY, /su=\(\)=>\{let v=PA\.value,n=SN\(\),m=KQ\(\);SX\.children\[1\]\.textContent=v\+\(v>1\?" passengers":" passenger"\);SX\.firstChild\.ariaDisabled=v<2\|\|v<=n;SX\.lastChild\.ariaDisabled=v>=PA\.length;N\("pax-x"\)\.hidden=v<PA\.length;KX\.map\(\(x,i\)=>\{i=KS\(\)\[i\]\.value;x\.children\[1\]\.textContent!=i&&\(x\.children\[1\]\.textContent=i\);x\.firstChild\.ariaDisabled=i<1;x\.lastChild\.ariaDisabled=n>=v\|\|n>=m\}\);\[\.\.\.DX,\.\.\.BX\]\.map/, "a seat count is written only when it changes, so its live region speaks only then, and More turns off at one seat per passenger or at the chosen SUV's limit, and the coach hint shows only at the passenger limit");
@@ -511,9 +515,9 @@ check("if pay2.js fails to load, or has not run 4 s in, the form shows the nativ
   assert.match(SRC, /setTimeout\(p2f,4e3\)/);
   assert.match(SRC, /P2<0&&\(FF\|\|F\.contains\(d\.activeElement\)\)\|\|\(P2=1,F\.classList\.remove\("bk-p2off"\),bt\(\)/);
   assert.match(SRC, /p2=f=>P2>0\?f\(\):P2\|\|PQ\.push\(f\)/);
-  assert.match(SRC, /F\.onsubmit=e=>\{let s=F\.dataset\.step;if\(s=="details"&&P2<1\)return;pD\(e\)/);
+  assert.ok(PAY.includes('F.onsubmit=e=>{let s=F.dataset.step;if(F.dataset.go&&(delete F.dataset.go,e.submitter==B))return;pD(e);JD?.open?TO(JC):s=="details"?B.hidden||JA(0,e.submitter==B&&B):s=="search"&&vw()};'), "every submit runs through the tip dialog whatever P2 is, a submit from inside the open dialog runs Continue to payment once the submit is over, and only the native post that Continue starts goes through");
   assert.match(SRC, /pD=e=>e\.preventDefault\(\),/);
-  assert.match(SRC, /BG\.onclick=\(\)=>F\.dataset\.step=="details"\?P2<1\?F\.requestSubmit\?F\.requestSubmit\(B\):B\.click\(\)/);
+  assert.ok(PAY.includes('BG.onclick=()=>F.dataset.step=="details"?JA(0,BG):NX.onclick();') && PAY.includes('P2<1?(bz(1),F.dataset.go=1,F.dispatchEvent(new Event("nlr:pay")),F.requestSubmit?F.requestSubmit(B):B.click()):pc()') && PAY.includes('JC=()=>{if(B.ariaBusy)return;'), "the bar opens the dialog too, and Continue to payment posts the form natively while pay2.js is loading or failed, busy like a Pay request, so a second press sends nothing");
   assert.doesNotMatch(SRC, /p2\([A-Za-z0-9_$]+\)/, "a bare pay2 name is read before pay2.js is there");
   assert.match(SHEETS, /\.bk\.is-js:not\(\.bk-p2off\) \.bk-time::after\{content:none\}/);
 });

@@ -72,7 +72,14 @@ async function ask(M, fields, action) {
 }
 const described = (call) => (call ? [...call.form].filter(([k]) => /description/.test(k)).map(([k, v]) => `${k}=${v.replace(/\b[1-9]\d{7}\b/g, "REF")}`) : null);
 const params = (call) => (call ? [...call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`) : null);
-const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: answer.price || null, extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
+const { percentCents: PC } = await import("../api/_rates.mjs");
+const tipless = (price) => {
+  if (!price || !("untipped_cents" in price)) return price || null;
+  const { untipped_cents, tips_cents, ...rest } = price;
+  assert.deepEqual([untipped_cents, tips_cents], [rest.total_cents - rest.lines.filter((line) => /^Gratuity/.test(line.label)).reduce((sum, line) => sum + line.cents, 0), Object.fromEntries([10, 15, 20, 25].map((rate) => [rate, PC(rest.lines[0].cents, String(rate))]))], "the total without the tip and each percent's tip follow the answer's own lines");
+  return rest;
+};
+const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: tipless(answer.price), extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
 
 const MAN = "1535 Broadway, New York, NY 10036";
 const ROWS = [

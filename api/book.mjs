@@ -1,4 +1,4 @@
-import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE } from "./_rates.mjs";
+import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, percentCents } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY, SPRINTER_HOURS_TEXT } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
 import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf } from "./_trip.mjs";
@@ -21,6 +21,7 @@ const CENTS = /^\d{1,9}$/;
 const MOCK_ID = /^cs_mock_[1-9]\d{7}$/;
 const TYPES = ["application/json", "application/x-www-form-urlencoded"];
 const TIP_RANGE = { min_cents: TIP_CUSTOM.min, max_cents: TIP_CUSTOM.max };
+const HANDOFF = /^(trip_type|(from|stop[12]|to)_(text|id|ticket)|hours|date|time|flight|return(_date|_time|_flight)?|passengers|(large|medium|small)_bags)$/;
 const mockSessions = new Map();
 const SPRINTER_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls === "sprinter");
 const CAR_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls !== "sprinter");
@@ -67,6 +68,7 @@ function rideBody(trip, size, draw) {
 }
 
 const rideOnly = (trip) => ({ ...trip, tip: 0, tip_amount: "", meet: false });
+const tipsOf = (price) => Object.fromEntries(TIP_PERCENTS.filter(Boolean).map((rate) => [rate, percentCents(price.fare, String(rate))]));
 
 const withCode = (price, trip, rule) => {
   const done = price && rule ? applyCode(price, trip, rule) : null;
@@ -126,7 +128,7 @@ function codeAnswer(coded, done) {
   if (reason) return { code_error: { reason, text: codeText(reason, coded.rule) } };
   if (!done) return {};
   const values = { code: coded.code, saving: money(done.cents), regular: money(done.price.discount.regular) };
-  return { discount: { code: coded.code, cents: done.cents, version: coded.rule.version, regular_cents: done.price.discount.regular, text: done.price.tip && done.price.tipPercent ? `${fill(CODE_COPY.saved, values)} ${fill(CODE_COPY.tipNote, { rate: done.price.tipPercent })}` : fill(CODE_COPY.saved, values), message: fill(CODE_COPY.applied, values) } };
+  return { discount: { code: coded.code, cents: done.cents, version: coded.rule.version, regular_cents: done.price.discount.regular, text: fill(CODE_COPY.saved, values), tip_note: CODE_COPY.tipNote, message: fill(CODE_COPY.applied, values) } };
 }
 
 function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = false) {
@@ -148,7 +150,7 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
     meet_cents: trip.meetOffered ? meetFor(trip.class) : null,
     ...extrasBody(),
     selected: { class: trip.class, vehicle: hourly || trip.class === "sprinter" ? trip.vehicle : "", tip: trip.tip, tip_amount: trip.tip === "custom" ? Number(trip.tip_amount) : 0, meet: trip.meet },
-    price: price ? { lines: shownLines(price.lines), total_cents: price.total, currency: "usd", notes: price.notes } : null,
+    price: price ? { lines: shownLines(price.lines), total_cents: price.total, untipped_cents: price.total - price.tip, tips_cents: tipsOf(plain), currency: "usd", notes: price.notes } : null,
     reason: check.reason,
     pay: Boolean(price) && !check.hold && !check.reason,
     hold: check.hold,
@@ -315,7 +317,8 @@ async function handlePost(request, seen) {
   const invalid = (code) => reply(422, { kind: "invalid", code, field: ERRORS[code].field, text: errorText(code) }, `/book#e-${code}`);
   const fields = parseFields(type, text);
   if (!fields) return invalid("form");
-  const input = readInput(asJson ? fields : { ...fields, action: "pay", ...(fields.action === "options" && { meet: "" }) });
+  const handoff = !asJson && fields.action === "options" && !String(fields.tip ?? "").trim();
+  const input = readInput(asJson ? fields : { ...fields, action: "pay", ...(handoff && { meet: "" }) });
   seen.action = input.action;
   const ref = requestRef({ ...input, action: "options" });
   const settings = readSettings(process.env);
@@ -341,6 +344,8 @@ async function handlePost(request, seen) {
   if (check.kind === "quote") return reply(200, quoteBody(typed, ref, late || check.reason, now, { field: check.field, size, draw, cause: check.reason }), `/book#q-${check.reason}${REASONS[check.reason].short && !hourlyStart(trip) ? "-short" : ""}`);
   if (trip.action !== "pay") return json(200, optionsBody(trip, ref, check, now, size, draw, check.reason ? null : await codeFor(trip, request, store), Boolean(store)));
   if (check.reason) return reply(200, quoteBody(typed, ref, check.reason, now, { scope: "class" }), `/book#q-${check.reason}`);
+  if (handoff) return redirect(`/book?${new URLSearchParams([...Object.entries(fields).filter(([name, value]) => HANDOFF.test(name) && value), ["action", "options"]])}`);
+  if (!String(fields.tip ?? "").trim()) return invalid("tip");
   const plain = priceTrip(trip, settings);
   if (plain.total > STRIPE_MAX_CENTS) return invalid("tip_amount");
   const coded = await codeFor(trip, request, store);
@@ -364,7 +369,8 @@ async function handlePost(request, seen) {
     const saving = done && done.price ? done.cents : 0;
     const showed = CENTS.test(fields.code_cents || "") ? Number(fields.code_cents) : 0;
     const changed = trip.code && (saving !== showed || (done && done.price && String(coded.rule.version) !== String(fields.code_version || ""))) ? "code" : "price";
-    return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), changed, text: CODE_COPY.guard[changed] });
+    const untipped = { ...trip, tip: 0, tip_amount: "" };
+    return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), ...contactLinks(done && done.price ? { ...untipped, codeShown: coded.code } : untipped, ref, price.total - price.tip), changed, text: CODE_COPY.guard[changed] });
   }
   const until = new Date((Math.floor(Number(now) / 1000) + EXPIRES_AFTER_S) * 1000).toISOString();
   const hold = async (key) => {

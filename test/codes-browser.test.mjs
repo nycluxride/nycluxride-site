@@ -57,6 +57,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -140,7 +150,6 @@ async function stepTwo(page) {
   await page.click("#bk-view");
   await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && !document.getElementById("bk-wait").textContent.startsWith("Finding"));
   await priced(page);
-  await page.click('label[for="bk-t-0"]');
   if (await page.isVisible("#bk-meet-f")) await page.check("#bk-meet-no");
   await priced(page);
 }
@@ -224,11 +233,22 @@ for (const [engine, b] of ENGINES) {
       assert.equal(after[2][1], lines[2][1], "tolls keep their amount");
       assert.equal(await page.getAttribute("#bk-code-m", "aria-live"), "polite");
       assert.notEqual(await page.evaluate(() => getComputedStyle(document.getElementById("bk-code-m")).color), await page.evaluate(() => getComputedStyle(document.getElementById("e-code")).color), "a code that applied is not shown as an error");
-      await requote(page, () => page.click('label[for="bk-t-20"]'));
-      const tipped = await state(page);
-      assert.match(tipped.line, /^You save \$\d+\.\d\d with WINTER10\. The regular total is \$[\d,]+\.\d\d\. The 20% tip is on the fare before the code\.$/, "with a percent tip the gold line says the tip is on the fare before the code");
-      await requote(page, () => page.click('label[for="bk-t-0"]'));
-      assert.doesNotMatch((await state(page)).line, /tip/, "with no tip there is no tip note");
+      assert.doesNotMatch(s.line, /tip/, "the gold line says only the saving, since the tip is chosen in its dialog");
+      await page.click("#bk-next");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
+      await page.click("#bk-submit");
+      await page.waitForSelector("#bk-tipd[open]");
+      await page.check("#bk-t-20");
+      await page.waitForFunction(() => !document.getElementById("bk-tipd-n").hidden);
+      assert.equal(await page.textContent("#bk-tipd-n"), "The 20% tip is on the fare before the code.", "with a percent tip the dialog says the tip is on the fare before the code");
+      await page.check("#bk-t-0");
+      await page.waitForFunction(() => document.getElementById("bk-tipd-n").hidden);
+      await page.click("#bk-tipd-x");
+      await page.waitForFunction(() => !document.getElementById("bk-tipd").open);
+      await page.click("#bk-back");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+      await priced(page);
       await requote(page, () => page.click("#bk-code-x"));
       assert.equal(await total(page), regular);
       const gone = await state(page);
@@ -311,7 +331,7 @@ for (const [engine, b] of ENGINES) {
       await page.click("#bk-next");
       await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
       for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-      await page.click("#bk-submit");
+      await payTip(page);
       await page.waitForFunction((t) => document.getElementById("book-form").dataset.step === "options" && document.getElementById("bk-code-m").textContent === t, TEXT.car);
       assert.deepEqual([page.bodies.filter((x) => x.action === "pay").map((x) => x.code), await page.textContent("#e-code")], [["SEDANONLY"], TEXT.car]);
       await settled(page);
@@ -376,18 +396,20 @@ for (const [engine, b] of ENGINES) {
         tamper = null;
         return route.continue({ postData: JSON.stringify({ ...body, ...extra }) });
       });
+      let press = 0;
       for (const [field, extra, text] of [["shown_cents", { shown_cents: String(shown + 100) }, TEXT.price], ["code_cents", { shown_cents: String(shown + 100), code_cents: "1" }, TEXT.changed]]) {
         tamper = extra;
-        const [answer] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().postDataJSON().action === "pay"), page.click("#bk-submit")]);
+        const [answer] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().postDataJSON().action === "pay"), press++ ? page.click("#bk-tipd-go") : payTip(page)]);
         assert.equal(answer.status(), 409, `${field} ${await answer.text()}`);
         await page.waitForFunction((t) => !document.getElementById("price-chg").hidden && document.getElementById("price-chg").textContent === t, text);
         assert.equal(new URL(page.url()).pathname, "/book", field);
         assert.equal(await total(page), shown, field);
         assert.equal(await page.evaluate(() => document.getElementById("book-form").dataset.step), "details", field);
+        assert.deepEqual([await page.evaluate(() => document.getElementById("bk-tipd").open), await page.isChecked("#bk-t-0")], [true, true], `${field}: the tip dialog stays open with the choice`);
       }
       const sent = page.bodies.filter((x) => x.action === "pay");
       assert.ok(sent.every((x) => x.code === "WINTER10" && Number(x.shown_cents) === shown && x.code_version), JSON.stringify(sent));
-      await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-submit")]);
+      await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-tipd-go")]);
       await page.waitForSelector("#cf-receipt", { state: "visible" });
       const done = await page.evaluate(() => ({
         total: document.getElementById("cf-total").textContent,
@@ -410,7 +432,7 @@ for (const [engine, b] of ENGINES) {
         await page.click("#bk-next");
         await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
         for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-        await page.click("#bk-submit");
+        await payTip(page);
         await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.getElementById("e-code").classList.contains("is-on"));
         assert.equal(await page.textContent("#e-code"), TEXT[reason], code);
         assert.equal(new URL(page.url()).pathname, "/book");

@@ -3,8 +3,8 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { DISTANCE_RATES, MEET_AND_GREET, MEET_AND_GREET_SPRINTER, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS, AIRPORT_TOTALS, CLASSES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, VEHICLES } from "../api/_rates.mjs";
-import { POLICY, TIP_SHARE } from "../api/_copy.mjs";
+import { DISTANCE_RATES, MEET_AND_GREET, MEET_AND_GREET_SPRINTER, CHILD_SEAT_CENTS, SMALL_DOG_CENTS, LARGE_DOG_CENTS, STOP_FEE_CENTS, AIRPORT_TOTALS, CLASSES, WAIT_CENTS_PER_MINUTE, CANCEL_TIERS, VEHICLES, TIP_PERCENTS } from "../api/_rates.mjs";
+import { POLICY, TIP_SHARE, TIP_ASK } from "../api/_copy.mjs";
 import { renderRates } from "../api/_rates-page.mjs";
 import { FACTORY } from "../api/_book.mjs";
 import { pricingDay } from "../api/_prices.mjs";
@@ -40,6 +40,8 @@ const GROUP_PAGE = "sprinters-and-coach-buses-nyc.html";
 const GROUP_MEET = `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`;
 const CANCEL_PAGES = ["faq.html", "terms-of-service.html", "card-authorization.html", "schedule.html", "book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const TIP_SHARES = Object.values(TIP_SHARE);
+const TIP_FORMS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
+const TIP_CHOICES = [TIP_ASK.none, ...TIP_PERCENTS.filter(Boolean).map((n) => `${n}%`), TIP_ASK.custom, TIP_ASK.hint];
 const SEAT_FORM = /\$\s*(\d+(?:[.,]\d+)*)\s*(?:per|a)\s+seat/gi;
 const RATE_ANCHORS = ["airport", "jfk", "ewr", "teb", "lga", "airport-total", "hourly", "executive-sedan", "electric-class", "airport-sedan", "airport-electric", "business-suv", "business-premium-suv", "first-class", "luxury-sprinter", "add-ons", "policies", "waiting", "cancellation", "no-show", "changes"];
 
@@ -78,10 +80,11 @@ function read(file, html = readFileSync(join(ROOT, file), "utf8")) {
   const attrs = [...document.querySelectorAll("*")].flatMap((el) => [...el.attributes].map((a) => [a.name, a.value]));
   const body = document.body.cloneNode(true);
   for (const n of body.querySelectorAll("script, style")) n.remove();
+  const tips = [...body.querySelectorAll("#bk-tipd #bk-tip label, #bk-tipd #bk-tipamt-h")].map((n) => (n.remove(), n.textContent));
   const w = document.createTreeWalker(body, 4);
   const parts = [];
   while (w.nextNode()) parts.push(w.currentNode.nodeValue);
-  return { document, ld, attrs, title: document.title, text: parts.join(" ").replace(/\s+/g, " ") };
+  return { document, ld, attrs, title: document.title, text: parts.join(" ").replace(/\s+/g, " "), tips };
 }
 
 let failures = 0;
@@ -107,12 +110,13 @@ for (const [file, p] of pages) {
   if (file === RATES) continue;
   const allowed = [...(ALLOWED[file] || []), ...(file === PET_CARD ? PET_PRICES : []), ...(file === PET_PAGE ? PET_PAGE_PRICES : []), ...(file === MEET_PAGE ? [MEET_PRICE] : []), ...(file === GROUP_PAGE ? [GROUP_MEET] : []), ...(CANCEL_PAGES.includes(file) ? [POLICY.cancel] : []), ...TIP_SHARES];
 
-  check(`${file}: no NYC LUX RIDE price in text, title, attributes or json-ld apart from the child seat price written ${SEAT_PRICE}${file === PET_CARD ? ` and the pets card prices ${PET_PRICES.join(" and ")}` : ""}${file === PET_PAGE ? ` and the dog prices ${PET_PAGE_PRICES.join(" and ")}` : ""}${file === MEET_PAGE ? ` and the meet and greet price ${MEET_PRICE}` : ""}${file === GROUP_PAGE ? ` and the inside pickup price ${GROUP_MEET}` : ""}${CANCEL_PAGES.includes(file) ? ", and the cancellation charges only inside POLICY.cancel word for word" : ""}`, () => {
+  check(`${file}: no NYC LUX RIDE price in text, title, attributes or json-ld apart from the child seat price written ${SEAT_PRICE}${file === PET_CARD ? ` and the pets card prices ${PET_PRICES.join(" and ")}` : ""}${file === PET_PAGE ? ` and the dog prices ${PET_PAGE_PRICES.join(" and ")}` : ""}${file === MEET_PAGE ? ` and the meet and greet price ${MEET_PRICE}` : ""}${file === GROUP_PAGE ? ` and the inside pickup price ${GROUP_MEET}` : ""}${TIP_FORMS.includes(file) ? ", the four tip percents and the amount hint of the tip dialog" : ""}${CANCEL_PAGES.includes(file) ? ", and the cancellation charges only inside POLICY.cancel word for word" : ""}`, () => {
     const hits = [];
     const scan = (where, s, re = PROSE_PRICE) => {
       const rest = unseat(strip(String(s), allowed));
       for (const m of rest.matchAll(re)) hits.push(`${where}: ...${rest.slice(Math.max(0, m.index - 40), m.index + 30).trim()}...`);
     };
+    assert.deepEqual(p.tips, TIP_FORMS.includes(file) ? TIP_CHOICES : [], "the tip choices and the amount hint only in the tip dialog, once each");
     scan("title", p.title);
     scan("text", p.text);
     for (const [name, value] of p.attrs) scan(`${name}=`, value, PROSE_ATTRS.has(name) ? PROSE_PRICE : PRICE);

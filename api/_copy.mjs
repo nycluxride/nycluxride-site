@@ -1,5 +1,5 @@
 import { tables } from "./_book.mjs";
-import { FREE_WAIT_MINUTES, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS, ELECTRIC_RANGE_MILES } from "./_rates.mjs";
+import { FREE_WAIT_MINUTES, CANCEL_TIERS, SPRINTER_NOTICE_HOURS, NOTICE_MINUTES, MIN_NOTICE_MINUTES, CLASSES, CHILD_SEAT_LIMITS, ELECTRIC_RANGE_MILES, TIP_CUSTOM } from "./_rates.mjs";
 
 export const SPRINTER_AHEAD = `Book a Sprinter at least ${SPRINTER_NOTICE_HOURS} hours ahead.`;
 export const FIRST_AHEAD = `Book ${CLASSES.first.name} at least ${NOTICE_MINUTES.first} minutes ahead.`;
@@ -25,6 +25,20 @@ export const CHILD_LIMITS = {
 };
 
 export const TIP_SHARE = { field: "100% goes to your chauffeur", paid: "100% of any tip goes to your chauffeur", short: "100% to your chauffeur" };
+export const TIP_ASK = {
+  heading: "Add a tip?",
+  lead: `Optional, ${TIP_SHARE.field}.`,
+  none: "No gratuity",
+  custom: "Custom amount",
+  amount: "Amount in dollars",
+  hint: `Whole dollars, $${TIP_CUSTOM.min / 100} or more.`,
+  go: "Continue to payment",
+  back: "Back",
+  over: "That's more than the ride price. Press Continue to payment again to keep it.",
+  max: "This takes the total over {max}. Type a smaller amount, or choose No gratuity.",
+  total: "Total",
+  both: "Total, both rides",
+};
 
 export const HEADINGS = {
   price: "Get a price for this trip",
@@ -87,8 +101,8 @@ export const ERRORS = {
   "first-notice": { field: "class", text: `${FIRST_AHEAD} Choose a later pickup or another car, or send us the trip.` },
   flight: { field: "flight", text: "Type the airline code and flight number, like BA 117." },
   return_flight: { field: "return_flight", text: "Type the return airline code and flight number, like BA 117." },
-  tip: { field: "tip", text: "Choose a tip from the list." },
-  tip_amount: { field: "tip_amount", text: "Type the tip in whole dollars, or choose None." },
+  tip: { field: "tip", text: "Choose No gratuity or a tip to continue." },
+  tip_amount: { field: "tip_amount", text: "Type the tip in whole dollars, or choose No gratuity." },
   rider: { field: "rider", text: "Choose who is riding." },
   name: { field: "name", text: "Add your full name." },
   email: { field: "email", text: "Add your email address, for example name@example.com." },

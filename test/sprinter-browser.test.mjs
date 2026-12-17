@@ -33,6 +33,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -103,13 +113,12 @@ async function pax(page, n) {
   throw new Error(`the stepper did not reach ${n}`);
 }
 async function ride(page) {
-  const [tip, meet] = await page.evaluate(() => [!document.getElementById("bk-tip").disabled && !document.getElementById("bk-t-0").checked, document.getElementById("bk-meet-f").checkVisibility() && !document.getElementById("bk-meet-f").disabled && document.getElementById("bk-meet").checked]);
-  if (tip) await page.click('label[for="bk-t-0"]');
-  if (meet) await page.check("#bk-meet-no");
-  if (tip || meet) await page.waitForFunction(() => !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding"));
+  if (!(await page.evaluate(() => document.getElementById("bk-meet-f").checkVisibility() && !document.getElementById("bk-meet-f").disabled && document.getElementById("bk-meet").checked))) return;
+  await page.check("#bk-meet-no");
+  await page.waitForFunction(() => !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding"));
 }
 async function priceShown(page) {
-  await page.waitForFunction(() => !document.getElementById("price").hidden && !document.getElementById("bk-tip").disabled && !document.getElementById("price-total").getAttribute("aria-busy"));
+  await page.waitForFunction(() => !document.getElementById("price").hidden && !document.getElementById("price-total").getAttribute("aria-busy"));
   await ride(page);
 }
 const allVans = async (page) => {
@@ -266,7 +275,7 @@ await check("S6 a Presidential Sprinter card by the hour pays online with no que
   for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await page.fill(`#bk-${k}`, v);
   const rows = await page.textContent("#bk-check-rows");
   assert.ok(rows.includes("Presidential SprinterLuxury Sprinter") && !/wedding/.test(rows), rows);
-  await Promise.all([page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
+  await Promise.all([page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(page)]);
   await page.waitForFunction(() => /By the hour/.test(document.getElementById("cf-summary").textContent) && /\d/.test(document.getElementById("cf-total").textContent), null, { timeout: 15000 });
   const body = await page.textContent("main");
   assert.match(body, /By the hour, Presidential Sprinter, 5 hours/);
@@ -575,6 +584,7 @@ await check("S18 at 1440 by 800, where the page scrolls the cards above the head
   await totalIs(p, AIRPORT_TOTALS["sprinter-white-limo"].jfk);
   await p.click('label[for="bk-c-suv"]');
   await totalIs(p, jfkTotal("suv"));
+  await p.addStyleTag({ content: ".bk-page{padding-bottom:100vh}" });
   await p.evaluate(() => scrollTo(0, document.getElementById("bk-cards").getBoundingClientRect().bottom + scrollY + 20));
   await p.waitForFunction(() => document.getElementById("bk-pills").classList.contains("is-on"));
   assert.deepEqual(await pill(), ["White Limo Sprinter", cash(AIRPORT_TOTALS["sprinter-white-limo"].jfk)]);
@@ -597,7 +607,7 @@ const paidNotes = async (p, count = 3) => {
   await p.click("#bk-next");
   await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
   for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
-  await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
+  await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(p)]);
   await p.waitForFunction((n) => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length >= n, count, { timeout: 15000 });
   return p.$$eval("#cf-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.textContent]));
 };
@@ -775,7 +785,7 @@ await check("S23 the server has the last word: answers rewritten to price a Spri
   await p.fill("#bk-email", "ana.lopez@example.com");
   await p.fill("#bk-phone", "212 555 0100");
   rewrite = false;
-  await p.click("#bk-submit");
+  await payTip(p);
   await stepIs(p, "options");
   await p.waitForSelector("#q-sprinter-notice", { state: "visible" });
   await settled(p);
@@ -991,7 +1001,7 @@ await check("S24 without javascript a Sprinter under 3 hours away posts to the s
     await p.fill("#bk-name", "Ana Lopez");
     await p.fill("#bk-email", "ana.lopez@example.com");
     await p.fill("#bk-phone", "212 555 0100");
-    await Promise.all([p.waitForURL(want), p.click("#bk-submit")]);
+    await Promise.all([p.waitForURL(want), payTip(p)]);
     if (cls === "sprinter") {
       assert.deepEqual([await p.isVisible("#e-sprinter-notice"), (await p.textContent("#e-sprinter-notice")).trim()], [true, "Book a Sprinter at least 3 hours ahead. Choose a later pickup or another car, or send us the trip."]);
       assert.deepEqual([await p.isVisible("#q-mail"), await p.isVisible("#q-wa")], [true, true], "Email and WhatsApp to reserve stay on the page");
@@ -1020,7 +1030,7 @@ for (const width of [390, 1440]) {
     await p.click("#bk-next");
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
-    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
+    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(p)]);
     await p.waitForFunction((t) => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelector("#cf-notes li")?.textContent === t, FIRST_BUSY, { timeout: 15000 });
     const notes = await p.$$eval("#cf-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.textContent]));
     assert.deepEqual([notes[0], notes.some(([, t]) => t === CANADA_SWAP)], [["#i-clock", FIRST_BUSY], false]);
@@ -1083,7 +1093,7 @@ for (const width of [390, 1440]) {
     await p.click("#bk-next");
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
     for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await p.fill(`#bk-${k}`, v);
-    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-submit")]);
+    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(p)]);
     await p.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent), null, { timeout: 15000 });
     assert.equal(await p.textContent("#cf-total"), cash(jfkTotal("suv")));
     await p.waitForFunction(() => document.getElementById("cf-confirm").textContent === document.getElementById("cf-confirm").dataset.soon);

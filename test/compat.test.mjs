@@ -150,8 +150,8 @@ test("lux.js: ARIA properties and role fall back to attributes in Firefox before
   for (const prop of ["ariaExpanded", "ariaModal", "ariaLabel", "ariaCurrent", "ariaDisabled", "role"]) assert.ok(LUXJS.includes(`.${prop}=`) && head.includes(prop.replace("aria", "") === prop ? prop : prop.slice(4)), prop);
 });
 
-test("pay.js: the phone bar pays by a plain button press where the browser has no requestSubmit", () => {
-  assert.ok(PAY.includes("P2<1?F.requestSubmit?F.requestSubmit(B):B.click():p2(()=>pc())"));
+test("pay.js: Continue to payment, opened from the phone bar or the page, pays by a plain button press where the browser has no requestSubmit", () => {
+  assert.ok(PAY.includes('BG.onclick=()=>F.dataset.step=="details"?JA(0,BG):NX.onclick();') && PAY.includes('P2<1?(bz(1),F.dataset.go=1,F.dispatchEvent(new Event("nlr:pay")),F.requestSubmit?F.requestSubmit(B):B.click()):pc()'));
   assert.ok(!/F\.requestSubmit\(B\)(?!:B\.click)/.test(PAY.replace("F.requestSubmit?F.requestSubmit(B):B.click()", "")));
 });
 

@@ -3656,7 +3656,7 @@ await test("the handler refuses a pay post whose discount code is not valid with
   const { POST } = await import("../api/book.mjs");
   const keep = { DISCOUNT_CODES: process.env.DISCOUNT_CODES, BOOK_MOCK: process.env.BOOK_MOCK, PAYMENTS_ENABLED: process.env.PAYMENTS_ENABLED };
   const at = new Date(realNow() + 5 * 86400000).toISOString().slice(0, 10);
-  const fields = { ...BASE, date: at, time: "12:00", name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100", code: "x-1" };
+  const fields = { ...BASE, date: at, time: "12:00", name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100", code: "x-1", tip: "0" };
   const post = () => POST(new Request("http://127.0.0.1/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "http://127.0.0.1" }, body: JSON.stringify(fields) }));
   try {
     Object.assign(process.env, { DISCOUNT_CODES: "on", BOOK_MOCK: "true", PAYMENTS_ENABLED: "true" });

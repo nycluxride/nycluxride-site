@@ -163,7 +163,7 @@ for (const [name, b] of ENGINES) {
     await page.context().close();
   });
 
-  await check(`${name}: the coach links never carry a price, a gratuity, a code or the car's passenger count, one way with the Presidential Sprinter, Inside pickup and a $37 tip, and by the hour with the Business SUV`, async () => {
+  await check(`${name}: the coach links never carry a price, a gratuity, a code or the car's passenger count, one way with the Presidential Sprinter, Inside pickup and a $37 tip still chosen in the tip dialog, as after a refused payment, and by the hour with the Business SUV`, async () => {
     for (const [trip, setup] of [[{ passengers: "14" }, true], [{ trip_type: "hour", hours: "4" }, false]]) {
       const page = await open(b, [1440, 900], url(trip));
       await options(page);
@@ -172,10 +172,8 @@ for (const [name, b] of ENGINES) {
         await page.click('label[for="bk-c-sprinter-presidential"]');
         await page.waitForFunction(() => document.getElementById("bk-sprinter").value === "sprinter-presidential");
         await settled(page);
+        await page.evaluate(() => { document.getElementById("bk-t-custom").checked = true; document.getElementById("bk-tipamt").value = "37"; });
         await page.click('label[for="bk-meet"]');
-        await page.click('#bk-tip-opts label:has(input[value="custom"])');
-        await page.fill("#bk-tipamt", "37");
-        await page.locator("#bk-tipamt").blur();
         await page.waitForTimeout(400);
         await settled(page);
       }
@@ -183,7 +181,8 @@ for (const [name, b] of ENGINES) {
       await page.waitForFunction(() => /\nTotal shown: \$\d/.test(decodeURIComponent(new URL(document.getElementById("q-wa").href).searchParams.get("text"))));
       const { base, coaches } = await read();
       assert.match(base, /\nPassengers: \d+\n/, base);
-      if (setup) assert.match(base, /\nMeet and greet: Yes\n/, base);
+      if (setup) assert.match(base, /\nMeet and greet: Yes\nTotal shown: \$[\d,]+\.\d\d(\n|$)/, base);
+      assert.doesNotMatch(base, /Gratuity/, "the car's own request carries the trip as priced, never a tip");
       assert.equal(coaches.length, 3);
       for (const c of coaches) {
         const lines = c.wa.split("\n");

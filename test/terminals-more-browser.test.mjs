@@ -27,6 +27,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -102,7 +112,7 @@ const choose = async (page, end, terminal) => {
 };
 async function pay(page) {
   for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
-  await Promise.all([page.waitForURL(/\/booking-confirmed/), page.click("#bk-submit")]);
+  await Promise.all([page.waitForURL(/\/booking-confirmed/), payTip(page)]);
   return page.bodies.filter((b) => b.action === "pay").at(-1);
 }
 const scrollIdle = (page) => page.waitForFunction(() => new Promise((ok) => { let y = scrollY, n = 0; const t0 = performance.now(); const t = () => (scrollY === y ? ++n : ((y = scrollY), (n = 0)), n > 8 && performance.now() - t0 > 200 ? ok(true) : requestAnimationFrame(t)); requestAnimationFrame(t); }), null, { timeout: 6000 });

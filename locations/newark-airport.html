@@ -13,8 +13,8 @@
 <meta name="theme-color" content="#FBF8F2">
 <link rel="preload" href="/assets/fonts/geist-latin.UHM4kO1b.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/castoro-latin.Ph7vz0VB.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/archivo-wordmark.QzNMtliG.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/lux.lTxNrXCR.css">
-<link rel="stylesheet" href="/assets/book.nKS2IuNH.css">
-<script defer src="/assets/lux.cEkRkRyf.js"></script><script defer src="/assets/pay.ZE1iLKAY.js"></script><script defer src="/assets/gtag.js"></script><script defer src="/assets/tracking.js"></script>
+<link rel="stylesheet" href="/assets/book.HzYeyvIR.css">
+<script defer src="/assets/lux.iudR0kMD.js"></script><script defer src="/assets/pay.mPqH4peI.js"></script><script defer src="/assets/gtag.js"></script><script defer src="/assets/tracking.js"></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NYC LUX RIDE">
 <meta property="og:title" content="Newark Airport Car Service, Fixed Prices | NYC LUX RIDE">
@@ -259,7 +259,6 @@
 <p class="bk-e field__hint" id="e-first-notice">Book First Class at least 90 minutes ahead. Choose a later pickup or another car, or send us the trip.</p>
 </fieldset>
 <div class="field" id="bk-sprinter-f" hidden><label for="bk-sprinter">Vehicle <span class="bk-nojs">(Luxury Sprinter)</span></label><select id="bk-sprinter" name="sprinter"><option value="sprinter-luxury-jet" data-suvs="2">Jet Sprinter</option><option value="sprinter-limo-10" data-suvs="2">Limo Sprinter, 10 passengers</option><option value="sprinter-presidential" data-suvs="3">Presidential Sprinter</option><option value="sprinter-executive" data-suvs="3" selected>Executive Luxury Sprinter</option><option value="sprinter-limo" data-suvs="3">Limo Sprinter, 14 passengers</option><option value="sprinter-white-limo" data-suvs="2">White Limo Sprinter</option></select></div>
-<fieldset class="bk-tip bk-js-only" id="bk-tip" aria-describedby="bk-tip-h"><legend>Optional tip</legend><p class="field__hint bk-tip__lead" id="bk-tip-h">100% goes to your chauffeur.</p><div class="bk-chips" id="bk-tip-opts" data-d="0"></div><div class="field bk-tipamt" id="bk-tipamt-f" hidden><label for="bk-tipamt">Amount in dollars</label><span class="bk-row bk-tipamt__in"><input id="bk-tipamt" name="tip_amount" type="text" inputmode="numeric" pattern="[0-9,]*" maxlength="9" enterkeyhint="done" aria-describedby="bk-tipamt-h"></span><p class="field__hint bk-js-only" id="bk-tipamt-h"></p><p class="bk-e field__hint" id="e-tip_amount">Type the tip in whole dollars, or choose None.</p></div><p class="bk-e field__hint" id="e-tip">Choose a tip from the list.</p></fieldset>
 <fieldset class="bk-meet is-shown" id="bk-meet-f" data-show="from-priced">
 <legend>Where we meet<span class="bk-nojs"> (airport pickups)</span></legend>
 <label class="bk-mrow" for="bk-meet"><input type="radio" id="bk-meet" name="meet" value="1"><span class="bk-mrow__t">Inside pickup</span><span class="bk-mrow__p" id="bk-meet-p"></span><span class="bk-mrow__s" id="bk-meet-h">Meet and greet. <span id="bk-meet-bc">Your chauffeur waits inside near baggage claim with a name sign. </span>Airport parking is charged after the ride.</span></label>
@@ -289,6 +288,18 @@
 <div class="field bk-js-only" id="bk-to-term-f" data-show="to-term"><label for="bk-to-term">Drop-off terminal</label><select id="bk-to-term"></select><p class="field__hint bk-js-only" data-show="return">Your return pickup uses this terminal too.</p></div>
 <button class="lnk-btn bk-js-only" id="bk-notes-add" type="button" aria-expanded="false" aria-controls="bk-notes-f">Add a note</button>
 <div class="field" id="bk-notes-f"><label for="bk-notes">Notes for your chauffeur (optional)</label><textarea id="bk-notes" name="notes" placeholder="" maxlength="500" rows="3" enterkeyhint="done" aria-describedby="bk-notes-h"></textarea><p class="field__hint" id="bk-notes-h">For example each child's age, weight and height, your dog's size or large luggage.</p></div>
+<dialog class="bk-xr__d bk-tipd" id="bk-tipd" aria-labelledby="bk-tipd-h" aria-describedby="bk-tipd-p">
+<h2 id="bk-tipd-h" tabindex="-1">Add a tip?</h2>
+<p class="bk-tipd__p" id="bk-tipd-p">Optional, 100% goes to your chauffeur.</p>
+<fieldset class="bk-tip bk-chips" id="bk-tip" aria-labelledby="bk-tipd-h"><label for="bk-t-0"><input type="radio" id="bk-t-0" name="tip" value="0" required autocomplete="off">No gratuity</label><label for="bk-t-10"><input type="radio" id="bk-t-10" name="tip" value="10" required autocomplete="off">10%<span class="bk-tc" id="bk-tc-10"></span></label><label for="bk-t-15"><input type="radio" id="bk-t-15" name="tip" value="15" required autocomplete="off">15%<span class="bk-tc" id="bk-tc-15"></span></label><label for="bk-t-20"><input type="radio" id="bk-t-20" name="tip" value="20" required autocomplete="off">20%<span class="bk-tc" id="bk-tc-20"></span></label><label for="bk-t-25"><input type="radio" id="bk-t-25" name="tip" value="25" required autocomplete="off">25%<span class="bk-tc" id="bk-tc-25"></span></label><label for="bk-t-custom"><input type="radio" id="bk-t-custom" name="tip" value="custom" required autocomplete="off">Custom amount</label></fieldset>
+<div class="field bk-tipamt" id="bk-tipamt-f"><label for="bk-tipamt">Amount in dollars <span class="bk-nojs">(custom amount)</span></label><span class="bk-row bk-tipamt__in"><input id="bk-tipamt" name="tip_amount" type="text" inputmode="numeric" pattern="[0-9,]*" maxlength="9" enterkeyhint="done" aria-describedby="bk-tipamt-h"></span><p class="field__hint" id="bk-tipamt-h">Whole dollars, $1 or more.</p><p class="bk-e field__hint" id="e-tip_amount">Type the tip in whole dollars, or choose No gratuity.</p></div>
+<p class="bk-e field__hint" id="e-tip">Choose No gratuity or a tip to continue.</p>
+<p class="sr-only" id="bk-tipd-s" role="status"></p>
+<p class="bk-mrow__x" id="bk-tipd-g" hidden></p>
+<p class="bk-tipd__t bk-js-only" id="bk-tipd-t"></p>
+<p class="field__hint" id="bk-tipd-n" hidden></p>
+<div class="bk-xr__f bk-tipd__go bk-js-only"><button class="btn" id="bk-tipd-go" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"></use></svg>Continue to payment</button><button class="lnk-btn" id="bk-tipd-x" type="button">Back</button></div>
+</dialog>
 </section>
 <div class="bk-act" id="bk-act" data-show="side">
 <p class="bk-tot bk-js-only" id="bk-tot"><span id="bk-tot-l">Total</span> <b id="bk-tot-v"></b></p>

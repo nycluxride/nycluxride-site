@@ -35,6 +35,7 @@ const submit = (window, sel) => {
   b.form.addEventListener("submit", (e) => e.preventDefault());
   b.form.requestSubmit(b);
 };
+const pay = (window) => window.document.getElementById("book-form").dispatchEvent(new window.Event("nlr:pay"));
 const named = (calls, name) => calls.filter((c) => c[0] === "event" && c[1] === name);
 const funnel = (calls) => calls.filter((c) => c[0] === "event" && FUNNEL.includes(c[1]));
 
@@ -73,13 +74,15 @@ await test("item 6: View prices on a search form sends book_now_click to GA4 onl
 });
 
 for (const path of ["/book"]) {
-  await test(`item 14 on ${path}: prices shown sends view_item_list, Continue to details sends begin_checkout and pay pressed sends add_payment_info, each to GA4 only with no parameter but send_to`, async () => {
+  await test(`item 14 on ${path}: prices shown sends view_item_list, Continue to details sends begin_checkout, Book and pay online that opens the tip dialog sends nothing, and Continue to payment, the nlr:pay event, sends add_payment_info, each to GA4 only with no parameter but send_to`, async () => {
     const { window, calls } = boot(`https://www.nycluxride.com${path}`, FULL("search"));
     await step(window, "options");
     assert.deepEqual(funnel(calls), [["event", "view_item_list", GA4]]);
     await step(window, "details");
     assert.deepEqual(funnel(calls).map((c) => c[1]), ["view_item_list", "begin_checkout"]);
     submit(window, "#bk-submit");
+    assert.deepEqual(funnel(calls).map((c) => c[1]), ["view_item_list", "begin_checkout"], "Book and pay online only opens the tip dialog");
+    pay(window);
     assert.deepEqual(funnel(calls), FUNNEL.map((n) => ["event", n, GA4]));
     assert.deepEqual(named(calls, "conversion"), [], "the funnel sends no Ads conversion");
     assert.deepEqual(calls.filter((c) => c[0] !== "event"), []);
@@ -96,6 +99,7 @@ for (const path of ["/", "/locations/jfk-airport", "/pet-friendly-car-service-ny
     await step(window, "options");
     await step(window, "details");
     submit(window, "#bk-submit");
+    pay(window);
     assert.deepEqual(funnel(calls), FUNNEL.map((n) => ["event", n, GA4]));
     assert.deepEqual(named(calls, "conversion"), [], "the funnel sends no Ads conversion");
   });
@@ -105,7 +109,9 @@ await test("item 14: each funnel event goes once per page view, even when the ri
   const { window, calls } = boot("https://www.nycluxride.com/book", FULL("search"));
   for (const s of ["options", "details", "options", "search", "options", "details"]) await step(window, s);
   submit(window, "#bk-submit");
+  pay(window);
   submit(window, "#bk-submit");
+  pay(window);
   assert.deepEqual(funnel(calls).map((c) => c[1]), FUNNEL);
 });
 
@@ -114,6 +120,7 @@ await test("item 14: the funnel events carry no personal data, even with the nam
   await step(window, "options");
   await step(window, "details");
   submit(window, "#bk-submit");
+  pay(window);
   const sent = JSON.stringify(funnel(calls));
   for (const s of ["Ana", "Lopez", "example.com", "2125550123", "5th Ave", "10118"]) assert.ok(!sent.includes(s), s);
   for (const c of funnel(calls)) assert.deepEqual(Object.keys(c[2]), ["send_to"]);
@@ -154,13 +161,22 @@ await test("the clicks that fired nothing still fire nothing: Continue on the ca
   }
 });
 
-await test("pay pressed counts only on the details step: View prices there is not a payment, and a pay press on the vehicle step is not one either", async () => {
+await test("pay pressed counts only on the details step: View prices there is not a payment, and a pay press or a payment event on the vehicle step is not one either, nor is the Back of the tip dialog", async () => {
   const { window, calls } = boot("https://www.nycluxride.com/book", FULL("options"));
   submit(window, "#bk-submit");
+  pay(window);
   assert.deepEqual(calls, []);
   await step(window, "details");
   submit(window, "#bk-view");
+  click(window, "#bk-bar-go");
   assert.deepEqual(named(calls, "add_payment_info"), []);
+  pay(window);
+  assert.deepEqual(named(calls, "add_payment_info").length, 1, "the payment event on the details step counts once");
+  const back = boot("https://www.nycluxride.com/book", FULL("details"));
+  submit(back.window, "#bk-submit");
+  click(back.window, "#bk-bar-go");
+  back.window.document.body.dispatchEvent(new back.window.Event("nlr:pay"));
+  assert.deepEqual(named(back.calls, "add_payment_info"), [], "Book and pay online, the bar and an event off the form send nothing, so Back from the tip dialog sends nothing either");
   assert.deepEqual(named(calls, "book_now_click"), [], "a details submit is never a book_now_click");
 });
 

@@ -27,6 +27,16 @@ function freePort() {
   });
 }
 
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -115,7 +125,7 @@ async function payAndConfirm(page) {
   await page.click("#bk-next");
   await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
   for (const [k, v] of Object.entries({ name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" })) await page.fill(`#bk-${k}`, v);
-  await Promise.all([page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), page.click("#bk-submit")]);
+  await Promise.all([page.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), payTip(page)]);
   await page.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent) && !document.getElementById("cf-trip").hidden && document.querySelectorAll("#cf-rows dt").length > 1, null, { timeout: 15000 });
 }
 

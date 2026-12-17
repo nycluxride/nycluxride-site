@@ -89,15 +89,19 @@
       var f = e.target;
       var s = e.submitter;
       if (!f || f.id !== "book-form") return;
-      if (f.getAttribute("data-step") === "details") {
-        if (!s || s.value === "pay") funnel("add_payment_info");
-        return;
-      }
+      if (f.getAttribute("data-step") === "details") return;
       if (viewed || location.pathname.indexOf("/book") === 0) return;
       if (s && s.name === "action" && s.value === "options") {
         viewed = true;
         fire("book_now_click", BOOK_NOW_LABEL);
       }
+    } catch (e2) {}
+  }
+
+  function onPay(e) {
+    try {
+      var f = e.target;
+      if (f && f.id === "book-form" && f.getAttribute("data-step") === "details") funnel("add_payment_info");
     } catch (e2) {}
   }
 
@@ -117,6 +121,7 @@
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("click", onClick, true);
     document.addEventListener("submit", onSubmit, true);
+    document.addEventListener("nlr:pay", onPay, true);
     watchSteps();
   }
 })();

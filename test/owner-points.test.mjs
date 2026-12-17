@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { TIP_PERCENTS, TIP_DEFAULT } from "../api/_rates.mjs";
-import { TIP_SHARE, MAIL, ERRORS, REASONS, LABELS } from "../api/_copy.mjs";
+import { TIP_SHARE, TIP_ASK, MAIL, ERRORS, REASONS, LABELS } from "../api/_copy.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const read = (f) => readFileSync(join(ROOT, f), "utf8");
@@ -56,23 +56,28 @@ check("the tip share copy is one source: the form, the price box, the receipt an
   assert.equal(MAIL.tip, `${TIP_SHARE.paid}.`);
   assert.deepEqual([LABELS.gratuity, LABELS.gratuityAmount, LABELS.gratuityDescription], ["Gratuity for your chauffeur ({rate}%)", "Gratuity for your chauffeur", "Paid in full to your chauffeur."]);
   assert.deepEqual([TIP_PERCENTS, TIP_DEFAULT], [[0, 10, 15, 20, 25], 0], "no tip option or default changed");
-  assert.deepEqual([ERRORS.tip.text, ERRORS.tip_amount.text], ["Choose a tip from the list.", "Type the tip in whole dollars, or choose None."]);
+  assert.deepEqual([ERRORS.tip.text, ERRORS.tip_amount.text], ["Choose No gratuity or a tip to continue.", "Type the tip in whole dollars, or choose No gratuity."]);
+  assert.equal(`${TIP_ASK.heading} ${TIP_ASK.lead}`, "Add a tip? Optional, 100% goes to your chauffeur.", "the owner's sentence, word for word");
+  assert.deepEqual([TIP_ASK.none, TIP_ASK.custom], ["No gratuity", "Custom amount"]);
   assert.equal(REASONS["too-many-bags"].text, "Choose a bigger car to see its price and book online.", "the request block under the note does not repeat the luggage line");
 });
 
 for (const file of FORM_PAGES) {
   const doc = load(file);
-  check(`${file}: the tip field opens with Optional tip and ${TIP_SHARE.field}, before the choices, with None the only default and nothing chosen in the page`, () => {
+  check(`${file}: the tip dialog asks the owner's question, Add a tip? Optional, ${TIP_SHARE.field}., before the six choices in his order, with nothing chosen in the page`, () => {
+    const dialog = doc.getElementById("bk-tipd");
     const tip = doc.getElementById("bk-tip");
-    assert.ok(tip.matches("fieldset.bk-tip.bk-js-only"));
-    assert.equal(tip.getAttribute("aria-describedby"), "bk-tip-h");
-    assert.deepEqual([...tip.children].slice(0, 3).map((e) => e.id || e.tagName.toLowerCase()), ["legend", "bk-tip-h", "bk-tip-opts"]);
-    assert.equal(norm(tip.querySelector("legend").textContent), "Optional tip");
-    assert.equal(norm(doc.getElementById("bk-tip-h").textContent), `${TIP_SHARE.field}.`);
-    assert.equal(doc.getElementById("bk-tip-opts").dataset.d, String(TIP_DEFAULT));
-    assert.equal(doc.querySelectorAll("#bk-tip-opts *, [name=tip]:checked").length, 0);
+    assert.ok(dialog.matches("dialog.bk-tipd:not([open])") && dialog.getAttribute("aria-labelledby") === "bk-tipd-h" && dialog.getAttribute("aria-describedby") === "bk-tipd-p");
+    assert.equal(`${norm(doc.getElementById("bk-tipd-h").textContent)} ${norm(doc.getElementById("bk-tipd-p").textContent)}`, `Add a tip? Optional, ${TIP_SHARE.field}.`);
+    assert.ok(tip.matches("fieldset.bk-tip") && tip.parentElement === dialog && tip.getAttribute("aria-labelledby") === "bk-tipd-h");
+    assert.deepEqual([...tip.querySelectorAll("label")].map((l) => norm(l.textContent)), ["No gratuity", "10%", "15%", "20%", "25%", "Custom amount"]);
+    assert.deepEqual([...tip.querySelectorAll("input")].map((i) => i.value), TIP_PERCENTS.map(String).concat("custom"));
+    assert.ok(TIP_DEFAULT === 0 && doc.querySelectorAll("[name=tip]:checked, [name=tip][checked]").length === 0, "no tip is chosen for the rider");
     assert.deepEqual([norm(doc.getElementById("e-tip").textContent), norm(doc.getElementById("e-tip_amount").textContent)], [ERRORS.tip.text, ERRORS.tip_amount.text]);
-    assert.doesNotMatch(norm(doc.getElementById("book-form").textContent), /gratuity/i);
+    const form = doc.getElementById("book-form").cloneNode(true);
+    form.querySelector("#bk-tipd").remove();
+    assert.doesNotMatch(norm(form.textContent), /gratuity/i, "no gratuity outside the tip dialog");
+    assert.deepEqual([norm(dialog.textContent).match(/gratuity/gi).length, norm(dialog.textContent).match(/(choose )?No gratuity/gi)], [3, ["No gratuity", "choose No gratuity", "Choose No gratuity"]], "in the dialog only the owner's No gratuity, as a choice and in its two messages");
   });
   check(`${file}: the bags step says ${LUGGAGE} in the hint and, where bags do not fit, before Choose a bigger car, and the request block under it does not repeat it`, () => {
     const hint = doc.getElementById("bk-bags-h");
@@ -83,21 +88,23 @@ for (const file of FORM_PAGES) {
     assert.equal(norm(doc.querySelector("#q-too-many-bags p").textContent), REASONS["too-many-bags"].text);
     assert.ok(!doc.getElementById("q-too-many-bags").textContent.includes(LUGGAGE));
   });
-  check(`${file}: without JavaScript the form has no tip field to fill in, so no tip is sent, and the bag hint with ${LUGGAGE} stays`, () => {
+  check(`${file}: without JavaScript the six tip choices show in place, each required and none chosen, so the form waits for the rider's choice and never sends a tip for the rider, and the bag hint with ${LUGGAGE} stays`, () => {
     const form = doc.getElementById("book-form");
-    assert.ok(form.querySelector("#bk-tip").closest(".bk-js-only"));
-    assert.equal(form.querySelectorAll("input[name=tip]").length, 0);
+    assert.equal(form.querySelector("#bk-tip").closest(".bk-js-only"), null);
+    assert.ok(form.querySelector("#bk-tipd").classList.contains("bk-xr__d"), "the dialog takes the sheets' in-place rule without JavaScript");
+    assert.deepEqual([...form.querySelectorAll("input[name=tip]")].map((i) => [i.required, i.checked]), Array(6).fill([true, false]));
     assert.equal(doc.getElementById("bk-bags-h").closest(".bk-js-only"), null);
   });
 }
 
-check(`pay.js and done.js: the price box and the receipt show the Stripe tip label as Tip with ${TIP_SHARE.field} under it in the price box, the trip rows say Tip, and the no-fit note and status say ${LUGGAGE} before Send us the trip`, () => {
+check(`pay.js and done.js: the price box and the receipt show the Stripe tip label as Tip with ${TIP_SHARE.field} under it in the price box, the trip rows leave the tip to the dialog, and the no-fit note and status say ${LUGGAGE} before Send us the trip`, () => {
   const pay = asset(/^pay\.[A-Za-z0-9_-]+\.js$/);
   assert.ok(pay.includes(`(/^Gratuity/.test(x[0])?' data-sub="${TIP_SHARE.field}"':"")+">"+ES(x[0].replace(/^Gratuity for your chauffeur/,"Tip"))+"</th>`));
+  assert.ok(pay.includes('P.hidden||pr(c?[...JL,["Gratuity for your chauffeur"+(t>0?" ("+t+"%)":""),M(c)]]:JL,M(PTC+c),o);'), "while a tip is chosen in the dialog, the price box gets the Stripe tip label and the total with the tip");
   assert.ok(asset(/^done\.[A-Za-z0-9_-]+\.js$/).includes('tr=(a,c)=>"<tr><th scope=row>"+a.replace(/^Gratuity for your chauffeur/,"Tip")+"</th>'));
-  assert.ok(pay.includes('rw("Tip",(t=>') && pay.includes('car:"car",gratuity:"tip"}') && pay.includes('tip_amount:"tip amount"'));
+  assert.ok(!pay.includes('rw("Tip"') && !pay.includes('gratuity:"tip"') && pay.includes('car:"car"}') && pay.includes('tip_amount:"tip amount"'));
   assert.ok(pay.includes(`BN="Too many bags for any of our cars. ${LUGGAGE} Send us the trip.",BQ="Too many bags for any of our cars. Send us the trip.",`) && pay.includes('tc(p,r=="too-many-bags"&&!y?BQ:p.dataset.t)'), "the request block under the no-fit note does not repeat the luggage line");
-  assert.ok(!/Gratuity: |gratuity amount/.test(pay.replace(/l\.push\("Gratuity: "/, "")), "only the message line to the dispatcher keeps Gratuity");
+  assert.ok(!/Gratuity: |gratuity amount/.test(pay), "the page writes no Gratuity line into a message, so a tip goes only with the online payment, and the server's own message lines keep it");
   const css = asset(/^book\.[A-Za-z0-9_-]+\.css$/);
   assert.ok(css.includes(".bk-lines th[data-sub]::after{content:attr(data-sub);display:block;"));
   assert.ok(css.includes(".bk-xr__d:has(#bk-bagfit:not([hidden])) .bk-lug{display:none}"), "the hint drops its luggage line while the no-fit note shows it in the same sheet");
@@ -172,7 +179,7 @@ check("rates.html: the Tip fact says 100% goes to the chauffeur, the Bags fact s
 check("about, contact, schedule and the blog posts that state the tip policy say it is optional with 100% to the chauffeur, and no page says the tip is up to you", () => {
   for (const file of ["about.html", "contact.html", "schedule.html"]) assert.ok(norm(load(file).body.textContent).includes(TIP_SENTENCE), file);
   const tip = [...load("about.html").querySelectorAll("dt")].find((dt) => norm(dt.textContent) === "Tip");
-  assert.equal(norm(tip.nextElementSibling.textContent), `Optional, and ${TIP_SHARE.field}. Chosen when you book, with None as the default.`);
+  assert.equal(norm(tip.nextElementSibling.textContent), `Optional, and ${TIP_SHARE.field}. You choose it, or No gratuity, before you pay.`);
   const files = [...readdirSync(ROOT).filter((f) => f.endsWith(".html")), ...readdirSync(join(ROOT, "blog")).map((f) => `blog/${f}`), ...readdirSync(join(ROOT, "locations")).map((f) => `locations/${f}`)];
   assert.deepEqual(files.filter((f) => /tip is up to you/i.test(read(f))), []);
 });

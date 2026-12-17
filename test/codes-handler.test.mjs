@@ -145,12 +145,14 @@ await test("D3: options with a code price the selected class and every covered c
   const total = plain.price.total_cents;
   const saving = Math.min(Math.round((total * 10) / 100), Math.floor(total / 2));
   assert.equal(r.body.price.total_cents, total - saving);
-  assert.deepEqual(r.body.discount, { code: "WINTER10", cents: saving, version: 3, regular_cents: total, text: `You save ${T.money(saving)} with WINTER10. The regular total is ${T.money(total)}.`, message: `WINTER10 applied. You save ${T.money(saving)}.` });
+  assert.deepEqual(r.body.discount, { code: "WINTER10", cents: saving, version: 3, regular_cents: total, text: `You save ${T.money(saving)} with WINTER10. The regular total is ${T.money(total)}.`, tip_note: "The {rate}% tip is on the fare before the code.", message: `WINTER10 applied. You save ${T.money(saving)}.` });
   assert.equal(r.body.price.lines.reduce((sum, line) => sum + line.cents, 0), r.body.price.total_cents);
   const tipped = await options({ code: "WINTER10", tip: "20" });
   const fare = (await regular()).price.lines[0].cents;
   assert.equal(tipped.body.price.lines.find((line) => line.label.includes("(20%)")).cents, Math.round(fare / 5), "the tip is 20% of the fare before the code");
-  assert.match(tipped.body.discount.text, /^You save \$\d+\.\d\d with WINTER10\. The regular total is \$[\d,]+\.\d\d\. The 20% tip is on the fare before the code\.$/, "the gold line says what the tip is worked out on");
+  assert.deepEqual([r.body.price.tips_cents[20], r.body.price.untipped_cents], [Math.round(fare / 5), r.body.price.total_cents], "the tip choices are on the fare before the code too, and the price without a tip is the coded total");
+  assert.match(tipped.body.discount.text, /^You save \$\d+\.\d\d with WINTER10\. The regular total is \$[\d,]+\.\d\d\.$/, "the gold line says the saving");
+  assert.equal(tipped.body.discount.tip_note, "The {rate}% tip is on the fare before the code.", "the note on what the tip is worked out on goes to the tip choice");
   assert.equal((await options({ code: "WINTER10", tip: "custom", tip_amount: "15" })).body.discount.text.includes("tip"), false, "a tip in dollars has no percent to explain");
   const suv = r.body.classes.find((c) => c.class === "suv");
   assert.deepEqual([suv.code, suv.regular_cents, suv.total_cents], ["WINTER10", plain.classes.find((c) => c.class === "suv").total_cents, plain.classes.find((c) => c.class === "suv").total_cents - saving]);
@@ -391,6 +393,10 @@ await test("T3: a JavaScript Pay whose shown_cents differs answers 409 with fres
     assert.equal(stripe.sessions.length, 0);
     assert.equal(codeCalls().filter((c) => c.fn === "code_hold").length, 0);
   }
+  fresh();
+  const tipped = await pay({ code: "WINTER10", tip: "20", shown_cents: String(shown + 1), code_cents: String(o.body.discount.cents), code_version: "3" });
+  const text = decodeURIComponent(tipped.body.whatsapp);
+  assert.deepEqual([tipped.status, text.includes("\nCode: WINTER10"), text.includes("Gratuity"), text.includes(`\nTotal shown: ${T.money(shown)}\n`)], [409, true, false, true], `a 409 to a Pay with a tip gives the page texts of the trip as priced, with the code and no tip: ${text}`);
   fresh();
   const form = await send({ ...JFK, ...ME, code: "WINTER10", shown_cents: "1" }, { json: false });
   assert.equal(form.status, 303, "the no-JavaScript form is not guarded");

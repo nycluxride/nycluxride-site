@@ -13,6 +13,16 @@ const DATE = nyDate(5);
 const RDATE = nyDate(8);
 
 const freePort = () => new Promise((ok) => { const s = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+async function payTip(page, tip = "0") {
+  if (!(await page.evaluate(() => document.getElementById("book-form").classList.contains("is-js")))) {
+    await page.check(`#bk-t-${tip}`);
+    return page.click("#bk-submit");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check(`#bk-t-${tip}`);
+  await page.click("#bk-tipd-go");
+}
 async function serve(env) {
   const port = await freePort();
   const clean = { ...process.env };
@@ -160,7 +170,7 @@ async function book(p, round) {
   await details(p);
   let sid = null;
   p.on("request", (r) => { const m = r.url().match(/session_id=(cs_mock_\w+)/); if (m) sid = m[1]; });
-  await Promise.all([p.waitForURL(/booking-confirmed/, { timeout: 20000 }), p.click("#bk-submit")]);
+  await Promise.all([p.waitForURL(/booking-confirmed/, { timeout: 20000 }), payTip(p)]);
   await p.waitForSelector("#cf-receipt", { state: "visible", timeout: 20000 });
   await p.waitForFunction(() => /^[1-9]\d{7}$/.test(document.getElementById("cf-ref").textContent));
   return sid;
