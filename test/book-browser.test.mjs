@@ -10723,6 +10723,56 @@ for (const [width, height] of [[1024, 768], [1440, 900]]) {
   });
   await ctx.close();
 }
+const ROW_CLEAR = (k) => {
+  if (k > 1) for (const [e, f, l] of [...document.querySelectorAll("#bk-party, #bk-party *")].map((e) => { const s = getComputedStyle(e); return [e, parseFloat(s.fontSize), s.lineHeight]; })) {
+    e.style.fontSize = `${f * k}px`;
+    if (l !== "normal") e.style.lineHeight = `${parseFloat(l) * k}px`;
+  }
+  const box = (e) => e.getBoundingClientRect();
+  const text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return [...r.getClientRects()].filter((q) => q.width > 0); };
+  const meet = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+  const within = (a, b) => a.left > b.left - 0.5 && a.right < b.right + 0.5 && a.top > b.top - 0.5 && a.bottom < b.bottom + 0.5;
+  const card = box(document.getElementById("bk-party")), bad = [], fit = [];
+  const heights = ["bags", "kids", "pets"].map((id) => {
+    const b = document.getElementById(`bk-xr-${id}-b`), t = b.querySelector(".bk-xr__t"), v = b.querySelector(".bk-xr__v"), icons = [...b.querySelectorAll(":scope > svg")].map(box), row = box(b), T = box(t), V = box(v);
+    if (meet(T, V) || !(V.left > T.right - 0.5 || V.top > T.bottom - 0.5)) bad.push(`${id}: the value is not beside or under the name`);
+    for (const [n, e] of [["name", t], ["value", v]]) for (const q of text(e)) {
+      if (!within(q, row) || !within(q, box(e))) bad.push(`${id}: the ${n} is cut or leaves the row`);
+      if (icons.some((i) => meet(q, i))) bad.push(`${id}: the ${n} runs into an icon`);
+    }
+    if (b.scrollWidth > b.clientWidth || v.scrollWidth > v.clientWidth) bad.push(`${id}: the row is cut`);
+    if (!within(row, card)) bad.push(`${id}: the row leaves the card`);
+    return Math.round(row.height);
+  });
+  const f = document.getElementById("bk-pax-f"), s = f.querySelector(".bk-stepper"), o = s.querySelector("output");
+  if (meet(box(f.querySelector("label")), box(s))) bad.push("passengers: the name and the count meet");
+  for (const q of text(o)) if (!within(q, box(o)) || [...s.querySelectorAll("button")].some((x) => meet(q, box(x)))) bad.push("passengers: the count is cut or runs into a button");
+  if (!within(box(s), card)) fit.push("passengers: the stepper leaves the card");
+  if (document.documentElement.scrollWidth > document.documentElement.clientWidth) fit.push("the page scrolls sideways");
+  return { bad: [...new Set(bad)], fit, heights };
+};
+for (const [name, b] of ENGINES) {
+  for (const width of [320, 390, 1440]) {
+    const ctx = await engineContext(b, P, { viewport: { width, height: width < 1024 ? 844 : 900 }, reducedMotion: "reduce" });
+    await check(`B316 ${name} at ${width}: with all three child seat types, 14 suitcases of each size, 3 small and 3 large dogs and 14 passengers, at 100% and 200% text, the Bags, Child seats and Dogs rows show each value whole beside or under its name, never over it, an icon or the edge of the row, ${width < 1024 ? "" : "the three boxes keep one height, "}the Passengers count stays whole and clear of its name, and at 100% text nothing leaves the card`, async () => {
+      const p = await open(ctx, P, "/rates");
+      await p.evaluate((s) => sessionStorage.setItem("nlr-book", JSON.stringify(s)), { v: 1, fields: { ...JFK_TRIP, passengers: "14", toddler_seats: "1", infant_seats: "1", booster_seats: "1", large_bags: "14", medium_bags: "14", small_bags: "14", small_dogs: "3", large_dogs: "3" }, stops: 0, return: false, step: "options" });
+      await p.goto(`${P.base}/book#options`, { waitUntil: "load" });
+      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.getElementById("bk-xr-kids-v").textContent !== "None");
+      await p.evaluate(() => document.fonts.ready);
+      assert.deepEqual(await p.evaluate(() => [document.getElementById("bk-pax-f").querySelector("output").textContent, ...["bags", "kids", "pets"].map((k) => document.getElementById(`bk-xr-${k}-v`).textContent)]), ["14 passengers", "14 large, 14 medium, 14 small", "1 child, 1 infant, 1 booster", "3 small, 3 large"]);
+      for (const scale of [1, 2]) {
+        const r = await p.evaluate(ROW_CLEAR, scale);
+        assert.deepEqual(r.bad, [], `${scale * 100}% text: ${JSON.stringify(r)}`);
+        if (scale === 1) assert.deepEqual(r.fit, [], `100% text: ${JSON.stringify(r)}`);
+        if (width >= 1024) assert.equal(new Set(r.heights).size, 1, `${scale * 100}% text, one height: ${JSON.stringify(r)}`);
+      }
+      assert.deepEqual(p.errors, []);
+      await p.close();
+    });
+    await ctx.close();
+  }
+}
 for (const [width, height] of [[1024, 768], [1440, 900]]) {
   const ctx = await context(P, { viewport: { width, height }, javaScriptEnabled: false });
   await check(`B235 at ${width} without JavaScript the pay block sits beside the details, below the name field, not at the top before the trip`, async () => {
