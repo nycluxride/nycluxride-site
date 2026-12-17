@@ -1173,6 +1173,7 @@ function hero(ride) {
   const label = ride.leg === 2 ? "Return pickup" : ride.service === "hourly" ? "Start" : "Pickup";
   const live = LIVE.includes(ride.status);
   const hours = ride.service === "hourly" && ride.hours ? `${ride.hours} hours` : "";
+  const car = ride.vehicle ? h("span", { "data-car": "" }, ride.vehicle, changedTag(ride, "car")) : null;
   const rel = ride.status === "assigned" ? relative(ride.starts_at) : "";
   const [clock, meridiem = ""] = time(ride.starts_at).split(/\s+/);
   return h("section", { class: "rd-hero", "aria-label": "Pickup time" },
@@ -1181,7 +1182,7 @@ function hero(ride) {
       h("span", { class: `rd-chip rd-chip--${ride.status}${live ? " rd-chip--live" : ""}` }, CHIP[ride.status] || ride.status)),
     h("p", { class: "rd-hero__day" }, dayLabel(ride.starts_at), changedTag(ride, "time")),
     h("h1", { class: "rd-hero__time" }, clock, h("small", {}, ` ${meridiem}`)),
-    h("p", { class: "rd-hero__sub" }, ride.vehicle ? h("span", { "data-car": "" }, ride.vehicle, changedTag(ride, "car")) : null, ride.vehicle && hours ? ", " : "", hours, rel ? h("span", { class: "rd-hero__rel", "data-rel": "" }, rel) : null),
+    h("p", { class: "rd-hero__sub" }, car && hours ? h("span", {}, car, ", ", hours) : car || hours, rel ? h("span", { class: "rd-hero__rel", "data-rel": "" }, rel) : null),
     progress(ride));
 }
 

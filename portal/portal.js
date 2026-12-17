@@ -1257,7 +1257,7 @@ function accountMenu(me) {
     close(true);
     changePasswordSheet(() => document.querySelector(".who__btn"));
   });
-  leave.addEventListener("click", () => signOut(leave));
+  leave.addEventListener("click", () => signOut(leave, () => close(true)));
   if (stop) stop.addEventListener("click", () => {
     close(true);
     siteStopSheet(() => document.querySelector(".who__btn"));
@@ -1294,7 +1294,7 @@ function shell() {
   bar.style.setProperty("--n", String(tabs().length));
   fill(app,
     h("header", { class: "topbar" }, h("div", { class: "topbar__in" },
-      h("a", { href: "#/", class: "brand-link", "aria-label": "Dispatch home" }, brand("Dispatch")),
+      h("a", { href: "#/", class: "brand-link", "aria-label": "NYC LUX RIDE Dispatch, home" }, brand("Dispatch")),
       nav,
       h("div", { class: "who" }, accountMenu(me), out)),
     h("span", { class: "busy-bar", "aria-hidden": "true" })),
@@ -1353,7 +1353,30 @@ async function refreshBadge() {
   } catch {}
 }
 
-async function signOut(button) {
+function unsavedWork() {
+  const tell = Object.values(keptRead(TELL_KEY)).some((x) => x && Array.isArray(x.drivers) && x.drivers.length > 0);
+  return [
+    guards.has("new") ? "The new booking you started" : "",
+    guards.has("edit") || Object.keys(keptRead(DRAFTS_KEY)).length ? "Ride changes you did not save" : "",
+    guards.has("prices") || stagedKept() ? "Price changes you did not publish" : "",
+    tell ? "Drivers you have not told about a ride change" : "",
+  ].filter(Boolean);
+}
+
+function signOut(button, shut) {
+  const lost = unsavedWork();
+  if (!lost.length) return signOutNow(button);
+  if (shut) shut();
+  const yes = h("button", { class: "btn btn--danger", type: "button" }, "Sign out");
+  const s = sheet("Sign out now?", [
+    h("p", {}, "These are not saved. Signing out drops them."),
+    h("ul", { class: "warnings", "data-unsaved": "" }, lost.map((text) => h("li", { class: "review__warn" }, icon("alert"), h("span", {}, text)))),
+    h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", "data-autofocus": true, onclick: () => s.close() }, "Stay signed in")),
+  ], { returnTo: () => (shut ? document.querySelector(".who__btn") : button) });
+  yes.addEventListener("click", () => signOutNow(yes));
+}
+
+async function signOutNow(button) {
   const release = button ? busy(button) : null;
   try {
     await api("signout");
@@ -1438,10 +1461,13 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
     ? h("span", { class: "ride__driver" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(leg.driver)), leg.driver)
     : state === "open" ? h("span", { class: "ride__cta" }, "Assign a driver", icon("arrow")) : null;
   const status = { open: "needs a driver", refunded: offWord(leg).toLowerCase(), "driver-off": "driver turned off", unclosed: "not completed" }[state] || (STATUS[state] || "").toLowerCase();
-  const from = place(leg.from).split(",")[0].trim();
+  const from = place(leg.from);
+  const to = leg.service === "hourly" && !leg.to ? "by the hour" : leg.to ? `to ${place(leg.to)}` : "as directed";
   const twin = twinText(leg.twins);
   const linkWord = warning && linked && warning.toLowerCase().startsWith(linked.toLowerCase()) ? "" : linked.toLowerCase();
-  const label = [when(leg.starts_at), who, from ? `from ${from}` : "", leg.driver ? `driver ${leg.driver}` : "", status, linkWord, warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
+  const label = [when(leg.starts_at), who, from ? `from ${from}` : "pickup to be confirmed", to, leg.vehicle, leg.passengers ? plural(leg.passengers, "passenger") : "", leg.flight ? `flight ${leg.flight}` : "",
+    leg.service === "hourly" && leg.hours ? plural(leg.hours, "hour") : "", `trip ${leg.ref}${leg.leg === 2 ? " return" : ""}`, leg.source === "manual" ? "manual booking" : "",
+    leg.driver ? `driver ${leg.driver}` : "", status, linkWord, warning.toLowerCase(), twin.toLowerCase()].filter(Boolean).join(", ");
   return h("a", { class: cls, href: `#/booking/${leg.booking_id}`, "aria-label": label, "data-key": key ? `${key}-${leg.booking_id}-${leg.leg}` : null, "data-focus": `ride-${key || "a"}-${leg.booking_id}-${leg.leg}` },
     h("span", { class: "ride__time" }, h("b", {}, clock(leg.starts_at)), h("span", {}, showDay ? shortWhen(leg.starts_at) : leg.leg === 2 ? "Return" : leg.service === "hourly" ? "Start" : "Pickup")),
     h("span", { class: "ride__route" },
@@ -3498,7 +3524,7 @@ function askSheet(title, text, label, onYes) {
 
 function legPanel(b, leg, drivers, refresh) {
   const label = leg.leg === 2 ? "Return" : b.service === "hourly" ? "Start" : "Pickup";
-  const head = h("div", { class: "leg__head" }, h("div", {}, h("span", { class: "eyebrow" }, label), h("b", {}, when(leg.starts_at))), statusChip(leg));
+  const head = h("div", { class: "leg__head" }, h("div", {}, h("span", { class: "eyebrow" }, label), h("b", {}, `${day(leg.starts_at)}, `, h("span", { class: "leg__time" }, time(leg.starts_at)))), statusChip(leg));
   const box = h("div", { class: "leg", "data-leg": leg.leg, "data-key": `leg-${leg.leg}` }, head, b.state === "confirmed" ? tellRows(b, leg) : null);
   const links = driverLinks();
   const changed = (err) => {
@@ -4378,7 +4404,7 @@ function newReview(check, { owner, save, done, again, returnTo }) {
     unticked,
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back")),
     error,
-  ], { returnTo });
+  ], { returnTo, top: true });
   yes.addEventListener("click", async () => {
     error.textContent = "";
     unticked.textContent = "";
@@ -4787,7 +4813,7 @@ function editReview(b, check, fields, returnTo) {
     check.owner_check ? h("p", { class: "link-state" }, icon("lock"), h("span", {}, "If the price changes, the owner will check it.")) : null,
     error,
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back to the changes")),
-  ], { returnTo });
+  ], { returnTo, top: true });
   yes.addEventListener("click", async () => {
     error.textContent = "";
     if (unticked) unticked.textContent = "";
@@ -4943,7 +4969,7 @@ async function changePriceSheet(b, refresh, button) {
   const box = priceBox(quote, { name: "pay-price" });
   const yes = h("button", { class: "btn", type: "button" }, "Save price");
   const error = h("p", { class: "error-text", role: "alert" });
-  const s = sheet("Change price", [box.el, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")), error], { returnTo: () => document.querySelector("[data-change-price]") });
+  const s = sheet("Change price", [box.el, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")), error], { returnTo: () => document.querySelector("[data-change-price]"), top: true });
   const send = async (confirm) => {
     error.textContent = "";
     if (!box.valid()) {

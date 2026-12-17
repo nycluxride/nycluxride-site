@@ -89,6 +89,7 @@ function valueLines(dd) {
     words = "";
   };
   for (const node of dd.childNodes) {
+    if (node.nodeType === 1 && node.classList.contains("rd-tag")) continue;
     const text = clean(node.textContent);
     if (!text) continue;
     if (node.nodeType === 1 && getComputedStyle(node).display === "block") {
