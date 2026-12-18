@@ -71,9 +71,9 @@ const LINKS = [
   ["locations/midtown-manhattan.html", "/hotel-car-service-nyc", "hotel car service"],
   ["holiday-car-service-nyc.html", "/hotel-car-service-nyc#times-square", "hotel car service"],
   ["hotel-car-service-nyc.html", "/holiday-car-service-nyc#new-years-eve", "holiday car service"],
-  ["locations/newark-airport.html", "/rates#ewr", "See both airports side by side"],
+  ["locations/newark-airport.html", "/rates#airport", "See both airports side by side"],
   ["sprinter-van-service-nyc.html", "/rates#sprinter-airport", "Sprinter airport prices"],
-  ["hotel-car-service-nyc.html", "/rates#jfk", "rates page"],
+  ["hotel-car-service-nyc.html", "/rates#airport", "rates page"],
   ["locations/jfk-airport.html", "/sprinter-van-service-nyc", "14-seat Sprinter"],
   ["locations/newark-airport.html", "/sprinter-van-service-nyc", "14-seat Sprinter"],
 ];

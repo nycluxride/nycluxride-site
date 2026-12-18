@@ -978,6 +978,37 @@ for (const [engine, browser] of ENGINES) {
       await close(p);
     });
   }
+
+  await check(`TD23 ${engine}: Enter on the details step never opens the dialog, as the next key of a phone keyboard sends Enter: with the name, email and mobile filled, Enter moves from the name to the email, the mobile, the flight number, the pickup terminal and Add a note in page order, Enter on Add a note opens the note, Enter in the flight number and on the terminal then moves on to the note, Enter on Someone else is riding moves to the name, and only Book and pay online opens the dialog`, async () => {
+    const p = await open(browser, P, "/book");
+    await toDetails(p);
+    const at = () => p.evaluate(() => document.activeElement.id);
+    await p.focus("#bk-name");
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      await p.keyboard.press("Enter");
+      seen.push(await at());
+    }
+    assert.deepEqual(seen, ["bk-email", "bk-phone", "bk-dflight", "bk-from-term", "bk-notes-add"], "each Enter moves to the next field the rider can fill");
+    await p.keyboard.press("Enter");
+    assert.deepEqual([await at(), await p.isVisible("#bk-notes")], ["bk-notes", true], "Enter on Add a note opens the note");
+    await p.fill("#bk-dflight", "");
+    await p.focus("#bk-dflight");
+    await p.keyboard.type("DL 1234");
+    await p.keyboard.press("Enter");
+    assert.equal(await at(), "bk-from-term", "Enter after the flight number moves to the pickup terminal");
+    await p.keyboard.press("Enter");
+    assert.equal(await at(), "bk-notes", "Enter on the pickup terminal moves to the note");
+    await p.focus("#bk-r-other");
+    await p.keyboard.press("Enter");
+    assert.deepEqual([await at(), await p.isChecked("#bk-r-other")], ["bk-name", false], "Enter on Someone else is riding moves to the name and leaves the box as it was");
+    await p.waitForTimeout(300);
+    assert.deepEqual([(await state(p)).open, p.pays], [false, []], "no Enter opened the dialog or sent a Pay request");
+    await book(p);
+    assert.deepEqual([(await state(p)).checked, p.pays], [[], []], "Book and pay online opens the dialog with nothing chosen");
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
 }
 
 for (const [, browser] of ENGINES) await browser.close();

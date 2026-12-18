@@ -135,6 +135,15 @@ check("the five FULL copies are byte identical after reverting the allowed airpo
   assert.doesNotMatch(parts["book.html"], /id="bk-from"[^>]* value=/);
 });
 
+check("each coach quote link on the six full forms names its coach for screen readers, as on the Sprinters page, so a links list tells the six apart", () => {
+  const want = [["mini", "the mini coach"], ["standard", "the standard coach bus"], ["large", "the large coach bus"]].flatMap(([k, n]) => [[`bk-coach-${k}-mail`, `Email us about ${n}`], [`bk-coach-${k}-wa`, `WhatsApp us about ${n}`]]);
+  for (const f of HOSTS) {
+    const page = new JSDOM(parts[f]).window.document;
+    assert.deepEqual([...page.querySelectorAll(".bk-coach a")].map((a) => [a.id, nt(a.textContent), nt([...a.childNodes].filter((n) => !n.classList?.contains("sr-only")).map((n) => n.textContent).join(""))]), want.map(([id, name]) => [id, name, name.split(" about ")[0]]), f);
+    assert.equal(new Set([...page.querySelectorAll(".bk-coach a")].map((a) => nt(a.textContent))).size, 6, f);
+  }
+});
+
 check("the six full forms open on the owner's defaults, no tip chosen and Curbside pickup, with the six tip choices in the owner's order No gratuity, 10%, 15%, 20%, 25% and Custom amount, each required, and Inside pickup above Curbside pickup", () => {
   assert.equal(HOSTS.length, 6);
   for (const f of HOSTS) {

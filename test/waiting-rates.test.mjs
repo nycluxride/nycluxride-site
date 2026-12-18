@@ -76,7 +76,7 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer and the footer line with no monthly billing, with the same prices on those lines and the Canada line in both, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing and the Child seats line with no comma after its link, with the same prices on those lines and the Canada line in both, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
   assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
   const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
@@ -84,7 +84,9 @@ await test("with the starting values the rendered rates page is byte for byte th
   const template = TEMPLATE.split("\n");
   const labelled = template.map((line, i) => line !== LIVE_TEMPLATE.split("\n")[i]);
   assert.equal(now.split("\n").length, live.length);
-  assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 10);
+  assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 11);
+  const seats = template.findIndex((line) => line.startsWith("<dt>Child seats</dt>"));
+  assert.deepEqual([labelled[seats], template[seats], LIVE_TEMPLATE.split("\n")[seats]], [true, '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a> are $20 per seat, charged once at booking, even on a round trip</dd>', '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a>, $20 per seat, charged once at booking, even on a round trip</dd>']);
   for (const [i, line] of now.split("\n").entries()) {
     if (!labelled[i]) assert.equal(line, live[i], `line ${i + 1}`);
     else if (line.startsWith("{")) assert.deepEqual(unlabel(JSON.parse(line)), unlabel(JSON.parse(live[i])), `line ${i + 1}`);

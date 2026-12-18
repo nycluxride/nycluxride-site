@@ -282,6 +282,165 @@ async function rateGaps(engine, browser) {
   await check(`${engine}: at 320, 360 and 390 no two prices in a row of the airport table on /rates are closer than 8px`, () => assert.deepEqual(tight, []));
 }
 
+const COMMA_STARTS = () => {
+  const g = document.createRange(), bad = [], boxes = new Map();
+  const at = (t, i) => (g.setStart(t, i), g.setEnd(t, i + 1), g.getBoundingClientRect());
+  const box = (e) => {
+    if (!boxes.has(e)) boxes.set(e, /^(inline|contents)/.test(getComputedStyle(e).display) && e.parentElement ? box(e.parentElement) : e);
+    return boxes.get(e);
+  };
+  const walk = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  let last = null;
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+    if (t.parentElement.closest(".sr-only")) continue;
+    const b = box(t.parentElement);
+    for (const m of t.data.matchAll(/[,.;:]/g)) {
+      const c = at(t, m.index);
+      if (!c.width) continue;
+      const head = t.data.slice(0, m.index).search(/\S\s*$/);
+      const before = head < 0 ? last : { r: at(t, head), b, text: t.data.slice(Math.max(0, head - 23), head + 1) };
+      if (before && before.b === b && before.r.width && c.top >= before.r.bottom - 2) bad.push(`${before.text}${t.data.slice(m.index, m.index + 12)}`);
+    }
+    const end = t.data.search(/\S\s*$/);
+    if (end >= 0) {
+      const r = at(t, end);
+      if (r.width) last = { r, b, text: t.data.slice(Math.max(0, end - 23), end + 1) };
+    }
+  }
+  return bad;
+};
+const SPLIT_WORDS = (sel) => {
+  const g = document.createRange(), bad = [];
+  for (const el of document.querySelectorAll(sel)) {
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      for (const m of t.data.matchAll(/[^\s-]+-?/g)) {
+        const tops = new Set();
+        for (let i = 0; i < m[0].length; i++) {
+          g.setStart(t, m.index + i);
+          g.setEnd(t, m.index + i + 1);
+          const q = g.getBoundingClientRect();
+          if (q.width) tops.add(Math.round(q.top));
+        }
+        if (tops.size > 1) bad.push(`${el.textContent.trim()}: ${m[0]}`);
+      }
+    }
+  }
+  return bad;
+};
+async function deviceFixes(engine, browser) {
+  const phone = (width, height) => browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...(engine !== "firefox" ? { isMobile: true, hasTouch: true } : {}) });
+  const go = async (ctx, path) => {
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    const p = await ctx.newPage();
+    await p.goto(base + path, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(300);
+    return p;
+  };
+  {
+    const ctx = await phone(393, 659);
+    await check(`${engine} 393x659: the fixed prices by class link on the JFK page opens /rates at the Airport transfers section, not at the top`, async () => {
+      const p = await go(ctx, "/locations/jfk-airport");
+      await Promise.all([p.waitForURL(/\/rates#/), p.evaluate(() => [...document.querySelectorAll("main a")].find((a) => a.textContent.trim() === "fixed prices by class").click())]);
+      await p.waitForTimeout(600);
+      const at = await p.evaluate(() => { const h = document.getElementById("airport-h").getBoundingClientRect(); return [location.hash, Math.round(scrollY), h.top >= 0 && h.bottom <= innerHeight]; });
+      assert.ok(at[0] === "#airport" && at[1] > 0 && at[2], JSON.stringify(at));
+    });
+    await ctx.close();
+  }
+  for (const [path, width, height] of [["/rates", 393, 659], ["/contact", 320, 568]]) {
+    const ctx = await phone(width, height);
+    const p = await go(ctx, path);
+    const state = () => p.evaluate(() => { const b = document.querySelector("main .btn:not(.btn--ghost)").getBoundingClientRect(), bar = document.querySelector(".actionbar").getBoundingClientRect(); return { covered: b.bottom > bar.top && b.top < bar.top, clear: b.bottom <= bar.top, on: document.documentElement.classList.contains("pri-in"), cell: getComputedStyle(document.querySelector(".actionbar__cell--book")).backgroundColor }; });
+    const load = await state();
+    await p.evaluate(() => scrollBy(0, 40));
+    await p.waitForTimeout(400);
+    const moved = await state();
+    await check(`${engine} ${width}x${height} ${path}: while the page's main button is partly under the bar at load the bar's Book a car stays gold, and it turns white only once the page button is fully in view`, () => {
+      assert.deepEqual([load.covered, load.on], [true, false], JSON.stringify(load));
+      assert.equal(load.cell, "rgb(201, 162, 39)");
+      assert.deepEqual([moved.clear, moved.on], [true, true], JSON.stringify(moved));
+    });
+    await ctx.close();
+  }
+  for (const width of [320, 344, 375, 393]) {
+    const ctx = await phone(width, 800);
+    const p = await go(ctx, "/family-airport-transportation-nyc");
+    const split = await p.evaluate(() => {
+      const g = document.createRange(), bad = [];
+      for (const td of document.querySelectorAll("table.rate-table--text td:last-child")) {
+        const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const m of t.data.matchAll(/\d+ (?:large|small)/g)) {
+          const tops = new Set();
+          for (let i = 0; i < m[0].length; i++) {
+            g.setStart(t, m.index + i);
+            g.setEnd(t, m.index + i + 1);
+            const q = g.getBoundingClientRect();
+            if (q.width) tops.add(Math.round(q.top));
+          }
+          if (tops.size > 1) bad.push(`${td.textContent.trim()}: ${m[0]}`);
+        }
+      }
+      return bad;
+    });
+    await check(`${engine} ${width}px: on the family page each bag count of the cars table stays on one line`, () => assert.deepEqual(split, []));
+    await ctx.close();
+  }
+  for (const width of [280, 320, 344, 360, 375, 390]) {
+    const ctx = await phone(width, 800);
+    const bad = [];
+    for (const path of ["/rates", "/card-authorization", "/privacy-policy"]) {
+      const p = await go(ctx, path);
+      bad.push(...(await p.evaluate(COMMA_STARTS)).map((x) => `${path}: ${x}`));
+      if (path === "/privacy-policy") bad.push(...(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth > 0 ? ["the privacy policy scrolls sideways"] : [])));
+      await p.close();
+    }
+    await check(`${engine} ${width}px: no line starts with a comma or a full stop on /rates, /card-authorization and /privacy-policy, where the Child seats fact, the fraud report address and the two opt-out links end in one`, () => assert.deepEqual(bad, []));
+    await ctx.close();
+  }
+  for (const [path, width, height] of [["/private-jet-car-service-nyc", 1180, 820], ["/locations/jfk-airport", 1100, 900], ["/private-jet-car-service-nyc", 1199, 900], ["/private-jet-car-service-nyc", 1280, 900], ["/hotel-car-service-nyc", 1024, 800]]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    const p = await go(ctx, path);
+    const r = await p.evaluate(async () => {
+      const a = document.querySelector(".grid12 > .rail");
+      scrollTo(0, a.getBoundingClientRect().top + scrollY + 400);
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const b = a.getBoundingClientRect();
+      a.scrollTop = a.scrollHeight;
+      await new Promise((ok) => requestAnimationFrame(ok));
+      const last = [...a.querySelectorAll("a, button")].filter((e) => e.getClientRects().length).pop().getBoundingClientRect();
+      return { stuck: getComputedStyle(a).position === "sticky" && Math.abs(b.top - parseFloat(getComputedStyle(a).insetBlockStart)) < 1, bottom: Math.round(b.bottom), last: Math.round(last.bottom), vh: innerHeight };
+    });
+    await check(`${engine} ${width}x${height} ${path}: the sticky Before you book card ends at least 8 px above the bottom of the screen and scrolls inside itself to its last link`, () => {
+      assert.ok(r.stuck && r.bottom <= r.vh - 8 && r.last <= r.vh - 8, JSON.stringify(r));
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await phone(280, 700);
+    const p = await go(ctx, "/fleet");
+    const broken = await p.evaluate(`(${SPLIT_WORDS})("h3.fleet-card__name")`);
+    const out = await p.evaluate(() => [...document.querySelectorAll(".fleet-card")].filter((c) => { const r = c.getBoundingClientRect(); return [...c.querySelectorAll("*")].some((e) => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + 0.5 || q.left < r.left - 0.5); }); }).map((c) => c.id));
+    await check(`${engine} 280px: on /fleet no car name breaks inside a word and nothing runs out of its card`, () => assert.deepEqual([broken, out], [[], []]));
+    await ctx.close();
+  }
+  for (const width of [480, 500, 519]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    const p = await go(ctx, "/rates");
+    const over = await p.evaluate(() => { const s = document.getElementById("airport-rates").closest(".table-scroll"); return s.scrollWidth - s.clientWidth; });
+    await check(`${engine} ${width}px: the airport price table on /rates fits its frame without a sideways scroll`, () => assert.ok(over <= 0, `${over}px`));
+    await ctx.close();
+  }
+  for (const width of [280, 300, 320]) {
+    const ctx = await phone(width, 800);
+    const p = await go(ctx, "/rates");
+    const fit = await p.evaluate(() => { const t = document.getElementById("sprinter-airport"), s = t.closest(".table-scroll"), b = s.getBoundingClientRect(); return { over: s.scrollWidth - s.clientWidth, out: Math.round(t.getBoundingClientRect().right - b.right + parseFloat(getComputedStyle(s).paddingRight)) }; });
+    await check(`${engine} ${width}px: the Sprinter airport table on /rates fits its frame without a sideways scroll`, () => assert.ok(fit.over <= 0 && fit.out <= 0, JSON.stringify(fit)));
+    await ctx.close();
+  }
+}
+
 const chrome = await chromium.launch();
 await sweep("chromium", chrome);
 await maps("chromium", chrome);
@@ -291,6 +450,7 @@ await spacedHeader("chromium", chrome);
 await focusRows("chromium", chrome);
 await noJsMenu("chromium", chrome);
 await rateGaps("chromium", chrome);
+await deviceFixes("chromium", chrome);
 await chrome.close();
 for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   const b = await type.launch().catch(() => null);
@@ -306,6 +466,7 @@ for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   await focusRows(engine, b);
   await noJsMenu(engine, b);
   await rateGaps(engine, b);
+  await deviceFixes(engine, b);
   await b.close();
 }
 

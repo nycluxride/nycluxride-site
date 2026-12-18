@@ -76,7 +76,10 @@ for (const file of FORM_PAGES) {
     assert.deepEqual([norm(doc.getElementById("e-tip").textContent), norm(doc.getElementById("e-tip_amount").textContent)], [ERRORS.tip.text, ERRORS.tip_amount.text]);
     const form = doc.getElementById("book-form").cloneNode(true);
     form.querySelector("#bk-tipd").remove();
-    assert.doesNotMatch(norm(form.textContent), /gratuity/i, "no gratuity outside the tip dialog");
+    const own = form.querySelector("#bk-tip-f #e-tip-amt");
+    assert.equal(norm(own.textContent), ERRORS.tip_amount.text, "outside the dialog only the message of the amount of the tip on step 1, the text of the dialog's");
+    own.remove();
+    assert.doesNotMatch(norm(form.textContent), /gratuity/i, "no other gratuity outside the tip dialog");
     assert.deepEqual([norm(dialog.textContent).match(/gratuity/gi).length, norm(dialog.textContent).match(/(choose )?No gratuity/gi)], [3, ["No gratuity", "choose No gratuity", "Choose No gratuity"]], "in the dialog only the owner's No gratuity, as a choice and in its two messages");
   });
   check(`${file}: the bags step says ${LUGGAGE} in the hint and, where bags do not fit, before Choose a bigger car, and the request block under it does not repeat it`, () => {

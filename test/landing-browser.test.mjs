@@ -859,6 +859,100 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
   await browser.close();
 }
 
+const TEXTSCALE = (K) => {
+  const done = new WeakSet(), vars = new Set();
+  const big = (v, units) => v.replace(new RegExp(`(-?\\d*\\.?\\d+)(${units})\\b`, "g"), (m, n, u) => `${+(parseFloat(n) * K).toFixed(3)}${u}`);
+  const FONT = "px|pt|vw|vh|vmin|vmax|svh|lvh|dvh|svw|lvw|dvw|cqw|cqh|cqi|cqb", LINE = "px|pt";
+  const walk = (rules, fn) => { for (const r of rules) { if (r.cssRules) walk(r.cssRules, fn); if (r.style) fn(r.style); } };
+  const apply = () => {
+    const sheets = [...document.styleSheets].filter((s) => !done.has(s));
+    for (const s of sheets) { try { walk(s.cssRules, (st) => { for (const p of ["font-size", "font", "line-height"]) for (const m of st.getPropertyValue(p).matchAll(/var\((--[\w-]+)/g)) vars.add(m[1]); }); } catch {} }
+    for (const s of sheets) {
+      try {
+        walk(s.cssRules, (st) => {
+          for (const [p, u] of [["font-size", FONT], ["font", FONT], ["line-height", LINE]]) { const v = st.getPropertyValue(p); if (v && new RegExp(`\\d(${u})\\b`).test(v)) st.setProperty(p, big(v, u), st.getPropertyPriority(p)); }
+          for (let i = 0; i < st.length; i++) { const p = st[i]; if (!p.startsWith("--") || !vars.has(p)) continue; const v = st.getPropertyValue(p); if (new RegExp(`\\d(${FONT})\\b`).test(v)) st.setProperty(p, big(v, FONT), st.getPropertyPriority(p)); }
+        });
+        done.add(s);
+      } catch {}
+    }
+    window.__ts = K;
+  };
+  document.addEventListener("DOMContentLoaded", apply);
+  addEventListener("load", apply);
+};
+const OVERLAPS = (sel) => {
+  const g = document.createRange(), boxes = [...document.querySelectorAll(sel)].map((e) => { g.selectNodeContents(e); return { t: e.textContent.trim(), r: [...g.getClientRects()].filter((q) => q.width > 1) }; }), hits = [];
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) for (const a of boxes[i].r) for (const b of boxes[j].r) if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) hits.push(`${boxes[i].t} x ${boxes[j].t}`);
+  return [...new Set(hits)];
+};
+for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+  const browser = await type.launch();
+  const page = async (o, k = 1) => {
+    const ctx = await browser.newContext({ reducedMotion: "reduce", ...o });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    if (k !== 1) await ctx.addInitScript(TEXTSCALE, k);
+    const p = await ctx.newPage();
+    await p.goto(`${base}/`, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    await p.waitForTimeout(300);
+    return { ctx, p };
+  };
+  for (const [width, height] of [[1024, 450], [1093, 489], [1280, 500], [1440, 480], [1920, 480]]) {
+    const { ctx, p } = await page({ viewport: { width, height } });
+    const s = await p.evaluate(() => ({ form: Math.round(document.getElementById("book-form").getBoundingClientRect().top), photo: Math.round(document.querySelector(".hero__photo").getBoundingClientRect().height), side: Math.round(document.querySelector(".hero__photo").getBoundingClientRect().left), src: document.querySelector(".hero__photo picture img").currentSrc.split("/").pop() }));
+    await check(`${engine} ${width}x${height}: a wide window 500 px tall or less gets the desktop hero, the framed photo at the side and the booking form starting on the first screen`, () => {
+      assert.ok(s.form < height - 32 && s.form <= 463, `the form starts at ${s.form}, against 463 in the desktop hero of a 1280x600 window`);
+      assert.ok(s.photo <= 400 && s.side > width / 3, JSON.stringify(s));
+      assert.match(s.src, /^home-hero-v3-\d+\.(avif|webp)$/);
+    });
+    await ctx.close();
+  }
+  for (const width of [320, 344, 360, 375, 390, 412, 430]) {
+    const { ctx, p } = await page({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
+    await p.evaluate(() => { document.querySelector(".pets__list > li:first-child .pets__s b").textContent = "$23.99"; });
+    await p.waitForTimeout(100);
+    const s = await p.evaluate(() => {
+      const li = [...document.querySelectorAll(".pets__list > li")], g = document.createRange();
+      const top = (e) => Math.round(e.getBoundingClientRect().top * 10) / 10;
+      const per = (x) => { g.selectNodeContents([...x.querySelector(".pets__s").childNodes].find((n) => n.nodeType === 3)); return Math.round(g.getBoundingClientRect().top * 10) / 10; };
+      return { names: li.map((x) => top(x.querySelector(".pets__n"))), prices: li.map((x) => top(x.querySelector(".pets__s b"))), per: li.map(per), below: li.map((x) => per(x) >= x.querySelector(".pets__s b").getBoundingClientRect().bottom - 0.5), over: [] };
+    });
+    await check(`${engine} ${width}px: with a $23.99 small dog price the two dogs line up, names, figures and the per dog lines level, each per dog line under its figure`, () => {
+      assert.deepEqual([new Set(s.names).size, new Set(s.prices).size, new Set(s.per).size, s.below], [1, 1, 1, [true, true]], JSON.stringify(s));
+    });
+    await ctx.close();
+  }
+  for (const [width, k] of [[360, 1.5], [360, 2], [390, 2]]) {
+    const { ctx, p } = await page({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true }, k);
+    await p.evaluate(() => { document.querySelector(".pets__list > li:first-child .pets__s b").textContent = "$23.99"; });
+    await p.waitForTimeout(100);
+    const over = await p.evaluate(OVERLAPS, ".pets__list > li > :is(.pets__n,.pets__s)");
+    await check(`${engine} ${width}px with text at ${k * 100} percent: the dog names and prices never print over each other`, () => assert.deepEqual(over, []));
+    await ctx.close();
+  }
+  for (const [width, k] of [[360, 1.5], [360, 1.75], [360, 2], [390, 1.75], [390, 2]]) {
+    const { ctx, p } = await page({ viewport: { width, height: 780 }, isMobile: true, hasTouch: true }, k);
+    const top = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, rate: r(".hero__rate").bottom, exp: r(".hero__exp").top, svc: r(".hero__tags--svc").top, expEnd: r(".hero__exp").bottom }; });
+    const foot = await p.evaluate(OVERLAPS, ".site-footer .footer-links a");
+    await p.evaluate(() => document.querySelector("[data-nav-toggle]").click());
+    await p.waitForTimeout(700);
+    const menu = await p.evaluate(() => { const box = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }; return { close: box("[data-nav-close]"), panel: box(".nav-panel"), foot: box(".nav-panel__foot .btn:last-child"), vw: visualViewport ? visualViewport.width : innerWidth, vh: visualViewport ? visualViewport.height : innerHeight }; });
+    await check(`${engine} ${width}px with text at ${k * 100} percent: the page does not scroll sideways, the reviews line, the experience line and the service list stack without touching, and the footer links do not print over each other`, () => {
+      assert.equal(top.wide, 0);
+      assert.ok(top.rate <= top.exp + 0.5 && top.expEnd <= top.svc + 0.5, JSON.stringify(top));
+      assert.deepEqual(foot, []);
+    });
+    await check(`${engine} ${width}px with text at ${k * 100} percent: the open menu fits the screen with its close button and its bottom row on screen`, () => {
+      assert.ok(menu.panel[2] <= menu.vw + 0.5 && menu.panel[3] <= menu.vh + 0.5, JSON.stringify(menu));
+      assert.ok(menu.close[0] >= 0 && menu.close[2] <= menu.vw + 0.5 && menu.close[1] >= 0, JSON.stringify(menu));
+      assert.ok(menu.foot && menu.foot[0] >= 0 && menu.foot[2] <= menu.vw + 0.5 && menu.foot[3] <= menu.vh + 0.5, JSON.stringify(menu));
+    });
+    await ctx.close();
+  }
+  await browser.close();
+}
+
 server.close();
 if (failures) {
   console.error(`\n${failures} landing browser assertion(s) failed`);

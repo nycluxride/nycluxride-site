@@ -1404,19 +1404,24 @@ await check("M44 a failed pin lookup is tried again: By the hour, after an error
 });
 
 for (const phone of [false, true]) {
-  await check(`M45 ${phone ? "390 phone" : "1440"}: when Google rejects the map after the search map is shown, the map box stays in place hidden until the next step, nothing moves, and the vehicle step shows the static map`, async () => {
+  await check(`M45 ${phone ? "390 phone" : "1440"}: when Google rejects the map after the search map is shown, the map box and its pin panel leave at once, so no blank band stays, the pickup and drop-off do not move and the date and View prices go back to where they were before the map, and the vehicle step shows the static map`, async () => {
     const ctx = await context(M, phone ? PHONE : {});
     const p = await open(ctx, M, "/book");
+    const spots = () => p.evaluate(() => [Math.round(document.getElementById("book-form").getBoundingClientRect().height), ...["bk-from", "bk-to", "bk-date-f", "bk-view"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top + scrollY))]);
+    await p.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
+    const s0 = await spots();
     await start(p);
     await routeOf(p, EDITION_ROW, BEDFORD_ROW);
     await drawn(p);
     await p.click("h1");
     await settle(p, 1500);
-    const c0 = await p.evaluate(() => window.__cls);
+    const s1 = await spots();
     await p.evaluate(() => window.gm_authFailure());
     await settle(p, 1200);
-    const r = await p.evaluate((c) => { const m = document.getElementById("bk-mp"); return [+(window.__cls - c).toFixed(4), m && m.isConnected ? getComputedStyle(m).visibility : "gone"]; }, c0);
-    assert.deepEqual(r, [0, "hidden"]);
+    const r = await p.evaluate(() => [!!document.getElementById("bk-mp"), !!document.getElementById("bk-live"), sessionStorage.getItem("nlr-map-off")]);
+    assert.deepEqual(r, [false, false, "1"]);
+    assert.deepEqual(await spots(), s0, `the form is as tall as before the map and nothing above it moved: ${JSON.stringify([s0, s1])}`);
+    assert.deepEqual(s1.slice(1, 3), s0.slice(1, 3), "the map never moved the pickup or the drop-off");
     await p.click("#bk-view");
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && /\d/.test(document.getElementById("bk-p-suv").textContent));
     await p.waitForSelector("#bk-map img");
@@ -2356,20 +2361,21 @@ for (const path of COMPACT) {
 
 for (const path of COMPACT) {
   for (const phone of [false, true]) {
-    await check(`M68 ${path} ${phone ? "390 phone" : "1440 desktop"}: when Google rejects the map after the compact bar shows the trip on it, the map box stays in place hidden with nothing moving and no page error, and Book your ride still goes on to /book#options with one options request and the prices`, async () => {
+    await check(`M68 ${path} ${phone ? "390 phone" : "1440 desktop"}: when Google rejects the map after the compact bar shows the trip on it, the map box and its pin panel leave at once, so the form is as tall as before the map with the pickup and drop-off in place and no page error, and Book your ride still goes on to /book#options with one options request and the prices`, async () => {
       const ctx = await context(M, phone ? PHONE : {});
       const p = await open(ctx, M, path);
+      const spots = () => p.evaluate(() => [Math.round(document.getElementById("book-form").getBoundingClientRect().height), ...["bk-from", "bk-to", "bk-date-f", "bk-view"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top + scrollY))]);
       await scripted(p);
+      const s0 = await spots();
       await start(p);
       await routeOf(p, EDITION_ROW, BEDFORD_ROW);
       await drawn(p);
       await p.click("h1");
       await settle(p, 1500);
-      const c0 = await p.evaluate(() => window.__cls);
       await p.evaluate(() => window.gm_authFailure());
       await settle(p, 1200);
-      const r = await p.evaluate((c) => { const m = document.getElementById("bk-mp"); return [+(window.__cls - c).toFixed(4), m && m.isConnected ? getComputedStyle(m).visibility : "gone", document.getElementById("book-form").classList.contains("bk--live"), sessionStorage.getItem("nlr-map-off")]; }, c0);
-      assert.deepEqual([r, p.errors], [[0, "hidden", false, "1"], []]);
+      const r = await p.evaluate(() => [!!document.getElementById("bk-mp"), !!document.getElementById("bk-live"), document.getElementById("book-form").classList.contains("bk--live"), sessionStorage.getItem("nlr-map-off")]);
+      assert.deepEqual([r, await spots(), p.errors], [[false, false, false, "1"], s0, []]);
       phone ? await p.locator("#bk-view").tap() : await p.click("#bk-view");
       await p.waitForURL(/\/book#options$/);
       await priceShown(p);

@@ -252,6 +252,26 @@ check("no route row on any page opens an airport column of the Times Square pric
   assert.equal(rows, 70);
 });
 
+check("no link opens an airport column of the Times Square price table, whose header row is hidden on phones, so the nine links to the airport prices on the airport, private jet, hotel and Teterboro post pages open the Airport transfers section", () => {
+  const hits = [], airport = [];
+  for (const file of htmlFiles(ROOT)) {
+    const { document } = pages.get(file);
+    for (const a of document.querySelectorAll("a[href^='/rates#']")) {
+      const hash = a.getAttribute("href").slice(7);
+      if (/^(jfk|lga|ewr|teb)$/.test(hash)) hits.push(`${file}: ${hash}`);
+      if (hash === "airport" && ["fixed prices by class", "See Newark rates", "See both airports side by side", "Teterboro rates", "rates page"].includes(norm(a.textContent))) airport.push(`${file}: ${norm(a.textContent)}`);
+    }
+  }
+  assert.deepEqual(hits, []);
+  assert.deepEqual(airport.filter((x) => !x.startsWith("family-airport-transportation-nyc.html")).sort(), ["blog/teterboro-airport-fbos-manhattan-november-19.html: Teterboro rates", "hotel-car-service-nyc.html: rates page", "locations/jfk-airport.html: fixed prices by class", "locations/laguardia-airport.html: fixed prices by class", "locations/newark-airport.html: See Newark rates", "locations/newark-airport.html: See both airports side by side", "locations/newark-airport.html: fixed prices by class", "locations/teterboro-airport.html: fixed prices by class", "private-jet-car-service-nyc.html: Teterboro rates"]);
+  assert.deepEqual(["jfk", "ewr", "teb", "lga"].map((id) => pages.get("rates.html").document.getElementById(id)?.closest("#airport")?.id), ["airport", "airport", "airport", "airport"], "the airport ids stay inside the Airport transfers section");
+});
+
+check("family-airport-transportation-nyc.html: each bag count in the cars table stays on one line, as on the fleet page", () => {
+  const cells = [...pages.get("family-airport-transportation-nyc.html").document.querySelectorAll("table.rate-table--text tbody td:last-child")];
+  assert.deepEqual(cells.map((td) => td.innerHTML), ["2 large", "3 large", "10 large"].map((l, i) => `<span class="nowrap">${l}</span>, <span class="nowrap">${["1 small", "2 small", "2 small"][i]}</span>`));
+});
+
 if (failures) {
   console.error(`\n${failures} inner page assertion(s) failed`);
   process.exit(1);

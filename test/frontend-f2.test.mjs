@@ -117,7 +117,8 @@ await check("owner request 3: the three coach sizes end the car list on the six 
       assert.equal(c.querySelector("input,button,.bk-card__price"), null);
       assert.equal(c.dataset.q, coach.ask);
       const ask = coach.ask[0].toUpperCase() + coach.ask.slice(1);
-      assert.deepEqual([...c.querySelectorAll("a")].map((a) => [text(a), a.getAttribute("href")]), [["Email us", "mailto:info@nycluxride.com?subject=" + encodeURIComponent(`${ask} quote`)], ["WhatsApp us", "https://wa.me/16467750556?text=" + encodeURIComponent(`Hi NYC LUX RIDE, I would like a ${coach.ask} quote.`)]]);
+      assert.deepEqual([...c.querySelectorAll("a")].map((a) => [text(a), a.getAttribute("href")]), [[`Email us about the ${coach.ask}`, "mailto:info@nycluxride.com?subject=" + encodeURIComponent(`${ask} quote`)], [`WhatsApp us about the ${coach.ask}`, "https://wa.me/16467750556?text=" + encodeURIComponent(`Hi NYC LUX RIDE, I would like a ${coach.ask} quote.`)]]);
+      assert.deepEqual([...c.querySelectorAll("a .sr-only")].map((s) => s.textContent), [` about the ${coach.ask}`, ` about the ${coach.ask}`]);
       assert.doesNotMatch(text(c), /\$|pay|book/i);
       const img = c.querySelector("img");
       if (n === 0) assert.deepEqual([img.getAttribute("src"), img.getAttribute("width"), img.getAttribute("height"), img.getAttribute("loading"), c.classList.contains("bk-coach--np")], ["/fleet/coach-bus-card-300.webp", "960", "1192", "lazy", false]);

@@ -17,7 +17,7 @@ One way, per car, in either direction, with tolls, airport fees and the service 
 
 - JFK to or from Manhattan: Executive Sedan $170, Business SUV $187, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $460.
 - LaGuardia (LGA) to or from Manhattan: Executive Sedan $155, Business SUV $166.99, Business Premium SUV $198, Electric Class $215, First Class $257, Luxury Sprinter from $395.
-- Newark (EWR) to or from Manhattan: Executive Sedan $170, Business SUV $200, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $450.
+- Newark (EWR) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $450.
 - Teterboro (TEB) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $230, Electric Class $250, First Class $310, Luxury Sprinter from $450.
 - Westchester (HPN) to or from Manhattan: Executive Sedan $207, Business SUV $240, Business Premium SUV $270, Electric Class $350, First Class $360.
 

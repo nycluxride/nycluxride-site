@@ -112,7 +112,7 @@ const RATES_FACTS = {
   "Tolls and airport fees": "Included on airport rides to or from New York City and on other one-way trips. On hourly trips, they are charged to your card after the ride",
   "Service fee": "12% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking",
   "Extra stops": "$20 per stop, charged at booking, or more if the stop takes the car out of the way. A stop added during an airport ride is charged after the ride",
-  "Child seats": "Child, infant and booster seats, $20 per seat, charged once at booking, even on a round trip",
+  "Child seats": "Child, infant and booster seats are $20 per seat, charged once at booking, even on a round trip",
   Pets: "$20 per small dog and $45 per large dog, charged once at booking, even on a round trip. Service animals ride free",
   Bags: "Free. We accommodate and help with extra luggage",
 };
@@ -1092,8 +1092,21 @@ check("privacy-policy.html: section 3 names the flight data provider by role and
     ["WhatsApp Privacy Policy (opens in a new tab)", "https://www.whatsapp.com/legal/privacy-policy"],
     ["Stripe Privacy Policy (opens in a new tab)", "https://stripe.com/privacy"],
     ["Meta Privacy Policy (Facebook, Instagram) (opens in a new tab)", "https://www.facebook.com/privacy/policy/"],
-    ["TikTok Privacy Policy (opens in a new tab)", "https://www.tiktok.com/legal/page/eea/privacy-policy/en"],
+    ["TikTok Privacy Policy (opens in a new tab)", "https://www.tiktok.com/legal/page/us/privacy-policy/en"],
   ]);
+});
+
+check("privacy-policy.html: section 5 links its two opt-out addresses, each opening in a new tab like the policy links, the TikTok link opens TikTok's US policy, and the page still names no hosting or database vendor", () => {
+  const doc = pages.get("privacy-policy.html").document;
+  const p = [...doc.querySelectorAll("main p")].find((x) => squash(x.textContent).startsWith("You can turn off personalized ads"));
+  assert.equal(squash(p.textContent), "You can turn off personalized ads from Google at adssettings.google.com (opens in a new tab), opt out of personalized ads from other vendors at optout.networkadvertising.org (opens in a new tab), and block or delete cookies in your browser settings.");
+  assert.deepEqual([...p.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.target, a.rel, squash(a.textContent), !!a.querySelector('.nowrap > svg.icon[aria-hidden="true"] > use[href="#i-external"]'), a.querySelector(".sr-only")?.textContent]), [
+    ["https://adssettings.google.com", "_blank", "noopener", "adssettings.google.com (opens in a new tab)", true, " (opens in a new tab)"],
+    ["https://optout.networkadvertising.org", "_blank", "noopener", "optout.networkadvertising.org (opens in a new tab)", true, " (opens in a new tab)"],
+  ]);
+  assert.equal(p.previousElementSibling.previousElementSibling.id, "cookies");
+  assert.deepEqual([...doc.querySelectorAll('a[href*="tiktok.com/legal"]')].map((a) => a.getAttribute("href")), ["https://www.tiktok.com/legal/page/us/privacy-policy/en"]);
+  assert.doesNotMatch(pages.get("privacy-policy.html").text, /supabase|vercel|netlify|cloudflare|amazon web services|\baws\b|google cloud|firebase|heroku|postgres/i);
 });
 
 const CANADA_PLACE = /\b(?:canada|ontario|qu[eé]bec|toronto|montr[eé]al|ottawa|cn tower|london,? (?:on|ontario)\b)|\bniagara falls,? (?:on|ontario|canada)\b/i;

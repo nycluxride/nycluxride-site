@@ -142,9 +142,9 @@ for (const [name, b] of ENGINES) {
       });
     });
     assert.deepEqual(coaches.map((c) => [c.id, c.after, c.text, c.img]), [
-      ["bk-coach-mini", true, "Mini coach, 24 to 35 passengers Quote only. Send us the trip. Email us WhatsApp us", true],
-      ["bk-coach-standard", true, "Standard coach bus, 47 to 56 passengers Quote only. Send us the trip. Email us WhatsApp us", null],
-      ["bk-coach-large", true, "Large coach bus, 55 to 60 passengers Quote only. Send us the trip. Email us WhatsApp us", null],
+      ["bk-coach-mini", true, "Mini coach, 24 to 35 passengers Quote only. Send us the trip. Email us about the mini coach WhatsApp us about the mini coach", true],
+      ["bk-coach-standard", true, "Standard coach bus, 47 to 56 passengers Quote only. Send us the trip. Email us about the standard coach bus WhatsApp us about the standard coach bus", null],
+      ["bk-coach-large", true, "Large coach bus, 55 to 60 passengers Quote only. Send us the trip. Email us about the large coach bus WhatsApp us about the large coach bus", null],
     ]);
     for (const [c, ask, name] of [[coaches[0], "mini coach", "Mini coach, 24 to 35 passengers"], [coaches[1], "standard coach bus", "Standard coach bus, 47 to 56 passengers"], [coaches[2], "large coach bus", "Large coach bus, 55 to 60 passengers"]]) {
       const lines = c.wa.split("\n");

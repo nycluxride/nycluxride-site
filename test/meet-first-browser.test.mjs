@@ -67,7 +67,7 @@ check("book.css: on phones the vehicle step puts Where we meet and the sign name
   assert.equal(CSS.split(rule).length, 2);
   const open = CSS.lastIndexOf("@media (max-width:1023px){\n", CSS.indexOf(rule));
   assert.ok(open > 0 && !CSS.slice(open, CSS.indexOf(rule)).includes("}\n@"), "the rule sits in the plain max-width:1023px block");
-  assert.ok(CSS.includes(".bk-opts>#bk-meet-f{margin-top:8px}") && !CSS.includes("#bk-tip,#bk-meet-f"), "Where we meet keeps its 8 px, and the tip has left the vehicle step");
+  assert.ok(CSS.includes(".bk-opts>:is(#bk-tip-f,#bk-meet-f){margin-top:8px}") && !CSS.includes("#bk-tip,#bk-meet-f"), "Where we meet and the tip on step 1 keep their 8 px, and the dialog's choices take no vehicle step margin");
 });
 
 check("book.css: the scripting blocks still have their fallback copies rule for rule", () => {
@@ -109,11 +109,11 @@ async function view(page) {
 const tops = (page, ids) => page.evaluate((ids) => ids.map((i) => { const e = document.getElementById(i); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().top) : null; }), ids);
 const events = (page) => page.evaluate(() => [...(window.nlrDataLayer || [])].filter((a) => a[0] === "event").map((a) => [a[1], JSON.parse(JSON.stringify(a[2] || {}))]));
 
-await acheck("390: on an airport pickup Where we meet comes after Passengers and luggage and above the first vehicle card, the sign name under it once Inside pickup is chosen, and no tip on the vehicle step, since it is chosen in its dialog", async () => {
+await acheck("390: on an airport pickup Where we meet comes after Passengers and luggage and above the first vehicle card, the sign name under it once Inside pickup is chosen, and the tip on step 1 after the cards, with the dialog's choices off the vehicle step", async () => {
   const p = await open(JFK_URL, 390);
   await view(p);
-  const [party, meet, cards, tip] = await tops(p, ["bk-party", "bk-meet-f", "bk-cards", "bk-tip"]);
-  assert.ok(party !== null && meet !== null && party < meet && meet < cards && tip === null, `party ${party}, meet ${meet}, cards ${cards}, tip ${tip}`);
+  const [party, meet, cards, form, tip] = await tops(p, ["bk-party", "bk-meet-f", "bk-cards", "bk-tip-f", "bk-tip"]);
+  assert.ok(party !== null && meet !== null && party < meet && meet < cards && cards < form && tip === null, `party ${party}, meet ${meet}, cards ${cards}, tip on step 1 ${form}, dialog choices ${tip}`);
   await p.click('label[for="bk-meet"]');
   await p.waitForFunction(() => document.getElementById("bk-sign-f").getClientRects().length > 0);
   const [m2, sign, c2] = await tops(p, ["bk-meet-f", "bk-sign-f", "bk-cards"]);
@@ -126,11 +126,11 @@ await acheck("390: on an airport pickup Where we meet comes after Passengers and
   await p.context().close();
 });
 
-await acheck("1440: the desktop order stays the cards, then Where we meet, with no tip on the vehicle step", async () => {
+await acheck("1440: the desktop order stays the cards, the tip on step 1, then Where we meet, with the dialog's choices off the vehicle step", async () => {
   const p = await open(JFK_URL, 1440);
   await view(p);
-  const [cards, tip, meet] = await tops(p, ["bk-cards", "bk-tip", "bk-meet-f"]);
-  assert.ok(cards < meet && tip === null, `cards ${cards}, tip ${tip}, meet ${meet}`);
+  const [cards, form, tip, meet] = await tops(p, ["bk-cards", "bk-tip-f", "bk-tip", "bk-meet-f"]);
+  assert.ok(cards < form && form < meet && tip === null, `cards ${cards}, tip on step 1 ${form}, dialog choices ${tip}, meet ${meet}`);
   assert.deepEqual(p.errors, []);
   await p.context().close();
 });

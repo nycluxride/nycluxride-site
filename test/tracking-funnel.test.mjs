@@ -217,10 +217,10 @@ await test("the privacy policy names the Book a car, View prices and funnel even
   const doc = new JSDOM(PRIVACY).window.document;
   const tag = [...doc.querySelectorAll("main p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()).find((t) => t.startsWith("Every page loads the Google Ads tag"));
   assert.ok(tag.includes("in your browser's local storage. The tag also sends each page view to Google Analytics, and an event when you tap Book a car or View prices, tap to call, message us on WhatsApp or email us. In the booking form it also sends Google Analytics an event when the prices show, when you continue to your details and when you press pay. These events carry no name, email, phone number or trip details. When you pay for a booking, Google gets a count of paid bookings with the booking reference, not the amount. Google Analytics sets the _ga and _ga_9MT2ZW7LPV cookies on this site. Third-party vendors"), tag);
-  assert.deepEqual([...doc.querySelectorAll("main p")].map((p) => p.textContent.trim()).filter((t) => t.startsWith("Last Updated:")), ["Last Updated: December 16, 2026"]);
+  assert.deepEqual([...doc.querySelectorAll("main p")].map((p) => p.textContent.trim()).filter((t) => t.startsWith("Last Updated:")), ["Last Updated: December 18, 2026"]);
   const page = [...doc.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []).find((n) => n["@type"] === "WebPage");
-  assert.equal(page.dateModified, "2026-12-16");
-  assert.match(SITEMAP, /<loc>https:\/\/www\.nycluxride\.com\/privacy-policy<\/loc>\s*<lastmod>2026-12-16<\/lastmod>/);
+  assert.equal(page.dateModified, "2026-12-18");
+  assert.match(SITEMAP, /<loc>https:\/\/www\.nycluxride\.com\/privacy-policy<\/loc>\s*<lastmod>2026-12-18<\/lastmod>/);
   assert.doesNotMatch(tag, /[—–;]/);
 });
 

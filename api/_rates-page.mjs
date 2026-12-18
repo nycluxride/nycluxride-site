@@ -321,7 +321,7 @@ function liveText(source, model) {
   html = every(html, /Each stop adds \$[\d.]+,/, `Each stop adds ${money(extras.stop)},`);
   html = every(html, /<dd>\$[\d.]+ per stop/, `<dd>${money(extras.stop)} per stop`);
   html = every(html, /with a name sign, \$[\d.]+, or \$[\d.]+ in a Sprinter/, `with a name sign, ${money(extras.meet)}, or ${money(extras["meet-sprinter"])} in a Sprinter`);
-  html = every(html, /booster seats<\/a>, \$[\d.]+ per seat/, `booster seats</a>, ${money(extras.seat)} per seat`);
+  html = every(html, /booster seats<\/a> are \$[\d.]+ per seat/, `booster seats</a> are ${money(extras.seat)} per seat`);
   html = every(html, /\$[\d.]+ per small dog and \$[\d.]+ per large dog/, `${money(extras["dog-small"])} per small dog and ${money(extras["dog-large"])} per large dog`);
   for (const [cls, cents] of Object.entries(model.wait)) html = once(html, new RegExp(`(<tr id="waiting-${cls}"><th scope="row">[^\\n]*?</th><td class="num">)\\$[\\d,.]+(</td></tr>)`), (_, a, b) => `${a}${money2(cents)}${b}`);
   const waits = Object.values(model.wait);

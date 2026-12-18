@@ -105,7 +105,7 @@ for (const [name, css] of [["lux.css", LUX], ["book.css", BOOK]]) {
       count++;
       const end = blockEnd(css, re.lastIndex - 1);
       const body = css.slice(re.lastIndex, end - 1);
-      const rest = m[1].replace(/\s*\(scripting:enabled\)\s*(and\s*)?/, "").replace(/\s*and\s*$/, "").trim();
+      const rest = m[1].split(/,(?![^()]*\))/).map((q) => q.replace(/\s*\(scripting:enabled\)\s*(and\s*)?/, "").replace(/\s*and\s*$/, "").trim()).join(",");
       const copy = `${GATE}{${rest ? `@media ${rest}{${body}}` : body}}`;
       assert.ok(css.startsWith(copy, end), `no fallback right after @media ${m[1]}`);
       re.lastIndex = end;

@@ -2430,7 +2430,7 @@ for (const [width, height] of [[1023, 768], [390, 844]]) {
 
 {
   const ctx = await context(G, { viewport: { width: 1440, height: 900 } });
-  await check("B36 at 1440 a late route answer without a map hides the map card but keeps its space (CLS 0), the route list keeps its rows and fills or empties its time slot, its note gives the miles and minutes only when a route came, a server without static maps shows the drive line instead of the list, hourly trips draw neither", async () => {
+  await check("B36 at 1440 a late route answer without a map takes the map card out at once, so the summary card moves up into its place and no blank box stays while the cards stay put, the route list keeps its rows and fills or empties its time slot, its note gives the miles and minutes only when a route came, a server without static maps shows the drive line instead of the list, hourly trips draw neither", async () => {
     const DRIVE = DRIVE_N;
     for (const [name, body, box, time] of [
       ["off", { kind: "off" }, "", ""],
@@ -2446,12 +2446,12 @@ for (const [width, height] of [[1023, 768], [390, 844]]) {
       await routeTrip(p);
       await view(p);
       const a = await mapBoxes(p);
-      await p.waitForSelector("#bk-map.is-off", { state: "attached" });
+      await p.waitForSelector("#bk-map[hidden]", { state: "attached" });
       await p.waitForTimeout(300);
       const b = await mapBoxes(p);
-      const [value, shifts] = await cls(p);
-      assert.ok(value < 0.001, `${name}: ${value} ${shifts.join(" | ")}`);
-      assert.deepEqual([b.display, b.vis, b.img, b.map.height, b.offText, b.drive], ["block", "hidden", null, a.map.height, box, null], name);
+      assert.ok(a.map.height > 0 && a.first, `${name}: the map card held its place at the top of the summary card while the route was asked`);
+      assert.deepEqual([b.display, b.img, b.map.height, b.offText, b.drive], ["none", null, 0, box, null], name);
+      assert.deepEqual([b.pay.top, b.side.top, b.cards.top], [a.map.top, a.side.top, a.cards.top], `${name}: the summary card takes the map's place, the side card and the cards do not move`);
       assert.deepEqual([b.route.length, (await p.textContent("#bk-route .bk-route__z")).trim(), b.routeNote, b.routeSeen], [2, time, time ? DRIVE : "", time ? DRIVE : ""], `${name}: the route list, with Google Maps in the note while no map image shows`);
       await p.close();
     }
@@ -12064,6 +12064,176 @@ for (const [name, b] of ENGINES) {
     }
     await c.close();
   });
+}
+const CARD_FIT = () => {
+  const g = document.createRange(), overlap = [], broken = [];
+  const hit = (a, b) => a.width && b.width && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  for (const c of document.querySelectorAll(".bk-card")) {
+    const n = c.querySelector(".bk-card__note"), s = c.querySelector(".bk-scope");
+    if (n && s && s.textContent.trim() && hit(n.getBoundingClientRect(), s.getBoundingClientRect())) overlap.push(c.getAttribute("for"));
+    const name = c.querySelector(".bk-card__name"), t = name.firstChild;
+    for (const m of t.data.matchAll(/[^\s-]+-?/g)) {
+      const tops = new Set();
+      for (let i = 0; i < m[0].length; i++) {
+        g.setStart(t, m.index + i);
+        g.setEnd(t, m.index + i + 1);
+        const q = g.getBoundingClientRect();
+        if (q.width) tops.add(Math.round(q.top));
+      }
+      if (tops.size > 1) broken.push(`${name.textContent}: ${m[0]}`);
+    }
+  }
+  return { overlap, broken };
+};
+for (const [name, b] of ENGINES) {
+  for (const [width, height] of [[412, 839], [1280, 800]]) {
+    const ctx = await engineContext(b, G, { viewport: { width, height }, reducedMotion: "reduce" });
+    await check(`B317 ${name} at ${width}: a return pickup set before the first ride arrives shows its warning in a gold box with Change the return time ${width < 1024 ? "and in the bottom bar above Continue" : "above Continue"}, the first Continue stays on the vehicle step, says to press Continue again to keep it and brings the warning into view, the second goes on, the details step shows the warning right above Book and pay online and Tab reaches it after the price and before Book and pay online, and Change the return time opens the return date and takes the warning back above the price`, async () => {
+      const WARN = "Your return pickup is before your first ride arrives.";
+      const KEEP = `${WARN} Press Continue again to keep it.`;
+      const p = await open(ctx, G, "/book");
+      await trip(p, { time: "10:00" });
+      await p.click("#bk-addret");
+      await pickDate(p, "#bk-rdate-btn", DATE);
+      await setTime(p, "10:20", "#bk-rtime");
+      await view(p);
+      await priced(p);
+      await p.waitForFunction(() => !document.getElementById("bk-qline").hidden);
+      const line = () => p.evaluate(() => { const l = document.getElementById("bk-qline"), r = l.getBoundingClientRect(), h = document.querySelector(".site-header").getBoundingClientRect(), bar = document.getElementById("bk-bar"), g = bar.getBoundingClientRect(), floor = getComputedStyle(bar).position === "fixed" && g.height ? g.top : innerHeight; return { text: l.firstChild.data.trim(), button: l.querySelector("button")?.textContent, gold: getComputedStyle(l).backgroundColor, seen: r.top >= h.bottom - 0.5 && r.bottom <= floor + 0.5, bottom: r.bottom }; });
+      const bar = () => p.evaluate(() => { const q = document.getElementById("bk-bar-q"), r = q.getBoundingClientRect(), g = document.getElementById("bk-bar-go").getBoundingClientRect(); return { text: q.textContent, shown: getComputedStyle(q).display !== "none" && r.height > 0, above: r.bottom <= g.top + 0.5, seen: r.top >= 0 && g.bottom <= innerHeight }; });
+      const s1 = await line();
+      assert.deepEqual([s1.text, s1.button], [WARN, "Change the return time"]);
+      assert.notEqual(s1.gold, "rgba(0, 0, 0, 0)", "the warning sits in a gold box");
+      if (width < 1024) assert.deepEqual(await bar(), { text: WARN, shown: true, above: true, seen: true }, "the bottom bar shows the warning above Continue");
+      else assert.ok(s1.seen && s1.bottom <= (await p.evaluate(() => document.getElementById("bk-next").getBoundingClientRect().top)), "the warning shows above Continue");
+      const go = width < 1024 ? "#bk-bar-go" : "#bk-next";
+      await p.click(go);
+      await p.waitForFunction((t) => document.getElementById("bk-status").textContent === t, KEEP);
+      await p.waitForTimeout(600);
+      const s2 = await line();
+      assert.deepEqual([await p.getAttribute("#book-form", "data-step"), s2.text, s2.seen], ["options", KEEP, true], "the first Continue stays and brings the warning into view");
+      if (width < 1024) assert.equal((await bar()).text, KEEP);
+      await p.click(width < 1024 && !(await p.isVisible("#bk-bar-go")) ? "#bk-next" : go);
+      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      await priced(p);
+      const s3 = await p.evaluate(() => { const l = document.getElementById("bk-qline"), r = l.getBoundingClientRect(), s = document.getElementById("bk-submit").getBoundingClientRect(), between = [...l.parentNode.children].filter((e) => e !== l && e.getClientRects().length && e.getBoundingClientRect().top >= r.bottom - 0.5 && e.getBoundingClientRect().bottom <= s.top + 0.5 && !e.contains(document.getElementById("bk-submit"))); return { text: l.hidden ? null : l.firstChild.data.trim(), gap: Math.round(s.top - r.bottom), between: between.map((e) => e.id || e.className) }; });
+      assert.deepEqual([s3.text, s3.gap >= 0 && s3.gap <= 32, s3.between], [WARN, true, []], `the details step shows the warning right above Book and pay online: ${JSON.stringify(s3)}`);
+      await p.focus("#bk-notes-add");
+      const tabs = [];
+      for (let i = 0; i < 25 && tabs.at(-1)?.[0] !== "bk-submit"; i++) {
+        await p.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
+        tabs.push(await p.evaluate(() => { const e = document.activeElement, s = document.getElementById("bk-side"); return [e.id || e.textContent.trim(), s.contains(e) ? Math.round(e.getBoundingClientRect().top - s.getBoundingClientRect().top) : null]; }));
+      }
+      const side = tabs.filter(([, y]) => y !== null), tabbed = side.map((x) => x.join("@")).join(" ");
+      assert.deepEqual(side.slice(-2).map(([id]) => id), ["Change the return time", "bk-submit"], `Tab reaches Change the return time after the price and before Book and pay online: ${tabbed}`);
+      assert.deepEqual(side.slice(1).filter(([, y], i) => y < side[i][1] - 4).map(([id]) => id), [], `in the side card every Tab lands at or below the last one: ${tabbed}`);
+      await p.click("#bk-qline button");
+      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && !document.getElementById("bk-cal").hidden);
+      assert.equal(await p.evaluate(() => document.getElementById("bk-cal").previousElementSibling.id), "bk-rdate-btn", "Change the return time opens the return date");
+      assert.equal(await p.evaluate(() => document.getElementById("bk-qline").nextElementSibling.id), "bk-result", "off the details step the warning sits above the price again");
+      assert.deepEqual(p.errors, []);
+      await p.close();
+    });
+    await ctx.close();
+  }
+  const sctx = await engineContext(b, G, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  await sctx.route("https://checkout.stripe.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>Stripe</title><p>Stripe stub</p>" }));
+  await check(`B318 ${name}: back from the Stripe page, by the browser's Back and by Stripe's link to /book#resume, the details step shows the drop-off time in Your trip and the miles line again, as before payment`, async () => {
+    const p = await open(sctx, G, "/book");
+    await trip(p);
+    await view(p);
+    await priced(p);
+    await next(p);
+    await priced(p);
+    await details(p);
+    const seen = () => p.evaluate(() => [(document.querySelector("#bk-check-route .bk-route__z") || {}).textContent || "", document.getElementById("bk-route-n").hidden ? null : document.getElementById("bk-route-n").textContent]);
+    const back = () => p.waitForFunction(() => document.getElementById("book-form")?.dataset.step === "details" && /^About /.test((document.querySelector("#bk-check-route .bk-route__z") || {}).textContent || "") && !document.getElementById("bk-route-n").hidden, null, { timeout: 8000 });
+    const before = await seen();
+    assert.deepEqual(before, ["About 1:25 PM", DRIVE_N]);
+    await p.route("**/api/book", async (r) => {
+      if (JSON.parse(r.request().postData() || "{}").action !== "pay") return r.continue().catch(() => {});
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ kind: "pay", ref: "12345678", url: "https://checkout.stripe.com/c/pay/cs_test_routeback318" }) });
+    });
+    await Promise.all([p.waitForURL(/checkout\.stripe\.com/), payTip(p)]);
+    await p.goBack({ waitUntil: "load" });
+    await back();
+    assert.deepEqual(await seen(), before, "after the browser's Back");
+    await p.goto(`${G.base}/book#resume`, { waitUntil: "load" });
+    await back();
+    assert.deepEqual(await seen(), before, "after Stripe's link back to /book#resume");
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  });
+  await sctx.close();
+  for (const width of [280, 320]) {
+    const ctx = await engineContext(b, G, { viewport: { width, height: 800 }, reducedMotion: "reduce" });
+    await check(`B319 ${name} at ${width}: on a round trip and an hourly trip no Sprinter card's note runs over its both rides or hours line and no car name breaks inside a word`, async () => {
+      for (const kind of ["round", "hourly"]) {
+        const p = await open(ctx, G, "/book");
+        if (kind === "hourly") {
+          await p.click('label[for="bk-hour"]');
+          await trip(p, { to: null });
+          await p.selectOption("#bk-hours", "4");
+        } else {
+          await trip(p);
+          await p.click("#bk-addret");
+          await pickDate(p, "#bk-rdate-btn", RDATE);
+          await setTime(p, "18:00", "#bk-rtime");
+        }
+        await view(p);
+        await priced(p);
+        const lines = await scopes(p);
+        assert.ok(lines.some((x) => x), `${kind}: the cards carry a scope line`);
+        assert.deepEqual(await p.evaluate(CARD_FIT), { overlap: [], broken: [] }, kind);
+        assert.deepEqual(p.errors, []);
+        await p.close();
+      }
+    });
+    await ctx.close();
+  }
+  const tctx = await engineContext(b, G, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  await check(`B320 ${name}: at 390 Tab on the vehicle step reaches Where we meet and the sign name before the cards and the tip, in the order a phone draws them, so no Tab jumps back up the page, at 1440 they follow the cards and the tip in the markup as on the screen, and turning back to 390 puts them before the cards again, and while the sign name has focus a turn waits until focus leaves, with no page error`, async () => {
+    const p = await open(tctx, G, "/book");
+    await trip(p);
+    await view(p);
+    await priced(p);
+    await p.check("#bk-meet");
+    await priced(p);
+    await p.focus("#bk-opt-h");
+    const seq = [];
+    for (let i = 0; i < 40 && seq.at(-1)?.[0] !== "bk-next"; i++) {
+      await p.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
+      seq.push(await p.evaluate(() => { const e = document.activeElement; return [e.id || e.tagName, Math.round(e.getBoundingClientRect().top + scrollY)]; }));
+    }
+    const ids = seq.map(([id]) => id);
+    assert.deepEqual(["bk-xr-pets-b", "bk-meet", "bk-sign", "bk-c-suv", "bk-ti-0", "bk-next"].map((id) => ids.indexOf(id)).every((v, i, a) => v >= 0 && (!i || v > a[i - 1])), true, ids.join(" "));
+    assert.deepEqual(seq.slice(1).filter(([, y], i) => y < seq[i][1] - 4).map(([id]) => id), [], `every Tab lands at or below the last one: ${seq.map((x) => x.join("@")).join(" ")}`);
+    const order = () => p.evaluate(() => [...document.getElementById("bk-opts").children].map((e) => e.id).filter((id) => ["bk-meet-f", "bk-sign-f", "bk-cards", "bk-tip-f"].includes(id)));
+    assert.deepEqual(await order(), ["bk-meet-f", "bk-sign-f", "bk-cards", "bk-tip-f"]);
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.waitForTimeout(300);
+    assert.deepEqual(await order(), ["bk-cards", "bk-tip-f", "bk-meet-f", "bk-sign-f"]);
+    assert.ok(await p.evaluate(() => document.getElementById("bk-meet-f").getBoundingClientRect().top > document.getElementById("bk-coach-large").getBoundingClientRect().bottom && document.getElementById("bk-meet-f").getBoundingClientRect().top >= document.getElementById("bk-tip-f").getBoundingClientRect().bottom), "at 1440 Where we meet is drawn after the cards and the tip");
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.waitForTimeout(300);
+    assert.deepEqual(await order(), ["bk-meet-f", "bk-sign-f", "bk-cards", "bk-tip-f"]);
+    const sign = () => p.evaluate(() => [document.activeElement.id, document.getElementById("bk-sign").value]);
+    for (const [width, height, typed, before, after] of [[1440, 900, "Ana", ["bk-meet-f", "bk-sign-f", "bk-cards", "bk-tip-f"], ["bk-cards", "bk-tip-f", "bk-meet-f", "bk-sign-f"]], [390, 844, "Ana Lopez", ["bk-cards", "bk-tip-f", "bk-meet-f", "bk-sign-f"], ["bk-meet-f", "bk-sign-f", "bk-cards", "bk-tip-f"]]]) {
+      await p.focus("#bk-sign");
+      await p.keyboard.press("End");
+      await p.keyboard.type(typed.slice((await p.inputValue("#bk-sign")).length));
+      await p.setViewportSize({ width, height });
+      await p.waitForTimeout(300);
+      assert.deepEqual(p.errors, [], `at ${width} with the sign name in focus`);
+      assert.deepEqual([await sign(), await order()], [["bk-sign", typed], before], `at ${width} with the sign name in focus`);
+      await p.keyboard.press(name === "webkit" ? "Alt+Tab" : "Tab");
+      await p.waitForTimeout(300);
+      assert.deepEqual(await order(), after, `at ${width} once focus leaves the sign name`);
+    }
+    assert.deepEqual(p.errors, []);
+    await p.close();
+  });
+  await tctx.close();
 }
 for (const [name, b] of ENGINES.slice(1)) await b.close();
 

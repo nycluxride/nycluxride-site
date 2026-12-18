@@ -135,7 +135,7 @@ check("index.html: the child seats card sits in the hero right after the trust s
   assert.deepEqual(items.map((li) => [use(li), ...[...li.querySelectorAll(":scope > p")].map((p) => norm(p.textContent))]), SEATS);
   assert.deepEqual([...seats.querySelectorAll(".seats__s")].map((p) => [p.parentElement === seats, p.innerHTML]), [[true, `<b>$${CHILD_SEAT_CENTS / 100}</b> per seat`]]);
   assert.equal(doc.querySelectorAll(".seats__note").length, 0, "the old seats note is still on the page");
-  assert.equal(fact("Child seats"), "Child, infant and booster seats, $20 per seat, charged once at booking, even on a round trip");
+  assert.equal(fact("Child seats"), "Child, infant and booster seats are $20 per seat, charged once at booking, even on a round trip");
   assert.doesNotMatch(seats.textContent, /free/i);
   assert.ok(answer("Do your cars have car seats?").includes(SEAT_NOTE), "the FAQ no longer says how to ask for a seat");
 });
@@ -305,7 +305,9 @@ check(`assets/${cssFile}: the pets card shares the child seats card rules, the w
   has(parse(comp), ".hero>:is(.seats,.pets)", "justify-self:stretch", "border:1px solid var(--gold-300)", "background:var(--white)");
   has(base, ".home :is(.seats,.pets)", "grid-row:9", "display:grid", "margin-block-start:16px", "padding:20px", "border-radius:var(--radius-lg)");
   has(base, ".home .pets", "grid-row:10");
-  has(base, ".home .pets__list", "grid-template-columns:repeat(2,minmax(0,1fr))");
+  has(base, ".home .pets__list", "grid-template-columns:repeat(auto-fit,minmax(min(100%,7em),1fr))");
+  has(base, ".home :is(.seats__list,.pets__list)>li", "display:grid", "align-content:start", "justify-items:center");
+  has(base, ".home .pets__s b", "display:block", "margin-inline-end:0");
   has(base, ".home :is(.seats__art,.pets__art)", "position:relative", "inline-size:56px", "border:1px solid var(--gold-300)", "border-radius:50%", "background:var(--gold-50)");
   has(base, ".home :is(.seats__list,.pets__list) .icon", "font-size:31px", "color:var(--gold-700)", "stroke-width:1.25");
   has(base, ".home :is(.seats__h,.pets__h)>span", "font-style:italic", "color:var(--gold-700)");
@@ -392,10 +394,10 @@ const PRELOADS = [...doc.querySelectorAll('head link[rel="preload"][as="image"]'
 const SOURCES = [...doc.querySelectorAll("main > section.hero > figure.hero__photo picture > source")];
 const SPLIT = "min(60vw, 709px)";
 check(`index.html: three hero preloads, for layout L sized ${SPLIT} like the framed photo, for 600 px and wider in layout P, and for screens under 600 px, each with the AVIF list of its source, and 1200w for 3x phones but nothing above 1400w under 600 px`, () => {
-  const L = "(min-width: 928px) and (min-aspect-ratio: 4/3) and (min-height: 501px)";
+  const L = "(min-width: 928px) and (min-aspect-ratio: 4/3) and (min-height: 501px), (min-width: 1024px) and (max-height: 500px)";
   assert.deepEqual(PRELOADS.map((l) => [l.getAttribute("type"), l.getAttribute("media"), l.getAttribute("imagesizes"), l.getAttribute("fetchpriority")]), [
     ["image/avif", L, SPLIT, "high"],
-    ["image/avif", `(min-width: 600px) and (not (${L}))`, "100vw", "high"],
+    ["image/avif", "(min-width: 600px) and (not ((min-width: 928px) and (min-aspect-ratio: 4/3) and (min-height: 501px))) and (not ((min-width: 1024px) and (max-height: 500px)))", "100vw", "high"],
     ["image/avif", "(max-width: 599px)", "100vw", "high"],
   ]);
   const avif = SOURCES.filter((x) => x.getAttribute("type") === "image/avif");
@@ -409,7 +411,7 @@ check(`index.html: three hero preloads, for layout L sized ${SPLIT} like the fra
 
 check(`index.html + assets/${cssFile}: no wide stylesheet is linked, and ${SPLIT} is the framed photo's widest box in layout L, its share of the 1181px column, rounded up, so the photo never draws from a smaller file than it needs`, () => {
   assert.equal(doc.querySelectorAll('head link[rel="stylesheet"][href^="/assets/wide."]').length, 0);
-  const fit = block(css, "@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px){");
+  const fit = block(css, "@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px),(min-width:1024px) and (max-height:500px){");
   const hero = parse(fit).find(([sel]) => sel === ".hero")?.[1] || "";
   const col = Number(hero.match(/--cw:min\((\d+)px,100cqi - var\(--gutter\) \* 2\)/)?.[1]);
   const share = Number(hero.match(/--pw:min\(var\(--cw\) \* ([\d.]+),/)?.[1]);
