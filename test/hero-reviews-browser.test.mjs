@@ -7,7 +7,6 @@ import { chromium, webkit } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const GOOGLE = JSON.parse(readFileSync(join(ROOT, "test/fixtures/google-reviews.json"), "utf8"));
-const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const COUNT = GOOGLE.count === null ? "N" : GOOGLE.count;
 const SHOWN = new Map([[undefined, `${COUNT}`], [null, `${COUNT}`], ["almost", `almost ${COUNT}`], ["plus", `${COUNT}+`]]);
 const HERO_LINE = `${GOOGLE.rating} from ${SHOWN.get(GOOGLE.qualifier)} reviews${GOOGLE.qualifier === "almost" ? "" : " on Google"}`;
@@ -293,9 +292,9 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       assert.ok(m.plane.clear === null || m.plane.clear >= 4, `${m.plane.clear}px from the plane`);
     });
     const b = await p.evaluate(BAND);
-    await check(`${engine} ${width}x${height}${how}: the Reviews band reads On Google, as of ${AS_OF} on one line or breaks only before the date, inside the screen and with no star`, () => {
+    await check(`${engine} ${width}x${height}${how}: the Reviews band reads On Google on one line, inside the screen and with no star`, () => {
       assert.ok(b, "no label in the Reviews band");
-      assert.ok([[`On Google, as of ${AS_OF}`], ["On Google, as of", AS_OF]].some((l) => JSON.stringify(l) === JSON.stringify(b.lines)), `the label reads ${JSON.stringify(b.lines)}`);
+      assert.deepEqual(b.lines, ["On Google"], `the label reads ${JSON.stringify(b.lines)}`);
       assert.ok(b.inside, "the band's score box leaves the screen");
       assert.equal(b.icons, 0, "a star sits by the Google name");
     });

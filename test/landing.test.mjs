@@ -11,7 +11,6 @@ const load = (f) => new JSDOM(read(f)).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
 const nums = (s) => (norm(s).match(/\d+/g) || []).map(Number);
 const GOOGLE = JSON.parse(read("test/fixtures/google-reviews.json"));
-const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 let failures = 0;
 function check(name, fn) {
@@ -78,13 +77,13 @@ const REVIEWS = [
   ["Always reliable, clean cars, and smooth rides.", "Haroon I.", "HI"],
   ["Great service.", "Javier A.", "JA"],
 ];
-check(`index.html: a reviews band sits between From booking to pickup and Where we pick up, with a ${GOOGLE.rating} rating banner that reads On Google, as of ${AS_OF} and shows no stars, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, links to leave a review and read them all on Google, and no review count`, () => {
+check(`index.html: a reviews band sits between From booking to pickup and Where we pick up, with a ${GOOGLE.rating} rating banner that reads On Google with no date and shows no stars, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, links to leave a review and read them all on Google, and no review count`, () => {
   const rev = doc.querySelector('main section[aria-labelledby="how-h"]')?.nextElementSibling;
   assert.ok(rev?.matches('section.section.section--band.frame[aria-labelledby="rev-h"]'), "no reviews band right after From booking to pickup");
   assert.ok(rev.nextElementSibling?.matches('section[aria-labelledby="areas-h"]'), "Where we pick up does not follow the reviews");
   assert.equal(norm(rev.querySelector("h2#rev-h").textContent), "What riders say");
   const score = rev.querySelector(":scope > p.rev__score");
-  assert.deepEqual([norm(score?.textContent), [...score.children].map((n) => n.localName).join(" "), score.querySelector(":scope > b").getAttribute("aria-hidden"), score.querySelectorAll("svg, [role], [aria-label], [aria-hidden]").length], [`On Google, as of ${AS_OF} ${GOOGLE.rating}`, "span b", null, 0]);
+  assert.deepEqual([norm(score?.textContent), [...score.children].map((n) => n.localName).join(" "), score.querySelector(":scope > b").getAttribute("aria-hidden"), score.querySelectorAll("svg, [role], [aria-label], [aria-hidden]").length], [`On Google ${GOOGLE.rating}`, "span b", null, 0]);
   const region = rev.querySelector(':scope > div.rev-scroll[role=region][tabindex="0"][aria-label="Review cards"]:not([aria-labelledby])');
   assert.ok(region, "the reviews row is not a focusable region named Review cards, apart from the band the heading names");
   const cards = [...region.querySelectorAll(":scope > ul.rev[role=list] > li > figure.rev__card")];

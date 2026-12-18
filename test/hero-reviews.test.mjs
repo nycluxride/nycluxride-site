@@ -11,7 +11,6 @@ const GOOGLE = JSON.parse(read("test/fixtures/google-reviews.json"));
 const COUNT = GOOGLE.count === null ? "N" : GOOGLE.count;
 const SHOWN = new Map([[undefined, `${COUNT}`], [null, `${COUNT}`], ["almost", `almost ${COUNT}`], ["plus", `${COUNT}+`]]);
 const HERO_LINE = `${GOOGLE.rating} from ${SHOWN.get(GOOGLE.qualifier)} reviews${GOOGLE.qualifier === "almost" ? "" : " on Google"}`;
-const AS_OF = GOOGLE.checked === null ? "N" : new Date(`${GOOGLE.checked}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const EXP = "Our team has 15 years in transportation";
 const doc = new JSDOM(read("index.html")).window.document;
 const hero = doc.querySelector("main > section.hero");
@@ -83,13 +82,13 @@ check(`index.html: right after the reviews line and before Professional, Luxury,
   assert.deepEqual(seen, [`index.html: ${EXP}`, 'index.html: class="hero__exp"']);
 });
 
-check(`index.html: the Reviews band reads On Google, as of ${AS_OF}, able to break only before the date, and gives the hero line's Google rating, ${GOOGLE.rating}, with no star by the Google name`, () => {
+check(`index.html: the Reviews band reads On Google with no date, and gives the hero line's Google rating, ${GOOGLE.rating}, with no star by the Google name`, () => {
   const line = hero.querySelector(":scope > p.hero__rate");
   assert.ok(line, "no reviews line in the hero");
   const score = band.querySelector(":scope > p.rev__score");
   const label = score.querySelector(":scope > .rev__g");
-  assert.equal(norm(label.textContent), `On Google, as of ${AS_OF}`, "the band does not give the checked date");
-  assert.deepEqual([...label.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeType === 1 ? `${n.localName}.${n.className} ${norm(n.textContent)}` : n.nodeName)), ["span.nowrap On Google, as of", " ", `span.nowrap ${AS_OF}`], "On Google, as of and the date are not each a span.nowrap with one space between, so a 320px phone can break inside one");
+  assert.equal(norm(label.textContent), "On Google", "the band label is not just On Google");
+  assert.deepEqual([...label.childNodes].map((n) => (n.nodeType === 3 ? n.data : n.nodeName)), ["On Google"], "the band label holds more than the words On Google, such as a date");
   assert.deepEqual([score.querySelector(":scope > b").textContent, norm(score.textContent).match(/\b\d\.\d\b/g), score.querySelectorAll("svg, [aria-label]").length], [GOOGLE.rating, [GOOGLE.rating], 0], "the band gives another rating, or a star or a label by the Google name");
   assert.deepEqual((line.textContent.match(/\b\d\.\d\b/g) || []).filter((r) => r !== GOOGLE.rating), [], "the hero line gives another rating");
   assert.ok(/^\d\.\d$/.test(GOOGLE.rating), "test/fixtures/google-reviews.json is not a rating, a count and a date");
