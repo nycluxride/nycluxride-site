@@ -150,6 +150,21 @@ async function axInvalid(page, ids) {
   return out;
 }
 const tipCount = (page) => page.evaluate(() => (window.nlrDataLayer || []).filter((a) => a[0] === "event" && a[1] === "add_payment_info").length);
+async function toOptions(page) {
+  await place(page, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
+  await place(page, "to", "350 5th Ave, New York, NY 10118");
+  await when(page);
+  await page.click("#bk-view");
+  await priced(page);
+}
+async function onward(page) {
+  await page.click("#bk-next");
+  await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+  await priced(page);
+  for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
+}
+const form = (page) => page.evaluate(() => ({ checked: [...document.querySelectorAll("[name=tip_form]:checked")].map((x) => x.value), amount: document.getElementById("bk-tip-amt").value, shown: !document.getElementById("bk-tip-amt-f").hidden }));
+const totalIs = (page, cents) => page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(cents));
 
 for (const [engine, browser] of ENGINES) {
   for (const width of [390, 1440]) {
@@ -569,6 +584,184 @@ for (const [engine, browser] of ENGINES) {
     const now = await p.evaluate(() => [document.getElementById("bk-from").value, [...document.querySelectorAll("[name=tip]:checked")].map((x) => x.value), document.getElementById("bk-tipamt").value]);
     assert.deepEqual([await p.evaluate(() => window.__ran), now], [[from, [], ""], [from, [], ""]]);
     assert.deepEqual(p.errors, []);
+    await close(p);
+  });
+
+  for (const width of [390, 1440]) {
+    await check(`TF1 ${engine} ${width}: the vehicle step offers the tip again, Optional tip with its line and the dialog's six choices in its order with the server's figures and nothing chosen, 15% there adds the Tip (15%) row with its note and the total to the price box, says the total and is the dialog's choice, Book and pay online still opens the dialog first, on 15% with the total with the tip, and Continue to payment pays it`, async () => {
+      const p = await open(browser, P, "/book", { width });
+      await toOptions(p);
+      assert.deepEqual([await p.textContent("#bk-tip-f legend"), await p.textContent("#bk-tip-h"), await p.isVisible("#bk-tip-f")], ["Optional tip", "100% goes to your chauffeur.", true]);
+      assert.deepEqual(await p.$$eval("#bk-tip-opts label", (l) => l.map((x) => x.textContent)), ["No gratuity", `10%${cash(TIPS[10])}`, `15%${cash(TIPS[15])}`, `20%${cash(TIPS[20])}`, `25%${cash(TIPS[25])}`, "Custom amount"]);
+      assert.deepEqual(await p.$$eval("#bk-tip-opts input", (i) => i.map((x) => [x.value, x.checked])), ["0", "10", "15", "20", "25", "custom"].map((v) => [v, false]), "nothing is chosen for the rider");
+      for (const [n, c] of Object.entries(TIPS)) assert.equal(await p.getByRole("radio", { name: new RegExp(`^${n}%\\s*\\$${cash(c).slice(1).replace(".", "\\.")}$`) }).count(), 1, `${n}% is read with its figure`);
+      assert.deepEqual([tipLines(await box(p)), (await state(p)).checked], [[], []]);
+      await p.click('label[for="bk-ti-15"]');
+      await totalIs(p, RIDE + TIPS[15]);
+      const b = await box(p);
+      assert.deepEqual([tipLines(b), b.notes, b.total], [[["Tip (15%)", cash(TIPS[15])]], [["Tip (15%)", "100% goes to your chauffeur"]], cash(RIDE + TIPS[15])], "the price box shows the chosen tip as one line with its note, and the total with it");
+      await p.waitForFunction((t) => document.getElementById("bk-status").textContent === t, `Total ${cash(RIDE + TIPS[15])}`);
+      assert.deepEqual([(await state(p)).checked, (await state(p)).open], [["15"], false], "15% on step 1 is the dialog's choice, and no dialog opens");
+      await onward(p);
+      assert.deepEqual(tipLines(await box(p)), [["Tip (15%)", cash(TIPS[15])]], "the payment step keeps the tip in the price box");
+      await book(p);
+      const s = await state(p);
+      assert.deepEqual([s.open, s.checked, s.focus, s.total.replace(/\s+/g, " ")], [true, ["15"], "bk-tipd-h", `Total ${cash(RIDE + TIPS[15])}`], "Book and pay online opens the dialog on the rider's 15%");
+      assert.deepEqual(p.pays, [], "nothing is sent before Continue to payment");
+      await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-tipd-go")]);
+      assert.deepEqual(p.pays.map((x) => [x.tip, x.tip_amount, x.shown_cents, "tip_form" in x]), [["15", undefined, RIDE + TIPS[15], false]]);
+      await p.waitForFunction(() => /\$/.test(document.getElementById("cf-total").textContent));
+      assert.equal(await p.textContent("#cf-total"), cash(RIDE + TIPS[15]));
+      assert.deepEqual(p.errors, []);
+      await close(p);
+    });
+  }
+
+  await check(`TF2 ${engine}: a choice in the dialog moves the choice on step 1 with it, and Back and Escape go back to the rider's choice on step 1: with 15% there, 20% in the dialog checks 20% on step 1, Back returns both to 15% with its row, total and focus on Book and pay online, the next Book and pay online opens on 15%, a custom $40 in the dialog shows on step 1 too, Escape returns to 15% with no amount, and back on the cars 15% is still chosen`, async () => {
+    const p = await open(browser, P, "/book");
+    await toOptions(p);
+    await p.click('label[for="bk-ti-15"]');
+    await totalIs(p, RIDE + TIPS[15]);
+    await onward(p);
+    await book(p);
+    await p.check("#bk-t-20");
+    await totalIs(p, RIDE + TIPS[20]);
+    assert.deepEqual([(await form(p)).checked, tipLines(await box(p)), (await state(p)).total.replace(/\s+/g, " ")], [["20"], [["Tip (20%)", cash(TIPS[20])]], `Total ${cash(RIDE + TIPS[20])}`], "step 1 follows the dialog");
+    await p.click("#bk-tipd-x");
+    await shut(p);
+    let s = await state(p);
+    assert.deepEqual([s.checked, (await form(p)).checked, s.focus, tipLines(await box(p)), (await box(p)).total], [["15"], ["15"], "bk-submit", [["Tip (15%)", cash(TIPS[15])]], cash(RIDE + TIPS[15])], "Back goes back to the rider's 15%");
+    await book(p);
+    assert.deepEqual((await state(p)).checked, ["15"], "and the dialog opens on it again");
+    await p.check("#bk-t-custom");
+    await p.fill("#bk-tipamt", "40");
+    await totalIs(p, RIDE + 4000);
+    assert.deepEqual(await form(p), { checked: ["custom"], amount: "40", shown: true }, "a custom amount in the dialog shows in the amount on step 1");
+    await p.keyboard.press("Escape");
+    await shut(p);
+    s = await state(p);
+    assert.deepEqual([s.checked, await form(p), await p.inputValue("#bk-tipamt"), tipLines(await box(p)), s.focus], [["15"], { checked: ["15"], amount: "", shown: false }, "", [["Tip (15%)", cash(TIPS[15])]], "bk-submit"], "Escape goes back to 15% with no amount");
+    await p.click("#bk-back");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+    await priced(p);
+    assert.deepEqual([(await form(p)).checked, await p.isVisible("#bk-tip-f"), tipLines(await box(p)), (await box(p)).total], [["15"], true, [["Tip (15%)", cash(TIPS[15])]], cash(RIDE + TIPS[15])], "back on the cars the rider's 15% is still chosen, with its row");
+    assert.deepEqual(p.pays, []);
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
+
+  await check(`TF3 ${engine}: a custom amount on step 1: a click on Custom amount shows the amount with the dialog's hint and moves focus to it, a mistake shows its message when the field is left and adds no tip, 40 clears it and adds the Tip row and the total, 20% hides the amount and Custom amount brings 40 back, the dialog opens on Custom amount with 40, and Continue to payment pays custom and 40`, async () => {
+    const p = await open(browser, P, "/book");
+    await toOptions(p);
+    await p.click('label[for="bk-ti-custom"]');
+    await p.waitForFunction(() => document.activeElement.id === "bk-tip-amt");
+    assert.deepEqual([await p.isVisible("#bk-tip-amt"), await p.textContent("#bk-tip-amt-h"), await p.textContent("#bk-tipamt-h")], [true, TIP_ASK.hint, TIP_ASK.hint]);
+    await p.keyboard.type("abc");
+    await p.click("#bk-opt-h");
+    await p.waitForFunction(() => document.getElementById("e-tip-amt").classList.contains("is-on"));
+    assert.deepEqual([await p.textContent("#e-tip-amt"), await p.getAttribute("#bk-tip-amt", "aria-invalid"), tipLines(await box(p)), (await box(p)).total], [ERRORS.tip_amount.text, "true", [], cash(RIDE)]);
+    await p.fill("#bk-tip-amt", "40");
+    await totalIs(p, RIDE + 4000);
+    await p.waitForFunction(() => !document.getElementById("e-tip-amt").classList.contains("is-on"));
+    assert.deepEqual([await p.getAttribute("#bk-tip-amt", "aria-invalid"), tipLines(await box(p)), (await state(p)).checked, await p.inputValue("#bk-tipamt")], [null, [["Tip", "$40.00"]], ["custom"], "40"]);
+    await p.click('label[for="bk-ti-20"]');
+    await totalIs(p, RIDE + TIPS[20]);
+    assert.equal(await p.isVisible("#bk-tip-amt"), false, "20% hides the amount");
+    await p.click('label[for="bk-ti-custom"]');
+    await totalIs(p, RIDE + 4000);
+    assert.equal(await p.inputValue("#bk-tip-amt"), "40", "Custom amount brings 40 back");
+    await onward(p);
+    await book(p);
+    const s = await state(p);
+    assert.deepEqual([s.checked, await p.inputValue("#bk-tipamt"), await p.isVisible("#bk-tipamt"), s.total.replace(/\s+/g, " ")], [["custom"], "40", true, `Total ${cash(RIDE + 4000)}`]);
+    await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-tipd-go")]);
+    assert.deepEqual(p.pays.map((x) => [x.tip, x.tip_amount, x.shown_cents]), [["custom", "40", RIDE + 4000]]);
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
+
+  await check(`TF4 ${engine}: the Back fix covers the choice on step 1: a custom $40 there and a reload, and 15% there and a page shown from the back and forward cache, each show nothing chosen on step 1 or in the dialog, no amount and no Tip row, and after paying 15% chosen there, Back from the Stripe page shows nothing chosen and Book and pay online opens the dialog empty`, async () => {
+    const p = await open(browser, P, "/book", { init: () => addEventListener("pageshow", (e) => (window.__ps = e.persisted)) });
+    const none = async () => [await form(p), (await state(p)).checked, await p.inputValue("#bk-tipamt"), tipLines(await box(p)), (await box(p)).total];
+    const empty = [{ checked: [], amount: "", shown: false }, [], "", [], cash(RIDE)];
+    await toOptions(p);
+    await p.click('label[for="bk-ti-custom"]');
+    await p.fill("#bk-tip-amt", "40");
+    await totalIs(p, RIDE + 4000);
+    await p.waitForTimeout(400);
+    await p.reload({ waitUntil: "load" });
+    await p.waitForFunction(() => typeof window.__ps === "boolean" && document.getElementById("book-form").dataset.step === "options");
+    await priced(p);
+    assert.deepEqual(await none(), empty, "a reload of step 1 drops the choice made there");
+    await p.click('label[for="bk-ti-15"]');
+    await totalIs(p, RIDE + TIPS[15]);
+    await p.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await totalIs(p, RIDE);
+    assert.deepEqual(await none(), empty, "a page shown from the back and forward cache drops it too");
+    await p.click('label[for="bk-ti-15"]');
+    await totalIs(p, RIDE + TIPS[15]);
+    await onward(p);
+    await p.route("**/api/book", async (r) => {
+      const body = JSON.parse(r.request().postData() || "{}");
+      if (body.action !== "pay") return r.continue();
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ kind: "pay", ref: "12345678", url: "https://checkout.stripe.com/c/pay/cs_test_tipform1" }) });
+    });
+    await book(p);
+    assert.deepEqual((await state(p)).checked, ["15"]);
+    await Promise.all([p.waitForURL(/checkout\.stripe\.com/), p.click("#bk-tipd-go")]);
+    await p.goBack({ waitUntil: "commit" });
+    await p.waitForFunction(() => document.getElementById("book-form") && document.getElementById("book-form").dataset.step === "details");
+    await priced(p);
+    await p.waitForTimeout(300);
+    assert.deepEqual([(await state(p)).open, ...(await none())], [false, ...empty], "Back from the Stripe page shows nothing chosen");
+    await book(p);
+    assert.deepEqual([(await state(p)).checked, (await form(p)).checked], [[], []], "and Book and pay online opens the dialog with nothing chosen");
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
+
+  await check(`TF5 ${engine}: after a failed payment the dialog's own choice stays for Try again, and going back to the cars returns to the rider's choice on step 1: 25% there, 10% in the dialog, the failed Pay request keeps 10% in the price box and on step 1 while the details show, and Back to vehicles shows 25% chosen with its row`, async () => {
+    const p = await open(browser, P, "/book");
+    await toOptions(p);
+    await p.click('label[for="bk-ti-25"]');
+    await totalIs(p, RIDE + TIPS[25]);
+    await onward(p);
+    await p.route("**/api/book", (r) => (JSON.parse(r.request().postData() || "{}").action === "pay" ? r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ kind: "error", code: "stripe", text: "Online payment isn't available right now." }) }) : r.continue()));
+    await book(p);
+    await p.check("#bk-t-10");
+    await p.click("#bk-tipd-go");
+    await p.waitForFunction(() => document.getElementById("q-error").classList.contains("is-on"));
+    await shut(p);
+    assert.deepEqual([tipLines(await box(p)), (await form(p)).checked, (await state(p)).checked], [[["Tip (10%)", cash(TIPS[10])]], ["10"], ["10"]], "the failed payment keeps the dialog's 10% for Try again");
+    await p.click("#bk-back");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+    await priced(p);
+    assert.deepEqual([(await form(p)).checked, (await state(p)).checked, tipLines(await box(p)), (await box(p)).total], [["25"], ["25"], [["Tip (25%)", cash(TIPS[25])]], cash(RIDE + TIPS[25])], "back on the cars the rider's own 25% is chosen again");
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
+
+  await check(`TF6 ${engine}: with pay2.js blocked, 15% chosen on step 1 is the dialog's choice when Book and pay online opens it, and Continue to payment posts the form natively once with tip 15`, async () => {
+    const p = await open(browser, P, "/book");
+    await p.route(/\/assets\/pay2\.[A-Za-z0-9_-]+\.js$/, (r) => r.abort());
+    await p.reload({ waitUntil: "load" });
+    await p.waitForFunction(() => P2 === -1, null, { timeout: 8000 });
+    await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
+    await place(p, "to", "350 5th Ave, New York, NY 10118");
+    await p.fill("#bk-date", DATE);
+    await p.selectOption("#bk-time", "12:40");
+    await p.click("#bk-view");
+    await priced(p);
+    await p.click('label[for="bk-ti-15"]');
+    await totalIs(p, RIDE + TIPS[15]);
+    await p.click("#bk-next");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+    for (const [k, v] of Object.entries(ME)) await p.fill(`#bk-${k}`, v);
+    await book(p);
+    assert.deepEqual([(await state(p)).checked, (await state(p)).total.replace(/\s+/g, " ")], [["15"], `Total ${cash(RIDE + TIPS[15])}`]);
+    const [post] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/book") && r.method() === "POST"), p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/, { waitUntil: "commit" }), p.click("#bk-tipd-go")]);
+    const sent = new URLSearchParams(post.postData());
+    assert.deepEqual([sent.get("tip"), sent.get("action"), /json/.test(post.headers()["content-type"] || ""), p.pays.length], ["15", "pay", false, 1]);
     await close(p);
   });
 

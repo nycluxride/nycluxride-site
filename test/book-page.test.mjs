@@ -214,14 +214,15 @@ check("booking-confirmed.html main uses only booking classes that lux.css or boo
 });
 
 for (const [name, { document }] of [["book.html", book], ["booking-confirmed.html", confirmed]]) {
-  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button and, in the tip dialog, TIP_SHARE.field once in its sentence, the four percent choices and the amount hint" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
+  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button, TIP_SHARE.field once under Optional tip and, in the tip dialog, TIP_SHARE.field once in its sentence, the four percent choices and the amount hint" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
     const body = document.body.cloneNode(true);
     for (const n of body.querySelectorAll("script, style")) n.remove();
     const attrs = [...document.querySelectorAll("*")].map((el) => [...el.attributes].map((a) => a.value)).flat();
     const text = body.textContent.replace(/\s+/g, " ");
     assert.equal(text.split(POLICY.cancel).length, name === "book.html" ? 2 : 1);
     const share = name === "book.html" ? TIP_SHARE.field : TIP_SHARE.paid;
-    assert.equal(text.split(share).length, 2);
+    assert.equal(text.split(share).length, name === "book.html" ? 3 : 2);
+    if (name === "book.html") assert.equal(norm($("bk-tip-h", document).textContent), `${TIP_SHARE.field}.`);
     const choices = name === "book.html" ? norm($("bk-tip", document).textContent) : "";
     assert.equal(choices, name === "book.html" ? `${TIP_ASK.none}10%15%20%25%${TIP_ASK.custom}` : "");
     assert.equal(text.split(TIP_ASK.hint).length, name === "book.html" ? 2 : 1);
