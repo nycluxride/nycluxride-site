@@ -693,7 +693,7 @@ await test("builder: for an airport transfer, a trip by distance and time, an ho
     [STOP, [["Fare", 16911], [FEES, 2029], ["Extra stop", 2000], ["Gratuity for your chauffeur (20%)", 3382]]],
     [{ ...STOP, class: "sprinter" }, [["Fare", 39039], [FEES, 4685], [TOLLS_SHOWN, 1276], ["Extra stop", 2000], ["Gratuity for your chauffeur (20%)", 7808]]],
     [{ ...STOP, stop2_text: "40 Wall St, New York, NY 10005", class: "sedan", tip: "" }, [["Fare", 14464], [FEES, 1736], ["Extra stops (2 x $20.00)", 4000]]],
-    [{ ...ROUND, toddler_seats: "1", booster_seats: "1" }, [["Fare", 53078], [FEES, 6370], [TOLLS_SHOWN, 2552], ["Child seats (2 x $20.00)", 4000], ["Gratuity for your chauffeur (10%)", 5308]]],
+    [{ ...ROUND, toddler_seats: "1", booster_seats: "1" }, [["Fare", 53078], [FEES, 6370], [TOLLS_SHOWN, 2552], ["Child seats (2 x $20.00, both rides)", 8000], ["Gratuity for your chauffeur (10%)", 5308]]],
   ];
   for (const [fields, want] of CASES) {
     const { params, price } = await build(fields, ON, "nonce-shown-lines-0000001");
@@ -3454,25 +3454,26 @@ await test("builder: child seats on a one way airport pickup, 0, 1 and the maxim
   assert.deepEqual(SEAT_KEYS.filter((k) => none.params.has(`metadata[${k}]`) || none.params.has(`payment_intent_data[metadata][${k}]`)), []);
 });
 
-await test("builder: child seats on a round trip and on an hourly booking are one line item charged once for the booking, with the submit text that names them, 0, 1 and the maximum", async () => {
+await test("builder: child seats are one line item, charged once per ride on a round trip and once on an hourly booking, with the submit text that names them, 0, 1 and the maximum", async () => {
   setEnv();
-  for (const [fields, seats, add, submit] of [
-    [ROUND, {}, 0, SUBMIT],
-    [ROUND, { booster_seats: "1" }, 2000, SUBMIT],
-    [{ ...ROUND, class: "sprinter", passengers: "12", tip: "" }, { infant_seats: "6", booster_seats: "6" }, 24000, `${SUBMIT} ${SPRINTER_NOTES[3]}`],
-    [HOURLY, {}, 0, SUBMIT_HOURLY],
-    [HOURLY, { toddler_seats: "1" }, 2000, SUBMIT_HOURLY],
-    [{ ...HOURLY, passengers: "5" }, { infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, 10000, SUBMIT_HOURLY],
+  for (const [fields, seats, count, rides, submit] of [
+    [ROUND, {}, 0, 2, SUBMIT],
+    [ROUND, { booster_seats: "1" }, 1, 2, SUBMIT],
+    [{ ...ROUND, class: "sprinter", passengers: "12", tip: "" }, { infant_seats: "6", booster_seats: "6" }, 12, 2, `${SUBMIT} ${SPRINTER_NOTES[3]}`],
+    [HOURLY, {}, 0, 1, SUBMIT_HOURLY],
+    [HOURLY, { toddler_seats: "1" }, 1, 1, SUBMIT_HOURLY],
+    [{ ...HOURLY, passengers: "5" }, { infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, 5, 1, SUBMIT_HOURLY],
   ]) {
+    const add = count * 2000 * rides;
     const plain = await build(fields, ON, "nonce-seat-round-0000001");
     const { params, price } = await build({ ...fields, ...seats }, ON, "nonce-seat-round-0000001");
     assert.equal(price.total - plain.price.total, add, JSON.stringify(seats));
     assert.equal(stripeTotal(params.toString()), price.total);
     const items = lineItems(params).filter(([name]) => name.startsWith("Child seats"));
     assert.equal(items.length, add ? 1 : 0);
-    if (add) assert.deepEqual(items[0].slice(0, 3), [`Child seats (${add / 2000} x $20.00)`, add, "1"]);
+    if (add) assert.deepEqual(items[0].slice(0, 3), [`Child seats (${count} x $20.00${rides === 2 ? ", both rides" : ""})`, add, "1"]);
     assert.equal(params.get("metadata[child_seats]"), null);
-    assert.equal(bookingData(metadataOf(params)).child_seats, add ? String(add / 2000) : undefined);
+    assert.equal(bookingData(metadataOf(params)).child_seats, add ? String(count) : undefined);
     assert.equal(params.get("custom_text[submit][message]"), submit);
   }
 });
@@ -3488,7 +3489,7 @@ await test("builder: the largest booking, two stops, a return, both flights, mee
   assert.deepEqual([params.get("metadata[seats]"), params.get("metadata[zones]")], ["4 toddler, 4 infant, 4 booster", "from jfk, stop1 manhattan, stop2 lga, to brooklyn"]);
   assert.ok(keys.includes("short_notice") && keys.includes("return_at"), keys.join(" "));
   assert.equal([...params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, keys.length);
-  assert.equal(price.seats, 24000);
+  assert.equal(price.seats, 48000);
 });
 
 await test("builder: the largest booking with stop fees, two Manhattan stops on the way from JFK to Brooklyn, a return, both flights, meet and greet, someone else riding, notes, short notice and 12 child seats, adds only stops_cents and still writes at most 48 metadata keys", async () => {
@@ -3692,12 +3693,12 @@ await test("builder: the largest booking with stop fees and pets, two Manhattan 
       assert.equal([...params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, keys.length);
       assert.ok(keys.includes("dogs") && keys.includes("short_notice") && keys.includes("seats") && keys.includes("seats_cents") && params.get("metadata[zones]").includes(", stop2 "), keys.join(" "));
       assert.equal(params.get("metadata[dogs]"), "3 small 6000, 3 large 13500");
-      assert.deepEqual([price.dogs, price.seats], [19500, 24000]);
+      assert.deepEqual([price.dogs, price.seats], [19500, 48000]);
       assert.equal(stripeTotal(params.toString()), price.total);
       const metadata = Object.fromEntries([...params].filter(([k]) => k.startsWith("metadata[")).map(([k, v]) => [k.slice(9, -1), v]));
       const rebuilt = receipt(metadata, ON);
       assert.equal(rebuilt.lines.reduce((sum, l) => sum + l.cents, 0), price.total);
-      assert.deepEqual(rebuilt.lines.filter((l) => /^(Child|Small|Large)/.test(l.label)).map((l) => [l.label, l.cents]), [["Child seats (12 x $20.00)", 24000], ["Small dog (3 x $20.00)", 6000], ["Large dog (3 x $45.00)", 13500]]);
+      assert.deepEqual(rebuilt.lines.filter((l) => /^(Child|Small|Large)/.test(l.label)).map((l) => [l.label, l.cents]), [["Child seats (12 x $20.00, both rides)", 48000], ["Small dog (3 x $20.00)", 6000], ["Large dog (3 x $45.00)", 13500]]);
     }
   } finally {
     delete process.env.GOOGLE_MOCK;

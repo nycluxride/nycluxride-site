@@ -1920,6 +1920,7 @@ await test("airport transfers to or from a New York City address keep their flat
 
 const SEATS_MAX = { infant_seats: "4", toddler_seats: "4", booster_seats: "4" };
 const seatLine = (n) => [`Child seats (${n} x $20.00)`, n * 2000];
+const seatBoth = (n) => [`Child seats (${n} x $20.00, both rides)`, n * 4000];
 
 await test("child seats: CHILD_SEAT_CENTS is 2000 in api/_rates.mjs and the seat types are the child, infant and booster seats the car seat page names, each with its own form field", () => {
   assert.equal(RATES.CHILD_SEAT_CENTS, 2000);
@@ -1948,20 +1949,20 @@ await test("child seats on a one way airport trip: 0, 1 and the maximum of one s
   assert.equal((await priced({ ...BASE, passengers: "3", toddler_seats: "2" })).total, AIRPORT_TOTALS.suv.jfk + 4000);
 });
 
-await test("child seats on a round trip are charged once for the booking, not once per ride: 0, 1 and the maximum (12 in a Luxury Sprinter with 13 passengers both ways)", async () => {
+await test("child seats on a round trip are charged once per ride, so twice for the booking and never per stop: 0, 1 and the maximum (12 in a Luxury Sprinter with 13 passengers both ways)", async () => {
   const none = await priced({ ...BASE, ...ROUND_TRIP, class: "first", passengers: "3", tip: "10" });
   assert.deepEqual([none.legs.length, none.total], [2, 2 * FLAT_AT("first", "jfk") + RATES.percentCents(2 * FARE_AT("first", "jfk"), "10")]);
   assert.equal(none.total, 62000 + 5308);
   const one = await priced({ ...BASE, ...ROUND_TRIP, class: "first", passengers: "3", tip: "10", booster_seats: "1" });
-  assert.deepEqual([one.legs.length, one.seats, one.total - none.total, one.tip], [2, 2000, 2000, none.tip]);
+  assert.deepEqual([one.legs.length, one.seats, one.total - none.total, one.tip], [2, 4000, 4000, none.tip]);
   assert.equal(one.lines.filter((l) => l.label.startsWith("Child seats")).length, 1);
-  assert.deepEqual(one.lines.at(-2), { label: "Child seats (1 x $20.00)", cents: 2000 });
+  assert.deepEqual(one.lines.at(-2), { label: "Child seats (1 x $20.00, both rides)", cents: 4000 });
   const full = await priced({ ...BASE, ...ROUND_TRIP, class: "suv", passengers: "5", infant_seats: "1", toddler_seats: "1", booster_seats: "1" });
-  assert.equal(full.total, 2 * AIRPORT_TOTALS.suv.jfk + 6000, "the most a Business SUV takes, 3 child seats with 2 adults and 3 children");
-  assert.deepEqual(pairs(full.lines).at(-1), seatLine(3));
+  assert.equal(full.total, 2 * AIRPORT_TOTALS.suv.jfk + 12000, "the most a Business SUV takes, 3 child seats with 2 adults and 3 children, on both rides");
+  assert.deepEqual(pairs(full.lines).at(-1), seatBoth(3));
   const max = await priced({ ...BASE, ...ROUND_TRIP, class: "sprinter", passengers: "13", ...SEATS_MAX });
-  assert.deepEqual([max.legs.length, max.seats, max.total], [2, 24000, 2 * AIRPORT_TOTALS["sprinter-executive"].jfk + 24000]);
-  assert.deepEqual(pairs(max.lines).at(-1), seatLine(12));
+  assert.deepEqual([max.legs.length, max.seats, max.total], [2, 48000, 2 * AIRPORT_TOTALS["sprinter-executive"].jfk + 48000]);
+  assert.deepEqual(pairs(max.lines).at(-1), seatBoth(12));
 });
 
 await test("child seats on an hourly booking: 0, 1 and the maximum (3 in a Business SUV with 2 adults and 3 children) add count x $20.00 once, after the fare and the service fee, and the gratuity stays a percent of the fare", async () => {
@@ -1978,16 +1979,16 @@ await test("child seats on an hourly booking: 0, 1 and the maximum (3 in a Busin
   assert.equal(max.total, 39600);
 });
 
-await test("child seats on trips priced by distance and time: one way and return trip add count x $20.00 once on top of the route fare and the service fee", async () => {
+await test("child seats on trips priced by distance and time: one way adds count x $20.00 once and a return trip adds it once per ride, on top of the route fare and the service fee", async () => {
   await withMock(async () => {
     const one = await priced({ ...RIDE, class: "suv", passengers: "3", booster_seats: "2" });
     assert.deepEqual(pairs(one.lines), [["Fare", 13643], [FEE_LINE, 1637], seatLine(2)]);
     assert.deepEqual([one.total, one.service], [TN("suv", 46) + 4000, "distance"]);
     assert.equal(one.total, 19280);
     const back = await priced({ ...RIDE, ...ROUND_TRIP, to_text: GREENWICH, class: "sedan", tip: "15", infant_seats: "1" });
-    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], seatLine(1), ["Gratuity for your chauffeur (15%)", 5324]]);
+    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], seatBoth(1), ["Gratuity for your chauffeur (15%)", 5324]]);
     assert.deepEqual(back.legs.map((leg) => leg.total), [TN("sedan", 314), TN("sedan", 316)]);
-    assert.equal(back.total, 35491 + 4259 + 5324 + 2000);
+    assert.equal(back.total, 35491 + 4259 + 5324 + 4000);
   });
 });
 
@@ -3624,9 +3625,11 @@ await test("2 adults and 3 children book 3 child seats in a Business SUV or Busi
       for (const cls of ["suv", "premium"]) {
         const hour = { ...HOURLY, class: cls, vehicle: cls === "suv" ? "suv-denali" : "premium" };
         for (const fields of [{ ...BASE, class: cls }, { ...BASE, ...ROUND_TRIP, class: cls }, hour]) {
+          const rides = fields === hour || !fields.return ? 1 : 2;
+          const shown = rides === 2 ? label.replace(")", ", both rides)") : label;
           const none = await priced({ ...fields, passengers: "5" });
           const three = await priced({ ...fields, passengers: "5", infant_seats: "1", toddler_seats: "1", booster_seats: "1" });
-          assert.deepEqual([three.seatCount, three.seats, three.total - none.total, three.lines.filter((l) => l.label.startsWith("Child seats")).map((l) => [l.label, l.cents])], [3, 3 * seat, 3 * seat, [[label, 3 * seat]]], `${cls} ${fields.trip_type} ${fields.return ? "round trip" : ""}`);
+          assert.deepEqual([three.seatCount, three.seats, three.total - none.total, three.lines.filter((l) => l.label.startsWith("Child seats")).map((l) => [l.label, l.cents])], [3, 3 * seat * rides, 3 * seat * rides, [[shown, 3 * seat * rides]]], `${cls} ${fields.trip_type} ${fields.return ? "round trip" : ""}`);
           assert.equal((await priced({ ...fields, passengers: "5", toddler_seats: "3" })).total, three.total, `${cls}: 3 seats of one type cost the same`);
           await isClass({ ...fields, passengers: "4", infant_seats: "1", toddler_seats: "1", booster_seats: "1" }, "one-adult");
           await isClass({ ...fields, passengers: "4", toddler_seats: "3" }, "one-adult");

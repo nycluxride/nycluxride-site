@@ -754,7 +754,7 @@ export function bookingData(metadata) {
 const seatsOk = (trip) => CHILD_SEATS.every((k) => /^\d*$/.test((trip.seats || {})[k] || "")) && seatTotal(trip) <= Number(trip.passengers);
 const dogsOk = (trip) => DOG_SIZES.every((k) => /^\d*$/.test((trip.dogs || {})[k] || "") && Number((trip.dogs || {})[k] || 0) <= MAX_DOGS);
 const bagsOk = (trip) => BAG_SIZES.every((k) => /^\d*$/.test((trip.bags || {})[k] || "") && Number((trip.bags || {})[k] || 0) <= MAX_BAGS);
-const seatLabel = (count, cents) => (count > 0 && cents % count === 0 ? fill(LABELS.seats, { count, price: money(cents / count) }) : LABELS.seatsAll);
+const seatLabel = (count, cents, rides = 1) => (count > 0 && cents % (count * rides) === 0 ? fill(rides > 1 ? LABELS.seatsBoth : LABELS.seats, { count, price: money(cents / (count * rides)) }) : LABELS.seatsAll);
 const dogLabel = (size, count, cents) => (count > 0 && cents % count === 0 ? fill(LABELS.dogs[size], { count, price: money(cents / count) }) : LABELS.dogsAll[size]);
 const stopLabel = (count, cents) => (count === 1 ? LABELS.stop : count > 1 && cents % count === 0 ? fill(LABELS.stops, { count, price: money(cents / count) }) : LABELS.stopsAll);
 
@@ -1228,7 +1228,8 @@ export function priceTrip(input, settings) {
   const estimate = tollsIn(trip) ? trip.legs.reduce((total, item, i) => total + (item.flat ? 0 : legs[i].tolls), 0) : null;
   const meet = trip.meet ? meetFor(trip.class) : 0;
   const seatCount = seatTotal(trip);
-  const seats = seatCount * extraCents("seat");
+  const seatRides = !hourly && (trip.legs || []).some((item) => item.back) ? 2 : 1;
+  const seats = seatCount * extraCents("seat") * seatRides;
   const dogCount = dogCounts(trip);
   const dogCents = Object.fromEntries(DOG_SIZES.map((k) => [k, dogCount[k] * dogCentsOf(k)]));
   const dogs = DOG_SIZES.reduce((sum, k) => sum + dogCents[k], 0);
@@ -1239,7 +1240,7 @@ export function priceTrip(input, settings) {
   if (plain || tolls) lines.push(line(LABELS.tolls, tolls));
   if (meet) lines.push(line(LABELS.meet, meet));
   if (stops) lines.push(line(stopLabel(stopCount, stops), stops));
-  if (seats) lines.push(line(seatLabel(seatCount, seats), seats));
+  if (seats) lines.push(line(seatLabel(seatCount, seats, seatRides), seats));
   for (const k of DOG_SIZES) if (dogCents[k]) lines.push(line(dogLabel(k, dogCount[k], dogCents[k]), dogCents[k]));
   if (tip) lines.push(line(custom ? LABELS.gratuityAmount : tipLabel(tipPercent), tip));
   return {
@@ -1251,7 +1252,7 @@ export function priceTrip(input, settings) {
     meet,
     seats,
     seatCount,
-    seatLabel: seats ? seatLabel(seatCount, seats) : "",
+    seatLabel: seats ? seatLabel(seatCount, seats, seatRides) : "",
     dogs,
     dogCounts: dogCount,
     dogCents,
@@ -1528,7 +1529,7 @@ export function receipt(metadata, settings, taxCents) {
     if (cents("tolls_cents")) lines.push(line(LABELS.tolls, cents("tolls_cents")));
     if (cents("meet_cents")) lines.push(line(LABELS.meet, cents("meet_cents")));
     if (cents("stops_cents")) lines.push(line(stopLabel(["stop1_text", "stop2_text"].filter((key) => data[key]).length, cents("stops_cents")), cents("stops_cents")));
-    if (cents("seats_cents")) lines.push(line(seatLabel(seated, cents("seats_cents")), cents("seats_cents")));
+    if (cents("seats_cents")) lines.push(line(seatLabel(seated, cents("seats_cents"), seated > 0 && validDate(data.return_date || "") && cents("seats_cents") === seated * 2 * extraCents("seat") ? 2 : 1), cents("seats_cents")));
     for (const part of dogs) lines.push(line(dogLabel(part.size, part.count, part.cents), part.cents));
     if (cents("tip_cents")) lines.push(line(cents("tip_percent") > 0 ? tipLabel(cents("tip_percent")) : LABELS.gratuityAmount, cents("tip_cents")));
   }

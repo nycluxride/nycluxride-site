@@ -196,6 +196,7 @@ export const LABELS = {
   meetDescription: "Inside the terminal with a name sign. Airport parking is charged after the ride.",
   meetFbo: "In the FBO lobby with a name sign. Airport parking is charged after the ride.",
   seats: "Child seats ({count} x {price})",
+  seatsBoth: "Child seats ({count} x {price}, both rides)",
   seatsAll: "Child seats",
   seatTypes: { toddler: "Child seats", infant: "Infant seats", booster: "Booster seats" },
   dogs: { small: "Small dog ({count} x {price})", large: "Large dog ({count} x {price})" },
