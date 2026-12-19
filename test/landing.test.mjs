@@ -99,11 +99,13 @@ check(`index.html: a reviews band sits between From booking to pickup and Where 
   assert.equal(rev.querySelectorAll("img, form, input, textarea, script").length, 0);
 });
 const hero = doc.querySelector("main > section.hero");
-const band = hero?.nextElementSibling;
+const holder = hero?.nextElementSibling;
+const band = holder?.nextElementSibling;
 const perks = band?.nextElementSibling;
 
-check("index.html: the waiting band follows the hero, with its heading and the three times in order, each a big number with min, a short label and its start", () => {
-  assert.ok(band?.matches('section.section.section--band.frame[aria-labelledby="wait-h"]'), "no waiting band right after the hero");
+check("index.html: the waiting band follows the hero, with only the empty seasonal strip holder between them, and has its heading and the three times in order, each a big number with min, a short label and its start", () => {
+  assert.ok(holder?.matches("div[data-season-strip][data-nosnippet]") && holder.getAttributeNames().length === 2 && holder.childNodes.length === 0, "the hero is not followed by the empty seasonal strip holder alone");
+  assert.ok(band?.matches('section.section.section--band.frame[aria-labelledby="wait-h"]'), "no waiting band right after the hero and its strip holder");
   assert.equal(norm(band.querySelector(":scope > h2.h-caps#wait-h").textContent), "Free waiting time");
   const items = [...band.querySelectorAll(":scope > ul.waits[role=list] > li")];
   assert.deepEqual(items.map((li) => [...li.children].map((c) => `${c.tagName.toLowerCase()}.${c.className}`)), Array(3).fill(["p.waits__n", "p.waits__l", "p.waits__s"]));

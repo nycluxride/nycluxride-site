@@ -315,8 +315,8 @@ check("services.html keeps id=rates so old /services#rates links still land", ()
   assert.ok(pages.get("services.html")?.document.getElementById("rates"), "no #rates on /services"));
 
 check("site scripts and styles carry no dollar figure", () => {
-  const assets = readdirSync(join(ROOT, "assets")).filter((n) => /^(lux\..+\.(js|css)|pay2?\..+\.js|book\..+\.css|done\..+\.js|tracking\.js)$/.test(n));
-  assert.ok(assets.length >= 6, `only ${assets.length} assets found`);
+  const assets = readdirSync(join(ROOT, "assets")).filter((n) => /^(lux\..+\.(js|css)|pay2?\..+\.js|book\..+\.css|done\..+\.js|tracking\.js|season-home\..+\.js)$/.test(n));
+  assert.ok(assets.length >= 7, `only ${assets.length} assets found`);
   const hits = assets.filter((n) => /\$\s*\d/.test(readFileSync(join(ROOT, "assets", n), "utf8")));
   assert.deepEqual(hits, [], hits.join(", "));
 });

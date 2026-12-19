@@ -77,8 +77,10 @@ const BY_HOUR = KEYS.filter((k) => k !== "sprinter");
     assert.equal(svc.querySelectorAll(".assure, .assure--row").length, 0);
     assert.ok(svc.querySelector(".sec-head h2#svc-h"), "the section head is gone");
   });
-  check("index.html: the first section after the hero is the waiting band, it starts with the static trust row of 2.7 item 1 without the free waiting item the band states, exact", () => {
-    const band = doc.querySelector("main > section.hero").nextElementSibling;
+  check("index.html: the first section after the hero is the waiting band, with only the empty seasonal strip holder before it, and it starts with the static trust row of 2.7 item 1 without the free waiting item the band states, exact", () => {
+    const holder = doc.querySelector("main > section.hero").nextElementSibling;
+    assert.ok(holder.matches("div[data-season-strip][data-nosnippet]") && holder.getAttributeNames().length === 2 && holder.childNodes.length === 0, "the hero is not followed by the empty seasonal strip holder alone");
+    const band = holder.nextElementSibling;
     assert.equal(band, doc.querySelector('main > section.section--band[aria-labelledby="wait-h"]'));
     assert.equal(band.firstElementChild.outerHTML, TRUST);
     assert.equal(doc.querySelectorAll(".assure-row--page").length, 1);

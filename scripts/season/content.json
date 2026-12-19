@@ -1,0 +1,119 @@
+{
+  "about": "NYC LUX RIDE seasonal layer content. Look, greeting and home link rules with their copy, and the overrides. scripts/season-data.mjs reads this file with calendar.json, settles every rule for 2026 to 2036 and writes the generated const lines of assets/season-home.*.js. Every date is a YYYYMMDD integer.",
+  "version": 2,
+  "from": 20260101,
+  "to": 20361231,
+  "base": 20251201,
+  "rules": {
+    "fixed": "month and day",
+    "weekday": "the nth weekday of the month, 0 for Sunday, nth -1 for the last. from moves the count to start on that day of the month",
+    "thanksgiving": "offset days from the fourth Thursday of November",
+    "open": "offset days from the Sunday before the last Monday of August",
+    "table": "each window of a table row, Ramadan, both Eids and Lunar New Year, taken from calendar.json"
+  },
+  "lines": {
+    "MO": "home. Table rows split on the bar, Ramadan, Eid al-Fitr, Eid al-Adha, Lunar New Year, then the override quiet days when there are any. Each window is 4 base 36 characters, its start after the base day times 36 plus its length.",
+    "LK": "home. Look and greeting rows key|window|greeting|flags, highest priority first, so the first row on wins and rows that share a priority never meet. window is a row number of MO or start and end codes split by a space, a code being MMDD or MMDDw for the first weekday w (0 Sunday) on or after MMDD, then any offset as +n or -n days, with the end in the next year when it would fall before the start and the end left out for a single day. greeting has no final period. flags l light, g greeting only, q quiet, m Ramadan or Eid, h hidden while an m row is on, p parent, c child of the parent. Plain seasons have no row, the home takes them from the month.",
+    "GJ": "home. Greeting joins keyA|keyB|line, used when the greeting rows on are exactly those two.",
+    "LN": "home. Link rows key|windows|lead|label|href|line, with the line last so no sentence of it runs into another field. windows are LK windows split by commas, each with an optional third word i for only while an m row is on or h for only while none is. A row that stops early takes its last fields from the row before, and an empty label, href or line field takes that field from the row before."
+  },
+  "moon": [
+    { "id": "ra", "occasion": "ramadan", "confirm": "fiqhcouncil.org", "checked": [] },
+    { "id": "ef", "occasion": "eid-al-fitr", "confirm": "fiqhcouncil.org", "checked": [] },
+    { "id": "ea", "occasion": "eid-al-adha", "confirm": "fiqhcouncil.org", "checked": [] },
+    { "id": "ln", "occasion": "lunar-new-year" }
+  ],
+  "looks": [
+    { "id": "wi", "occasion": "winter", "kind": "season", "window": { "from": { "type": "fixed", "month": 12, "day": 1 }, "to": { "type": "fixed", "month": 3, "day": 1, "offset": -1 } } },
+    { "id": "sp", "occasion": "spring", "kind": "season", "window": { "from": { "type": "fixed", "month": 3, "day": 1 }, "to": { "type": "fixed", "month": 5, "day": 31 } } },
+    { "id": "su", "occasion": "summer", "kind": "season", "window": { "from": { "type": "fixed", "month": 6, "day": 1 }, "to": { "type": "fixed", "month": 8, "day": 31 } } },
+    { "id": "fa", "occasion": "fall", "kind": "season", "window": { "from": { "type": "fixed", "month": 9, "day": 1 }, "to": { "type": "fixed", "month": 11, "day": 30 } } },
+    { "id": "hs", "occasion": "holiday-season", "kind": "light", "window": { "from": { "type": "thanksgiving", "offset": 1 }, "to": { "type": "fixed", "month": 1, "day": 1 } } },
+    { "id": "xm", "occasion": "christmas", "kind": "light", "window": { "from": { "type": "fixed", "month": 12, "day": 24 }, "to": { "type": "fixed", "month": 12, "day": 25 } } },
+    { "id": "ny-e", "occasion": "new-year", "kind": "light", "window": { "from": { "type": "fixed", "month": 12, "day": 31 }, "to": { "type": "fixed", "month": 12, "day": 31 } } },
+    { "id": "ny-d", "occasion": "new-year", "kind": "light", "window": { "from": { "type": "fixed", "month": 1, "day": 1 }, "to": { "type": "fixed", "month": 1, "day": 1 } } },
+    { "id": "ln", "occasion": "lunar-new-year", "kind": "light", "window": { "table": "ln" } },
+    { "id": "va", "occasion": "valentines-day", "kind": "light", "window": { "from": { "type": "fixed", "month": 2, "day": 13 }, "to": { "type": "fixed", "month": 2, "day": 14 } } },
+    { "id": "ra", "occasion": "ramadan", "kind": "light", "window": { "table": "ra" } },
+    { "id": "ef", "occasion": "eid-al-fitr", "kind": "light", "window": { "table": "ef" } },
+    { "id": "ea", "occasion": "eid-al-adha", "kind": "light", "window": { "table": "ea" } },
+    { "id": "jl", "occasion": "independence-day", "kind": "light", "window": { "from": { "type": "fixed", "month": 7, "day": 3 }, "to": { "type": "fixed", "month": 7, "day": 4 } } },
+    { "id": "hw", "occasion": "halloween", "kind": "light", "window": { "from": { "type": "fixed", "month": 10, "day": 31 }, "to": { "type": "fixed", "month": 10, "day": 31 } } },
+    { "id": "tg", "occasion": "thanksgiving", "kind": "light", "window": { "from": { "type": "thanksgiving", "offset": -1 }, "to": { "type": "thanksgiving", "offset": 0 } } },
+    { "id": "pa", "occasion": "st-patricks-day", "kind": "greeting", "window": { "from": { "type": "fixed", "month": 3, "day": 17 }, "to": { "type": "fixed", "month": 3, "day": 17 } } },
+    { "id": "md", "occasion": "mothers-day", "kind": "greeting", "window": { "from": { "type": "weekday", "month": 5, "weekday": 0, "nth": 2 }, "to": { "type": "weekday", "month": 5, "weekday": 0, "nth": 2 } } },
+    { "id": "fd", "occasion": "fathers-day", "kind": "greeting", "window": { "from": { "type": "weekday", "month": 6, "weekday": 0, "nth": 3 }, "to": { "type": "weekday", "month": 6, "weekday": 0, "nth": 3 } } },
+    { "id": "ld", "occasion": "labor-day", "kind": "greeting", "window": { "from": { "type": "weekday", "month": 9, "weekday": 1, "nth": 1 }, "to": { "type": "weekday", "month": 9, "weekday": 1, "nth": 1 } } },
+    { "id": "mm", "occasion": "memorial-day", "kind": "quiet", "window": { "from": { "type": "weekday", "month": 5, "weekday": 1, "nth": -1 }, "to": { "type": "weekday", "month": 5, "weekday": 1, "nth": -1 } } },
+    { "id": "s9", "occasion": "september-11", "kind": "quiet", "window": { "from": { "type": "fixed", "month": 9, "day": 11 }, "to": { "type": "fixed", "month": 9, "day": 11 } } },
+    { "id": "vd", "occasion": "veterans-day", "kind": "quiet", "window": { "from": { "type": "fixed", "month": 11, "day": 11 }, "to": { "type": "fixed", "month": 11, "day": 11 } } },
+    { "id": "ph", "occasion": "pearl-harbor-day", "kind": "quiet", "window": { "from": { "type": "fixed", "month": 12, "day": 7 }, "to": { "type": "fixed", "month": 12, "day": 7 } } }
+  ],
+  "links": [
+    {
+      "id": "c1", "lead": "Flying home with children.", "line": "You choose the seats when you book, and we fit them before the car leaves.", "label": "Car service with car seats", "href": "/car-service-with-car-seat-nyc",
+      "anchors": ["You choose the seats when you book, and we fit them before the car leaves."],
+      "windows": [{ "from": { "type": "fixed", "month": 1, "day": 1 }, "to": { "type": "weekday", "month": 1, "weekday": 0, "nth": 1, "from": 2 } }]
+    },
+    {
+      "id": "c2", "lead": "Winter flights.", "line": "Winter weather can delay flights. We track your flight and move the pickup if it lands early or late.", "label": "Meeting your driver at JFK, LaGuardia and Newark", "href": "/blog/whatsapp-airport-pickup-coordination-nyc-april-24",
+      "anchors": ["We track your flight and move the pickup if it lands early or late.", "Meeting your driver at JFK, LaGuardia and Newark"],
+      "windows": [
+        { "from": { "type": "weekday", "month": 1, "weekday": 0, "nth": 1, "from": 2, "offset": 1 }, "to": { "type": "fixed", "month": 1, "day": 31 } },
+        { "from": { "type": "fixed", "month": 2, "day": 15 }, "to": { "type": "fixed", "month": 3, "day": 1, "offset": -1 } },
+        { "from": { "type": "fixed", "month": 2, "day": 1 }, "to": { "type": "fixed", "month": 2, "day": 14 }, "only": "muslim" }
+      ]
+    },
+    {
+      "id": "c3", "lead": "Dinner for two.", "line": "On an hourly booking, the same car and chauffeur stay with you for the whole booking.", "label": "Chauffeur service by the hour", "href": "/chauffeur-service-nyc",
+      "anchors": ["the same car and chauffeur stay with you for the whole booking"],
+      "windows": [{ "from": { "type": "fixed", "month": 2, "day": 1 }, "to": { "type": "fixed", "month": 2, "day": 14 }, "unless": "muslim" }]
+    },
+    {
+      "id": "c5", "lead": "Prom season.", "line": "Our prom guide covers what New York law says and how to confirm a licensed car.", "label": "Planning prom transportation in NYC", "href": "/blog/nyc-prom-limo-booking-guide-march-13",
+      "anchors": ["how to confirm a licensed car", "Planning prom transportation in NYC"],
+      "windows": [{ "from": { "type": "fixed", "month": 4, "day": 1 }, "to": { "type": "fixed", "month": 6, "day": 15 } }]
+    },
+    {
+      "id": "c6", "lead": "Summer in the Hamptons.", "line": "Give us the house address and we'll come to the door.", "label": "Hamptons car service", "href": "/locations/hamptons",
+      "anchors": ["Give us the house address and we'll come to the door."],
+      "windows": [{ "from": { "type": "fixed", "month": 6, "day": 16 }, "to": { "type": "open", "offset": -7 } }]
+    },
+    {
+      "id": "c7", "lead": "US Open.", "line": "Book by the hour, and your car waits at a corner we agree on, away from the crowd.", "label": "Chauffeur service in Queens", "href": "/locations/queens",
+      "anchors": ["Book by the hour, and your car waits at a corner we agree on, away from the crowd."],
+      "windows": [{ "from": { "type": "open", "offset": -6 }, "to": { "type": "open", "offset": 14 } }]
+    },
+    {
+      "id": "c8", "lead": "Fall weddings.", "line": "Send the list of stops when you book. One hourly booking covers the whole list, and the car waits at each stop.", "label": "Wedding car service in NYC", "href": "/wedding-car-service-nyc",
+      "anchors": ["One hourly booking covers the whole list, and the car waits at each stop."],
+      "windows": [{ "from": { "type": "open", "offset": 15 }, "to": { "type": "fixed", "month": 10, "day": 31 } }]
+    },
+    {
+      "id": "c9", "lead": "Going home for the holidays.", "line": "A private car makes sense when there are bags, children or a dog to bring.", "label": "Long distance car service from NYC", "href": "/long-distance-car-service",
+      "anchors": ["when there are bags, children or a dog to bring"],
+      "windows": [{ "from": { "type": "fixed", "month": 11, "day": 1 }, "to": { "type": "thanksgiving", "offset": -5 } }]
+    },
+    {
+      "id": "c10", "lead": "Flying with children.", "line": "You choose the seats when you book, and we fit them before the car leaves.", "label": "Car service with car seats", "href": "/car-service-with-car-seat-nyc",
+      "anchors": ["You choose the seats when you book, and we fit them before the car leaves."],
+      "windows": [{ "from": { "type": "thanksgiving", "offset": -4 }, "to": { "type": "thanksgiving", "offset": 3 } }]
+    },
+    {
+      "id": "c11", "lead": "Holiday lights by car.", "line": "See the lights by the hour. The same car and chauffeur stay with you for the whole booking.", "label": "Chauffeur service by the hour", "href": "/chauffeur-service-nyc",
+      "anchors": ["the same car and chauffeur stay with you for the whole booking"],
+      "windows": [{ "from": { "type": "thanksgiving", "offset": 4 }, "to": { "type": "fixed", "month": 12, "day": 25 } }]
+    },
+    {
+      "id": "c12", "lead": "New Year's Eve.", "line": "Book the night by the hour. Your chauffeur learns the order of your stops.", "label": "Chauffeur service by the hour", "href": "/chauffeur-service-nyc",
+      "anchors": ["Your chauffeur learns the order of your stops"],
+      "windows": [{ "from": { "type": "fixed", "month": 12, "day": 26 }, "to": { "type": "fixed", "month": 12, "day": 31 } }]
+    }
+  ],
+  "overrides": {
+    "about": "off lists keys the generator leaves out. quiet lists extra quiet days. moon lists [key, start, end] windows that replace the table window of that key they overlap, as after an Eid al-Adha announcement.",
+    "off": ["c2"],
+    "quiet": [],
+    "moon": []
+  }
+}

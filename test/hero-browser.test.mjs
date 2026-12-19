@@ -637,6 +637,7 @@ else {
   };
   const shoot = async (browser, url, viewport, js) => {
     const ctx = await browser.newContext({ viewport, reducedMotion: "reduce", javaScriptEnabled: js });
+    if (url.startsWith(base)) await ctx.route(/\/assets\/season/, (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: "" }));
     const p = await ctx.newPage();
     await p.clock.setFixedTime(new Date("2026-12-02T15:04:00-05:00"));
     await p.goto(url, { waitUntil: "load" });

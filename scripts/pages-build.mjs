@@ -46,6 +46,44 @@ export function publish(root = SITE, out = join(root, OUT)) {
   return files;
 }
 
+const OFF_WORDS = ["links"];
+const SEASON_TAG = /(\n?)<script defer src="\/assets\/season-home\.([A-Za-z0-9]{8})\.js"(?: data-[a-z]+="[^"]*")*><\/script>/g;
+const SEASON_HOLDER = /\n<div data-season-strip data-nosnippet><\/div>/g;
+
+export function seasonAttributes(env = process.env) {
+  let bad = false;
+  const words = (name, valid) => {
+    const value = String(env[name] ?? "").trim();
+    const list = value ? value.split(/ +/) : [];
+    if (/^[a-z0-9 -]*$/.test(value) && list.every(valid)) return list;
+    bad = true;
+    return [];
+  };
+  const off = words("SEASON_OFF", (word) => word === "1" || OFF_WORDS.includes(word));
+  const hide = words("SEASON_HIDE", (id) => /^c\d+-\d{4}$/.test(id));
+  const nye = String(env.PAY_BLACKOUT_DATES ?? "").split(/[\s,;]+/).filter((date) => /^\d{4}-12-31$/.test(date)).map((date) => `c12-${date.slice(0, 4)}`);
+  const attrs = [["off", OFF_WORDS.filter((word) => off.includes(word))], ["hide", [...new Set([...hide, ...nye])]]]
+    .filter(([, list]) => list.length)
+    .map(([name, list]) => ` data-${name}="${list.join(" ")}"`)
+    .join("");
+  return { remove: off.includes("1"), attrs, bad };
+}
+
+export function seasonSwitch(dir, env = process.env) {
+  const { remove, attrs, bad } = seasonAttributes(env);
+  if (bad) console.error("season-config");
+  const changed = [];
+  for (const file of staticFiles(dir).filter((name) => name.endsWith(".html"))) {
+    const html = readFileSync(join(dir, file), "utf8");
+    const tagged = html.replace(SEASON_TAG, (tag, line, hash) => (remove ? "" : `${line}<script defer src="/assets/season-home.${hash}.js"${attrs}></script>`));
+    const next = remove ? tagged.replace(SEASON_HOLDER, "") : tagged;
+    if (next === html) continue;
+    writeFileSync(join(dir, file), next);
+    changed.push(file);
+  }
+  return changed;
+}
+
 export async function renderPages({ root = SITE, origin = ORIGIN } = {}) {
   const file = join(root, "api", "_prices-snapshot.mjs");
   const url = pathToFileURL(file);
@@ -92,4 +130,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(rendered.message);
   console.log((await writeLlms()).message);
   console.log(`${publish().length} files in ${OUT}`);
+  seasonSwitch(join(SITE, OUT), process.env);
 }
