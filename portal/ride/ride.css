@@ -255,6 +255,7 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-trip__who b{font:500 19px/26px var(--font-sans)}
 .rd-trip__who span{color:var(--ink-2);font-variant-numeric:tabular-nums}
 .rd-trip__who .rd-trip__warn{color:var(--warning-ink)}
+.rd-trip__open{color:var(--warning-ink);font:600 16px/22px var(--font-sans)}
 .rd-msg__to{font:500 17px/24px var(--font-sans);font-variant-numeric:tabular-nums;overflow-wrap:break-word;word-break:break-word}
 .rd-done__sheet{display:grid;gap:8px;inline-size:100%;margin-block-start:12px}
 
@@ -302,7 +303,7 @@ body.rd-has-bar .rd-toast,body.rd-has-bar .rd-toast-out{inset-block-end:calc(104
 .rd-changed p{font-size:15px;line-height:22px}
 .rd-changed .rd-btn{flex:none;min-inline-size:64px}
 .rd-tag{display:inline-block;margin-inline-start:8px;padding:0 8px;border-radius:999px;background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-ink);font-size:12px;line-height:18px;font-weight:600;letter-spacing:0;text-transform:none;vertical-align:middle}
-.rd-ts-head__changed,.rd-ts-head__saved{color:var(--warning-ink);font-weight:600;font-size:16px;line-height:24px;text-transform:none;letter-spacing:0}
+.rd-ts-head__changed,.rd-ts-head__saved,.rd-ts-head__open{color:var(--warning-ink);font-weight:600;font-size:16px;line-height:24px;text-transform:none;letter-spacing:0}
 @media (max-height:420px){
 .rd-ride{padding-block-start:12px}
 .rd-ride--bar{padding-block-end:calc(88px + var(--safe-b))}
@@ -313,3 +314,4 @@ body.rd-has-bar .rd-toast,body.rd-has-bar .rd-toast-out{inset-block-end:calc(72p
 .rd-sheet--trip .rd-sheet__actions{padding-block:8px calc(8px + var(--safe-b))}
 .rd-sheet--trip .rd-full__done{min-block-size:48px}
 }
+@media print{[data-unlocked]{display:none!important}}

@@ -51,6 +51,22 @@ const liftParams = (list) => {
   const at = list.find((p) => p.endsWith("[price_data][product_data][name]=Meet and greet")).match(/^line_items\[(\d+)\]/)[1];
   return list.map((p) => (p === `line_items[${at}][price_data][unit_amount]=${MEET_AND_GREET}` ? `line_items[${at}][price_data][unit_amount]=${MEET_AND_GREET_SPRINTER}` : /\[meet_cents\]=/.test(p) ? p.replace(/=.*/, `=${MEET_AND_GREET_SPRINTER}`) : /\[total_cents\]=/.test(p) ? p.replace(/=(\d+)$/, (m, v) => `=${Number(v) + UP}`) : p));
 };
+const SEAT = NEW_RATES.CHILD_SEAT_CENTS;
+const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+const seatCount = (row) => ["infant_seats", "toddler_seats", "booster_seats"].reduce((sum, key) => sum + Number(row[key] || 0), 0);
+const seatName = (count) => `Child seats (${count} x ${dollars(SEAT)})`;
+const bothName = (count) => `Child seats (${count} x ${dollars(SEAT)}, both rides)`;
+const seatMeta = (meta, count) => ({ ...meta, seats_cents: String(2 * count * SEAT), total_cents: String(Number(meta.total_cents) + count * SEAT) });
+const seatParams = (list, count) => {
+  const at = list.find((p) => p.endsWith(`[price_data][product_data][name]=${seatName(count)}`)).match(/^line_items\[(\d+)\]/)[1];
+  return list.map((p) => (p === `line_items[${at}][price_data][unit_amount]=${count * SEAT}` ? `line_items[${at}][price_data][unit_amount]=${2 * count * SEAT}` : p === `line_items[${at}][price_data][product_data][name]=${seatName(count)}` ? `line_items[${at}][price_data][product_data][name]=${bothName(count)}` : /\[seats_cents\]=/.test(p) ? p.replace(/=.*/, `=${2 * count * SEAT}`) : /\[total_cents\]=/.test(p) ? p.replace(/=(\d+)$/, (m, v) => `=${Number(v) + count * SEAT}`) : p));
+};
+const oldSeat = (count) => `Child seats (${count} x ${dollars(2 * SEAT)})`;
+const seatLines = (value, count) => JSON.stringify(value).split(oldSeat(count)).length - 1;
+const seatLabel = (value, count) => JSON.parse(JSON.stringify(value).split(oldSeat(count)).join(bothName(count)));
+const WORDS = [["Gratuity for your chauffeur", "Tip for your driver"], ["Notes for the chauffeur", "Notes for your driver"], ["chauffeur", "driver"]];
+const worded = (value) => (typeof value === "string" ? WORDS.reduce((text, [was, now]) => text.split(was).join(now), value) : Array.isArray(value) ? value.map(worded) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, worded(item)])) : value);
+const OLD_WORDS = /chauffeur|gratuity/i;
 
 let failures = 0;
 async function test(name, fn) {
@@ -91,6 +107,8 @@ const GRID = [
   { trip_type: "hour", from_text: MAN, hours: "5", class: "first" },
   { trip_type: "hour", from_text: MAN, hours: "6", class: "sprinter", sprinter: "sprinter-executive" },
   { trip_type: "hour", from_text: MAN, hours: "3", class: "suv", suv: "suv-denali", tip: "10" },
+  { trip_type: "hour", from_text: MAN, hours: "4", class: "premium", passengers: "4", toddler_seats: "1", booster_seats: "1" },
+  { trip_type: "one", from_text: MAN, stop1_text: "40 Wall St, New York, NY 10005", to_text: "John F. Kennedy (JFK)", to_id: "jfk", class: "suv", passengers: "4", infant_seats: "1", toddler_seats: "1" },
 ];
 for (const row of GRID) if (row.to_id && !row.to_text.includes(" ")) row.to_text = (await import("../api/_places.mjs")).localById(row.to_id).label;
 
@@ -191,7 +209,7 @@ const STATES = {
   },
 };
 
-await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, and the worst booking writes the same keys as today, at most 46, and at most 49 with the three markers", async () => {
+await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, the child seats charged on both rides of a round trip and the words tip and driver in place of gratuity and chauffeur, and the worst booking writes the same keys as today, at most 46, and at most 49 with the three markers", async () => {
   let compared = 0;
   for (const [state, enter] of Object.entries(STATES)) {
     enter();
@@ -203,9 +221,15 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       const params = (r) => [...r.call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`);
       const lift = row.class === "sprinter" && row.meet === "1" && before.metadata.meet_cents === String(MEET_AND_GREET);
       if (lift) assert.deepEqual([before.metadata.meet_cents, after.metadata.meet_cents, Number(after.metadata.total_cents) - Number(before.metadata.total_cents)], [String(MEET_AND_GREET), String(MEET_AND_GREET_SPRINTER), UP], `${state} Sprinter inside pickup`);
-      const was = lift ? liftMeta(before.metadata) : before.metadata;
-      const wasTotal = before.call.total + (lift ? UP : 0);
-      assert.deepEqual(params(after), lift ? liftParams(params(before)) : params(before), `${state} ${row.class}`);
+      const seated = seatCount(row);
+      const both = row.trip_type === "one" && row.return === "1" && seated > 0;
+      if (both) assert.deepEqual([before.metadata.seats_cents, after.metadata.seats_cents, Number(after.metadata.total_cents) - Number(before.metadata.total_cents) - (lift ? UP : 0)], [String(seated * SEAT), String(2 * seated * SEAT), seated * SEAT], `${state} child seats on both rides`);
+      const lifted = lift ? liftMeta(before.metadata) : before.metadata;
+      const was = both ? seatMeta(lifted, seated) : lifted;
+      const wasTotal = before.call.total + (lift ? UP : 0) + (both ? seated * SEAT : 0);
+      const wasParams = lift ? liftParams(params(before)) : params(before);
+      assert.deepEqual(params(after), worded(both ? seatParams(wasParams, seated) : wasParams), `${state} ${row.class}`);
+      assert.equal(params(before).some((p) => p.includes("Gratuity for your chauffeur")), Number(row.tip) > 0 || row.tip === "custom", `${state} ${row.class} the tip line`);
       assert.deepEqual(strip(after.metadata), strip(was), `${state} ${row.class}`);
       assert.deepEqual(Object.keys(after.metadata).sort(), Object.keys(before.metadata).sort());
       checkSession(after, `${state} ${row.class}`);
@@ -221,12 +245,15 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       assert.deepEqual(fresh.map((l) => [l.kind, l.text.split(note || "\0").length - 1, l.html.split(note || "\0").length - 1]), [["customer", +van, +van], ["owner", 0, 0]], `${state} the swap note ${row.class}`);
       const SWAP = /If a Sprinter is not available, we will send (two|three) SUVs\./;
       const unnoted = (l) => ({ ...l, text: l.text.replace(new RegExp(`${SWAP.source}\n\n`), ""), html: l.html.replace(new RegExp(`<p style="[^"]*">${SWAP.source}</p>\n`), "") });
-      assert.deepEqual(fresh.map(unnoted), renamed(letters(OLD_MAIL, old)).map(unnoted), `${state} emails ${row.class}, apart from the Sprinter names and the swap note of its size`);
+      const older = (value) => worded(both ? seatLabel(renamed(value), seated) : renamed(value));
+      assert.doesNotMatch(JSON.stringify([params(after), fresh, NEW_MAIL.bookingText(mine), NEW_MAIL.bookingEvents(mine), T.receipt(mine.metadata, T.readSettings({}))]), OLD_WORDS, `${state} ${row.class} plain words`);
+      if (both) assert.deepEqual([letters(OLD_MAIL, old).map((l) => [l.kind, seatLines(l.text, seated), seatLines(l.html, seated)]), seatLines(OLD_MAIL.bookingText(old), seated), seatLines(OLD_MAIL.bookingEvents(old), seated), seatLines(OLD_TRIP.receipt(old.metadata, OLD_TRIP.readSettings({})), seated)], [[["customer", 1, 1], ["owner", 1, 1]], 0, 0, 1], `${state} the seat line of each old letter, text, event and receipt`);
+      assert.deepEqual(fresh.map(unnoted), older(letters(OLD_MAIL, old)).map(unnoted), `${state} emails ${row.class}, apart from the Sprinter names, the swap note of its size, the child seats on both rides and the plain words`);
       assert.deepEqual(letters(NEW_MAIL, mine).map((l) => l.kind), ["customer", "owner"]);
       assert.ok(NEW_MAIL.bookingEvents(mine).length >= 1 && NEW_MAIL.bookingText(mine).length > 50);
-      assert.deepEqual(NEW_MAIL.bookingText(mine), renamed(OLD_MAIL.bookingText(old)), `${state} text ${row.class}`);
-      assert.deepEqual(NEW_MAIL.bookingEvents(mine), renamed(OLD_MAIL.bookingEvents(old)), `${state} calendar ${row.class}`);
-      assert.deepEqual(T.receipt(mine.metadata, T.readSettings({})), renamed(OLD_TRIP.receipt(old.metadata, OLD_TRIP.readSettings({}))), `${state} confirmed page ${row.class}`);
+      assert.deepEqual(NEW_MAIL.bookingText(mine), older(OLD_MAIL.bookingText(old)), `${state} text ${row.class}`);
+      assert.deepEqual(NEW_MAIL.bookingEvents(mine), older(OLD_MAIL.bookingEvents(old)), `${state} calendar ${row.class}`);
+      assert.deepEqual(T.receipt(mine.metadata, T.readSettings({})), older(OLD_TRIP.receipt(old.metadata, OLD_TRIP.readSettings({}))), `${state} confirmed page ${row.class}`);
       compared++;
     }
     const worst = await pay(NEW, WORST);

@@ -185,8 +185,8 @@ check("the booking form on the page asks the same bag sizes the FAQ answer and t
   assert.equal(book.getElementById("bk-bags-large").options.length - 1, MAX_BAGS);
   assert.equal(norm(book.getElementById("bk-party").querySelector("h3").textContent), "Passengers and luggage");
   assert.equal(norm(book.getElementById("bk-view").textContent), "View prices");
-  assert.ok(norm(book.getElementById("bk-meet-h").textContent).includes("Your chauffeur waits inside near baggage claim with a name sign."));
-  assert.ok(norm(book.getElementById("bk-meet-no").parentNode.textContent).includes("Your chauffeur confirms the exact spot by phone or WhatsApp once you have your bags."));
+  assert.ok(norm(book.getElementById("bk-meet-h").textContent).includes("Your driver waits inside near baggage claim with a name sign."));
+  assert.ok(norm(book.getElementById("bk-meet-no").parentNode.textContent).includes("Your driver confirms the exact spot by phone or WhatsApp once you have your bags."));
   assert.ok(norm(book.getElementById("bk-notes-h").textContent).includes("large luggage"));
 });
 

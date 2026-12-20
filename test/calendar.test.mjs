@@ -368,7 +368,7 @@ await test("round trip: two events, the return at its own date and time from the
   assert.deepEqual([out.location, back.location], ["John F. Kennedy (JFK), Terminal 4", MANHATTAN]);
   assert.deepEqual([out.start.dateTime, out.end.dateTime, back.start.dateTime, back.end.dateTime], ["2026-11-12T12:30:00.000Z", "2026-11-12T13:13:00.000Z", "2026-11-15T23:00:00.000Z", "2026-11-15T23:43:00.000Z"]);
   const lines = out.description.split("\n");
-  for (const line of ["Reference: 83558982", "Customer: Ana Lopez", "Phone: +1 212 555 0100", "Email: ana.lopez@example.com", "Passenger: Ben Ortiz", "Passenger phone: +44 20 7946 0958", "Trip: Round trip", "Pickup: John F. Kennedy (JFK), Terminal 4", `Drop-off: ${MANHATTAN}`, "Return: Sun, Nov 15, 2026, 6:00 PM, New York time, from 350 5th Ave, New York, NY 10118", "Flight: DL 401", "Passengers: 3", "Vehicle: Business Premium SUV", "Meet and greet: Yes", "Name for the sign: Ortiz Party", "Notes for the chauffeur: Infant seat, please", "  Two large cases", "Paid: $530.96"]) assert.ok(lines.includes(line), line);
+  for (const line of ["Reference: 83558982", "Customer: Ana Lopez", "Phone: +1 212 555 0100", "Email: ana.lopez@example.com", "Passenger: Ben Ortiz", "Passenger phone: +44 20 7946 0958", "Trip: Round trip", "Pickup: John F. Kennedy (JFK), Terminal 4", `Drop-off: ${MANHATTAN}`, "Return: Sun, Nov 15, 2026, 6:00 PM, New York time, from 350 5th Ave, New York, NY 10118", "Flight: DL 401", "Passengers: 3", "Vehicle: Business Premium SUV", "Meet and greet: Yes", "Name for the sign: Ortiz Party", "Notes for your driver: Infant seat, please", "  Two large cases", "Paid: $530.96"]) assert.ok(lines.includes(line), line);
   assert.equal(back.description, out.description);
   assert.deepEqual([out.reminders, back.reminders], [REMINDERS, REMINDERS]);
   assert.ok(noted.includes("calendar-added 83558982 2"));
@@ -397,7 +397,7 @@ await test("hourly booking: one event that lasts the booked hours, titled with t
   assert.equal(events[0].location, "1 Main Street, Brooklyn, NY 11201");
   assert.deepEqual([events[0].start.dateTime, events[0].end.dateTime], ["2026-12-01T19:00:00.000Z", "2026-12-01T23:00:00.000Z"]);
   assert.ok(events[0].description.split("\n").includes("Trip: By the hour, 4 hours"));
-  assert.ok(events[0].description.split("\n").includes("Notes for the chauffeur: A toddler seat, please"));
+  assert.ok(events[0].description.split("\n").includes("Notes for your driver: A toddler seat, please"));
 });
 
 await test("a trip with two stops: the title runs pickup to drop-off and the description lists both stops in order with their full addresses", async () => {

@@ -238,9 +238,9 @@ await test("every class and airport has a fare and a total, and the tolls remain
 });
 
 for (const [tip, cents] of [["10", 1538], ["15", 2307], ["20", 3076]]) {
-  await test(`a ${tip}% tip adds ${cents} with the label "Gratuity for your chauffeur (${tip}%)"`, async () => {
+  await test(`a ${tip}% tip adds ${cents} with the label "Tip for your driver (${tip}%)"`, async () => {
     const { price } = await priced(toAirport("jfk", { tip }));
-    assert.deepEqual(pairs(price.lines), [...LEG, [`Gratuity for your chauffeur (${tip}%)`, cents]]);
+    assert.deepEqual(pairs(price.lines), [...LEG, [`Tip for your driver (${tip}%)`, cents]]);
     assert.equal(price.tip, cents);
     assert.equal(price.tipPercent, Number(tip));
     assert.equal(price.total, 18500 + cents);
@@ -260,14 +260,14 @@ await test("TIP_PERCENTS is 0, 10, 15, 20 and 25, and any other tip is the inval
   for (const tip of ["5", "30", "abc", "15.5", "-10"]) assert.deepEqual((await build(toAirport("jfk", { tip }))).check, { kind: "invalid", code: "tip" });
 });
 
-await test("TIP_CUSTOM is $1 to $999,999.99 in cents, Stripe's maximum for one payment, and a custom 40 on a JFK Business SUV adds Gratuity for your chauffeur 4000 for a total of 22500", async () => {
+await test("TIP_CUSTOM is $1 to $999,999.99 in cents, Stripe's maximum for one payment, and a custom 40 on a JFK Business SUV adds Tip for your driver 4000 for a total of 22500", async () => {
   assert.deepEqual([TIP_CUSTOM, STRIPE_MAX_CENTS], [{ min: 100, max: 99999999 }, 99999999]);
   const { price } = await priced(toAirport("jfk", { tip: "custom", tip_amount: "40" }));
-  assert.deepEqual(pairs(price.lines), [...LEG, ["Gratuity for your chauffeur", 4000]]);
+  assert.deepEqual(pairs(price.lines), [...LEG, ["Tip for your driver", 4000]]);
   assert.deepEqual([price.tip, price.tipPercent, price.total, price.value], [4000, 0, 22500, 15379]);
   assert.equal(sum(price.lines), price.total);
   const pickup = await priced(fromAirport("jfk", { tip: "custom", tip_amount: "40", meet: "1" }));
-  assert.deepEqual(pairs(pickup.price.lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur", 4000]]);
+  assert.deepEqual(pairs(pickup.price.lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver", 4000]]);
   assert.deepEqual([pickup.price.total, pickup.price.value], [25000, 17879]);
 });
 
@@ -276,13 +276,13 @@ await test("a custom gratuity of 1, 500, 501 and 999999 passes, and 0, 1000000, 
   for (const tip_amount of ["0", "1000000", "40.5", "-1", "", "abc"]) assert.deepEqual((await build(toAirport("jfk", { tip: "custom", tip_amount }))).check, { kind: "invalid", code: "tip_amount" }, tip_amount);
   assert.deepEqual((await build(toAirport("jfk", { tip: "custom" }))).check, { kind: "invalid", code: "tip_amount" });
   const { price } = await priced(toAirport("jfk", { tip: "20", tip_amount: "40" }));
-  assert.deepEqual(pairs(price.lines).at(-1), ["Gratuity for your chauffeur (20%)", 3076]);
+  assert.deepEqual(pairs(price.lines).at(-1), ["Tip for your driver (20%)", 3076]);
 });
 
 await test("a custom gratuity by the hour adds the same fixed amount and the same checks", async () => {
   const hourly = { ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "sedan", tip: "custom" };
   const { price } = await priced({ ...hourly, tip_amount: "40" });
-  assert.deepEqual(pairs(price.lines), [["Fare, 3 hours", 25500], ["Service fee", 3060], ["Gratuity for your chauffeur", 4000]]);
+  assert.deepEqual(pairs(price.lines), [["Fare, 3 hours", 25500], ["Service fee", 3060], ["Tip for your driver", 4000]]);
   assert.deepEqual([price.total, price.tipPercent, price.value], [28560 + 4000, 0, 25500]);
   for (const tip_amount of ["0", "1000000", "40.5", "-1", "", "abc"]) assert.deepEqual((await build({ ...hourly, tip_amount })).check, { kind: "invalid", code: "tip_amount" }, tip_amount);
 });
@@ -300,7 +300,7 @@ await test("a custom gratuity is the same in every class total and every hourly 
 await test("airport plus 15% tip totals 20807, plus meet and greet 23307", async () => {
   assert.equal((await priced(fromAirport("jfk", { tip: "15" }))).price.total, 20807);
   const { price } = await priced(fromAirport("jfk", { tip: "15", meet: "1" }));
-  assert.deepEqual(pairs(price.lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(price.lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]);
   assert.equal(price.total, 23307);
   assert.equal(sum(price.lines), price.total);
 });
@@ -319,13 +319,13 @@ await test("meet and greet adds 2500 only on priced airport pickups", async () =
 
 await test("the gratuity is a percent of the class fare with its cents: First Class at LaGuardia 15% is 3271, Executive Sedan at LaGuardia 10% is 1163, Electric Class at LaGuardia 10% is 1806", async () => {
   const first = await priced(fromAirport("lga", { class: "first", tip: "15" }));
-  assert.deepEqual(pairs(first.price.lines), [...legOf("first", "lga"), ["Gratuity for your chauffeur (15%)", 3271]]);
+  assert.deepEqual(pairs(first.price.lines), [...legOf("first", "lga"), ["Tip for your driver (15%)", 3271]]);
   assert.deepEqual([first.price.total, percentCents(21807, "15")], [25700 + 3271, 3271]);
   const sedan = await priced(toAirport("lga", { class: "sedan", tip: "10" }));
   assert.deepEqual([sedan.price.tip, percentCents(11629, "10")], [1163, 1163]);
   assert.equal(sedan.price.total, 14300 + 1163);
   const electric = await priced(toAirport("lga", { class: "electric", tip: "10" }));
-  assert.deepEqual(pairs(electric.price.lines), [...legOf("electric", "lga"), ["Gratuity for your chauffeur (10%)", 1806]]);
+  assert.deepEqual(pairs(electric.price.lines), [...legOf("electric", "lga"), ["Tip for your driver (10%)", 1806]]);
   assert.equal(electric.price.total, 21500 + 1806);
 });
 
@@ -365,7 +365,7 @@ for (const [cls, vehicle, hours, [fare, fee], total] of HOURLY) {
 
 await test("hourly tip is a percent of the hourly fare only", async () => {
   const { price } = await priced({ ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "sedan", tip: "20" });
-  assert.deepEqual(pairs(price.lines).at(-1), ["Gratuity for your chauffeur (20%)", 5100]);
+  assert.deepEqual(pairs(price.lines).at(-1), ["Tip for your driver (20%)", 5100]);
   assert.deepEqual([price.total, percentCents(25500, "20")], [28560 + 5100, 5100]);
 });
 

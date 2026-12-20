@@ -19,7 +19,6 @@ const SERVICE = { airport: "Airport transfer", distance: "Point to point", hourl
 const AIRPORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", isp: "Islip" };
 const airportName = (zone, text) => AIRPORTS[zone] || (/\(([A-Z]{3})\)/.exec(String(text || "")) || [])[1] || "";
 const AIRLINES = { aal: "aa", aar: "oz", aca: "ac", aea: "ux", afr: "af", aic: "ai", amx: "am", ana: "nh", anz: "nz", arg: "ar", asa: "as", aua: "os", ava: "av", baw: "ba", bel: "sn", bwa: "bw", cal: "ci", cay: "kx", cca: "ca", ces: "mu", cmp: "cm", cpa: "cx", csn: "cz", dal: "dl", dlh: "lh", ein: "ei", ely: "ly", etd: "ey", eth: "et", eva: "br", fbu: "bf", fft: "f9", fin: "ay", hal: "ha", ibe: "ib", ice: "fi", ity: "az", jal: "jl", jbu: "b6", kac: "ku", kal: "ke", klm: "kl", kqa: "kq", lan: "la", lot: "lo", msr: "ms", nks: "nk", pal: "pr", poe: "pd", qfa: "qf", qtr: "qr", ram: "at", rja: "rj", sas: "sk", sia: "sq", sva: "sv", swa: "wn", swr: "lx", tap: "tp", thy: "tk", uae: "ek", ual: "ua", vir: "vs", voi: "y4", wja: "ws" };
-const PASSENGER_MESSAGE = "This is your chauffeur for NYC LUX RIDE. I'm on my way.";
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const SHEET_MS = 48 * 3600000;
 const SIGN_MIN_PX = 120;
@@ -44,7 +43,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "" };
+const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "", lockTimer: 0, stale: false };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -344,6 +343,8 @@ function stopTimers() {
 }
 
 function show(view, node) {
+  clearTimeout(state.lockTimer);
+  state.lockTimer = 0;
   state.view = view;
   document.body.dataset.view = view;
   document.querySelector(".rd-bar")?.remove();
@@ -630,6 +631,10 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
     if (main) main.inert = false;
     if (bar) bar.inert = false;
     document.body.classList.remove("rd-locked");
+    if (state.stale) {
+      state.stale = false;
+      redraw();
+    }
     if (previous && previous.isConnected && previous.focus) previous.focus();
     if (onClose) onClose();
   }
@@ -743,17 +748,22 @@ function changedBanner(ride) {
     h("button", { class: "rd-btn rd-btn--sm", type: "button", "data-ok": changed.at }, "OK"));
 }
 
+const openUntil = (ride) => (ride && ride.company && typeof ride.company === "object" && valid(ride.sheet_unlocked_until) && toDate(ride.sheet_unlocked_until).getTime() > Date.now() ? ride.sheet_unlocked_until : "");
+const unlockText = (until) => `Dispatch unlocked the complete trip sheet until ${time(until)}`;
+const LOCKED_TEXT = "The trip sheet is locked again";
+
 const stampOf = (timeline, status) => (Array.isArray(timeline) ? timeline.find((entry) => entry.status === status) : null) || null;
 const actual = (stamp) => (stamp && valid(stamp.at) ? `${waybillTime(stamp.at)}${stamp.by === "dispatch" ? ", by dispatch" : ""}` : "");
 
 function sheetOf(ride, timeline) {
+  const until = openUntil(ride);
   return {
     ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, booked_at: ride.booked_at || "", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
     addresses: ride.addresses && typeof ride.addresses === "object" ? ride.addresses : {}, passenger: ride.passenger || ride.rider || "", passengers: ride.passengers,
     driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "", service: serviceText(ride),
     arrived: stampOf(timeline, "arrived"), onboard: stampOf(timeline, "onboard"), completed: stampOf(timeline, "completed"), flight: ride.flight, bags: ride.bags,
     child_seats: ride.child_seats, dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
-    pdf_allowed: ride.pdf_allowed === true,
+    pdf_allowed: ride.pdf_allowed === true, company: until ? ride.company : null, unlocked_until: until,
   };
 }
 
@@ -763,8 +773,11 @@ const liveEnd = (ride) => Math.min(toDate(ride.ends_at).getTime(), toDate(ride.s
 function keepSheet(trip, until) {
   const guest = guestId();
   if (!guest || !valid(until)) return;
+  const sheet = { ...trip };
+  delete sheet.company;
+  delete sheet.unlocked_until;
   try {
-    localStorage.setItem(tripKey(guest), JSON.stringify({ saved: new Date().toISOString(), until: toDate(until).toISOString(), sheet: trip }));
+    localStorage.setItem(tripKey(guest), JSON.stringify({ saved: new Date().toISOString(), until: toDate(until).toISOString(), sheet }));
   } catch {}
 }
 
@@ -806,12 +819,70 @@ function savePdf(button) {
   if (sheet && window.tripPdf) window.tripPdf(sheet, button.dataset.pdf, `Saved as PDF ${waybillTime(new Date())}`);
 }
 
+const heldSheet = () => (state.view === "finished" && state.finished ? state.finished : state.view === "ride" && state.ride ? { ride: state.ride, timeline: state.timeline, ends: liveEnd(state.ride) } : null);
+
 function pdfOff(fresh) {
-  const held = state.view === "finished" && state.finished ? state.finished : state.view === "ride" && state.ride ? { ride: state.ride, timeline: state.timeline, ends: liveEnd(state.ride) } : null;
+  const held = heldSheet();
   if (!held || held.ride.pdf_allowed !== true || (fresh && fresh.pdf_allowed === true)) return;
   held.ride.pdf_allowed = false;
   for (const el of document.querySelectorAll(".rd-ts-save")) el.remove();
   keepSheet(sheetOf(held.ride, held.timeline), held.ends);
+}
+
+function redraw() {
+  if (state.view === "ride" && state.ride) return draw();
+  const shown = app.firstElementChild;
+  if (state.view === "finished" && state.finished && shown && shown.matches(".rd-finished")) morph(shown, finishedPage());
+}
+
+function openPage(held) {
+  const page = tripOpen ? document.querySelector(".rd-sheet--trip .rd-ts-page") : null;
+  if (!page) return;
+  const next = tripBody(sheetOf(held.ride, held.timeline));
+  page.replaceWith(next);
+  next.querySelector(".rd-ts-head__title").focus({ preventScroll: true });
+}
+
+function armLock() {
+  clearTimeout(state.lockTimer);
+  state.lockTimer = 0;
+  const held = heldSheet();
+  const until = held ? openUntil(held.ride) : "";
+  if (until) state.lockTimer = setTimeout(relock, Math.min(toDate(until).getTime() - Date.now(), 2147483000));
+}
+
+function shut(held) {
+  delete held.ride.company;
+  held.ride.sheet_unlocked_until = null;
+  for (const el of document.querySelectorAll("[data-unlocked]")) el.remove();
+}
+
+function relock() {
+  state.lockTimer = 0;
+  const held = heldSheet();
+  if (!held || !held.ride.company) return;
+  shut(held);
+  if (sheetClose) {
+    openPage(held);
+    state.stale = true;
+  } else redraw();
+  toast(LOCKED_TEXT);
+}
+
+function unlockSync(fresh) {
+  const held = heldSheet();
+  if (!held || !fresh) return;
+  const was = openUntil(held.ride);
+  const now = openUntil(fresh);
+  if (was === now) return;
+  if (now) {
+    held.ride.company = fresh.company;
+    held.ride.sheet_unlocked_until = fresh.sheet_unlocked_until;
+  } else shut(held);
+  state.stale = true;
+  armLock();
+  openPage(held);
+  toast(now ? unlockText(now) : LOCKED_TEXT);
 }
 
 function placeValue(trip, end) {
@@ -828,11 +899,13 @@ function tripBody(trip, inline = false) {
       terminal ? h("dd", { class: "rd-ts__value rd-ts__term" }, terminal) : null);
   };
   const box = (title, ...rows) => (rows.some(Boolean) ? h("section", { class: "rd-ts-box" }, h("h3", { class: "rd-ts-box__title" }, title), h("dl", { class: "rd-ts" }, rows)) : null);
+  const open = trip.company && trip.unlocked_until ? time(trip.unlocked_until) : "";
   return h("div", { class: "rd-ts-page" },
     h("header", { class: "rd-ts-head" },
       h("h2", { class: "rd-ts-head__title", ...(inline ? {} : { tabindex: "-1", "data-autofocus": true }) }, "Trip sheet"),
       trip.base ? h("h3", { class: "rd-ts-head__base" }, trip.base) : null,
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
+      open ? h("p", { class: "rd-ts-head__line rd-ts-head__open", "data-unlocked": "" }, `Complete trip sheet, unlocked until ${open}`) : null,
       trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(toDate(trip.changed))}, ${time(trip.changed)}`) : null,
       trip.saved ? h("p", { class: "rd-ts-head__line rd-ts-head__saved" }, `Saved copy from ${waybillTime(trip.saved)}`) : null),
     box("Trip",
@@ -847,6 +920,8 @@ function tripBody(trip, inline = false) {
       row("Stop 1", placeValue(trip, "stop1"), { wide: true }),
       row("Stop 2", placeValue(trip, "stop2"), { wide: true }),
       row("To", trip.to ? placeValue(trip, "to") : "As directed", { wide: true, end: trip.to ? "to" : "" })),
+    open ? h("section", { class: "rd-ts-box", "data-unlocked": "" }, h("h3", { class: "rd-ts-box__title" }, "Booking company"),
+      h("dl", { class: "rd-ts" }, row("Company", trip.company.name), row("Phone", trip.company.phone), row("Email", trip.company.email), row("Website", trip.company.website))) : null,
     box("Driver",
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
@@ -1031,7 +1106,7 @@ function finishedPage() {
       trip.completed ? h("p", { class: "rd-done__ref" }, `Dropped off ${actual(trip.completed)}`) : null,
       h("div", { class: "rd-done__sheet" },
         h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
-        h("p", { class: "rd-small rd-muted" }, `For the police or TLC. It stays here until ${midDay(f.ends)} at ${time(f.ends)}.`))),
+        h("p", { class: "rd-small rd-muted" }, `For the police or TLC. It stays here until ${midDay(f.ends)} at ${time(f.ends)}.`), openLine(f.ride))),
     h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
 }
 
@@ -1059,6 +1134,7 @@ function showFinished(result, focus = true) {
     if (document.visibilityState === "visible") recheck();
   }, REFRESH_MS);
   keepSheet(sheetOf(state.finished.ride, state.finished.timeline), state.finished.ends);
+  armLock();
 }
 
 function savedPage(copy, why) {
@@ -1136,8 +1212,15 @@ async function recheck() {
     if (result && result.state === "live") return start();
     if (!result || result.state !== "finished") return closedNotice();
     const same = JSON.stringify([result.ride, result.timeline, result.sheet_ends_at]) === JSON.stringify([state.finished.ride, state.finished.timeline, state.finished.ends]);
-    if ((!same || newDay()) && !sheetClose && !viewShut) showFinished(result, false);
-    else if (!same) pdfOff(result.ride);
+    const was = openUntil(state.finished.ride);
+    if ((!same || newDay()) && !sheetClose && !viewShut) {
+      showFinished(result, false);
+      const now = openUntil(state.finished.ride);
+      if (now !== was) toast(now ? unlockText(now) : LOCKED_TEXT);
+    } else if (!same) {
+      pdfOff(result.ride);
+      unlockSync(result.ride);
+    }
   } catch (err) {
     if (closedFailure(err)) await closedNotice();
   } finally {
@@ -1203,17 +1286,21 @@ function routeCard(ride) {
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: go.href, target: "_blank", rel: "noopener noreferrer", "data-directions": "" }, icon("nav"), go.label));
 }
 
+const openLine = (ride) => (openUntil(ride) ? h("p", { class: "rd-trip__open", "data-unlocked": "" }, `Complete trip sheet unlocked until ${time(openUntil(ride))}.`) : null);
+
 function tripCard(ride) {
   const tlc = ride.tlc ? `TLC ${ride.tlc}` : "";
   const ids = ride.plate ? [tlc, `plate ${ride.plate}`].filter(Boolean).join(", ") : [tlc ? `${tlc}.` : "", "No plate saved. Call dispatch."].filter(Boolean).join(" ");
   return h("section", { class: "rd-card rd-trip", "aria-labelledby": "sheet-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "sheet-title" }, "Trip sheet")),
     h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
-    h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"));
+    h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
+    openLine(ride));
 }
 
 function messageCard(ride) {
-  if (!MESSAGE_STEPS.includes(ride.status)) return null;
+  const text = typeof ride.passenger_message === "string" ? ride.passenger_message : "";
+  if (!text || !MESSAGE_STEPS.includes(ride.status)) return null;
   const phone = ride.passenger_phone || ride.rider_phone;
   if (!phone) return null;
   const name = (ride.passenger_phone ? ride.passenger || ride.rider : ride.rider || ride.passenger) || "the passenger";
@@ -1221,8 +1308,8 @@ function messageCard(ride) {
     h("div", { class: "rd-card__head" }, h("h2", { id: "msg-title" }, "Message passenger")),
     h("p", { class: "rd-msg__to" }, `To ${name}, ${phoneText(phone)}`),
     h("div", { class: "rd-contact" },
-      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: smsHref(phone, PASSENGER_MESSAGE), "aria-label": `Text the message to ${name}`, "data-message": "text" }, icon("chat"), "Text"),
-      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: waHref(phone, PASSENGER_MESSAGE), target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp the message to ${name}`, "data-message": "whatsapp" }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")));
+      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: smsHref(phone, text), "aria-label": `Text the message to ${name}`, "data-message": "text" }, icon("chat"), "Text"),
+      h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: waHref(phone, text), target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp the message to ${name}`, "data-message": "whatsapp" }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")));
 }
 
 function riderCard(ride) {
@@ -1349,6 +1436,7 @@ function draw() {
     for (const el of held) el.disabled = false;
     if (next && next.isConnected && document.activeElement === title) next.focus({ preventScroll: true });
   }, wait);
+  armLock();
 }
 
 function tick() {
@@ -1368,16 +1456,22 @@ async function refresh() {
     if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
-    if (viewShut) return pdfOff(result.ride);
+    if (viewShut) {
+      pdfOff(result.ride);
+      return unlockSync(result.ride);
+    }
     const before = JSON.stringify([state.ride, state.timeline]);
     const was = state.ride ? state.ride.status : "";
     const wasChanged = changedOf(state.ride);
+    const wasOpen = openUntil(state.ride);
     state.ride = result.ride;
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
     if ((JSON.stringify([state.ride, state.timeline]) !== before || newDay()) && state.view === "ride") {
       draw();
       const nowChanged = changedOf(state.ride);
+      const nowOpen = openUntil(state.ride);
       if (nowChanged && (!wasChanged || wasChanged.at !== nowChanged.at)) toast("Dispatch changed this ride");
+      else if (nowOpen !== wasOpen) toast(nowOpen ? unlockText(nowOpen) : LOCKED_TEXT);
       if (was && was !== state.ride.status && CHIP[state.ride.status]) announce(`Dispatch marked ${CHIP[state.ride.status]}`);
     }
   } catch (err) {
@@ -1465,6 +1559,9 @@ window.addEventListener("error", crashed);
 window.addEventListener("unhandledrejection", crashed);
 window.addEventListener("online", () => (state.view === "error" ? start() : state.view === "saved" ? retrySaved() : refresh()));
 window.addEventListener("hashchange", () => {
+  clearTimeout(state.lockTimer);
+  state.lockTimer = 0;
+  state.stale = false;
   state.ride = null;
   closeSheet();
   forgetFinished();

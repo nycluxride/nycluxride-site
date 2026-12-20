@@ -166,7 +166,7 @@ await test("the JFK drop-off lines, notes, value and service", async () => {
 
 await test("the JFK pickup with meet and greet and a 15% tip: lines in the contract order, the tip on the fare only", async () => {
   const price = await priced({ ...FROM_JFK, meet: "1", tip: "15" });
-  assert.deepEqual(pairs(price.lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(price.lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]);
   assert.equal(price.total, 23307);
   assert.equal(price.value, 17879);
 });
@@ -631,7 +631,7 @@ await test("composeMessage writes the 7.5 lines in order, the area of typed text
   const { trip } = await run({ ...FROM_JFK, stop1_text: BROOKLYN, to_text: "The New York EDITION, Madison Avenue", class: "sprinter", meet: "1", flight: "DL 401", return: "1", return_date: "2026-10-18", return_time: "18:00" });
   assert.equal(composeMessage(trip, "48213590", 123450), MESSAGE);
   assert.equal(composeMessage(trip, "", undefined), MESSAGE.split("\n").filter((line) => !line.startsWith("Reference") && !line.startsWith("Total")).join("\n"));
-  assert.equal(composeMessage({ ...trip, tip: "custom", tip_amount: "500" }, "48213590", 123450), MESSAGE.replace("Meet and greet: Yes\n", "Meet and greet: Yes\nGratuity: $500.00\n"));
+  assert.equal(composeMessage({ ...trip, tip: "custom", tip_amount: "500" }, "48213590", 123450), MESSAGE.replace("Meet and greet: Yes\n", "Meet and greet: Yes\nTip: $500.00\n"));
 });
 
 await test("flight numbers: an airline code and a number like BA 117, B6 1234, DL-401 or AAL123 pass, while one letter, digits only or a trailing extra number are refused with the airline code message, on the ride out and the return, and pay.js checks the same pattern", async () => {
@@ -674,12 +674,12 @@ await test("the WhatsApp, email and phone links: encoded message, %20 in the ema
   assert.ok(text.endsWith("Total shown: $185.00"));
   assert.deepEqual(contactLinks(), {});
   const tipped = composeMessage({ ...trip, tip: 20 }, "48213590", 22600).split("\n");
-  assert.deepEqual(tipped.slice(-2), ["Gratuity: 20%", "Total shown: $226.00"]);
-  assert.ok(!composeMessage({ ...trip, tip: 0 }, "48213590", 18500).includes("Gratuity"));
+  assert.deepEqual(tipped.slice(-2), ["Tip: 20%", "Total shown: $226.00"]);
+  assert.ok(!composeMessage({ ...trip, tip: 0 }, "48213590", 18500).includes("Tip"));
   const custom = composeMessage({ ...trip, tip: "custom", tip_amount: "40" }, "48213590", 22500).split("\n");
-  assert.deepEqual(custom.slice(-2), ["Gratuity: $40.00", "Total shown: $225.00"]);
-  assert.equal(custom.filter((line) => line.startsWith("Gratuity")).length, 1);
-  for (const tip_amount of ["0", "", "abc"]) assert.ok(!composeMessage({ ...trip, tip: "custom", tip_amount }, "48213590", 18500).includes("Gratuity"), tip_amount);
+  assert.deepEqual(custom.slice(-2), ["Tip: $40.00", "Total shown: $225.00"]);
+  assert.equal(custom.filter((line) => line.startsWith("Tip")).length, 1);
+  for (const tip_amount of ["0", "", "abc"]) assert.ok(!composeMessage({ ...trip, tip: "custom", tip_amount }, "48213590", 18500).includes("Tip"), tip_amount);
 });
 
 await test("readInput keeps the new fields, drops the old ones, and hourly drops the drop-off, the stops and the return", async () => {
@@ -765,28 +765,28 @@ await test("receipt: new sessions rebuild the checkout lines with one Service fe
   const meta = { ref: "48213590", service: "airport", direction: "to-airport", airport: "jfk", class: "suv", legs: "1", date: "2026-10-15", time: "12:40", fare_cents: "15379", tax_cents: "1845", tolls_cents: "1276", meet_cents: "0", tip_percent: "15", tip_cents: "2307", total_cents: "20807" };
   const out = receipt(meta, ON);
   assert.equal(out.summary, "Thu, Oct 15, 2026, 12:40 PM. To JFK, Business SUV.");
-  assert.deepEqual(pairs(out.lines), [...LEG, ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(out.lines), [...LEG, ["Tip for your driver (15%)", 2307]]);
   assert.deepEqual(out.notes, [NOTES.included, POLICY.later.airport]);
   assert.equal(out.value, 15379);
   assert.equal(out.lines.reduce((sum, item) => sum + item.cents, 0), Number(meta.total_cents));
   const before = { ...meta, fare_cents: "15500", tax_cents: "1376", bcf_cents: "349", tolls_cents: "1275", tip_cents: "2325", total_cents: "20825" };
-  assert.deepEqual(pairs(receipt(before, ON).lines), [...OLD_LEG, ["Gratuity for your chauffeur (15%)", 2325]]);
-  assert.deepEqual(pairs(shownLines(receipt(before, ON).lines)), [["Fare", 15500], ["Taxes and fees", 1725], ["Tolls", 1275], ["Gratuity for your chauffeur (15%)", 2325]]);
+  assert.deepEqual(pairs(receipt(before, ON).lines), [...OLD_LEG, ["Tip for your driver (15%)", 2325]]);
+  assert.deepEqual(pairs(shownLines(receipt(before, ON).lines)), [["Fare", 15500], ["Taxes and fees", 1725], ["Tolls", 1275], ["Tip for your driver (15%)", 2325]]);
   assert.deepEqual(pairs(receipt({ ...before, tax_cents: "0", bcf_cents: "379" }, ON).lines).slice(1, 2), [["Black Car Fund", 379]]);
   assert.equal(receipt({ ...meta, legs: "2", direction: "from-airport" }, ON).summary, "Thu, Oct 15, 2026, 12:40 PM. Business SUV, 2 airport transfers.");
   const custom = receipt({ ...meta, tip_percent: "0", tip_cents: "4000", total_cents: "22500" }, ON);
-  assert.deepEqual(pairs(custom.lines), [...LEG, ["Gratuity for your chauffeur", 4000]]);
+  assert.deepEqual(pairs(custom.lines), [...LEG, ["Tip for your driver", 4000]]);
   assert.equal(custom.value, 15379);
   const unlabeled = { ...meta, tip_cents: "4000" };
   delete unlabeled.tip_percent;
-  assert.deepEqual(pairs(receipt(unlabeled, ON).lines).at(-1), ["Gratuity for your chauffeur", 4000]);
+  assert.deepEqual(pairs(receipt(unlabeled, ON).lines).at(-1), ["Tip for your driver", 4000]);
   const hourly = receipt({ ref: "48213590", service: "hourly", class: "premium", vehicle: "premium", hours: "4", date: "2026-12-01", time: "14:00", fare_cents: "42000", tax_cents: "5040", tolls_cents: "0", meet_cents: "0", tip_cents: "0", tip_percent: "0" }, ON);
   assert.equal(hourly.summary, "Tue, Dec 1, 2026, 2:00 PM. By the hour, Cadillac Escalade ESV (Business Premium SUV), 4 hours.");
   assert.deepEqual(pairs(hourly.lines), [["Fare, 4 hours", 42000], ["Service fee", 5040]]);
   assert.deepEqual(pairs(receipt({ ref: "48213590", service: "hourly", class: "premium", vehicle: "premium", hours: "4", date: "2026-12-01", time: "14:00", fare_cents: "42000", tax_cents: "3728", bcf_cents: "945", tolls_cents: "0", meet_cents: "0", tip_cents: "0", tip_percent: "0" }, ON).lines), [["Fare, 4 hours", 42000], ["NYC sales tax", 3728], ["Black Car Fund", 945]]);
   assert.deepEqual(hourly.notes, [POLICY.later.hourly]);
   const legacy = { ref: "10000001", service: "transfer", direction: "from-airport", airport: "jfk", class: "suv", date: "2026-10-14", time: "07:30", fare_cents: "16500", meet_cents: "2500", gratuity_cents: "3300", tax_cents: "1686", total_cents: "23986" };
-  assert.deepEqual(pairs(receipt(legacy, ON).lines), [["Fare", 16500], ["Meet and greet", 2500], ["Gratuity for your chauffeur (20%)", 3300], ["Sales tax", 1686]]);
+  assert.deepEqual(pairs(receipt(legacy, ON).lines), [["Fare", 16500], ["Meet and greet", 2500], ["Tip for your driver (20%)", 3300], ["Sales tax", 1686]]);
   assert.deepEqual(pairs(receipt({ ...legacy, tax_cents: "0" }, ON, 1700).lines).at(-1), ["Sales tax", 1700]);
   assert.deepEqual(pairs(receipt({ ...legacy, tax_cents: "0" }, ON).lines).length, 3);
   assert.deepEqual(receipt({}, ON), { summary: "", lines: [], value: 0, notes: [NOTES.included, POLICY.later.airport] });
@@ -797,7 +797,7 @@ await test("shownLines, the display of the price box, the confirmation page and 
   const price = await priced({ ...FROM_JFK, meet: "1", tip: "15", passengers: "3", infant_seats: "1", booster_seats: "1" });
   const charged = JSON.parse(JSON.stringify(price.lines));
   const shown = shownLines(price.lines);
-  assert.deepEqual(pairs(shown), [["Fare", 15379], ["Service fee", 1845], ["Tolls", 1276], ["Meet and greet", 2500], ["Child seats (2 x $20.00)", 4000], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(shown), [["Fare", 15379], ["Service fee", 1845], ["Tolls", 1276], ["Meet and greet", 2500], ["Child seats (2 x $20.00)", 4000], ["Tip for your driver (15%)", 2307]]);
   assert.equal(1845, price.fee);
   assert.deepEqual(price.lines, charged);
   const paidBefore = receipt({ ref: "48213590", service: "hourly", class: "premium", vehicle: "premium", hours: "4", date: "2026-12-01", time: "14:00", fare_cents: "42000", tax_cents: "3728", bcf_cents: "945", tolls_cents: "0", meet_cents: "0", tip_cents: "0", tip_percent: "0" }, ON).lines;
@@ -806,7 +806,7 @@ await test("shownLines, the display of the price box, the confirmation page and 
     const sum = (list) => list.reduce((total, item) => total + item.cents, 0);
     assert.equal(sum(shownLines(lines)), sum(lines));
     assert.equal(shownLines(lines).filter((item) => item.label === (lines === paidBefore ? "Taxes and fees" : "Service fee")).length, 1);
-    assert.ok(!shownLines(lines).some((item) => /sales tax|Black Car Fund|airport fees|%\)$/.test(item.label) && !item.label.startsWith("Gratuity")), JSON.stringify(shownLines(lines)));
+    assert.ok(!shownLines(lines).some((item) => /sales tax|Black Car Fund|airport fees|%\)$/.test(item.label) && !item.label.startsWith("Tip for your driver")), JSON.stringify(shownLines(lines)));
   }
   assert.deepEqual(pairs(shownLines(paidBefore)), [["Fare, 4 hours", 42000], ["Taxes and fees", 4673]]);
   assert.deepEqual(pairs(shownLines(paidNow)), [["Fare, 4 hours", 42000], ["Service fee", 5040]]);
@@ -1044,7 +1044,7 @@ await test("each ride of a return trip of that kind is priced from its own route
     assert.equal(both.total, 26350);
     const far = await priced({ ...RIDE, ...back, to_text: GREENWICH, class: "sedan", tip: "15" });
     assert.deepEqual(far.legs.map((leg) => [leg.fare, leg.fee, leg.tolls]), [[17723, 2127, 0], [17768, 2132, 0]]);
-    assert.deepEqual(pairs(far.lines), [["Fare", 35491], ["Service fee", 4259], ["Gratuity for your chauffeur (15%)", 5324]]);
+    assert.deepEqual(pairs(far.lines), [["Fare", 35491], ["Service fee", 4259], ["Tip for your driver (15%)", 5324]]);
     assert.equal(far.total, 35491 + 4259 + 5324);
     const { trip } = await run({ ...RIDE, ...back, to_text: GREENWICH, class: "sedan" });
     assert.deepEqual(trip.legs.map((leg) => [leg.from, leg.to, leg.back, leg.ride]), [["manhattan", "outside", false, { tenths: 314, minutes: 52 }], ["outside", "manhattan", true, { tenths: 316, minutes: 58 }]]);
@@ -1157,7 +1157,7 @@ await test("receipt: a distance trip rebuilds the lines with no tolls line, the 
   const meta = { ref: "48213590", service: "distance", class: "suv", legs: "1", miles: "4.6", minutes: "27", date: "2026-10-14", time: "07:30", fare_cents: "11000", tax_cents: "976", bcf_cents: "248", tolls_cents: "0", meet_cents: "0", tip_percent: "20", tip_cents: "2200", total_cents: "14424" };
   const out = receipt(meta, ON);
   assert.equal(out.summary, "Wed, Oct 14, 2026, 7:30 AM. Business SUV, 4.6 miles and 27 min.");
-  assert.deepEqual(pairs(out.lines), [["Fare", 11000], ["NYC sales tax", 976], ["Black Car Fund", 248], ["Gratuity for your chauffeur (20%)", 2200]]);
+  assert.deepEqual(pairs(out.lines), [["Fare", 11000], ["NYC sales tax", 976], ["Black Car Fund", 248], ["Tip for your driver (20%)", 2200]]);
   assert.deepEqual(out.notes, [POLICY.later.hourly]);
   assert.equal(out.value, 11000);
   assert.equal(receipt({ ...meta, legs: "2", miles: "9.4", minutes: "58", return_date: "2026-10-18", return_time: "18:00" }, ON).summary, "Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. Business SUV, 2 rides, 9.4 miles and 58 min.");
@@ -1244,17 +1244,17 @@ await test("a JFK pickup to New Jersey keeps the flight number, meet and greet a
   await withMock(async () => {
     const { trip, price } = await run({ ...JFK_NJ, flight: "EK 201", meet: "1", tip: "15" });
     assert.deepEqual([trip.flight, trip.meetOffered, trip.meet, trip.legs[0].direction, trip.legs[0].airport, trip.legs[0].ride], ["EK 201", true, true, "from-airport", "jfk", { tenths: 252, minutes: 50 }]);
-    assert.deepEqual(pairs(price.lines), [["Fare", 20946], [FEE_LINE, 2514], ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 3142]]);
+    assert.deepEqual(pairs(price.lines), [["Fare", 20946], [FEE_LINE, 2514], ["Meet and greet", 2500], ["Tip for your driver (15%)", 3142]]);
     assert.deepEqual([price.tolls, price.total, price.value, price.service, price.notes], [0, 29102, 23446, "distance", ALL_IN_AIRPORT]);
     assert.equal(price.tip, Math.round((20946 * 15) / 100));
     assert.equal(20946 + 2514, TN("suv", 252, true));
     const drop = await run({ ...NJ_JFK, flight: "EK 201", meet: "1" });
     assert.deepEqual([drop.trip.flight, drop.trip.meetOffered, drop.trip.meet, drop.price.meet, drop.price.total, drop.price.notes], ["", false, false, 0, 23400, ALL_IN_AIRPORT]);
     const sedan = await priced({ ...JFK_NJ, class: "sedan", tip: "15" });
-    assert.deepEqual(pairs(sedan.lines), [["Fare", 18125], [FEE_LINE, 2175], ["Gratuity for your chauffeur (15%)", 2719]]);
+    assert.deepEqual(pairs(sedan.lines), [["Fare", 18125], [FEE_LINE, 2175], ["Tip for your driver (15%)", 2719]]);
     assert.equal(sedan.total, 23019);
     const sprinter = await priced({ ...JFK_NJ, class: "sprinter", tip: "15" });
-    assert.deepEqual(pairs(sprinter.lines), [["Fare", AIRPORT_FARES["sprinter-executive"].jfk], [FEE_LINE, 4685], ["Gratuity for your chauffeur (15%)", 5856]], "the JFK floor holds on a pickup too");
+    assert.deepEqual(pairs(sprinter.lines), [["Fare", AIRPORT_FARES["sprinter-executive"].jfk], [FEE_LINE, 4685], ["Tip for your driver (15%)", 5856]], "the JFK floor holds on a pickup too");
   });
 });
 
@@ -1358,7 +1358,7 @@ await test("receipt: an airport trip to New Jersey rebuilds its lines with meet 
   const meta = { ref: "48213590", service: "distance", direction: "from-airport", airport: "jfk", class: "suv", legs: "1", miles: "25.2", minutes: "50", date: "2026-10-14", time: "07:30", flight: "EK 201", meet: "1", fare_cents: "21830", tax_cents: "2620", tolls_cents: "0", meet_cents: "2500", tip_percent: "15", tip_cents: "3275", total_cents: "30225" };
   const out = receipt(meta, ON);
   assert.equal(out.summary, "Wed, Oct 14, 2026, 7:30 AM. Business SUV, 25.2 miles and 50 min.");
-  assert.deepEqual(pairs(out.lines), [["Fare", 21830], [FEE_LINE, 2620], ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 3275]]);
+  assert.deepEqual(pairs(out.lines), [["Fare", 21830], [FEE_LINE, 2620], ["Meet and greet", 2500], ["Tip for your driver (15%)", 3275]]);
   assert.equal(out.lines.reduce((sum, item) => sum + item.cents, 0), 30225);
   assert.deepEqual([out.notes, out.value], [[POLICY.later.outside], 24330]);
 });
@@ -1933,15 +1933,15 @@ await test("child seats: CHILD_SEAT_CENTS is 2000 in api/_rates.mjs and the seat
 
 await test("child seats on a one way airport trip: 0, 1 and the maximum of one seat per passenger with an adult on board (12 in a Luxury Sprinter with 13 passengers) add count x $20.00 once as their own line after meet and greet and before the gratuity, with no service fee on them, like meet and greet, and the fare, fee, tolls and gratuity unchanged", async () => {
   const base = await priced({ ...FROM_JFK, meet: "1", tip: "15" });
-  assert.deepEqual(pairs(base.lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(base.lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]);
   assert.deepEqual([base.seats, base.seatCount, base.total, base.value], [0, 0, 23307, 17879]);
   const one = await priced({ ...FROM_JFK, meet: "1", tip: "15", infant_seats: "1" });
-  assert.deepEqual(pairs(one.lines), [...LEG, ["Meet and greet", 2500], seatLine(1), ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(one.lines), [...LEG, ["Meet and greet", 2500], seatLine(1), ["Tip for your driver (15%)", 2307]]);
   assert.deepEqual([one.fare, one.fee, one.tolls, one.meet, one.seats, one.seatCount, one.tip, one.total, one.value], [15379, 1845, 1276, 2500, 2000, 1, 2307, 25307, 19879]);
   const fare = AIRPORT_FARES["sprinter-executive"].jfk;
   const max = await priced({ ...FROM_JFK, meet: "1", tip: "15", class: "sprinter", passengers: "13", ...SEATS_MAX });
   const tip = RATES.percentCents(fare, "15");
-  assert.deepEqual(pairs(max.lines).slice(3), [["Meet and greet", RATES.MEET_AND_GREET_SPRINTER], seatLine(12), ["Gratuity for your chauffeur (15%)", tip]]);
+  assert.deepEqual(pairs(max.lines).slice(3), [["Meet and greet", RATES.MEET_AND_GREET_SPRINTER], seatLine(12), ["Tip for your driver (15%)", tip]]);
   assert.deepEqual([max.fare, max.seats, max.seatCount, max.total], [fare, 24000, 12, AIRPORT_TOTALS["sprinter-executive"].jfk + 8000 + 24000 + tip]);
   assert.equal(max.total, 82856);
   assert.equal(max.fee, FEE(fare), "the seats add no service fee");
@@ -1969,9 +1969,9 @@ await test("child seats on an hourly booking: 0, 1 and the maximum (3 in a Busin
   const [fare, fee] = [VEHICLES.sedan.hourly * 3, FEE(VEHICLES.sedan.hourly * 3)];
   assert.deepEqual([fare, fee, fare + fee, HOUR_TOTAL("sedan", 3)], [25500, 3060, 28560, 28560]);
   const none = await priced({ ...HOURLY, tip: "20" });
-  assert.deepEqual(pairs(none.lines), [["Fare, 3 hours", fare], [FEE_LINE, fee], ["Gratuity for your chauffeur (20%)", 5100]]);
+  assert.deepEqual(pairs(none.lines), [["Fare, 3 hours", fare], [FEE_LINE, fee], ["Tip for your driver (20%)", 5100]]);
   const one = await priced({ ...HOURLY, tip: "20", infant_seats: "1" });
-  assert.deepEqual(pairs(one.lines), [["Fare, 3 hours", fare], [FEE_LINE, fee], seatLine(1), ["Gratuity for your chauffeur (20%)", 5100]]);
+  assert.deepEqual(pairs(one.lines), [["Fare, 3 hours", fare], [FEE_LINE, fee], seatLine(1), ["Tip for your driver (20%)", 5100]]);
   assert.deepEqual([one.total - none.total, one.value, one.tip], [2000, fare + 2000, percentCents(fare, "20")]);
   const max = await priced({ ...HOURLY, class: "suv", vehicle: "suv-denali", passengers: "5", toddler_seats: "1", booster_seats: "1", infant_seats: "1" });
   assert.deepEqual(pairs(max.lines), [["Fare, 3 hours", 30000], [FEE_LINE, 3600], seatLine(3)]);
@@ -1986,7 +1986,7 @@ await test("child seats on trips priced by distance and time: one way adds count
     assert.deepEqual([one.total, one.service], [TN("suv", 46) + 4000, "distance"]);
     assert.equal(one.total, 19280);
     const back = await priced({ ...RIDE, ...ROUND_TRIP, to_text: GREENWICH, class: "sedan", tip: "15", infant_seats: "1" });
-    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], seatBoth(1), ["Gratuity for your chauffeur (15%)", 5324]]);
+    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], seatBoth(1), ["Tip for your driver (15%)", 5324]]);
     assert.deepEqual(back.legs.map((leg) => leg.total), [TN("sedan", 314), TN("sedan", 316)]);
     assert.equal(back.total, 35491 + 4259 + 5324 + 4000);
   });
@@ -2021,7 +2021,7 @@ await test("class totals and the too small car reason include the seats: every p
 await test("the reserve by email and WhatsApp messages and the dispatch quote path list each seat type with its count after meet and greet, only for the types chosen, and nothing when no seat is chosen", async () => {
   const { trip, price } = await run({ ...FROM_JFK, meet: "1", tip: "15", passengers: "4", infant_seats: "1", booster_seats: "1" });
   const text = composeMessage(trip, "48213590", price.total);
-  assert.ok(text.includes("\nVehicle: Business SUV\nMeet and greet: Yes\nInfant seats: 1\nBooster seats: 1\nGratuity: 15%\nTotal shown: $273.07"), text);
+  assert.ok(text.includes("\nVehicle: Business SUV\nMeet and greet: Yes\nInfant seats: 1\nBooster seats: 1\nTip: 15%\nTotal shown: $273.07"), text);
   assert.ok(!text.includes("Child seats:") && !/toddler/i.test(text), text);
   const links = contactLinks(trip, "48213590", price.total);
   for (const href of [links.whatsapp, links.mailto]) assert.ok(decodeURIComponent(href).includes("\nInfant seats: 1\nBooster seats: 1\n"), href);
@@ -2036,7 +2036,7 @@ await test("the reserve by email and WhatsApp messages and the dispatch quote pa
 await test("the receipt rebuilds the seat line from the payment metadata, with the price per seat it was paid at, adds it to the value, and leaves it out when the booking has no seats", () => {
   const meta = { ref: "48213590", service: "airport", direction: "from-airport", airport: "jfk", class: "suv", date: "2026-10-14", time: "07:30", legs: "1", fare_cents: "15379", tax_cents: "1845", tolls_cents: "1276", meet_cents: "2500", tip_percent: "15", tip_cents: "2307", seats_cents: "6000", child_seats: "3", infant_seats: "1", booster_seats: "2" };
   const r = receipt(meta, ON);
-  assert.deepEqual(pairs(r.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(r.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Tip for your driver (15%)", 2307]]);
   assert.equal(r.value, 15379 + 2500 + 6000);
   assert.equal(r.lines.reduce((sum, l) => sum + l.cents, 0), 29307);
   assert.deepEqual(pairs(receipt({ ...meta, seats_cents: "3000", child_seats: "2" }, ON).lines)[4], ["Child seats (2 x $15.00)", 3000], "an old booking keeps the price per seat it was paid at");
@@ -2044,10 +2044,10 @@ await test("the receipt rebuilds the seat line from the payment metadata, with t
   assert.deepEqual(pairs(receipt({ ...meta, child_seats: "7" }, ON).lines)[4], ["Child seats", 6000]);
   const none = { ...meta };
   for (const k of ["seats_cents", "child_seats", "infant_seats", "booster_seats"]) delete none[k];
-  assert.deepEqual(pairs(receipt(none, ON).lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(receipt(none, ON).lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]);
   assert.equal(receipt(none, ON).value, 17879);
   const paidBefore = receipt({ ...meta, fare_cents: "15500", tax_cents: "1376", bcf_cents: "349", tolls_cents: "1275", tip_cents: "2325" }, ON);
-  assert.deepEqual(pairs(paidBefore.lines), [...OLD_LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Gratuity for your chauffeur (15%)", 2325]], "a booking paid with sales tax and the Black Car Fund keeps its lines");
+  assert.deepEqual(pairs(paidBefore.lines), [...OLD_LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Tip for your driver (15%)", 2325]], "a booking paid with sales tax and the Black Car Fund keeps its lines");
 });
 
 const LGA_ADDRESS = "LaGuardia Airport, East Elmhurst, NY 11371";
@@ -2117,7 +2117,7 @@ await test("the owner's trip with a stop, LaGuardia to 26 Ann St then 55 Church 
     assert.equal(sprinter.total, 47000, "the client's LaGuardia trip by 26 Ann St to 55 Church St in the Luxury Sprinter is $470.00");
     const extras = await priced({ ...STOPS, class: "sprinter", tip: "20", meet: "1", toddler_seats: "1" });
     assert.deepEqual([extras.fare, extras.fee, extras.stops, extras.meet, extras.seats, extras.tip, extras.total], [39039, 4685, 2000, 8000, 2000, percentCents(39039, "20"), 47000 + 8000 + 2000 + percentCents(39039, "20")], "the stop fee carries no service fee and is outside the gratuity, like meet and greet and child seats");
-    assert.deepEqual(pairs(extras.lines).map(([label]) => label), ["Fare", FEE_LINE, "Tolls and airport fees", "Meet and greet", "Extra stop", "Child seats (1 x $20.00)", "Gratuity for your chauffeur (20%)"]);
+    assert.deepEqual(pairs(extras.lines).map(([label]) => label), ["Fare", FEE_LINE, "Tolls and airport fees", "Meet and greet", "Extra stop", "Child seats (1 x $20.00)", "Tip for your driver (20%)"]);
     const owner = await priced({ ...STOPS, class: "sprinter", route: signRoute([[stopKey([ANN]), 125, 46]], NOW) });
     assert.deepEqual([distanceFare("sprinter-executive", 125, 46), 8000 + 11250 + 46 * 145], [35000, 25920]);
     assert.deepEqual([pairs(owner.lines), owner.total, (await priced({ ...STOPS, route: NEAR })).total], [pairs(sprinter.lines), AIRPORT_TOTALS["sprinter-executive"].lga + STOP_FEE_CENTS, 18900]);
@@ -3284,13 +3284,13 @@ await test("pets: SMALL_DOG_CENTS is 2000 and LARGE_DOG_CENTS is 4500 in api/_ra
 await test("pets on a one way airport trip: 1 small dog and 2 large dogs add $20.00 and 2 x $45.00 as two lines of their own after the child seats and before the gratuity, with no service fee on them and outside the gratuity like the child seats, and the fare, fee, tolls and gratuity stay the same", async () => {
   const base = await priced({ ...FROM_JFK, meet: "1", tip: "15", infant_seats: "1" });
   const dogs = await priced({ ...FROM_JFK, meet: "1", tip: "15", infant_seats: "1", ...DOGS });
-  assert.deepEqual(pairs(dogs.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (1 x $20.00)", 2000], ...dogLines, ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(dogs.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (1 x $20.00)", 2000], ...dogLines, ["Tip for your driver (15%)", 2307]]);
   assert.deepEqual([dogs.fare, dogs.fee, dogs.tolls, dogs.meet, dogs.seats, dogs.tip], [base.fare, base.fee, base.tolls, base.meet, base.seats, base.tip]);
   assert.equal(dogs.fee, 1845);
   assert.deepEqual([dogs.dogs, dogs.dogCounts, dogs.dogCents], [11000, { small: 1, large: 2 }, { small: 2000, large: 9000 }]);
   assert.deepEqual([base.total, dogs.total, dogs.value], [25307, 36307, 15379 + 2500 + 2000 + 11000]);
   assert.equal(dogs.lines.reduce((sum, l) => sum + l.cents, 0), 36307);
-  assert.deepEqual(pairs(shownLines(dogs.lines)).slice(-3), [...dogLines, ["Gratuity for your chauffeur (15%)", 2307]], "the dog lines are never merged with the fees or each other");
+  assert.deepEqual(pairs(shownLines(dogs.lines)).slice(-3), [...dogLines, ["Tip for your driver (15%)", 2307]], "the dog lines are never merged with the fees or each other");
   assert.deepEqual(pairs((await priced({ ...BASE, small_dogs: "1" })).lines).at(-1), ["Small dog (1 x $20.00)", 2000]);
   assert.deepEqual(pairs((await priced({ ...BASE, large_dogs: "1" })).lines).at(-1), ["Large dog (1 x $45.00)", 4500]);
   const max = await priced({ ...BASE, small_dogs: "3", large_dogs: "3" });
@@ -3330,10 +3330,10 @@ await test("pets on hourly bookings in every class that books by the hour: count
     const dogs = await priced({ ...fields, ...DOGS });
     assert.equal(fare + fee, HOUR_TOTAL(vehicle, 3), cls);
     assert.deepEqual([none.fare, dogs.fare, dogs.fee, none.fee, dogs.tip, dogs.total - none.total], [fare, fare, fee, fee, percentCents(fare, "20"), 11000], cls);
-    assert.deepEqual(pairs(dogs.lines).slice(-3), [...dogLines, [`Gratuity for your chauffeur (20%)`, percentCents(fare, "20")]], cls);
+    assert.deepEqual(pairs(dogs.lines).slice(-3), [...dogLines, [`Tip for your driver (20%)`, percentCents(fare, "20")]], cls);
   }
   const sedan = await priced({ ...HOURLY, tip: "20", small_dogs: "2" });
-  assert.deepEqual(pairs(sedan.lines), [["Fare, 3 hours", 25500], [FEE_LINE, 3060], ["Small dog (2 x $20.00)", 4000], ["Gratuity for your chauffeur (20%)", 5100]]);
+  assert.deepEqual(pairs(sedan.lines), [["Fare, 3 hours", 25500], [FEE_LINE, 3060], ["Small dog (2 x $20.00)", 4000], ["Tip for your driver (20%)", 5100]]);
   assert.equal(sedan.total, 25500 + 3060 + 4000 + 5100);
 });
 
@@ -3343,7 +3343,7 @@ await test("pets on trips priced by distance and time and on trips with stops ad
     assert.deepEqual(pairs(one.lines), [["Fare", 13643], [FEE_LINE, 1637], ...dogLines]);
     assert.deepEqual([one.total, one.service], [TN("suv", 46) + 11000, "distance"]);
     const back = await priced({ ...RIDE, ...ROUND_TRIP, to_text: GREENWICH, class: "sedan", tip: "15", large_dogs: "1" });
-    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], ["Large dog (1 x $45.00)", 4500], ["Gratuity for your chauffeur (15%)", 5324]]);
+    assert.deepEqual(pairs(back.lines), [["Fare", 35491], [FEE_LINE, 4259], ["Large dog (1 x $45.00)", 4500], ["Tip for your driver (15%)", 5324]]);
     assert.equal(back.total, 35491 + 4259 + 4500 + 5324);
     const stop = await priced({ ...STOPS, ...DOGS, route: signRoute([[stopKey([ANN]), 100, 30]], NOW) });
     assert.deepEqual(pairs(stop.lines), [["Fare", 15089], [FEE_LINE, 1811], ["Extra stop", 2000], ...dogLines]);
@@ -3381,7 +3381,7 @@ await test("the pet limit: 0 to 3 dogs of each size, on one way, round trip and 
 await test("the reserve by email and WhatsApp messages and the dispatch quote path list each dog size with its count after the child seats, only for the sizes chosen, and nothing when no dog is chosen", async () => {
   const { trip, price } = await run({ ...FROM_JFK, meet: "1", tip: "15", passengers: "3", infant_seats: "1", ...DOGS });
   const text = composeMessage(trip, "48213590", price.total);
-  assert.ok(text.includes("\nMeet and greet: Yes\nInfant seats: 1\nSmall dogs: 1\nLarge dogs: 2\nGratuity: 15%\nTotal shown: $363.07"), text);
+  assert.ok(text.includes("\nMeet and greet: Yes\nInfant seats: 1\nSmall dogs: 1\nLarge dogs: 2\nTip: 15%\nTotal shown: $363.07"), text);
   assert.equal(price.total, 36307);
   const links = contactLinks(trip, "48213590", price.total);
   for (const href of [links.whatsapp, links.mailto]) assert.ok(decodeURIComponent(href).includes("\nSmall dogs: 1\nLarge dogs: 2\n"), href);
@@ -3397,14 +3397,14 @@ await test("the reserve by email and WhatsApp messages and the dispatch quote pa
 await test("the receipt rebuilds the dog lines from the dogs metadata, with the price per dog it was paid at, adds them to the value, counts the child seats by type when the booking has dogs, and leaves them out when there are none", () => {
   const meta = { ref: "48213590", service: "airport", direction: "from-airport", airport: "jfk", class: "suv", date: "2026-10-14", time: "07:30", legs: "1", fare_cents: "15379", tax_cents: "1845", tolls_cents: "1276", meet_cents: "2500", tip_percent: "15", tip_cents: "2307", seats_cents: "6000", infant_seats: "1", booster_seats: "2", dogs: "1 small 2000, 2 large 9000" };
   const r = receipt(meta, ON);
-  assert.deepEqual(pairs(r.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ...dogLines, ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(r.lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ...dogLines, ["Tip for your driver (15%)", 2307]]);
   assert.equal(r.value, 15379 + 2500 + 6000 + 11000);
   assert.equal(r.lines.reduce((sum, l) => sum + l.cents, 0), 40307);
   assert.deepEqual(pairs(receipt({ ...meta, dogs: "2 large 6000" }, ON).lines).slice(-2, -1), [["Large dog (2 x $30.00)", 6000]], "an old booking keeps the price per dog it was paid at");
   assert.deepEqual(pairs(receipt({ ...meta, dogs: "3 small 6000" }, ON).lines).slice(-2, -1), [["Small dog (3 x $20.00)", 6000]]);
   const none = { ...meta };
   delete none.dogs;
-  assert.deepEqual(pairs(receipt({ ...none, child_seats: "3" }, ON).lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(receipt({ ...none, child_seats: "3" }, ON).lines), [...LEG, ["Meet and greet", 2500], ["Child seats (3 x $20.00)", 6000], ["Tip for your driver (15%)", 2307]]);
   assert.equal(receipt({ ...none, child_seats: "3" }, ON).value, 23879);
   assert.deepEqual(pairs(receipt({ ...none, dogs: "lots of dogs" }, ON).lines).filter(([l]) => /dog/i.test(l)), []);
 });
@@ -3529,14 +3529,14 @@ await test("the receipt of a booking with bags is the receipt without them: bags
   const old = receipt(meta, ON);
   const bagged = receipt({ ...meta, passengers: "2, 4 large bags, 3 medium bags, 2 small bags" }, ON);
   assert.deepEqual([pairs(bagged.lines), bagged.value, bagged.summary, bagged.notes], [pairs(old.lines), old.value, old.summary, old.notes]);
-  assert.deepEqual(pairs(old.lines), [...LEG, ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]);
+  assert.deepEqual(pairs(old.lines), [...LEG, ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]);
 });
 
 await test("the reserve by email and WhatsApp messages and the dispatch quote path list each bag size with its count right after the passengers, only for the sizes chosen, and nothing when no bag is chosen", async () => {
   const { trip } = await run({ ...FROM_JFK, meet: "1", tip: "15", passengers: "3", infant_seats: "1", small_dogs: "1", ...BAGS });
   const price = priceTrip(trip);
   const text = composeMessage(trip, "48213590", price.total);
-  assert.ok(text.includes("\nPassengers: 3\nLarge suitcase: 4\nMedium suitcase: 3\nSmall suitcase or hand carry: 2\nVehicle: Business SUV\nMeet and greet: Yes\nInfant seats: 1\nSmall dogs: 1\nGratuity: 15%\n"), text);
+  assert.ok(text.includes("\nPassengers: 3\nLarge suitcase: 4\nMedium suitcase: 3\nSmall suitcase or hand carry: 2\nVehicle: Business SUV\nMeet and greet: Yes\nInfant seats: 1\nSmall dogs: 1\nTip: 15%\n"), text);
   const links = contactLinks(trip, "48213590", price.total);
   for (const href of [links.whatsapp, links.mailto]) assert.ok(decodeURIComponent(href).includes("\nPassengers: 3\nLarge suitcase: 4\nMedium suitcase: 3\nSmall suitcase or hand carry: 2\n"), href);
   assert.ok(!/suitcase/i.test(composeMessage((await run(FROM_JFK)).trip, "48213590", 18500)));

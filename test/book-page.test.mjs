@@ -158,7 +158,7 @@ check("booking-confirmed.html static copy works without javascript: seal, H1, th
   assert.ok(col, "the one centered column");
   assert.deepEqual([...col.children].map((e) => e.id || e.className), ["bk-seal", "cf-h", "cf-test", "cf-refrow", "cf-noref", "cf-missing", "cf-none", "cf-trip", "cf-other", "cf-other-nojs", "cf-next", "cf-policy", "cf-acts", "cf-quiet", "cf-receipt", "cf-help", "", "cf-status"]);
   assert.deepEqual([...$("cf-receipt", cf).children].map((e) => e.id || e.tagName.toLowerCase()), ["cf-receipt-h", "cf-fail", "table", "cf-tip", "cf-notes", "cf-summary"]);
-  assert.equal($("cf-tip", cf).textContent, MAIL.tip, "the receipt says 100% of any tip goes to the chauffeur, as the email does");
+  assert.equal($("cf-tip", cf).textContent, MAIL.tip, "the receipt says 100% of any tip goes to the driver, as the email does");
   assert.deepEqual(["cf-gcal", "cf-share"].map((id) => $(id, cf).getAttribute("aria-disabled")), ["true", "true"]);
   assert.equal(col.querySelector(".bk-seal").outerHTML, '<p class="bk-seal" aria-hidden="true"><svg viewBox="0 0 56 56" width="56" height="56"><circle cx="28" cy="28" r="28"></circle><path d="M17 29l7.5 7.5L39 21" pathLength="1"></path></svg></p>');
   assert.ok($("cf-test", cf).matches('div.notice[role="status"][hidden]') && norm($("cf-test", cf).textContent) === "Test booking. No real payment was taken.");
@@ -173,7 +173,7 @@ check("booking-confirmed.html static copy works without javascript: seal, H1, th
   assert.ok($("cf-other-nojs", cf).matches("p.bk-mrow__x.bk-nojs:not([hidden])") && norm($("cf-other-nojs", cf).textContent) === norm($("bk-other-h").querySelector(".bk-nojs").textContent + $("bk-other-h").querySelector(".bk-cc-h").previousSibling.textContent), "without javascript the page repeats the step 3 sentence for someone else riding");
   assert.ok($("cf-trip", cf).matches("section.bk-trip[hidden]") && $("cf-route", cf).matches("ol.bk-trip__route.bk-route") && $("cf-rows", cf).matches("dl.bk-trip__rows") && !$("cf-route", cf).children.length && !$("cf-rows", cf).children.length);
   assert.ok($("cf-next", cf).matches('ol.next[role="list"]'));
-  assert.deepEqual([...$("cf-next", cf).children].map((li) => [li.id, li.hidden, norm(li.querySelector("b").textContent), norm(li.querySelector("span").textContent)]), [["", false, "Paid", "Stripe emails your receipt with your reference."], ["", false, "Confirmed in writing", "We confirm your car and chauffeur in writing before your ride."], ["cf-day", true, "On the day", ""]]);
+  assert.deepEqual([...$("cf-next", cf).children].map((li) => [li.id, li.hidden, norm(li.querySelector("b").textContent), norm(li.querySelector("span").textContent)]), [["", false, "Paid", "Stripe emails your receipt with your reference."], ["", false, "Confirmed in writing", "We confirm your car and driver in writing before your ride."], ["cf-day", true, "On the day", ""]]);
   assert.ok($("cf-policy", cf).matches("p.bk-policy") && norm($("cf-policy", cf).textContent) === `${POLICY.cancelShort} ${POLICY.howTo} See the ${POLICY.link.toLowerCase()}.`);
   assert.equal($("cf-policy", cf).querySelector("a").getAttribute("href"), "/rates#policies");
   assert.equal($("cf-policy", cf).dataset.cal, `${POLICY.cancelShort} ${POLICY.howTo} ${POLICY.link}: ${SITE_ORIGIN}/rates#policies`, "the calendar event carries the free cancellation line, how to cancel and the full address of the terms");
@@ -214,17 +214,17 @@ check("booking-confirmed.html main uses only booking classes that lux.css or boo
 });
 
 for (const [name, { document }] of [["book.html", book], ["booking-confirmed.html", confirmed]]) {
-  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button, TIP_SHARE.field once under Optional tip and, in the tip dialog, TIP_SHARE.field once in its sentence, the four percent choices and the amount hint" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
+  check(`${name}: no dollar figure, percent or USD in text or attributes${name === "book.html" ? ", apart from the cancellation charges of POLICY.cancel once beside the pay button, TIP_SHARE.form once under Add a tip? and, in the tip dialog, TIP_SHARE.form once in its sentence, the four percent choices and the amount hint" : ", apart from TIP_SHARE.paid once in the receipt"}`, () => {
     const body = document.body.cloneNode(true);
     for (const n of body.querySelectorAll("script, style")) n.remove();
     const attrs = [...document.querySelectorAll("*")].map((el) => [...el.attributes].map((a) => a.value)).flat();
     const text = body.textContent.replace(/\s+/g, " ");
     assert.equal(text.split(POLICY.cancel).length, name === "book.html" ? 2 : 1);
-    const share = name === "book.html" ? TIP_SHARE.field : TIP_SHARE.paid;
+    const share = name === "book.html" ? TIP_SHARE.form : TIP_SHARE.paid;
     assert.equal(text.split(share).length, name === "book.html" ? 3 : 2);
-    if (name === "book.html") assert.equal(norm($("bk-tip-h", document).textContent), `${TIP_SHARE.field}.`);
+    if (name === "book.html") assert.equal(norm($("bk-tip-h", document).textContent), `Optional, ${TIP_SHARE.form}.`);
     const choices = name === "book.html" ? norm($("bk-tip", document).textContent) : "";
-    assert.equal(choices, name === "book.html" ? `${TIP_ASK.none}10%15%20%25%${TIP_ASK.custom}` : "");
+    assert.equal(choices, name === "book.html" ? `${TIP_ASK.none}25%20%15%10%${TIP_ASK.custom}` : "");
     assert.equal(text.split(TIP_ASK.hint).length, name === "book.html" ? 2 : 1);
     const all = [document.title, text.split(POLICY.cancel).join(" ").split(share).join(" ").split(choices || "\u0000").join(" ").split(TIP_ASK.hint).join(" "), ...attrs].join(" ");
     assert.equal(all.match(/\$\s*\d|\d\s*%|\bUSD\b/), null);
@@ -316,7 +316,7 @@ check("the pickup that fills in by itself (owner request 2) is the first slot MI
 });
 
 check("the price box and the confirmation receipt (owner change 2) hold the Service fee and Tolls labels in their skeletons, no hint that the tolls are the same in every class, and no sales tax, Black Car Fund, airport fees or workers' compensation line, and the notice copy says 30 minutes, 90 minutes for First Class and 3 hours for a Sprinter", () => {
-  assert.ok(PAY.includes('r=(PLN||["Fare","Service fee"]).filter(x=>!/^(Meet|Gratuity|Child|Extra|Small|Large|Tolls)/.test(x)).concat(QTL()?["Tolls"]:[])'), "the skeleton has a Tolls row when the chosen class showed one, or when a flat price is expected");
+  assert.ok(PAY.includes('r=(PLN||["Fare","Service fee"]).filter(x=>!/^(Meet|Tip for|Child|Extra|Small|Large|Tolls)/.test(x)).concat(QTL()?["Tolls"]:[])'), "the skeleton has a Tolls row when the chosen class showed one, or when a flat price is expected");
   assert.ok(PAY.includes('AI=/^(suv|premium|first|sedan)$/,TT={},QRW=1,QTL=(k=kk())=>k in TT?TT[k]:AI.test(k)?tl()&&(!QRW||k=="suv"&&ap()&&/^(ewr|jfk),(manhattan)?$|^(manhattan)?,(ewr|jfk)$/.test(zv(C.from)+","+zv(C.to))):tl()||!!PLN&&PLN.includes("Tolls"),'), "an all-in class expects a Tolls row only on the Business SUV's Manhattan flats, or on any flat when the last answer had no route");
   assert.ok(PAY.includes('nl((d=>{let a=d[ap()||sq()&&tl()?"airport":tl()?"returnFlat":one()&&AI.test(kk())?"allIn":AP()?"waiting":one()?"distance":"hourly"].split("|");AI.test(kk())&&AP()&&!QTL()&&(a=[d.allIn.split("|")[0],d.airport.split("|")[1]]);return a})($("price-notes").dataset));'), "a one-way trip in an all-in class loads with the all-in notes, a trip whose stops take the stop fee has the notes of the same trip without the stops, a trip with an airport on its route priced over the whole route has the notes of an airport trip priced by distance, and while a trip priced by distance loads its note never says tolls come after the ride");
   assert.match(PAY, /ap=\(\)=>AP\(\)&&!ns&&!EN\.some\(k=>zv\(C\[k\]\)=="outside"\),sq=\(\)=>one\(\)&&ns&&\(za\("from"\)!=za\("to"\)\|\|!AP\(\)\),tl=\(\)=>ap\(\)\|\|one\(\)&&ns&&za\("to"\)!=za\("from"\)&&zv\(C\.to\)!="outside"&&zv\(C\.from\)!="outside"/, "before the first answer only a trip with no stop is an airport transfer at the flat rate, a trip with stops expects the stop fee when the trip without the stops is an airport transfer or runs between two addresses, with the tolls line when it is an airport transfer, and a trip between two airports or between two addresses by an airport stop expects its whole route");
@@ -476,8 +476,8 @@ check("the time picker (owner request 1) lives in the booking layer with the dat
 check("a short-notice payment tells the rider on the confirmation page that the car is confirmed shortly", () => {
   const s = $("cf-confirm", confirmed.document);
   assert.ok(s && s.matches("#cf-next > li > span"), "no #cf-confirm in the next steps");
-  assert.equal(s.textContent, "We confirm your car and chauffeur in writing before your ride.");
-  assert.equal(s.dataset.soon, "Your pickup is soon. We'll confirm your car and chauffeur in writing shortly.");
+  assert.equal(s.textContent, "We confirm your car and driver in writing before your ride.");
+  assert.equal(s.dataset.soon, "Your pickup is soon. We'll confirm your car and driver in writing shortly.");
   assert.match(DONE, /C=i=>\$\("cf-"\+i\),T=\(i,v\)=>C\(i\)\.textContent=v,/);
   assert.match(DONE, /s\.short_notice&&T\("confirm",C\("confirm"\)\.dataset\.soon\)/);
 });
@@ -496,7 +496,7 @@ check("child seats: pay.js reprices on a change of any seat count, keys the pric
   assert.ok(PAY.includes('XL=["bags","kids","pets"].map((k,j)=>') && PAY.includes('XM[["bags","child_seats","dogs"][j]]=i') && PAY.includes('XM[r.field]&&(ab()=="details"?(BV=r.field,XE=r,N("back").click()):XV(XM[r.field],1));'), "a seat, dog or bag message opens its sheet, from step 2 by going back to step 1 the way the Change links do");
   assert.ok(PAY.includes('i==XM.bags&&qs(i.d,".bk-xr__f").prepend(N("bagfit"))'), "an opened bags sheet takes the over-capacity note in, above its total and Done");
   assert.match(PAY, /r\.seat_cents&&T\("bk-kids-p",\(KC=M\(r\.seat_cents\)\)\+" each"\)/);
-  assert.match(PAY, /filter\(x=>!\/\^\(Meet\|Gratuity\|Child\|Extra\|Small\|Large\|Tolls\)\/\.test\(x\)\)/);
+  assert.match(PAY, /filter\(x=>!\/\^\(Meet\|Tip for\|Child\|Extra\|Small\|Large\|Tolls\)\/\.test\(x\)\)/);
   assert.match(PAY, /r\.stop_cents&&\(KZ=M\(r\.stop_cents\)\);/);
   assert.match(PAY, /e=one\(\)&&ns&&\(PLN\?PLN\.some\(x=>x\[0\]=="E"\):sq\(\)\)/);
   assert.match(PAY, /N\("meet"\)\.checked&&r\.push\(\["Meet and greet",LV\["Meet and greet"\]\|\|"\.\.\."\]\);e&&r\.push\(\[e=ns>1\?"Extra stops"\+\(KZ\?" \("\+ns\+" x "\+KZ\+"\)":""\):"Extra stop",LV\[e\]\|\|"\.\.\."\]\);n&&r\.push/, "the pending Extra stop line sits after meet and greet and before the child seats, as the answer puts it");

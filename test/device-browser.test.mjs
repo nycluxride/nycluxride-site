@@ -350,6 +350,33 @@ for (const [name, opts] of [["webkit", devices["iPhone 15"]], ["chromium", devic
     assert.ok(det.every((h) => h >= 44), det.join());
     await ctx.close();
   });
+  await check(`DV41 ${name} phone: on the trip options a tap on the top edge of Continue opens the details step with no return trip, and Add the return trip takes a 44px tap that ends above Continue`, async () => {
+    const options = async () => {
+      const ctx = await context(name, G, opts);
+      const p = await open(ctx, G, "/book");
+      await airportTrip(p);
+      await view(p);
+      await priced(p);
+      const at = await p.evaluate(() => {
+        const ar = document.getElementById("bk-ar"), nx = document.getElementById("bk-next"), f = getComputedStyle(ar, "::after");
+        nx.scrollIntoView({ block: "center", behavior: "instant" });
+        const a = ar.getBoundingClientRect();
+        return { x: a.left + a.width / 2, top: a.top + parseFloat(f.top), bottom: a.bottom - parseFloat(f.bottom), next: nx.getBoundingClientRect().top };
+      });
+      return { ctx, p, at };
+    };
+    const one = await options();
+    assert.ok(one.at.bottom - one.at.top >= 44, `Add the return trip takes ${one.at.bottom - one.at.top}px`);
+    assert.ok(one.at.next - one.at.bottom >= 2, `its tap ends ${one.at.next - one.at.bottom}px above Continue`);
+    await one.p.touchscreen.tap(one.at.x, one.at.next + 1);
+    await one.p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+    assert.equal(await one.p.evaluate(() => document.getElementById("bk-ret").checked), false);
+    await one.ctx.close();
+    const two = await options();
+    await two.p.touchscreen.tap(two.at.x, two.at.top + 2);
+    await two.p.waitForFunction(() => document.getElementById("bk-ret").checked && document.getElementById("book-form").dataset.step === "search");
+    await two.ctx.close();
+  });
 }
 
 if (want(["webkit"]).length) {

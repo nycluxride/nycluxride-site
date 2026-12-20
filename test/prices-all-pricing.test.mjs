@@ -215,7 +215,7 @@ await test("the service fee moves hourly prices and Electric Class and Sprinter 
         if (!entry.routed) assert.equal(entry.tolls, base.tolls, `${fee} ${id} tolls line`);
         assert.equal(entry.fee, entry.total - entry.fare - entry.tolls - (entry.total - entry.fare - entry.fee - entry.tolls), id);
       } else if (id.startsWith("philadelphia|")) assert.equal(entry.fee, R.percentCents(entry.fare, percent), id);
-      if (id.startsWith("jfk-tip|")) assert.equal(entry.lines.find((line) => /gratuity/i.test(line.label)).cents, R.percentCents(entry.fare, "20"), `${fee} ${id} tip`);
+      if (id.startsWith("jfk-tip|")) assert.equal(entry.lines.find((line) => /^Tip for your driver/.test(line.label)).cents, R.percentCents(entry.fare, "20"), `${fee} ${id} tip`);
     }
     for (const id of ["ts-jfk|sedan", "ts-jfk|electric", "ts-jfk|sprinter-executive"]) {
       assert.equal(next.get(id).total, BASE_GRID.get(id).total, `${fee} ${id}`);

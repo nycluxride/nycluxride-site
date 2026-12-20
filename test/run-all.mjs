@@ -8,6 +8,7 @@ const STATIC = [
   "vercel-config",
   "no-secrets",
   "no-moovs",
+  "no-mayfair",
   "swap-resilience",
   "pay-rates",
   "fee-bands",

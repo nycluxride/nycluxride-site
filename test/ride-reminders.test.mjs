@@ -771,10 +771,10 @@ await test("letters for every pickup type: an address, JFK at the curb, JFK Term
     const trip = rowsOf(letter);
     assert.deepEqual(trip.slice(0, fix === HOURLY || fix === HOURLY_JFK ? 4 : 3), ["Reference: 83558982", ...(fix === HOURLY || fix === HOURLY_JFK ? ["Trip: By the hour, 4 hours"] : []), "Date: Sun, Nov 22, 2026", "Time: 3:30 PM, New York time"], at);
     assert.deepEqual(trip.slice(fix === HOURLY || fix === HOURLY_JFK ? 4 : 3), rows, at);
-    assert.ok(letter.text.startsWith("Your ride is tomorrow\n\nWhere to meet your chauffeur\n"), at);
+    assert.ok(letter.text.startsWith("Your ride is tomorrow\n\nWhere to meet your driver\n"), at);
     assert.ok(letter.text.endsWith(`\n\n${fill(MAIL.reminder.help, { phone: "+1 (646) 775-0556" })}\n\n${fill(MAIL.change, { ref: REF })}\nWhatsApp: https://wa.me/16467750556\n${MAIL.rates}: https://www.nycluxride.com/rates#policies\n\nNYC LUX RIDE\n+1 (646) 775-0556\nhttps://www.nycluxride.com\n`), at);
     assert.equal(letter.text.includes("contacts Ben Ortiz on the day of the ride.\n"), fix === OTHER, at);
-    assert.doesNotMatch(letter.text, /\$|Paid|Fare|Notes for the chauffeur|ana\.lopez@example\.com|\+1 212 555 0100|\+44 20/, at);
+    assert.doesNotMatch(letter.text, /\$|Paid|Fare|Notes for your driver|ana\.lopez@example\.com|\+1 212 555 0100|\+44 20/, at);
     const doc = checkLetter(letter);
     assert.deepEqual([...doc.querySelectorAll('a[href="https://www.nycluxride.com/rates#policies"]')].map((a) => a.textContent), ["Cancellation, no-show and waiting terms"], at);
     assert.deepEqual([...doc.querySelectorAll("h2")].map((h) => h.textContent), [MAIL.where.heading, MAIL.trip], at);
@@ -785,7 +785,7 @@ await test("letters for every pickup type: an address, JFK at the curb, JFK Term
   }
 });
 
-await test("every meeting sentence the reminder adds is the site's own wording, found on a page, and the copy for someone else only swaps you for them", () => {
+await test("every meeting sentence the reminder adds is the site's own wording with driver for chauffeur, found on a page, and the copy for someone else only swaps you for them", () => {
   const pages = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -798,7 +798,9 @@ await test("every meeting sentence the reminder adds is the site's own wording, 
   walk(ROOT);
   const site = pages.join("\n");
   const W = MAIL.where;
-  for (const sentence of [W.curb, W.inside, W.lobby, W.signs, W.landing, "Call +1 (646) 775-0556 or message us on WhatsApp.", "We answer calls and messages 24 hours a day, every day."]) assert.ok(site.includes(sentence.replace(/\.$/, "")), sentence);
+  const paged = (sentence) => sentence.replace(/\bdriver\b/g, "chauffeur");
+  for (const sentence of [W.curb, W.inside, W.lobby, W.signs, W.landing, "Call +1 (646) 775-0556 or message us on WhatsApp.", "We answer calls and messages 24 hours a day, every day."]) assert.ok(site.includes(paged(sentence).replace(/\.$/, "")), sentence);
+  for (const value of [...Object.values(W), ...Object.values(MAIL.day), ...Object.values(MAIL.reminder), MAIL.other]) assert.doesNotMatch(value, /chauffeur|gratuity/i, value);
   assert.equal(W.address, MAIL.day.pickup.slice(0, MAIL.day.pickup.indexOf(".") + 1));
   const swap = (s) => s.replace(/\byou\b/g, "them").replace(/\byour bags\b/g, "their bags");
   assert.deepEqual([W.curbOther, W.lobbyOther], [swap(W.curb), swap(W.lobby)]);
@@ -840,7 +842,7 @@ await test("a pickup just after midnight says tonight, with the evening it falls
   setEnv();
   const letter = reminderLetter(paid(NIGHT), ["a"]);
   assert.equal(letter.subject, "Your ride tonight after midnight, Sun Nov 22, 12:30 AM, NYC LUX RIDE booking 83558982");
-  assert.ok(letter.text.startsWith("Your ride is tonight\n\nYour pickup is at 12:30 AM, after midnight on the night of Sat, Nov 21.\n\nWhere to meet your chauffeur\n"));
+  assert.ok(letter.text.startsWith("Your ride is tonight\n\nYour pickup is at 12:30 AM, after midnight on the night of Sat, Nov 21.\n\nWhere to meet your driver\n"));
   assert.deepEqual(rowsOf(letter).slice(1, 3), ["Date: Sun, Nov 22, 2026", "Time: 12:30 AM, New York time"]);
   const doc = checkLetter(letter);
   assert.equal(doc.querySelector("h1").textContent, MAIL.reminder.headingNight);
@@ -848,7 +850,7 @@ await test("a pickup just after midnight says tonight, with the evening it falls
   assert.ok(early.subject.startsWith("Your ride tonight after midnight, Sun Nov 22, 4:59 AM,"));
   const morning = reminderLetter(paid(NIGHT, { metadata: { time: "05:00" } }), ["a"]);
   assert.equal(morning.subject, "Your ride tomorrow, Sun Nov 22, 5:00 AM, NYC LUX RIDE booking 83558982");
-  assert.ok(morning.text.startsWith("Your ride is tomorrow\n\nWhere to meet your chauffeur\n"));
+  assert.ok(morning.text.startsWith("Your ride is tomorrow\n\nWhere to meet your driver\n"));
   const monthEnd = reminderLetter(paid(NIGHT, { metadata: { date: "2027-01-01", time: "01:15" } }), ["a"]);
   assert.ok(monthEnd.text.includes("\nYour pickup is at 1:15 AM, after midnight on the night of Thu, Dec 31.\n"));
 });

@@ -396,7 +396,7 @@ await test("T3: a JavaScript Pay whose shown_cents differs answers 409 with fres
   fresh();
   const tipped = await pay({ code: "WINTER10", tip: "20", shown_cents: String(shown + 1), code_cents: String(o.body.discount.cents), code_version: "3" });
   const text = decodeURIComponent(tipped.body.whatsapp);
-  assert.deepEqual([tipped.status, text.includes("\nCode: WINTER10"), text.includes("Gratuity"), text.includes(`\nTotal shown: ${T.money(shown)}\n`)], [409, true, false, true], `a 409 to a Pay with a tip gives the page texts of the trip as priced, with the code and no tip: ${text}`);
+  assert.deepEqual([tipped.status, text.includes("\nCode: WINTER10"), text.includes("Tip"), text.includes(`\nTotal shown: ${T.money(shown)}\n`)], [409, true, false, true], `a 409 to a Pay with a tip gives the page texts of the trip as priced, with the code and no tip: ${text}`);
   fresh();
   const form = await send({ ...JFK, ...ME, code: "WINTER10", shown_cents: "1" }, { json: false });
   assert.equal(form.status, 303, "the no-JavaScript form is not guarded");

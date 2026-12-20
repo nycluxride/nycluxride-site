@@ -130,7 +130,7 @@ await check("owner request 3: the three coach sizes end the car list on the six 
 });
 
 await check("owner request 3: pay.js puts the trip into the links of each coach card, with a greeting and a Vehicle line that name that coach size, and drops the price, gratuity, code and passenger lines of the car request", () => {
-  assert.ok(PAY.includes('Z(".bk-coach",(c,n,w,b)=>{n=qs(c,".bk-coach__name").textContent;w=c.dataset.q;b=a.filter(l=>!/^(Total shown|Gratuity|Code|Passengers): /.test(l)).map((l,i)=>/^Vehicle: /.test(l)?"Vehicle: "+n:i?l:"Hi NYC LUX RIDE, I would like a "+w+" quote for this trip.");b.some(l=>/^Vehicle: /.test(l))||b.push("Vehicle: "+n);'));
+  assert.ok(PAY.includes('Z(".bk-coach",(c,n,w,b)=>{n=qs(c,".bk-coach__name").textContent;w=c.dataset.q;b=a.filter(l=>!/^(Total shown|Tip|Code|Passengers): /.test(l)).map((l,i)=>/^Vehicle: /.test(l)?"Vehicle: "+n:i?l:"Hi NYC LUX RIDE, I would like a "+w+" quote for this trip.");b.some(l=>/^Vehicle: /.test(l))||b.push("Vehicle: "+n);'));
   assert.ok(PAY.includes('N("coach-"+c.id.slice(9)+"-wa").href=WA+"?text="+b;N("coach-"+c.id.slice(9)+"-mail").href="mailto:info@nycluxride.com?subject="+encodeURIComponent(w[0].toUpperCase()+w.slice(1)+" quote")+"&body="+b'));
   assert.ok(!PAY.includes('"Vehicle: Coach bus"'));
 });

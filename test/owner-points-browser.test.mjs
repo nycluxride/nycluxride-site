@@ -144,7 +144,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       await quiet(page);
     });
 
-    await check(`${at}: Book and pay online opens the tip dialog, which reads Add a tip?, then Optional, ${TIP_SHARE.field}., above the six choices, with nothing chosen`, async () => {
+    await check(`${at}: Book and pay online opens the tip dialog, which reads Add a tip?, then Optional, ${TIP_SHARE.form}., above the six choices, with nothing chosen`, async () => {
       await page.click("#bk-next");
       await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
       for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
@@ -155,20 +155,21 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
         const head = document.getElementById("bk-tipd-h"), lead = document.getElementById("bk-tipd-p"), chips = document.getElementById("bk-tip");
         return { head: head.textContent, lead: lead.textContent, order: box(head).bottom <= box(lead).top + 1 && box(lead).bottom <= box(chips).top, choices: chips.querySelectorAll("input").length, checked: [...document.querySelectorAll("[name=tip]:checked")].map((x) => x.value), visible: lead.checkVisibility() };
       });
-      assert.deepEqual(r, { head: "Add a tip?", lead: `Optional, ${TIP_SHARE.field}.`, order: true, choices: 6, checked: [], visible: true });
+      assert.deepEqual(r, { head: "Add a tip?", lead: `Optional, ${TIP_SHARE.form}.`, order: true, choices: 6, checked: [], visible: true });
     });
 
-    await check(`${at}: with 15% the tip dialog shows its dollar figure and the total with it, and the price box names the line Tip (15%) and shows ${TIP_SHARE.field} under it, and no other line gets a note`, async () => {
+    await check(`${at}: with 15% the tip dialog shows no dollar figure on the choice and the total with the tip, and the price box names the line Tip (15%) with its amount and shows ${TIP_SHARE.form} under it, and no other line gets a note`, async () => {
       const cents = (t) => Math.round(Number(t.replace(/[^\d.]/g, "")) * 100);
       const ride = await page.evaluate(() => document.getElementById("price-total").firstChild.textContent);
       await page.check("#bk-t-15");
-      const [fig, total] = await page.evaluate(() => [document.getElementById("bk-tc-15").textContent, document.getElementById("bk-tipd-t").textContent.replace(/\s+/g, " ")]);
-      assert.ok(/^\$\d+\.\d\d$/.test(fig) && total.startsWith("Total $") && cents(total) === cents(ride) + cents(fig), `${fig} ${total} ${ride}`);
-      const rows = await page.evaluate(() => [...document.querySelectorAll("#price-lines th")].map((th) => [th.textContent, th.dataset.sub || "", getComputedStyle(th, "::after").content, getComputedStyle(th, "::after").display, th.getBoundingClientRect().height]));
+      const [label, total] = await page.evaluate(() => [document.querySelector('label[for="bk-t-15"]').textContent, document.getElementById("bk-tipd-t").textContent.replace(/\s+/g, " ")]);
+      const rows = await page.evaluate(() => [...document.querySelectorAll("#price-lines th")].map((th) => [th.textContent, th.dataset.sub || "", getComputedStyle(th, "::after").content, getComputedStyle(th, "::after").display, th.getBoundingClientRect().height, th.nextElementSibling.textContent]));
       const tip = rows.find((r) => r[0].startsWith("Tip"));
-      assert.deepEqual(tip.slice(0, 2), ["Tip (15%)", TIP_SHARE.field]);
-      assert.ok(!rows.some((r) => /gratuity/i.test(r[0])), rows.join(" | "));
-      assert.ok([`"${TIP_SHARE.field}"`, "attr(data-sub)"].includes(tip[2]) && tip[3] === "block", tip.join(" | "));
+      const fig = tip[5];
+      assert.ok(label === "15%" && /^\$\d+\.\d\d$/.test(fig) && total.startsWith("Total $") && cents(total) === cents(ride) + cents(fig), `${label} ${fig} ${total} ${ride}`);
+      assert.deepEqual(tip.slice(0, 2), ["Tip (15%)", TIP_SHARE.form]);
+      assert.ok(!rows.some((r) => /gratuity|chauffeur/i.test(r[0])), rows.join(" | "));
+      assert.ok([`"${TIP_SHARE.form}"`, "attr(data-sub)"].includes(tip[2]) && tip[3] === "block", tip.join(" | "));
       assert.ok(tip[4] > rows[0][4] + 12, "the note takes its own line under the label");
       assert.deepEqual(rows.filter((r) => r !== tip).map((r) => [r[1], r[3]]), rows.filter((r) => r !== tip).map((r) => ["", r[3] === "none" ? "none" : r[3]]));
       assert.equal(await page.evaluate(() => document.getElementById("price-total").firstChild.textContent), total.slice(6), "the price box total is the dialog's total");

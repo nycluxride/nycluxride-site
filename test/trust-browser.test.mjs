@@ -190,8 +190,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
     await pick("million air", "Million Air", "hpn-million");
     const fbo = await form();
     await check(`${engine} /locations/teterboro-airport: a Teterboro or FBO pickup asks for private flight details as a note, leaves out the airline waiting and flight tracking lines and meets in the FBO lobby, and an airline pickup brings them back`, () => {
-      assert.deepEqual(teb, [PRIVATE, NOT_AIRLINE, "Inside pickup: Your chauffeur waits in the FBO lobby with a name sign."]);
-      assert.deepEqual(jfk, [MON, ALL, "Inside pickup: Your chauffeur waits inside near baggage claim with a name sign."]);
+      assert.deepEqual(teb, [PRIVATE, NOT_AIRLINE, "Inside pickup: Your driver waits in the FBO lobby with a name sign."]);
+      assert.deepEqual(jfk, [MON, ALL, "Inside pickup: Your driver waits inside near baggage claim with a name sign."]);
       assert.deepEqual(fbo.slice(0, 2), [PRIVATE, NOT_AIRLINE]);
     });
     await ctx.close();

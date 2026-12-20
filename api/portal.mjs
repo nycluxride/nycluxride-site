@@ -4,7 +4,7 @@ import {
   endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, linkGone, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS, TRIP_BASE_NAME, TRIP_BASE_LICENSE,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS } from "./_rates.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS, CONTACT } from "./_rates.mjs";
 import { FACTORY, withTables } from "./_book.mjs";
 import {
   KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
@@ -56,13 +56,16 @@ const SITE = "https://www.nycluxride.com";
 const CODE = /^\d{6,10}$/;
 const ALL = ["owner", "dispatcher", "driver"];
 const DRIVER_OPS = ["ride", "ride-status"];
-const WAVE_2_OPS = ["link", "link-code", "driver-signin", "link-state", ...DRIVER_OPS];
+const WAVE_2_OPS = ["link", "link-code", "driver-signin", "link-state", "sheet-unlock", ...DRIVER_OPS];
 const PICKUP = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const NY_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
 const TWIN_MS = 3600000;
 const TWIN_WINDOWS = 8;
 const DRIVER_APP = "Dispatch & Booking";
 const TRIP_BASE = TRIP_BASE_NAME && TRIP_BASE_LICENSE ? `${TRIP_BASE_NAME} (${TRIP_BASE_LICENSE})` : "";
+const TRIP_COMPANY = { name: "NYC LUX RIDE", phone: phoneShown(CONTACT.tel), email: CONTACT.email, website: new URL(SITE).host };
+const PASSENGER_TEXT = "This is your driver for NYC LUX RIDE. I'm on my way.";
+const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 
 class Refusal extends Error {
   constructor(status, code, extra) {
@@ -109,7 +112,7 @@ export function phoneE164(value) {
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
 const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel",
-  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used", "new-bad", "new-busy"];
+  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used", "new-bad", "new-busy", "no-sheet"];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -144,6 +147,10 @@ function keepFor(ctx, seconds) {
 }
 
 const sheetOf = (ride) => ({ ...ride, ...(TRIP_BASE && { base: TRIP_BASE }), terminals: rideTerminals(ride) });
+const driverSheet = (state, ride) => ({
+  ...sheetOf(ride), ...(Date.parse(ride.sheet_unlocked_until) > Date.now() && { company: TRIP_COMPANY }),
+  ...(state === "live" && MESSAGE_STEPS.includes(ride.status) && { passenger_message: PASSENGER_TEXT }),
+});
 
 async function tripRecord(ctx, d) {
   const assignment = needId(d.assignment);
@@ -175,12 +182,12 @@ export function phoneShown(value) {
   return d ? `+${d}` : "";
 }
 
-const detailsRows = (d) => [["Trip", `${d.ref}${d.leg === 2 ? " (return)" : ""}`], ["Pickup", PICKUP.format(new Date(d.starts_at))], ["Chauffeur", d.driver],
-  ["Chauffeur phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]];
+const detailsRows = (d) => [["Trip", `${d.ref}${d.leg === 2 ? " (return)" : ""}`], ["Pickup", PICKUP.format(new Date(d.starts_at))], ["Driver", d.driver],
+  ["Driver phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]];
 
 export function detailsMessage(d) {
   const [trip, pickup, driver, phone, plate] = detailsRows(d).map(([, value]) => value);
-  return [`NYC LUX RIDE trip ${trip}`, `Pickup ${pickup}`, `Your chauffeur: ${driver}`, `Chauffeur phone: ${phone}`, `License plate: ${plate}`].join("\n");
+  return [`NYC LUX RIDE trip ${trip}`, `Pickup ${pickup}`, `Your driver: ${driver}`, `Driver phone: ${phone}`, `License plate: ${plate}`].join("\n");
 }
 
 export const smsUrl = (phone, message) => (phone ? `sms:${phone}?&body=${encodeURIComponent(message)}` : "");
@@ -218,8 +225,8 @@ async function sendDetails(ctx, d) {
   let mailed = "failed";
   try {
     mailed = await mailRider({
-      kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE chauffeur, trip ${found.ref}`,
-      preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your chauffeur", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
+      kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE driver, trip ${found.ref}`,
+      preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your driver", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
     });
     if (mailed === "sent") {
       try {
@@ -254,14 +261,17 @@ function linkReply(ctx, link, code, driverLink) {
   const wa = String(link.driver_whatsapp || link.driver_phone || "").replace(/\D/g, "");
   const backupUrl = `${SITE}/portal/ride#g=${link.guest_id}`;
   const backupMessage = rideMessage(link, backupUrl);
+  const owner = roleOf(ctx.claims) === "owner";
   return {
     url, code, message, code_message: codeMessage(code), ends_at: link.ends_at, code_ends_at: new Date(codeEnds).toISOString(), starts_at: link.starts_at, driver: link.driver,
     whatsapp: waUrl(wa, message), whatsapp_code: waUrl(wa, codeMessage(code)), ...(link.previous && { replaced: true }),
-    ...(driverLink && { backup: { url: backupUrl, message: backupMessage, whatsapp: waUrl(wa, backupMessage) } }),
+    ...(driverLink && owner && { backup: { url: backupUrl, message: backupMessage, whatsapp: waUrl(wa, backupMessage) } }),
+    ...(driverLink && !owner && { backup_owner: true }),
   };
 }
 
 async function issueLink(ctx, input) {
+  if (input.host === "www" && roleOf(ctx.claims) !== "owner") throw new Refusal(403, "forbidden");
   const assignment = needId(input.assignment);
   await user(ctx, "link_check", { p_assignment: assignment });
   const driverLink = driverOn(production(), process.env.DRIVER_HOST) && input.host !== "www";
@@ -1631,6 +1641,7 @@ const OPS = {
   },
   details: { roles: STAFF, run: async (ctx, d) => detailsOf(await user(ctx, "driver_details", { p_assignment: needId(d.assignment) })) },
   "trip-record": { roles: STAFF, run: (ctx, d) => tripRecord(ctx, d) },
+  "sheet-unlock": { roles: ["owner"], run: (ctx, d) => user(ctx, "set_sheet_unlocked", { p_assignment: needId(d.assignment), p_on: d.on === true }) },
   "details-send": { roles: STAFF, run: (ctx, d) => sendDetails(ctx, d) },
   "booking-check": { roles: STAFF, run: (ctx, d) => checkEdit(ctx, d) },
   "booking-save": { roles: STAFF, run: (ctx, d) => saveEdit(ctx, d) },
@@ -1675,7 +1686,7 @@ const OPS = {
       const mine = await user(ctx, "my_ride");
       if (mine && mine.state === "finished") keepFor(ctx, (Date.parse(mine.sheet_ends_at) - Date.now()) / 1000);
       if (mine && mine.state === "ended") ctx.cookies = clearCookies(ctx.guest);
-      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: sheetOf(mine.ride) } : mine;
+      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: driverSheet(mine.state, mine.ride) } : mine;
     },
   },
   "ride-status": {

@@ -195,13 +195,15 @@ test("the New York day comes from Date.now through one America/New_York formatte
   assert.equal((SRC.match(/new Intl\.DateTimeFormat\(/g) || []).length, 1, "one New York formatter");
 });
 
-test("the preview date works on localhost, 127.0.0.1 and *.vercel.app only, a season-hour changes nothing, and bad values are ignored", () => {
+test("the preview date works on every host but www.nycluxride.com and nycluxride.com, the script names no hosting vendor, a season-hour changes nothing, and bad values are ignored", () => {
   const on = (url) => boot({ ymd: 20260615, url }).Z;
   assert.deepEqual([on("http://127.0.0.1:4173/?season-date=20261231").ymd, on("http://127.0.0.1:4173/?season-date=20261231").look], [20261231, "ny-e"]);
   assert.deepEqual([on("http://localhost:4173/?season-date=20271125").ymd, on("http://localhost:4173/?season-date=20271125").look], [20271125, "tg"]);
   assert.equal(on("https://season-1-nycluxride.vercel.app/?x=1&season-date=20301225").greet, "Ramadan Mubarak. Merry Christmas.");
+  for (const url of ["https://www.vercel.app.example.com/?season-date=20301225", "https://preview.example.org/?season-date=20301225", "https://www.nycluxride.com.example.org/?season-date=20301225", "https://nycluxride.co/?season-date=20301225"]) assert.equal(on(url).greet, "Ramadan Mubarak. Merry Christmas.", url);
+  assert.doesNotMatch(SRC, /vercel|netlify|cloudflare|supabase/i, "the home script names no vendor");
   assert.equal(on("http://127.0.0.1:4173/?season-date=20270704&season-hour=09").ymd, 20270704);
-  for (const url of ["https://www.nycluxride.com/?season-date=20261231", "https://nycluxride.com/?season-date=20261231", "https://www.vercel.app.example.com/?season-date=20261231", "http://127.0.0.1:4173/?season-date=2026-12-31", "http://127.0.0.1:4173/?season-date=202612311", "http://127.0.0.1:4173/?season-date=20261231x", "http://127.0.0.1:4173/?season-hour=9"]) {
+  for (const url of ["https://www.nycluxride.com/?season-date=20261231", "https://nycluxride.com/?season-date=20261231", "https://www.nycluxride.com./?season-date=20261231", "https://nycluxride.com./?season-date=20261231", "https://WWW.NYCLUXRIDE.COM/?season-date=20261231", "https://www.nycluxride.com/?x=1&season-date=20261231", "http://127.0.0.1:4173/?season-date=2026-12-31", "http://127.0.0.1:4173/?season-date=202612311", "http://127.0.0.1:4173/?season-date=20261231x", "http://127.0.0.1:4173/?season-hour=9"]) {
     const Z = on(url);
     assert.deepEqual([Z.ymd, Z.look], [20260615, "su"], url);
   }

@@ -161,7 +161,7 @@ await test("booking 25208695, 1 City Point to 338 Windsor Ave in a Business SUV 
   const price = priceTrip(trip, ON);
   const allIn = RATES.ALL_IN_RATES.suv.start + ((231 - 20) * RATES.ALL_IN_RATES.suv.near) / 10 + RATES.NY_NJ_CENTS;
   assert.equal(allIn, 22830);
-  assert.deepEqual(pairs(price.lines), [["Fare", 20384], [LABELS.fee, 2446], ["Small dog (1 x $20.00)", 2000], ["Gratuity for your chauffeur (25%)", 5096]]);
+  assert.deepEqual(pairs(price.lines), [["Fare", 20384], [LABELS.fee, 2446], ["Small dog (1 x $20.00)", 2000], ["Tip for your driver (25%)", 5096]]);
   assert.deepEqual([price.fare + price.fee, price.tolls], [allIn, 0]);
   assert.equal(price.tip, round((20384 * 25) / 100));
   assert.equal(20384 + fee(20384), allIn);
@@ -248,7 +248,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
         const fare = own ? OWN_FARES[key][airport] : AIRPORT_FARES[key][airport];
         const gratuity = round((fare * tip) / 100);
         assert.deepEqual([price.fare, price.fee, price.tolls, price.tip, price.total], [fare, fee(fare), AIRPORT_TOTALS[key][airport] - AIRPORT_FARES[key][airport] - fee(AIRPORT_FARES[key][airport]), gratuity, (own ? RATES.OWNER_FLATS[key][airport] : AIRPORT_TOTALS[key][airport]) + gratuity], `${cls} ${airport} ${tip}%`);
-        assert.deepEqual(price.lines.at(-1), { label: `Gratuity for your chauffeur (${tip}%)`, cents: gratuity }, `${cls} ${airport} ${tip}%`);
+        assert.deepEqual(price.lines.at(-1), { label: `Tip for your driver (${tip}%)`, cents: gratuity }, `${cls} ${airport} ${tip}%`);
       }
     }
   }

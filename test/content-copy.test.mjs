@@ -112,7 +112,7 @@ const RATES_FACTS = {
   "Tolls and airport fees": "Included on airport rides to or from New York City and on other one-way trips. On hourly trips, they are charged to your card after the ride",
   "Service fee": "12% of the fare. Every price on this page includes it, apart from the hourly rates, where it is added at booking",
   "Extra stops": "$20 per stop, charged at booking, or more if the stop takes the car out of the way. A stop added during an airport ride is charged after the ride",
-  "Child seats": "Child, infant and booster seats are $20 per seat, charged once at booking, even on a round trip",
+  "Child seats": "Child, infant and booster seats are $20 per seat for each ride, charged at booking. A round trip counts as two rides",
   Pets: "$20 per small dog and $45 per large dog, charged once at booking, even on a round trip. Service animals ride free",
   Bags: "Free. We accommodate and help with extra luggage",
 };
@@ -615,7 +615,7 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
   assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"].map((c) => `Fixed-price route, Newark Airport (EWR) to JFK, either direction, ${c}`), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
   assert.deepEqual(hourly.slice(11, 17).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "377.36"], ["sedan", "218.54"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
   assert.deepEqual(hourly.slice(6, 11).map((o) => o.priceSpecification.maxPrice), ["211.43", "251.43", "354.29", "194.28", "285.72"]);
-  assert.deepEqual(hourly.at(-3), { "@type": "Offer", name: "Child seat", description: "Child, infant or booster seat, charged once per booking", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price: "20", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price: "20" } });
+  assert.deepEqual(hourly.at(-3), { "@type": "Offer", name: "Child seat", description: "Child, infant or booster seat, charged for each ride", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price: "20", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price: "20" } });
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));
   const dog = (name, price) => ({ "@type": "Offer", name, description: "Charged once per booking. Service animals ride free", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price, priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price } });
   assert.deepEqual(hourly.slice(-2), [dog("Small dog", "20"), dog("Large dog", "45")]);

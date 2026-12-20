@@ -28,7 +28,14 @@ test("the link sheet shows the backup link the server sends as its own third ste
 test("the portal script names no site address, the server builds the backup link from SITE", () => {
   assert.doesNotMatch(SRC, /dispatchbooking|https?:\/\/www\.nycluxride\.com/i);
   assert.match(API, /const backupUrl = `\$\{SITE\}\/portal\/ride#g=\$\{link\.guest_id\}`;/);
-  assert.match(API, /\.\.\.\(driverLink && \{ backup: \{ url: backupUrl, message: backupMessage, whatsapp: waUrl\(wa, backupMessage\) \} \}\)/);
+  assert.match(API, /\.\.\.\(driverLink && owner && \{ backup: \{ url: backupUrl, message: backupMessage, whatsapp: waUrl\(wa, backupMessage\) \} \}\)/);
+});
+
+test("only the owner gets the backup link: a dispatcher's link answer carries backup_owner, the sheet then tells the dispatcher to ask the owner, and a dispatcher's link on www is refused", () => {
+  assert.match(API, /const owner = roleOf\(ctx\.claims\) === "owner";/);
+  assert.match(API, /\.\.\.\(driverLink && !owner && \{ backup_owner: true \}\)/);
+  assert.match(API, /async function issueLink\(ctx, input\) \{\n {2}if \(input\.host === "www" && roleOf\(ctx\.claims\) !== "owner"\) throw new Refusal\(403, "forbidden"\);\n/);
+  assert.match(SRC, /result\.backup_owner \? h\("p", \{ class: "small muted", "data-backup-owner": "" \}, `If the link does not open on \$\{first\}'s phone, ask the owner\. Only the owner sends the backup link, since it shows nycluxride\.com\.`\) : null/);
 });
 
 if (failures) {

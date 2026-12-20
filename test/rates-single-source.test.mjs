@@ -41,7 +41,7 @@ const GROUP_MEET = `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`;
 const CANCEL_PAGES = ["faq.html", "terms-of-service.html", "card-authorization.html", "schedule.html", "book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const TIP_SHARES = Object.values(TIP_SHARE);
 const TIP_FORMS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
-const TIP_CHOICES = [TIP_ASK.none, ...TIP_PERCENTS.filter(Boolean).map((n) => `${n}%`), TIP_ASK.custom, TIP_ASK.hint];
+const TIP_CHOICES = [TIP_ASK.none, ...TIP_PERCENTS.filter(Boolean).toReversed().map((n) => `${n}%`), TIP_ASK.custom, TIP_ASK.hint];
 const SEAT_FORM = /\$\s*(\d+(?:[.,]\d+)*)\s*(?:per|a)\s+seat/gi;
 const RATE_ANCHORS = ["airport", "jfk", "ewr", "teb", "lga", "airport-total", "hourly", "executive-sedan", "electric-class", "airport-sedan", "airport-electric", "business-suv", "business-premium-suv", "first-class", "luxury-sprinter", "add-ons", "policies", "waiting", "cancellation", "no-show", "changes"];
 

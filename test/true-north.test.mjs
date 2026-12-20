@@ -256,7 +256,7 @@ await test("the tip base does not move with tolls: an all-in ride shows no Tolls
     for (const tolls of [0, 1706, 4500]) {
       const { price } = await priced({ ...one(TIMES_SQUARE, GREENWICH, { tip: "20" }), route: token(TIMES_SQUARE, GREENWICH, [["2026-12-09", "10:00", 306, 55, tolls]], 306) });
       if (base === null) base = price.fare;
-      assert.deepEqual([price.tolls, price.tip, price.total - price.tip, price.fare + price.fee, price.lines.map((item) => item.label)], [0, RATES.percentCents(base, "20"), 14500 + 286 * 30, 14500 + 286 * 30, ["Fare", "Service fee", "Gratuity for your chauffeur (20%)"]], String(tolls));
+      assert.deepEqual([price.tolls, price.tip, price.total - price.tip, price.fare + price.fee, price.lines.map((item) => item.label)], [0, RATES.percentCents(base, "20"), 14500 + 286 * 30, 14500 + 286 * 30, ["Fare", "Service fee", "Tip for your driver (20%)"]], String(tolls));
       tips.add(price.tip);
     }
     assert.deepEqual([tips.size, base + RATES.percentCents(base, "12")], [1, 14500 + 286 * 30]);

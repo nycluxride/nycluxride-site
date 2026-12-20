@@ -74,7 +74,7 @@ function common(ref, { hourly = false, email = "" } = {}) {
     "consent_collection[payment_method_reuse_agreement][position]": "auto",
     "custom_text[terms_of_service_acceptance][message]": TERMS,
     "custom_text[submit][message]": hourly ? SUBMIT_HOURLY : SUBMIT,
-    "custom_text[after_submit][message]": `We confirm your car and chauffeur in writing before your ride. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference ${ref}.`,
+    "custom_text[after_submit][message]": `We confirm your car and driver in writing before your ride. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference ${ref}.`,
     ...fields,
     "payment_intent_data[setup_future_usage]": "off_session",
     client_reference_id: ref,
@@ -111,7 +111,7 @@ const TOLLS = "Tolls and airport fees";
 const FEES = "Service fee";
 const TOLLS_SHOWN = "Tolls";
 const MEET_TEXT = "Inside the terminal with a name sign. Airport parking is charged after the ride.";
-const TIP_TEXT = "Paid in full to your chauffeur.";
+const TIP_TEXT = "Paid in full to your driver.";
 
 const ROUND_REF = bookingRef("nonce-round-trip-000001");
 const DISTANCE = { trip_type: "one", from_text: MANHATTAN, to_text: "Greenwich, CT 06830", date: "2026-10-14", time: "07:30", passengers: "2", class: "sedan", return: "1", return_date: "2026-10-18", return_time: "18:00", tip: "15", rider: "me", ...ME, reach: "phone" };
@@ -131,7 +131,7 @@ const EXPECTED = {
         [FEES, 1845],
         [TOLLS_SHOWN, 1276],
         ["Meet and greet", 2500, MEET_TEXT],
-        ["Gratuity for your chauffeur (15%)", 2307, TIP_TEXT],
+        ["Tip for your driver (15%)", 2307, TIP_TEXT],
       ]),
       "payment_intent_data[description]": `New booking 69042564: Wed Oct 14, 7:30 AM, Business SUV, JFK to 350 5th Ave. Customer Ana Lopez. Phone +1 212 555 0100. Email ana.lopez@example.com. Passenger Ben Ortiz. Passenger phone +44 20 7946 0958. Flight DL 401. 2 passengers. Meet and greet. Pickup "John F. Kennedy (JFK), Terminal 4". Drop-off "${MANHATTAN}". Note: Two large cases.`,
       "payment_intent_data[statement_descriptor_suffix]": "JFK OCT14",
@@ -253,7 +253,7 @@ const EXPECTED = {
         ["Fare", 53078, `First Class, 2 airport transfers. Reference ${ROUND_REF}. Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. 3 passengers. Extra waiting is $2.80 a minute.`],
         [FEES, 6370],
         [TOLLS_SHOWN, 2552],
-        ["Gratuity for your chauffeur (10%)", 5308, TIP_TEXT],
+        ["Tip for your driver (10%)", 5308, TIP_TEXT],
       ]),
       "payment_intent_data[description]": `New booking ${ROUND_REF}: Wed Oct 14, 7:30 AM, First Class, 350 5th Ave to JFK, return Sun Oct 18, 6:00 PM. Customer Ana Lopez. Phone +1 212 555 0100. Email ana.lopez@example.com. Return flight B6 1234. 3 passengers. Pickup "${MANHATTAN}". Drop-off "John F. Kennedy (JFK), Terminal 5".`,
       "payment_intent_data[statement_descriptor_suffix]": "JFK OCT14",
@@ -300,7 +300,7 @@ const EXPECTED = {
         ["Fare", 15379, `To JFK, Business SUV. Reference ${CUSTOM_REF}. Wed, Oct 14, 2026, 7:30 AM. 2 passengers. Extra waiting is $1.50 a minute.`],
         [FEES, 1845],
         [TOLLS_SHOWN, 1276],
-        ["Gratuity for your chauffeur", 4000, TIP_TEXT],
+        ["Tip for your driver", 4000, TIP_TEXT],
       ]),
       "payment_intent_data[description]": `New booking ${CUSTOM_REF}: Wed Oct 14, 7:30 AM, Business SUV, 350 5th Ave to JFK. Customer Ana Lopez. Phone +44 7700 900123. Email ana.lopez@example.com. Passenger Ben Ortiz. Passenger phone +1 917 555 0142. 2 passengers. Pickup "${MANHATTAN}". Drop-off "John F. Kennedy (JFK)".`,
       "payment_intent_data[statement_descriptor_suffix]": "JFK OCT14",
@@ -635,7 +635,7 @@ await test("builder: meet and greet at Teterboro describes the FBO lobby with a 
   assert.equal(meetLine((await build(PICKUP, ON, "nonce-teb-meet-000002")).params), MEET_TEXT);
   assert.equal(meetLine((await build({ ...teb, from_text: "Newark Liberty (EWR), Terminal C", from_id: "ewr-tc" }, ON, "nonce-teb-meet-000003")).params), MEET_TEXT);
   const pay = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((n) => /^pay\..*\.js$/.test(n))), "utf8");
-  assert.ok(pay.includes('"Your chauffeur waits in the FBO lobby with a name sign. "'), "the booking page names the FBO lobby and the sign at Teterboro");
+  assert.ok(pay.includes('"Your driver waits in the FBO lobby with a name sign. "'), "the booking page names the FBO lobby and the sign at Teterboro");
 });
 
 await test("builder: short_notice is set only when paying at the end of the Checkout lifetime would leave less than PAID_NOTICE_MINUTES, 1 hour, before pickup", async () => {
@@ -676,7 +676,7 @@ await test("builder: Stripe Checkout gets the lines the site shows, one Service 
     assert.equal(price.fee, fields.trip_type === "hour" ? Math.round((price.fare * 12) / 100) : price.legs.reduce((sum, leg) => sum + Math.round((leg.fare * 12) / 100), 0));
     assert.equal(items.some((item) => item.label === TOLLS_SHOWN), fields.trip_type === "one");
     assert.ok(!items.some((item) => [TAX, BCF, TOLLS].includes(item.label)));
-    assert.deepEqual(items.filter((item) => /tax|Black Car Fund|\d\s*%/i.test(item.label) && !item.label.startsWith("Gratuity")), []);
+    assert.deepEqual(items.filter((item) => /tax|Black Car Fund|\d\s*%/i.test(item.label) && !item.label.startsWith("Tip for your driver")), []);
     assert.equal(stripeTotal(params.toString()), price.total);
     assert.equal(Number(params.get("metadata[total_cents]")), price.total);
     assert.deepEqual([params.get("metadata[tax_cents]"), params.get("metadata[bcf_cents]"), params.get("payment_intent_data[metadata][bcf_cents]")], [String(price.fee), null, null]);
@@ -687,13 +687,13 @@ await test("builder: for an airport transfer, a trip by distance and time, an ho
   setEnv({ GOOGLE_MOCK: "true" });
   const STOP = { ...DROPOFF, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "26 Ann St, New York, NY 10038", to_text: "55 Church St, New York, NY 10007", to_id: "", time: "09:00", tip: "20" };
   const CASES = [
-    [PICKUP, [["Fare", 15379], [FEES, 1845], [TOLLS_SHOWN, 1276], ["Meet and greet", 2500], ["Gratuity for your chauffeur (15%)", 2307]]],
+    [PICKUP, [["Fare", 15379], [FEES, 1845], [TOLLS_SHOWN, 1276], ["Meet and greet", 2500], ["Tip for your driver (15%)", 2307]]],
     [{ ...DROPOFF, to_text: "Greenwich, CT 06830", to_id: "", class: "sprinter" }, [["Fare", 43800], [FEES, 5256]]],
     [{ ...HOURLY, infant_seats: "1" }, [["Fare, 4 hours", 42000], [FEES, 5040], ["Child seats (1 x $20.00)", 2000]]],
-    [STOP, [["Fare", 16911], [FEES, 2029], ["Extra stop", 2000], ["Gratuity for your chauffeur (20%)", 3382]]],
-    [{ ...STOP, class: "sprinter" }, [["Fare", 39039], [FEES, 4685], [TOLLS_SHOWN, 1276], ["Extra stop", 2000], ["Gratuity for your chauffeur (20%)", 7808]]],
+    [STOP, [["Fare", 16911], [FEES, 2029], ["Extra stop", 2000], ["Tip for your driver (20%)", 3382]]],
+    [{ ...STOP, class: "sprinter" }, [["Fare", 39039], [FEES, 4685], [TOLLS_SHOWN, 1276], ["Extra stop", 2000], ["Tip for your driver (20%)", 7808]]],
     [{ ...STOP, stop2_text: "40 Wall St, New York, NY 10005", class: "sedan", tip: "" }, [["Fare", 14464], [FEES, 1736], ["Extra stops (2 x $20.00)", 4000]]],
-    [{ ...ROUND, toddler_seats: "1", booster_seats: "1" }, [["Fare", 53078], [FEES, 6370], [TOLLS_SHOWN, 2552], ["Child seats (2 x $20.00, both rides)", 8000], ["Gratuity for your chauffeur (10%)", 5308]]],
+    [{ ...ROUND, toddler_seats: "1", booster_seats: "1" }, [["Fare", 53078], [FEES, 6370], [TOLLS_SHOWN, 2552], ["Child seats (2 x $20.00, both rides)", 8000], ["Tip for your driver (10%)", 5308]]],
   ];
   for (const [fields, want] of CASES) {
     const { params, price } = await build(fields, ON, "nonce-shown-lines-0000001");
@@ -907,9 +907,9 @@ await test("handler: two posts with the same nonce and a different tip make two 
   assert.equal(calls.length, 2);
   assert.deepEqual([first.kind, second.kind, first.ref === second.ref], ["pay", "pay", false]);
   assert.deepEqual([formOf(calls[0]).get("client_reference_id"), formOf(calls[1]).get("client_reference_id")], [first.ref, second.ref]);
-  assert.deepEqual([4, 5].map((i) => formOf(calls[0]).get(`line_items[${i}][price_data][product_data][name]`)), ["Gratuity for your chauffeur (15%)", null]);
+  assert.deepEqual([4, 5].map((i) => formOf(calls[0]).get(`line_items[${i}][price_data][product_data][name]`)), ["Tip for your driver (15%)", null]);
   assert.equal(formOf(calls[0]).get("line_items[4][price_data][unit_amount]"), String(pickupAt().tip));
-  assert.equal(formOf(calls[1]).get("line_items[4][price_data][product_data][name]"), "Gratuity for your chauffeur (20%)");
+  assert.equal(formOf(calls[1]).get("line_items[4][price_data][product_data][name]"), "Tip for your driver (20%)");
   assert.equal(formOf(calls[1]).get("line_items[4][price_data][unit_amount]"), String(percentCents(pickupAt().leg.fare, "20")));
 });
 
@@ -927,7 +927,7 @@ await test("handler: JSON Accept gets 200 pay with the URL, no JSON Accept gets 
   assertRedirect(await formPost({ ...STRIPE_JFK, action: "options" }), CHECKOUT_URL);
   assertRedirect(await formPost({ ...STRIPE_JFK, tip: "15", action: "options" }), CHECKOUT_URL);
   assert.equal(calls.length, 4);
-  assert.deepEqual([formOf(calls[2]).get("line_items[3][price_data][product_data][name]"), formOf(calls[3]).get("line_items[3][price_data][product_data][name]")], [null, "Gratuity for your chauffeur (15%)"], "the post pays the tip it carries");
+  assert.deepEqual([formOf(calls[2]).get("line_items[3][price_data][product_data][name]"), formOf(calls[3]).get("line_items[3][price_data][product_data][name]")], [null, "Tip for your driver (15%)"], "the post pays the tip it carries");
 });
 
 await test("handler: a form post from an airport pickup charges the Inside pickup it was sent with, while a form post from View prices (action options, a script that never ran) never pays and hands only the trip to /book, so that rider never pays a pickup choice or a tip unseen", async () => {
@@ -946,12 +946,12 @@ await test("handler: a form post from an airport pickup charges the Inside picku
   assert.equal((await readJson(await post({ ...airport, action: "options" }), 200)).selected.meet, true, "the booking form's own options request keeps it");
 });
 
-await test("handler: a no-JavaScript post from an airport page with the form's own defaults, Curbside pickup checked and the six tip choices unchecked and required, lands on the tip message without a choice, and with No gratuity pays the ride without the meet and greet or a gratuity", async () => {
+await test("handler: a no-JavaScript post from an airport page with the form's own defaults, Curbside pickup checked and the six tip choices unchecked and required, lands on the tip message without a choice, and with No tip pays the ride without the meet and greet or a tip", async () => {
   setEnv(LIVE);
   const html = readFileSync(join(ROOT, "locations/jfk-airport.html"), "utf8");
   const meet = html.match(/<input type="radio" id="bk-meet(?:-no)?" name="meet" value="([^"]*)" checked>/)[1];
   assert.equal(meet, "");
-  assert.deepEqual([...html.matchAll(/<input type="radio" id="bk-t-([^"]+)" name="tip" value="([^"]+)"( checked)?( required)?( autocomplete="off")?>/g)].map((m) => [m[1], m[2], Boolean(m[3]), Boolean(m[4]), Boolean(m[5])]), [["0", "0", false, true, true], ["10", "10", false, true, true], ["15", "15", false, true, true], ["20", "20", false, true, true], ["25", "25", false, true, true], ["custom", "custom", false, true, true]]);
+  assert.deepEqual([...html.matchAll(/<input type="radio" id="bk-t-([^"]+)" name="tip" value="([^"]+)"( checked)?( required)?( autocomplete="off")?>/g)].map((m) => [m[1], m[2], Boolean(m[3]), Boolean(m[4]), Boolean(m[5])]), ["0", "25", "20", "15", "10", "custom"].map((v) => [v, v, false, true, true]));
   const names = (form) => { const out = []; for (let i = 0; form.has(`line_items[${i}][quantity]`); i++) out.push(form.get(`line_items[${i}][price_data][product_data][name]`)); return out; };
   const { tip: _tip, ...fields } = PICKUP_SOON;
   calls = [];
@@ -959,7 +959,7 @@ await test("handler: a no-JavaScript post from an airport page with the form's o
   assert.equal(calls.length, 0);
   assertRedirect(await formPost({ ...fields, rider: "me", meet, tip: "0", action: "pay" }), CHECKOUT_URL);
   const form = formOf(calls[0]);
-  assert.ok(!names(form).some((n) => /^(Meet and greet|Gratuity)/.test(n)), JSON.stringify(names(form)));
+  assert.ok(!names(form).some((n) => /^(Meet and greet|Tip)/.test(n)), JSON.stringify(names(form)));
   assert.deepEqual(["meet", "tip_percent", "tip_cents"].map((k) => form.get(`metadata[${k}]`)), ["0", "0", "0"]);
 });
 
@@ -1066,7 +1066,7 @@ await test("handler: options and quote price the selected class, tip and meet an
   assert.equal(body.kind, "options");
   assert.deepEqual(body.selected, { class: "suv", vehicle: "", tip: 15, tip_amount: 0, meet: true });
   const pickup = pickupAt();
-  assert.deepEqual(body.price.lines.slice(3), [{ label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur (15%)", cents: pickup.tip }]);
+  assert.deepEqual(body.price.lines.slice(3), [{ label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver (15%)", cents: pickup.tip }]);
   assert.equal(body.price.total_cents, pickup.total);
   assert.deepEqual(body.classes.map((item) => item.total_cents), cardsAt("jfk"));
   assert.equal(body.classes[0].total_cents, body.price.total_cents - 2500 - pickup.tip, "the cards show the ride without the gratuity and the meet and greet, the panel and the bar add them");
@@ -1082,7 +1082,7 @@ await test("handler: options and quote price the selected class, tip and meet an
   assert.equal(calls.length, 0);
 });
 
-await test("handler: No gratuity and Curbside pickup at a JFK pickup open Stripe without the meet and greet or a gratuity, a pay post with no tip choice gets the tip message and never reaches Stripe, 15% and 25% add their lines, the metadata keys stay the same, the class cards stay at the ride price, and options answers carry the total without the tip and each percent's tip", async () => {
+await test("handler: No tip and Curbside pickup at a JFK pickup open Stripe without the meet and greet or a tip, a pay post with no tip choice gets the tip message and never reaches Stripe, 15% and 25% add their lines, the metadata keys stay the same, the class cards stay at the ride price, and options answers carry the total without the tip and each percent's tip", async () => {
   setEnv(LIVE);
   const base = { ...PICKUP_SOON, tip: String(TIP_DEFAULT), meet: "", action: "pay" };
   const { fare, total: flat } = flatAt("suv", "jfk");
@@ -1093,7 +1093,7 @@ await test("handler: No gratuity and Curbside pickup at a JFK pickup open Stripe
   calls = [];
   assert.equal((await readJson(await post(base), 200)).kind, "pay");
   const bare = formOf(calls[0]);
-  assert.ok(!lines(bare).some(([name]) => /^(Meet and greet|Gratuity)/.test(name)), JSON.stringify(lines(bare)));
+  assert.ok(!lines(bare).some(([name]) => /^(Meet and greet|Tip)/.test(name)), JSON.stringify(lines(bare)));
   assert.equal(lines(bare).reduce((a, [, c]) => a + c, 0), flat);
   assert.deepEqual(["tip_percent", "tip_cents", "meet", "meet_cents"].map((k) => bare.get(`metadata[${k}]`)), ["0", "0", "0", "0"]);
   const { tip: _tip, meet: _meet, ...missing } = base;
@@ -1103,13 +1103,13 @@ await test("handler: No gratuity and Curbside pickup at a JFK pickup open Stripe
   assert.equal(calls.length, 0, "a payment with no tip choice never reaches Stripe, and the server never chooses one for the rider");
   calls = [];
   assert.equal((await readJson(await post({ ...base, tip: "15" }), 200)).kind, "pay");
-  assert.deepEqual(lines(formOf(calls[0])).at(-1), ["Gratuity for your chauffeur (15%)", percentCents(fare, "15")]);
+  assert.deepEqual(lines(formOf(calls[0])).at(-1), ["Tip for your driver (15%)", percentCents(fare, "15")]);
   const none = await readJson(await post({ ...missing, action: "options" }), 200);
   assert.deepEqual([none.selected.tip, none.selected.meet, none.price.total_cents], [0, false, flat]);
   calls = [];
   assert.equal((await readJson(await post({ ...base, tip: "25", meet: "1" }), 200)).kind, "pay");
   const full = formOf(calls[0]);
-  assert.deepEqual(lines(full).slice(-2), [["Meet and greet", MEET_AND_GREET], ["Gratuity for your chauffeur (25%)", tip]]);
+  assert.deepEqual(lines(full).slice(-2), [["Meet and greet", MEET_AND_GREET], ["Tip for your driver (25%)", tip]]);
   assert.deepEqual(["tip_percent", "tip_cents", "meet", "meet_cents"].map((k) => full.get(`metadata[${k}]`)), ["25", String(tip), "1", String(MEET_AND_GREET)]);
   assert.equal(lines(full).reduce((a, [, c]) => a + c, 0), flat + MEET_AND_GREET + tip);
   assert.deepEqual(keys(full), [...keys(bare), "metadata[sign_name]"].sort(), "no new metadata key, the sign name rides with the meet and greet as before");
@@ -1129,9 +1129,9 @@ await test("handler: a 409 to a Pay request with a tip carries the price without
   const fields = { ...PICKUP_SOON, meet: "", tip: "15", nonce: "nonce-tip-changed-00001" };
   calls = [];
   const body = await readJson(await post({ ...fields, shown_cents: String(flat + 1) }), 409);
-  assert.deepEqual([body.kind, body.changed, body.price.total_cents, body.price.untipped_cents, body.price.tips_cents, body.price.lines.at(-1)], ["options", "price", flat + tip, flat, tipsOf(fare), { label: "Gratuity for your chauffeur (15%)", cents: tip }]);
+  assert.deepEqual([body.kind, body.changed, body.price.total_cents, body.price.untipped_cents, body.price.tips_cents, body.price.lines.at(-1)], ["options", "price", flat + tip, flat, tipsOf(fare), { label: "Tip for your driver (15%)", cents: tip }]);
   assert.equal(body.price.untipped_cents, body.price.total_cents - body.price.lines.at(-1).cents, "the total less its tip line");
-  for (const link of [body.whatsapp, body.mailto]) assert.ok(!decodeURIComponent(link).includes("Gratuity") && decodeURIComponent(link).includes(`\nTotal shown: ${dollars(flat)}`), `the texts of a 409 carry the trip as priced, with no tip, since the dialog may still change it: ${decodeURIComponent(link)}`);
+  for (const link of [body.whatsapp, body.mailto]) assert.ok(!decodeURIComponent(link).includes("Tip") && decodeURIComponent(link).includes(`\nTotal shown: ${dollars(flat)}`), `the texts of a 409 carry the trip as priced, with no tip, since the dialog may still change it: ${decodeURIComponent(link)}`);
   assert.equal(calls.length, 0);
   assert.equal((await readJson(await post({ ...fields, shown_cents: String(body.price.untipped_cents + body.price.tips_cents[15]) }), 200)).kind, "pay");
   assert.equal(stripeTotal(calls.at(-1).init.body), flat + tip, "the dialog's sum is Stripe's amount_total");
@@ -1144,11 +1144,11 @@ await test("handler: a gratuity the rider types adds a fixed amount to the total
   assert.equal(body.kind, "options");
   assert.deepEqual([body.tips, body.tip_custom], [[0, 10, 15, 20, 25], { min_cents: 100, max_cents: 99999999 }]);
   assert.deepEqual(body.selected, { class: "suv", vehicle: "", tip: "custom", tip_amount: 40, meet: true });
-  assert.deepEqual(body.price.lines.slice(3), [{ label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur", cents: 4000 }]);
+  assert.deepEqual(body.price.lines.slice(3), [{ label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver", cents: 4000 }]);
   const total = flatAt("suv", "jfk").total + MEET_AND_GREET + 4000;
   assert.equal(body.price.total_cents, total);
   assert.deepEqual(body.classes.map((item) => item.total_cents), cardsAt("jfk"));
-  assert.ok(decodeURIComponent(body.whatsapp).endsWith(`Meet and greet: Yes\nGratuity: $40.00\nTotal shown: ${dollars(total)}`), decodeURIComponent(body.whatsapp));
+  assert.ok(decodeURIComponent(body.whatsapp).endsWith(`Meet and greet: Yes\nTip: $40.00\nTotal shown: ${dollars(total)}`), decodeURIComponent(body.whatsapp));
   assert.deepEqual((await readJson(await post({ ...fields, tip_amount: "040", action: "options" }), 200)).selected, body.selected);
   const hourly = await readJson(await post({ ...trip(HOURLY), class: "suv", vehicle: "suv-denali", hours: "3", tip: "custom", tip_amount: "40", action: "options" }), 200);
   assert.deepEqual(hourly.selected, { class: "suv", vehicle: "suv-denali", tip: "custom", tip_amount: 40, meet: false });
@@ -1165,7 +1165,7 @@ await test("handler: a typed gratuity that is not 1 to 999999 whole dollars is t
   setEnv(LIVE);
   const flat = flatAt("suv", "jfk").total;
   const top = Math.floor((99999999 - flat) / 100);
-  assert.deepEqual(ERRORS.tip_amount, { field: "tip_amount", text: "Type the tip in whole dollars, or choose No gratuity." });
+  assert.deepEqual(ERRORS.tip_amount, { field: "tip_amount", text: "Type the tip in whole dollars, or choose No tip." });
   for (const tip_amount of ["", "0", "1000000", "40.5", "40.00", "$40", "-1", "abc"]) {
     for (const action of ["options", "quote", "pay"]) assert.deepEqual(await readJson(await post({ ...STRIPE_JFK, tip: "custom", tip_amount, action }), 422), { kind: "invalid", code: "tip_amount", field: "tip_amount", text: ERRORS.tip_amount.text }, `${action} ${tip_amount}`);
     assertRedirect(await formPost({ ...STRIPE_JFK, tip: "custom", tip_amount }), "/book#e-tip_amount");
@@ -1175,7 +1175,7 @@ await test("handler: a typed gratuity that is not 1 to 999999 whole dollars is t
   const pay = await readJson(await post({ ...STRIPE_JFK, tip: "custom", tip_amount: "40", nonce: "nonce-custom-pay-000001" }), 200);
   assert.equal(pay.kind, "pay");
   const sent = formOf(calls.at(-1));
-  assert.deepEqual(["name", "description"].map((key) => sent.get(`line_items[3][price_data][product_data][${key}]`)), ["Gratuity for your chauffeur", "Paid in full to your chauffeur."]);
+  assert.deepEqual(["name", "description"].map((key) => sent.get(`line_items[3][price_data][product_data][${key}]`)), ["Tip for your driver", "Paid in full to your driver."]);
   assert.deepEqual([sent.get("line_items[3][price_data][unit_amount]"), sent.get("line_items[4][quantity]"), stripeTotal(calls.at(-1).init.body)], ["4000", null, flat + 4000]);
   assert.deepEqual(["tip_percent", "tip_cents", "total_cents"].map((key) => [sent.get(`metadata[${key}]`), sent.get(`payment_intent_data[metadata][${key}]`)]), [["0", "0"], ["4000", "4000"], [String(flat + 4000), String(flat + 4000)]]);
   assert.deepEqual([...sent.keys()].filter((key) => key.includes("tip_amount")), []);
@@ -2017,7 +2017,7 @@ await test("handler: GET with a paid session returns exactly the keys of 13.1.7,
       { label: FEES, cents: 1845 },
       { label: TOLLS_SHOWN, cents: 1276 },
       { label: "Meet and greet", cents: 2500 },
-      { label: "Gratuity for your chauffeur (15%)", cents: 2307 },
+      { label: "Tip for your driver (15%)", cents: 2307 },
     ],
     total_cents: 23307,
     value_cents: 17879,
@@ -2065,7 +2065,7 @@ await test("handler: GET reads a session created before the deploy: its gratuity
   const legacy = { ...PAID_SESSION, amount_total: 23986, metadata: { ref: "69042564", service: "transfer", direction: "from-airport", airport: "jfk", class: "suv", from: "jfk", to: "manhattan", date: "2026-10-14", time: "07:30", meet: "1", fare_cents: "16500", meet_cents: "2500", gratuity_cents: "3300", tax_cents: "1686", total_cents: "23986" } };
   stripe = () => new Response(JSON.stringify(legacy), { status: 200 });
   const body = await readJson(await get(PAID_SESSION.id), 200);
-  assert.deepEqual(body.lines, [{ label: "Fare", cents: 16500 }, { label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur (20%)", cents: 3300 }, { label: "Sales tax", cents: 1686 }]);
+  assert.deepEqual(body.lines, [{ label: "Fare", cents: 16500 }, { label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver (20%)", cents: 3300 }, { label: "Sales tax", cents: 1686 }]);
   assert.deepEqual([body.summary, body.value_cents, body.notes], ["Wed, Oct 14, 2026, 7:30 AM. From JFK, Business SUV.", 19000, AIRPORT_NOTES]);
   assert.deepEqual(logged, []);
   stripe = () => new Response(JSON.stringify({ ...legacy, amount_total: 23985, total_details: { amount_tax: 1685 } }), { status: 200 });
@@ -2084,7 +2084,7 @@ await test("handler: GET keeps the reference of a session paid before references
   const typed = { ...PAID_SESSION, amount_total: 25000, metadata: { ...PAID_SESSION.metadata, tip_percent: "0", tip_cents: "4000", total_cents: "25000" } };
   stripe = () => new Response(JSON.stringify(typed), { status: 200 });
   const body = await readJson(await get(PAID_SESSION.id), 200);
-  assert.deepEqual(body.lines.slice(-2), [{ label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur", cents: 4000 }]);
+  assert.deepEqual(body.lines.slice(-2), [{ label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver", cents: 4000 }]);
   assert.deepEqual([body.ref, body.total_cents, body.value_cents], ["69042564", 25000, 17879]);
   assert.deepEqual(logged, []);
 });
@@ -2296,7 +2296,7 @@ await test("handler: BOOK_MOCK=true with no key never calls fetch, returns the m
   for (const unknown of ["cs_mock_ZZZZZZ", `cs_mock_NLR-${ref}`, `cs_mock_0${ref.slice(1)}`, `cs_mock_${ref.slice(1)}`, `cs_mock_${ref}0`]) assert.deepEqual(await readJson(await get(unknown), 200), { kind: "unknown" }, unknown);
   const typed = await readJson(await post({ ...fields, tip: "custom", tip_amount: "40" }), 200);
   const receipt = await readJson(await get(`cs_mock_${typed.ref}`), 200);
-  assert.deepEqual(receipt.lines.slice(-2), [{ label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur", cents: 4000 }]);
+  assert.deepEqual(receipt.lines.slice(-2), [{ label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver", cents: 4000 }]);
   assert.deepEqual([receipt.total_cents, receipt.value_cents], [pickup.leg.total + MEET_AND_GREET + 4000, pickup.leg.fare + MEET_AND_GREET]);
   assert.equal(calls.length, 0);
   assert.deepEqual(logged, []);
@@ -2847,7 +2847,7 @@ await test("builder: a return trip priced by distance and time equals the comple
       ...lines([
         ["Fare", 35491, `${service}. Reference ${DISTANCE_REF}. Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. 2 passengers. Extra waiting is $1.20 a minute.`],
         [FEES, 4259],
-        ["Gratuity for your chauffeur (15%)", 5324, TIP_TEXT],
+        ["Tip for your driver (15%)", 5324, TIP_TEXT],
       ]),
       "payment_intent_data[description]": `New booking ${DISTANCE_REF}: Wed Oct 14, 7:30 AM, Executive Sedan, 350 5th Ave to Greenwich, return Sun Oct 18, 6:00 PM. Customer Ana Lopez. Phone +1 212 555 0100. Email ana.lopez@example.com. 2 passengers. Pickup "${MANHATTAN}". Drop-off "Greenwich, CT 06830".`,
       "payment_intent_data[statement_descriptor_suffix]": "RIDE OCT14",
@@ -2888,7 +2888,7 @@ await test("builder: a return trip priced by distance and time equals the comple
     assert.equal(stripeTotal(built.params.toString()), 45074);
     assert.deepEqual(receipt(metadataFor(built.trip, built.price, built.ref), ON), {
       summary: `Wed, Oct 14, 2026, 7:30 AM. Return Sun, Oct 18, 2026, 6:00 PM. ${service}.`,
-      lines: [{ label: "Fare", cents: 35491 }, { label: FEES, cents: 4259 }, { label: "Gratuity for your chauffeur (15%)", cents: 5324 }],
+      lines: [{ label: "Fare", cents: 35491 }, { label: FEES, cents: 4259 }, { label: "Tip for your driver (15%)", cents: 5324 }],
       value: 35491,
       notes: ALL_IN_NOTES,
     });
@@ -3119,7 +3119,7 @@ await test("handler: a typed gratuity with thousands commas posts without JavaSc
   const id = new URL(res.headers.get("location"), LOCAL).searchParams.get("session_id");
   assert.match(id, /^cs_mock_[1-9]\d{7}$/, res.headers.get("location"));
   const session = await readJson(await get(id), 200);
-  assert.deepEqual(session.lines.find((item) => /^Gratuity/.test(item.label)), { label: "Gratuity for your chauffeur", cents: 100000 });
+  assert.deepEqual(session.lines.find((item) => /^Tip for your driver/.test(item.label)), { label: "Tip for your driver", cents: 100000 });
   assert.equal(readInput({ ...fields, tip_amount: "12,345" }).tip_amount, "12345");
   for (const amount of ["1,5", "1,00", "10,00,000", ",100"]) assertRedirect(await formPost({ ...fields, tip_amount: amount, nonce: "nonce-comma-tip-000002" }), "/book#e-tip_amount");
 });
@@ -3163,7 +3163,7 @@ await test("handler: BOOK_MOCK pays a distance trip and GET rebuilds its receipt
   const session = await readJson(await get(`cs_mock_${body.ref}`), 200);
   const sedan = { fare: 11741, fee: 1409, total: 13150 };
   const tip = percentCents(sedan.fare, "20");
-  assert.deepEqual(session.lines, [{ label: "Fare", cents: sedan.fare }, { label: FEES, cents: sedan.fee }, { label: "Gratuity for your chauffeur (20%)", cents: tip }]);
+  assert.deepEqual(session.lines, [{ label: "Fare", cents: sedan.fare }, { label: FEES, cents: sedan.fee }, { label: "Tip for your driver (20%)", cents: tip }]);
   assert.deepEqual([session.total_cents, session.value_cents, session.notes], [sedan.total + tip, sedan.fare, ALL_IN_NOTES]);
   assert.equal(session.summary, `${formatDate(SOON)}, 10:00 AM. Executive Sedan, 4.6 miles and 27 min.`);
   assert.equal(calls.length, 0);
@@ -3217,7 +3217,7 @@ await test("builder: a JFK pickup to New Jersey with meet and greet and a 15% gr
         ["Fare", 20946, `${service}. Reference ${NJ_REF}. Wed, Oct 14, 2026, 7:30 AM. 2 passengers. Extra waiting is $1.50 a minute.`],
         [FEES, 2514],
         ["Meet and greet", 2500, MEET_TEXT],
-        ["Gratuity for your chauffeur (15%)", 3142, TIP_TEXT],
+        ["Tip for your driver (15%)", 3142, TIP_TEXT],
       ]),
       "payment_intent_data[description]": `New booking ${NJ_REF}: Wed Oct 14, 7:30 AM, Business SUV, JFK to Secaucus. Customer Ana Lopez. Phone +1 212 555 0100. Email ana.lopez@example.com. Flight EK 201. 2 passengers. Meet and greet. Pickup "John F. Kennedy (JFK), Terminal 4". Drop-off "Secaucus, NJ 07094".`,
       "payment_intent_data[statement_descriptor_suffix]": "RIDE OCT14",
@@ -3261,7 +3261,7 @@ await test("builder: a JFK pickup to New Jersey with meet and greet and a 15% gr
     assert.equal(stripeTotal(built.params.toString()), 29102);
     assert.deepEqual(receipt(metadataFor(built.trip, built.price, built.ref), ON), {
       summary: `Wed, Oct 14, 2026, 7:30 AM. ${service}.`,
-      lines: [{ label: "Fare", cents: 20946 }, { label: FEES, cents: 2514 }, { label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur (15%)", cents: 3142 }],
+      lines: [{ label: "Fare", cents: 20946 }, { label: FEES, cents: 2514 }, { label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver (15%)", cents: 3142 }],
       value: 23446,
       notes: ALL_IN_AIRPORT,
     });
@@ -3331,7 +3331,7 @@ await test("handler: BOOK_MOCK pays a JFK pickup to New Jersey with meet and gre
   const session = await readJson(await get(`cs_mock_${body.ref}`), 200);
   const ride = { fare: 20946, fee: 2514, total: 23460 };
   const tip = percentCents(ride.fare, "15");
-  assert.deepEqual(session.lines, [{ label: "Fare", cents: ride.fare }, { label: FEES, cents: ride.fee }, { label: "Meet and greet", cents: 2500 }, { label: "Gratuity for your chauffeur (15%)", cents: tip }]);
+  assert.deepEqual(session.lines, [{ label: "Fare", cents: ride.fare }, { label: FEES, cents: ride.fee }, { label: "Meet and greet", cents: 2500 }, { label: "Tip for your driver (15%)", cents: tip }]);
   assert.deepEqual([session.total_cents, session.value_cents, session.notes], [ride.total + 2500 + tip, ride.fare + 2500, ALL_IN_AIRPORT]);
   assert.equal(session.summary, `${formatDate(SOON)}, 10:00 AM. Business SUV, 25.2 miles and 50 min.`);
   assert.equal(calls.length, 0);
@@ -3391,7 +3391,7 @@ await test("handler: BOOK_MOCK pays a trip under 75 miles priced by distance, 35
   const session = await readJson(await get(`cs_mock_${body.ref}`), 200);
   const ride = { fare: 17723, fee: 2127, total: 19850 };
   const tip = percentCents(ride.fare, "15");
-  assert.deepEqual(session.lines, [{ label: "Fare", cents: ride.fare }, { label: FEES, cents: ride.fee }, { label: "Gratuity for your chauffeur (15%)", cents: tip }]);
+  assert.deepEqual(session.lines, [{ label: "Fare", cents: ride.fare }, { label: FEES, cents: ride.fee }, { label: "Tip for your driver (15%)", cents: tip }]);
   assert.deepEqual([session.total_cents, session.value_cents, session.notes], [ride.total + tip, ride.fare, ALL_IN_NOTES]);
   assert.equal(session.summary, `${formatDate(SOON)}, 10:00 AM. Executive Sedan, 31.4 miles and 52 min.`);
   assert.equal(calls.length, 0);
@@ -3437,8 +3437,8 @@ await test("builder: child seats on a one way airport pickup, 0, 1 and the maxim
     const { params, price } = await build({ ...PICKUP, ...seats, class: cls, passengers: pax }, ON, "nonce-seat-builder-000001");
     const items = lineItems(params);
     const at = items.findIndex(([name]) => name === "Meet and greet");
-    assert.deepEqual(items[at + 1], line ? line : ["Gratuity for your chauffeur (15%)", price.tip, "1", TIP_TEXT], JSON.stringify(seats));
-    if (line) assert.deepEqual(items[at + 2][0], "Gratuity for your chauffeur (15%)");
+    assert.deepEqual(items[at + 1], line ? line : ["Tip for your driver (15%)", price.tip, "1", TIP_TEXT], JSON.stringify(seats));
+    if (line) assert.deepEqual(items[at + 2][0], "Tip for your driver (15%)");
     assert.equal(items.filter(([name]) => name.startsWith("Child seats")).length, line ? 1 : 0);
     assert.equal(stripeTotal(params.toString()), price.total);
     assert.equal(params.get("metadata[total_cents]"), String(price.total));
@@ -3609,7 +3609,7 @@ await test("handler: BOOK_MOCK pays an airport pickup with meet and greet, two c
   const body = await readJson(await post(fields), 200);
   const session = await readJson(await get(`cs_mock_${body.ref}`), 200);
   const { leg, tip, total } = pickupAt(fields.date);
-  assert.deepEqual(session.lines, [{ label: "Fare", cents: leg.fare }, { label: FEES, cents: leg.fee }, { label: TOLLS_SHOWN, cents: leg.tolls }, { label: "Meet and greet", cents: 2500 }, { label: "Child seats (2 x $20.00)", cents: 4000 }, { label: "Gratuity for your chauffeur (15%)", cents: tip }]);
+  assert.deepEqual(session.lines, [{ label: "Fare", cents: leg.fare }, { label: FEES, cents: leg.fee }, { label: TOLLS_SHOWN, cents: leg.tolls }, { label: "Meet and greet", cents: 2500 }, { label: "Child seats (2 x $20.00)", cents: 4000 }, { label: "Tip for your driver (15%)", cents: tip }]);
   assert.deepEqual([session.total_cents, session.value_cents], [total + 4000, leg.fare + 2500 + 4000]);
   const res = await formPost({ ...fields, nonce: "nonce-seat-mock-00000002" });
   assert.equal(res.status, 303);
@@ -3648,7 +3648,7 @@ await test("builder: pets on a one way airport pickup go to Stripe as one line i
     const all = lineItems(params);
     const at = all.findIndex(([name]) => name === "Meet and greet");
     assert.deepEqual(all.slice(at + 1, -1), items, JSON.stringify(dogs));
-    assert.equal(all.at(-1)[0], "Gratuity for your chauffeur (15%)");
+    assert.equal(all.at(-1)[0], "Tip for your driver (15%)");
     assert.equal(price.total, 23307 + items.reduce((sum, item) => sum + item[1], 0));
     assert.deepEqual([stripeTotal(params.toString()), params.get("metadata[total_cents]")], [price.total, String(price.total)]);
     assert.deepEqual(dogMetaOf(params), meta);
@@ -3859,7 +3859,7 @@ await test("handler: BOOK_MOCK pays an airport pickup with meet and greet, a chi
   const body = await readJson(await post(fields), 200);
   const session = await readJson(await get(`cs_mock_${body.ref}`), 200);
   const { leg, tip, total } = pickupAt(fields.date);
-  assert.deepEqual(session.lines, [{ label: "Fare", cents: leg.fare }, { label: FEES, cents: leg.fee }, { label: TOLLS_SHOWN, cents: leg.tolls }, { label: "Meet and greet", cents: 2500 }, { label: "Child seats (1 x $20.00)", cents: 2000 }, { label: "Small dog (1 x $20.00)", cents: 2000 }, { label: "Large dog (1 x $45.00)", cents: 4500 }, { label: "Gratuity for your chauffeur (15%)", cents: tip }]);
+  assert.deepEqual(session.lines, [{ label: "Fare", cents: leg.fare }, { label: FEES, cents: leg.fee }, { label: TOLLS_SHOWN, cents: leg.tolls }, { label: "Meet and greet", cents: 2500 }, { label: "Child seats (1 x $20.00)", cents: 2000 }, { label: "Small dog (1 x $20.00)", cents: 2000 }, { label: "Large dog (1 x $45.00)", cents: 4500 }, { label: "Tip for your driver (15%)", cents: tip }]);
   assert.deepEqual([session.total_cents, session.value_cents], [total + 8500, leg.fare + 2500 + 2000 + 6500]);
   const res = await formPost({ ...fields, nonce: "nonce-dog-mock-000000002" });
   assert.equal(res.status, 303);
@@ -4201,8 +4201,8 @@ await test("T2: with a code the worst booking writes 47 metadata keys and 50 wit
     const tipped = await build({ ...PICKUP, tip: "20" }, ON, "nonce-code-tip-000000001", at);
     const coded = applyCode(tipped.price, tipped.trip, { id: "x", version: 1, code: "WINTER10", kind: "percent", percent: 10, amount_cents: null, classes: ALL, trips: ["airport", "city", "hourly"], min_cents: null });
     const params = sessionParams(tipped.trip, coded.price, tipped.ref, ON, at, SITE);
-    const gratuity = lineItems(params).findIndex(([name]) => name === "Gratuity for your chauffeur (20%)");
-    assert.equal(params.get(`line_items[${gratuity}][price_data][product_data][description]`), "Paid in full to your chauffeur. 20% of the fare before the code.");
+    const gratuity = lineItems(params).findIndex(([name]) => name === "Tip for your driver (20%)");
+    assert.equal(params.get(`line_items[${gratuity}][price_data][product_data][description]`), "Paid in full to your driver. 20% of the fare before the code.");
     assert.equal(plain.params.get("metadata[discount]"), null, "no code, no key");
   } finally {
     delete process.env.GOOGLE_MOCK;

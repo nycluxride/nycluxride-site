@@ -324,10 +324,10 @@ test("meet and greet equals MEET_AND_GREET, or MEET_AND_GREET_SPRINTER in a Spri
   assert.deepEqual(cents(facts["Meet and greet"] || ""), [MEET_AND_GREET, MEET_AND_GREET_SPRINTER]);
 });
 
-test("child seats equal CHILD_SEAT_CENTS per seat, charged once per booking and also once on a round trip, and the add-on links the car seat page", () => {
+test("child seats equal CHILD_SEAT_CENTS per seat, charged for each ride and on both rides of a round trip, and the add-on links the car seat page", () => {
   assert.equal(CHILD_SEAT_CENTS, 2000);
   assert.deepEqual(cents(facts["Child seats"] || ""), [CHILD_SEAT_CENTS]);
-  assert.equal(facts["Child seats"], `Child, infant and booster seats are $${CHILD_SEAT_CENTS / 100} per seat, charged once at booking, even on a round trip`);
+  assert.equal(facts["Child seats"], `Child, infant and booster seats are $${CHILD_SEAT_CENTS / 100} per seat for each ride, charged at booking. A round trip counts as two rides`);
   assert.doesNotMatch(facts["Child seats"], /\bfree\b|included/i);
   const dd = [...page.querySelectorAll("#add-ons dl.facts dt")].find((dt) => squash(dt) === "Child seats").nextElementSibling;
   assert.deepEqual([...dd.querySelectorAll("a")].map((a) => [a.getAttribute("href"), squash(a)]), [["/car-service-with-car-seat-nyc", "Child, infant and booster seats"]]);

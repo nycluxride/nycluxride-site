@@ -73,10 +73,12 @@ async function ask(M, fields, action) {
 const described = (call) => (call ? [...call.form].filter(([k]) => /description/.test(k)).map(([k, v]) => `${k}=${v.replace(/\b[1-9]\d{7}\b/g, "REF")}`) : null);
 const params = (call) => (call ? [...call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`) : null);
 const { percentCents: PC } = await import("../api/_rates.mjs");
+const WORDS = [["Gratuity for your chauffeur", "Tip for your driver"], ["Paid in full to your chauffeur.", "Paid in full to your driver."]];
+const worded = (value) => (typeof value === "string" ? WORDS.reduce((text, [was, now]) => text.split(was).join(now), value) : Array.isArray(value) ? value.map(worded) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, worded(item)])) : value);
 const tipless = (price) => {
   if (!price || !("untipped_cents" in price)) return price || null;
   const { untipped_cents, tips_cents, ...rest } = price;
-  assert.deepEqual([untipped_cents, tips_cents], [rest.total_cents - rest.lines.filter((line) => /^Gratuity/.test(line.label)).reduce((sum, line) => sum + line.cents, 0), Object.fromEntries([10, 15, 20, 25].map((rate) => [rate, PC(rest.lines[0].cents, String(rate))]))], "the total without the tip and each percent's tip follow the answer's own lines");
+  assert.deepEqual([untipped_cents, tips_cents], [rest.total_cents - rest.lines.filter((line) => /^Tip for your driver/.test(line.label)).reduce((sum, line) => sum + line.cents, 0), Object.fromEntries([10, 15, 20, 25].map((rate) => [rate, PC(rest.lines[0].cents, String(rate))]))], "the total without the tip and each percent's tip follow the answer's own lines");
   return rest;
 };
 const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: tipless(answer.price), extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
@@ -116,7 +118,7 @@ const STATES = {
   "the owner's book as today's Prices screen saves it, with 57 keys": () => Object.assign(db, { version: 36, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(TODAY(OWNER.book))[key]])) }),
 };
 
-await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class price, Sprinter and SUV price, price line and extra in options, and every Stripe parameter and metadata value of a payment, equal production under the same book, for the factory book, a 52-key and a 57-key factory book, a full factory book and the owner's book with 52 and 57 keys", async () => {
+await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class price, Sprinter and SUV price, price line and extra in options, and every Stripe parameter and metadata value of a payment, equal production under the same book with the words tip and driver in place of gratuity and chauffeur, for the factory book, a 52-key and a 57-key factory book, a full factory book and the owner's book with 52 and 57 keys", async () => {
   process.env.PRICES_LIVE = "on";
   let compared = 0;
   const kinds = {};
@@ -127,10 +129,12 @@ await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class pri
       for (const date of DATES) {
         for (const row of ROWS.map((r) => onDate(r, date))) {
           const [was, now] = [await ask(OLD, row, "options"), await ask(NEW, row, "options")];
-          assert.deepEqual(priced(now.answer), priced(was.answer), `${state} ${date} options ${JSON.stringify(row)}`);
+          assert.deepEqual(priced(now.answer), worded(priced(was.answer)), `${state} ${date} options ${JSON.stringify(row)}`);
           const [paidWas, paidNow] = [await ask(OLD, row, "pay"), await ask(NEW, row, "pay")];
           assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} ${date} pay ${JSON.stringify(row)}`);
-          assert.deepEqual(params(paidNow.call), params(paidWas.call), `${state} ${date} stripe ${JSON.stringify(row)}`);
+          assert.deepEqual(params(paidNow.call), worded(params(paidWas.call)), `${state} ${date} stripe ${JSON.stringify(row)}`);
+          assert.equal(JSON.stringify(params(paidWas.call)).includes(WORDS[0][0]), Boolean(paidWas.call) && (Number(row.tip) > 0 || row.tip === "custom"), `${state} ${date} the tip line ${JSON.stringify(row)}`);
+          assert.doesNotMatch(JSON.stringify([priced(now.answer), params(paidNow.call)]), /chauffeur|gratuity/i, `${state} ${date} plain words ${JSON.stringify(row)}`);
           compared += 1;
           kinds[paidNow.answer.kind] = (kinds[paidNow.answer.kind] || 0) + 1;
         }

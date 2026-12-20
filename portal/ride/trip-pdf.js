@@ -105,8 +105,8 @@ function read(sheet) {
   const head = sheet.querySelector("header");
   const textOf = (el) => clean(el ? el.textContent : "");
   return {
-    head: head ? [...head.children].map((el, i) => ({ text: textOf(el), kind: i === 0 ? "kicker" : /^H\d$/.test(el.tagName) ? "title" : "line" })).filter((item) => item.text) : [],
-    boxes: [...sheet.querySelectorAll("section")].map((box) => ({
+    head: head ? [...head.children].filter((el) => !el.hasAttribute("data-unlocked")).map((el, i) => ({ text: textOf(el), kind: i === 0 ? "kicker" : /^H\d$/.test(el.tagName) ? "title" : "line" })).filter((item) => item.text) : [],
+    boxes: [...sheet.querySelectorAll("section:not([data-unlocked])")].map((box) => ({
       title: textOf(box.querySelector("h1, h2, h3, h4")),
       rows: [...box.querySelectorAll("dl > div")].map((row) => ({ label: textOf(row.querySelector("dt")), values: [...row.querySelectorAll("dd")].flatMap(valueLines) })),
     })),

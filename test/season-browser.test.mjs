@@ -990,17 +990,17 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     assert.deepEqual(bad, []);
   });
 
-  await check(`S16 ${engine}: /?season-date=20301225 shows "Ramadan Mubarak. Merry Christmas." on 127.0.0.1 and a vercel.app preview, and a malformed date and the www host show the pinned real day`, async () => {
+  await check(`S16 ${engine}: /?season-date=20301225 shows "Ramadan Mubarak. Merry Christmas." on 127.0.0.1, a vercel.app preview and a preview on another host, and a malformed date, the www host and the bare nycluxride.com host show the pinned real day`, async () => {
     const bad = [];
     const real = 20261216;
     for (const width of [1440, 390]) {
       const ctx = await context(browser, { width, motion: "no-preference" });
-      await ctx.route((u) => u.hostname === "www.nycluxride.com" || u.hostname.endsWith(".vercel.app"), async (r) => {
+      await ctx.route((u) => ["www.nycluxride.com", "nycluxride.com", "preview.example.org"].includes(u.hostname) || u.hostname.endsWith(".vercel.app"), async (r) => {
         const u = new URL(r.request().url());
         const res = await r.fetch({ url: `${base}${u.pathname}${u.search}` });
         await r.fulfill(SETTING.attrs && u.pathname === "/" ? { response: res, body: deployed(await res.text()) } : { response: res });
       });
-      for (const [url, want, label] of [[`${base}/?season-date=20301225`, 20301225, "127.0.0.1"], ["https://nycluxride-git-season-1.vercel.app/?season-date=20301225", 20301225, "a vercel.app preview"], ["https://www.nycluxride.com/?season-date=20301225", real, "www"], [`${base}/?season-date=2030-12-25`, real, "a malformed date"]]) {
+      for (const [url, want, label] of [[`${base}/?season-date=20301225`, 20301225, "127.0.0.1"], ["https://nycluxride-git-season-1.vercel.app/?season-date=20301225", 20301225, "a vercel.app preview"], ["https://preview.example.org/?season-date=20301225", 20301225, "a preview on another host"], ["https://www.nycluxride.com/?season-date=20301225", real, "www"], ["https://nycluxride.com/?season-date=20301225", real, "the bare host"], [`${base}/?season-date=2030-12-25`, real, "a malformed date"]]) {
         const page = await open(ctx, "/", ny(real), { url });
         const st = await state(page);
         const e = ref.expect(want);

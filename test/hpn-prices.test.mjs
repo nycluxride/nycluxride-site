@@ -264,7 +264,7 @@ await test("the booking pages list Westchester and its FBOs in the Westchester z
   for (const html of pages) for (const id of ["hpn", "hpn-million", "hpn-atlantic", "hpn-signature"]) assert.ok(html.includes(`data-id="${id}" data-zone="hpn"`), id);
   const script = (name) => readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((file) => new RegExp(`^${name}\\..*\\.js$`).test(file))), "utf8");
   assert.ok(script("pay").includes("AZ=/^(jfk|lga|ewr|teb|hpn|airport-other)$/,PZ=/^(jfk|lga|ewr|teb|hpn)$/"));
-  assert.ok(script("pay").includes('tc(N("meet-bc"),PJ()?"Your chauffeur waits in the FBO lobby'));
+  assert.ok(script("pay").includes('tc(N("meet-bc"),PJ()?"Your driver waits in the FBO lobby'));
   assert.ok(script("done").includes("az=(i,z)=>/^(jfk|lga|ewr|teb|hpn)(-|$)/.test(i)||/^(jfk|lga|ewr|teb|hpn|airport-other)$/.test(z)"));
 });
 

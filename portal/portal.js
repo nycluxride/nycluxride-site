@@ -41,6 +41,7 @@ const sentText = (e) => (SENT_BY[e.detail && e.detail.channel] || SENT_BY.text)(
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
 const LINK_DAYS = 6;
 const OLD_HOURS = 48;
+const UNLOCK_MINUTES = 30;
 const EVENT_TEXT = {
   booked: (e) => (e.detail && e.detail.source === "import" ? "Imported from Stripe" : e.detail && e.detail.source === "manual" ? "Manual booking" : "Booked and paid on the website"),
   price_noted: (e) => (e.detail && e.detail.text) || "Price set",
@@ -61,6 +62,8 @@ const EVENT_TEXT = {
   access_ended: (e) => ENDED[e.detail && e.detail.reason] || "Driver link closed",
   reset: (e) => `Reset to ${STATUS[e.status] || "an earlier step"} from ${STATUS[e.detail && e.detail.from] || "a later step"}`,
   details_sent: sentText,
+  sheet_unlocked: (e) => `Trip sheet unlocked for ${e.driver || "the driver"} until ${time(e.detail.until)}`,
+  sheet_locked: (e) => `Trip sheet locked again for ${e.driver || "the driver"}`,
 };
 const ERRORS = {
   network: "No connection. Check the internet and try again.",
@@ -149,6 +152,7 @@ const ERRORS = {
   "paid-high": "Paid already is more than the price.",
   "new-bad": "Check the booking and try again.",
   "new-busy": "Too many new bookings this hour. Try again later.",
+  "no-sheet": "The driver link is closed, so the driver's phone has no trip sheet to unlock.",
 };
 
 const formats = {
@@ -3389,7 +3393,7 @@ function resetSheet(leg, refresh, events = []) {
   });
 }
 
-const LEG_STALE = ["driver-unavailable", "leg-changed", "leg-closed", "leg-old", "no-link", "link-locked", "link-used", "code-again"];
+const LEG_STALE = ["driver-unavailable", "leg-changed", "leg-closed", "leg-old", "no-link", "link-locked", "link-used", "code-again", "no-sheet"];
 const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
 const legOld = (leg) => Date.now() - Date.parse(leg.starts_at) > OLD_HOURS * 3600000;
 const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `If the code runs out before ${firstName(driver) || "the driver"} opens the link, press Send code again. If the link then goes 7 days without being opened, make a new link.`));
@@ -3433,6 +3437,7 @@ function linkSheet(result, { returnTo, onWww } = {}) {
       backup.whatsapp ? wa(backup.whatsapp, "Send backup link on WhatsApp") : null,
       copyButton("Copy backup link message", backup.message, "Message copied", { cls: backup.whatsapp ? "btn btn--ghost" : "btn" })) : null,
     backup ? h("p", { class: "small muted", "data-backup": "" }, `The backup link shows nycluxride.com and takes the same code. Send it only when the first link does not open. Once ${first} opens one of the two links, the other one does not open for him. Then make a new link and send its backup link.`) : null,
+    result.backup_owner ? h("p", { class: "small muted", "data-backup-owner": "" }, `If the link does not open on ${first}'s phone, ask the owner. Only the owner sends the backup link, since it shows nycluxride.com.`) : null,
     www ? h("p", { class: "small muted" }, `If the first link never opens on ${first}'s phone, make the link on nycluxride.com only. This link then stops.`) : null,
     www ? h("div", { class: "sheet__actions" }, www) : null,
   ], { returnTo });
@@ -3648,9 +3653,39 @@ function legPanel(b, leg, drivers, refresh) {
     stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`));
   const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh, b.events) }, "Reset ride");
   const tripLink = h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}/trip/${leg.leg}`, "data-trip": "" }, icon("doc"), "Trip sheet");
+  const until = Date.parse(leg.sheet_unlocked_until) > Date.now() ? leg.sheet_unlocked_until : "";
+  const sheetOn = leg.link_live === true && !["driver-off", "unclosed"].includes(state) && (leg.status !== "completed" || Date.now() - Date.parse(leg.status_at) < OLD_HOURS * 3600000);
+  const sheetCall = (button, on, next) => run(button, async (settle) => {
+    const result = await api("sheet-unlock", { assignment: leg.assignment_id, on });
+    await settle();
+    toast(on ? `Trip sheet unlocked until ${time(result.sheet_unlocked_until)}` : "Trip sheet locked");
+    await refresh({ focus: `[data-focus="leg${leg.leg}-${next}"]` });
+  });
+  const unlockButton = isOwner() && sheetOn && !until ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-unlock": "", "data-focus": `leg${leg.leg}-unlock` }, icon("lock"), "Unlock trip sheet") : null;
+  if (unlockButton) unlockButton.addEventListener("click", () => confirmSheet("Unlock the complete trip sheet?", `Only for a TLC or police check. For ${UNLOCK_MINUTES} minutes, ${firstName(leg.driver) || "the driver"}'s trip sheet also shows NYC LUX RIDE with its phone, email and website. Then it locks again by itself. He can still take a screenshot.`, async () => {
+    let result;
+    try {
+      result = await api("sheet-unlock", { assignment: leg.assignment_id, on: true });
+    } catch (err) {
+      if (!LEG_STALE.includes(err.code)) throw err;
+      return () => {
+        toast(errorText(err), { warn: true });
+        refresh();
+      };
+    }
+    return () => {
+      toast(`Trip sheet unlocked until ${time(result.sheet_unlocked_until)}`);
+      refresh({ focus: `[data-focus="leg${leg.leg}-lock"]` });
+    };
+  }, `Unlock for ${UNLOCK_MINUTES} minutes`, false, legFocus(leg.leg)));
+  const extendButton = isOwner() && until ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-extend": "", "data-focus": `leg${leg.leg}-extend` }, `${UNLOCK_MINUTES} more minutes`) : null;
+  if (extendButton) extendButton.addEventListener("click", () => sheetCall(extendButton, true, "extend"));
+  const lockButton = isOwner() && until ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-lock": "", "data-focus": `leg${leg.leg}-lock` }, "Lock now") : null;
+  if (lockButton) lockButton.addEventListener("click", () => sheetCall(lockButton, false, "unlock"));
+  const unlockedLine = until ? h("p", { class: "link-state link-state--warn", "data-unlocked": "" }, icon("alert"), h("span", {}, `Trip sheet unlocked until ${time(until)}. ${firstName(leg.driver) || "The driver"} sees the complete sheet within a minute.`), extendButton, lockButton) : null;
   if (leg.status === "completed") {
-    box.append(h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link shows only the trip sheet for 48 hours, and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")),
-      h("div", { class: "leg__foot" }, tripLink, resetLink()));
+    box.append(...[h("p", { class: "link-state" }, icon("check"), h("span", {}, links ? "Ride completed. The driver link shows only the trip sheet for 48 hours, and the trip is saved in the driver's history." : "Ride completed. The trip is saved in the driver's history.")),
+      unlockedLine, h("div", { class: "leg__foot" }, tripLink, unlockButton, resetLink())].filter(Boolean));
     return box;
   }
   const blocked = state === "driver-off" || state === "unclosed";
@@ -3733,8 +3768,9 @@ function legPanel(b, leg, drivers, refresh) {
         : h("p", { class: "small muted" }, "Mark each step here as the driver reports it."),
     !stateNote && links && leg.status === "assigned" && leg.link_issued_at && farLink(Date.parse(leg.link_issued_at), leg.access_ends_at) ? farNote(leg.driver) : null,
     MESSAGE_STEPS.includes(leg.status) ? detailsNote(b, leg) : null,
+    unlockedLine,
     error,
-    h("div", { class: "leg__foot" }, tripLink, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
+    h("div", { class: "leg__foot" }, tripLink, unlockButton, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
     changeBox].filter(Boolean));
   return box;
 }
@@ -3744,7 +3780,7 @@ function eventRow(e, roundTrip, legOf) {
   const leg = (e.detail && e.detail.leg) || legOf[e.assignment_id];
   const prefix = roundTrip && leg === 2 ? "Return: " : "";
   const by = e.actor_role === "system" ? e.actor : e.actor ? `${e.actor}, ${e.actor_role}` : e.actor_role;
-  const tone = e.kind === "code_failed" || e.kind === "refunded" || e.kind === "cancelled" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
+  const tone = e.kind === "code_failed" || e.kind === "refunded" || e.kind === "cancelled" || e.kind === "sheet_unlocked" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
   const lines = e.kind === "updated" && e.detail && e.detail.fields ? changeLines(e.detail.fields) : [];
   return h("li", { class: `event${tone}` },
     h("span", { class: "event__dot", "aria-hidden": "true" }),
@@ -5166,6 +5202,7 @@ async function bookingView(ctx, { id }) {
   const [b, drivers] = await load();
   if (ctx.mine !== renderToken) return;
   let ticket = 0;
+  let relock = 0;
   const refresh = async ({ focus = "", silent = false } = {}) => {
     const mine = ++ticket;
     const key = focusKey();
@@ -5173,6 +5210,7 @@ async function bookingView(ctx, { id }) {
       const [fresh, people] = await load();
       if (mine !== ticket || ctx.mine !== renderToken) return;
       patchDetail(main, detailBody(fresh, people, refresh), { focus, key });
+      lockAt(fresh);
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       if (!silent) toast(errorText(err), { warn: true });
@@ -5182,7 +5220,13 @@ async function bookingView(ctx, { id }) {
     if (document.hidden || openSheet() || main.querySelector(".leg > .reveal:not([hidden])") || [...main.querySelectorAll(".assign select")].some((el) => el.value) || ctx.mine !== renderToken) return;
     refresh({ silent: true });
   };
+  const lockAt = (x) => {
+    clearTimeout(relock);
+    const left = (x.legs || []).map((l) => Date.parse(l.sheet_unlocked_until) - Date.now()).filter((ms) => ms > 0);
+    relock = left.length ? setTimeout(tick, Math.min(Math.min(...left) + 1000, 2147483000)) : 0;
+  };
   fill(main, ...detailBody(b, drivers, refresh));
+  lockAt(b);
   const told = session.tell && session.tell.id === id ? session.tell : null;
   if (told) session.tell = null;
   await commit(ctx, () => {
@@ -5191,6 +5235,7 @@ async function bookingView(ctx, { id }) {
     if (told && ctx.mine === renderToken) tellSheet(told.b, told.drivers, told.warns);
   });
   session.refresh = tick;
+  session.teardown = () => clearTimeout(relock);
   poll = setInterval(tick, 30000);
 }
 

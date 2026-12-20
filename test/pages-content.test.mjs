@@ -847,10 +847,10 @@ check("corporate-car-service-nyc.html: services.html #corporate and the corporat
 
 const ldNodes = (document) => [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => { const j = JSON.parse(s.textContent); return j["@graph"] || [j]; });
 const ldAnswer = (document, name) => ldNodes(document).filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).find((q) => q.name === name)?.acceptedAnswer.text;
-check(`car-service-with-car-seat-nyc.html and faq.html: child seats are offered on one-way trips too at ${SEAT}, the price of api/_rates.mjs, charged at booking, in the lede, the answers, their JSON-LD and the Service description, and the first answer and How to ask say charged once, even on a round trip, with the price`, () => {
+check(`car-service-with-car-seat-nyc.html and faq.html: child seats are offered on one-way trips too at ${SEAT}, the price of api/_rates.mjs, charged at booking, in the lede, the answers, their JSON-LD and the Service description, and the first answer and How to ask say charged for each ride, with a round trip as two rides, with the price`, () => {
   const seat = read("car-service-with-car-seat-nyc.html").document;
   const faq = read("faq.html").document;
-  const answer = `Yes. Child, infant and booster seats are available on airport transfers, one-way trips and hourly bookings, for ${SEAT}, charged once at booking, even on a round trip.`;
+  const answer = `Yes. Child, infant and booster seats are available on airport transfers, one-way trips and hourly bookings. They are ${SEAT} for each ride, charged at booking. A round trip counts as two rides.`;
   assert.equal(norm(seat.querySelector("main .lede").textContent), `Child, infant and booster seats are ${SEAT}, charged at booking, on airport transfers, one-way trips and by the hour. You choose the seats when you book, and we fit them before the car leaves.`);
   assert.deepEqual([norm(seat.querySelector("#q-car-seats .acc__body").textContent), ldAnswer(seat, "Do car services in NYC have car seats?")], [answer, answer]);
   assert.equal(ldNodes(seat).find((n) => n["@type"] === "Service").description, `Child, infant and booster seats are ${SEAT}, charged at booking, on airport transfers, one-way trips and by the hour. You choose the seats when you book, and we fit them before the car leaves.`);
@@ -860,13 +860,33 @@ check(`car-service-with-car-seat-nyc.html and faq.html: child seats are offered 
   const airport = "Yes, at JFK, LaGuardia, Newark and Teterboro. Each seat is added to your price when you book.";
   assert.deepEqual([norm(seat.querySelector("#q-airport-seat .acc__body").textContent), ldAnswer(seat, "Can I get a car seat to JFK?")], [airport, airport]);
   const ask = [...seat.querySelectorAll("#ask ~ p")].map((p) => norm(p.textContent));
-  assert.equal(ask[0], `When you book online, choose the seats you need and add each child's age, weight and height in the notes. The price is ${SEAT}, charged once, even on a round trip. Our seats are the Nuna RAVA, the Safety 1st Grow and Go and a backless booster.`);
+  assert.equal(ask[0], `When you book online, choose the seats you need and add each child's age, weight and height in the notes. The price is ${SEAT} for each ride, and a round trip counts as two rides. Our seats are the Nuna RAVA, the Safety 1st Grow and Go and a backless booster.`);
   assert.doesNotMatch(norm(seat.querySelector("main").textContent), /step 3/i, "the seat counts show at step 3 for a priced trip and beside the request for a trip our dispatch team prices, so the page names no step");
   assert.ok(ask[1].endsWith("Tell us which seats you need, with each child's age, weight and height. If you've already booked, add your reference and travel date."), ask[1]);
-  assert.deepEqual([seat.title, seat.querySelector('meta[name="description"]').getAttribute("content")], ["Car Service with Car Seats NYC, $20 per seat | NYC LUX RIDE", "Child, infant and booster seats on airport rides, trips and hourly bookings in NYC. $20 per seat, charged once, even on a round trip."]);
+  assert.deepEqual([seat.title, seat.querySelector('meta[name="description"]').getAttribute("content")], ["Car Service with Car Seats NYC, $20 per seat | NYC LUX RIDE", "Child, infant and booster seats on airport rides, trips and hourly bookings in NYC. $20 per seat for each ride, charged at booking."]);
   const q = [...faq.querySelectorAll("main details")].find((d) => norm(d.querySelector("summary").textContent) === "Do your cars have car seats?");
   const tail = "See our car seat page for more.";
   assert.deepEqual([norm(q.querySelector(".acc__body").textContent).endsWith(tail), ldAnswer(faq, "Do your cars have car seats?").endsWith(tail)], [true, true]);
+});
+check(`child seats are charged for each ride, as api/_trip.mjs prices them: the car seat page, the family page and the two blog posts with children say so, and no page, description or JSON-LD says a seat is charged once`, () => {
+  const blocks = (document) => [...document.body.querySelectorAll("p, li, dd, dt, td, th, summary, figcaption, h1, h2, h3, h4")].map((e) => norm(e.textContent));
+  const starting = (file, start) => blocks(read(file).document).filter((text) => text.startsWith(start));
+  assert.deepEqual(starting("car-service-with-car-seat-nyc.html", "The seats can be a mix"), [`The seats can be a mix, such as an infant seat for the baby and a booster seat for an older child. Each is charged at booking, at ${SEAT} for each ride.`]);
+  assert.deepEqual(starting("car-service-with-car-seat-nyc.html", "If you book the ride home"), ["If you book the ride home on the same booking, the seats are charged for both rides."]);
+  assert.deepEqual(starting("family-airport-transportation-nyc.html", "Child, infant and booster seats are"), [`Child, infant and booster seats are ${SEAT}, charged at booking. With the ride home on the same booking, each seat is charged for both rides.`]);
+  const parents = "blog/car-seats-nyc-car-service-parents-november-19.html";
+  assert.deepEqual([...read(parents).document.querySelectorAll(".in-short li")].slice(0, 2).map((li) => norm(li.textContent)), [`Child, infant and booster seats are ${SEAT}, charged at booking.`, "A round trip charges each seat on both rides."]);
+  assert.ok(norm(read(parents).document.querySelector("#booking-a-seat + p").textContent).includes(" A seat is charged for each ride, and a round trip counts as two rides. "));
+  assert.deepEqual(starting(parents, "For a weekend away"), ["For a weekend away, add the ride home when you book. The seats stay on the booking for both rides, and you pay for them on each ride."]);
+  assert.ok(norm(read("blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html").document.querySelector("#car-seats-for-the-drive + p").textContent).endsWith(`Child, infant and booster seats are ${SEAT}, charged at booking. With the trip home, each one is charged for both rides.`));
+  const strings = (node) => (typeof node === "string" ? [node] : Array.isArray(node) ? node.flatMap(strings) : node && typeof node === "object" ? Object.values(node).flatMap(strings) : []);
+  const once = Object.keys(BASELINE).flatMap((file) => {
+    const { document } = read(file);
+    const texts = [...blocks(document), ...[...document.querySelectorAll('meta[name="description"], meta[property="og:description"]')].map((m) => m.getAttribute("content")), ...strings(ldNodes(document))];
+    return texts.filter((text) => /\bseats?\b/i.test(text)).flatMap((text) => text.split(/(?<=[.!?])\s+/)).filter((s) => /\b(once|one charge)\b/i.test(s) && /\b(charg\w*|pay\w*)\b/i.test(s) && !/\b(dogs?|pets?)\b/i.test(s)).map((s) => `${file}: ${s}`);
+  });
+  assert.deepEqual(once, []);
+  assert.ok(Object.keys(BASELINE).length > 100 && Object.keys(BASELINE).includes("rates.html") && Object.keys(BASELINE).includes("book.html"));
 });
 check("car-service-with-car-seat-nyc.html: the owner's answers of 2026-12-07 are where a parent looks first, the chauffeur who always helps with the luggage and the car seat and opens the door second in the rider facts box, and the seats installed before pickup in every car with newborns welcome right after it in the questions, the same in the page and in JSON-LD, with no word on who buckles the child in", () => {
   const { document } = read("car-service-with-car-seat-nyc.html");

@@ -1472,8 +1472,8 @@ export function composeMessage(trip, ref, totalCents) {
   if (trip.meet) lines.push("Meet and greet: Yes");
   for (const [k, n] of Object.entries(seatCounts(trip))) if (n) lines.push(`${LABELS.seatTypes[k]}: ${n}`);
   for (const [k, n] of Object.entries(dogCounts(trip))) if (n) lines.push(`${LABELS.dogTypes[k]}: ${n}`);
-  if (trip.tip === "custom" && Number(trip.tip_amount) > 0) lines.push(`Gratuity: ${money(Number(trip.tip_amount) * 100)}`);
-  if (Number(trip.tip) > 0) lines.push(`Gratuity: ${trip.tip}%`);
+  if (trip.tip === "custom" && Number(trip.tip_amount) > 0) lines.push(`Tip: ${money(Number(trip.tip_amount) * 100)}`);
+  if (Number(trip.tip) > 0) lines.push(`Tip: ${trip.tip}%`);
   if (Number.isInteger(totalCents)) lines.push(`Total shown: ${money(totalCents)}`);
   if (trip.codeShown) lines.push(`Code: ${trip.codeShown}`);
   return lines.join("\n");

@@ -537,6 +537,8 @@ body.has-sheet{overflow:hidden}
 .leg__alert>.icon{flex:none}
 .link-state--warn{background:var(--warning-bg);border-color:var(--warning-line);color:var(--warning-ink)}
 .link-state--warn .icon{color:var(--warning-ink)}
+.link-state[data-unlocked]{flex-wrap:wrap}
+.link-state[data-unlocked]>span{flex:1 1 14em}
 .assign__send{grid-column:1/-1}
 .notice--warn{background:var(--warning-bg);border:1px solid var(--warning-line);color:var(--warning-ink)}
 .reassign{margin-block:0 24px;padding:14px 16px;font-size:15px;line-height:22px}
