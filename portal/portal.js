@@ -3826,7 +3826,7 @@ const clock24 = new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour: "2-digit"
 const wallDay = (value) => (value ? dayKey(value) : "");
 const wallTime = (value) => (value ? clock24.format(at(value)).replace(/^24:/, "00:") : "");
 const allDone = (b) => b.legs.length > 0 && b.legs.every((leg) => leg.status === "completed");
-const CARS = [["suv", "Business SUV"], ["premium", "Business Premium SUV"], ["first", "First Class"], ["sedan", "Executive Sedan"], ["electric", "Electric Class"], ["sprinter", "Luxury Sprinter"]];
+const CARS = [["suv", "Business SUV"], ["premium", "Business Premium SUV"], ["vip", "VIP First Class SUV"], ["first", "First Class"], ["sedan", "Executive Sedan"], ["electric", "Electric Class"], ["sprinter", "Luxury Sprinter"]];
 const SPRINTERS = [["sprinter-executive", "Executive Luxury Sprinter"], ["sprinter-luxury-jet", "Jet Sprinter"], ["sprinter-limo-10", "Limo Sprinter, 10 passengers"], ["sprinter-presidential", "Presidential Sprinter"], ["sprinter-limo", "Limo Sprinter, 14 passengers"], ["sprinter-white-limo", "White Limo Sprinter"]];
 const SUVS = [["suv-suburban", "Chevrolet Suburban"], ["suv-denali", "GMC Denali"], ["suv-navigator", "Lincoln Navigator"]];
 const BAG_SIZES = [["large", "Large bags"], ["medium", "Medium bags"], ["small", "Small bags"]];
@@ -5823,10 +5823,10 @@ const PRICE_LIVE = "Prices are live. Quotes and the rates page update within a m
 const PRICE_SECTIONS = [["airport", "Airport"], ["hourly", "By the hour"], ["long", "Long trips"], ["trips", "Sedan and SUV trips"], ["pairs", "Airport to airport"], ["routes", "Fixed routes"], ["extras", "Extras"], ["rules", "Rules"]];
 const OPEN_KEY = "nlr-prices-open";
 const AIR_VIEW_KEY = "nlr-prices-air";
-const CAR_SHORT = { sedan: "Sedan", suv: "SUV", premium: "Premium SUV", first: "First", electric: "Electric", "sprinter-luxury-jet": "Jet Sprinter", "sprinter-limo-10": "Limo 10", "sprinter-presidential": "Presidential", "sprinter-executive": "Executive", "sprinter-limo": "Limo 14", "sprinter-white-limo": "White Limo" };
+const CAR_SHORT = { sedan: "Sedan", suv: "SUV", premium: "Premium SUV", vip: "VIP SUV", first: "First", electric: "Electric", "sprinter-luxury-jet": "Jet Sprinter", "sprinter-limo-10": "Limo 10", "sprinter-presidential": "Presidential", "sprinter-executive": "Executive", "sprinter-limo": "Limo 14", "sprinter-white-limo": "White Limo" };
 const CAR_ORDER = Object.keys(CAR_SHORT);
 const PRICE_WORDS = {
-  sedan: "executive e-class mercedes", suv: "business suburban denali navigator", premium: "escalade cadillac", first: "s-class 7 series", electric: "ev lyriq",
+  sedan: "executive e-class mercedes", suv: "business suburban denali navigator", premium: "escalade cadillac", vip: "vip escalade cadillac 2026 2027", first: "s-class 7 series", electric: "ev lyriq",
   sprinter: "van jet limo presidential executive white", jfk: "kennedy", lga: "laguardia", ewr: "newark", teb: "teterboro", hpn: "westchester white plains",
   brooklyn: "brooklyn", queens: "queens", bronx: "bronx", staten: "staten island", seat: "car seat child baby booster infant toddler", dog: "pet", stop: "stop",
   meet: "greet sign inside", hour: "hourly", hours: "minimum shortest lowest base fare", low: "minimum shortest lowest base fare", fee: "service", north: "true north tn",
@@ -6297,7 +6297,7 @@ async function pricesView(ctx, { query }) {
     return h("div", { class: "price-section__reset" }, button, h("p", { class: "small muted" }, "Puts this section back to the starting prices. You see the list first."));
   };
   const movedIn = (rows) => rows.filter((row) => staged[row.key] !== saved[row.key]).length;
-  const byCar = (rows) => [...rows].sort((a, b) => CAR_ORDER.indexOf(carOf(a)) - CAR_ORDER.indexOf(carOf(b)));
+  const byCar = (rows) => [...rows].sort((a, b) => (placeOf(b) === "Manhattan") - (placeOf(a) === "Manhattan") || CAR_ORDER.indexOf(carOf(a)) - CAR_ORDER.indexOf(carOf(b)));
   const airport = () => {
     const views = h("div", { class: "seg price-view", role: "group", "aria-label": "Show airport prices" }, [["airport", "By airport"], ["car", "By car"]].map(([value, text]) => h("button", {
       type: "button", "aria-pressed": String(airView === value), "data-focus": `air-view-${value}`,
@@ -6456,6 +6456,7 @@ const CODE_USES = { held: "Waiting for payment", paid: "Paid", returned: "Refund
 const CODE_LOGS = { created: "Created", changed: "Changed", paused: "Paused", resumed: "Turned on", deleted: "Deleted" };
 const CODES_OFF = "Codes are not on yet. Customers cannot use them.";
 const CODE_HINT = "Short words are easy to guess. Use Make one for me for a private code.";
+const CODE_CARS_HINT = "Codes do not apply to the VIP First Class SUV.";
 const CODE_RULES = {
   code: "Use 3 to 20 letters and numbers.",
   discount: "Use 1 to 50 percent, or $1 to $500 in whole dollars.",
@@ -6543,11 +6544,12 @@ function codeSheet(code, onSaved, returnTo) {
   fields.max_uses = codeField("c-uses", "Total uses", text("c-uses", c.max_uses, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
   fields.max_per_customer = codeField("c-each", "Uses per customer", text("c-each", c.max_per_customer, { inputmode: "numeric", class: "input num" }), "Optional. Empty means no limit.");
   const ticks = (name, list, chosen) => list.map(([value, label]) => h("label", { class: "check" }, h("input", { type: "checkbox", name, value, checked: chosen.includes(value) }), label));
-  const group = (id, legend, kids) => {
+  const group = (id, legend, kids, hint) => {
     const error = h("p", { class: "error-text", id: `${id}-error` });
-    return { node: h("fieldset", { class: "field code-ticks", "data-field": id, id }, h("legend", { class: "field__label" }, legend), kids, error), error, input: null };
+    const set = h("fieldset", { class: "field code-ticks", "data-field": id, id, "aria-describedby": hint ? `${id}-hint` : null }, h("legend", { class: "field__label" }, legend), kids, error);
+    return { node: hint ? h("div", { class: "field" }, set, h("p", { class: "field__hint", id: `${id}-hint` }, hint)) : set, error, input: null };
   };
-  fields.classes = group("c-cars", "Cars", ticks("c-cars", CODE_CARS, c.classes));
+  fields.classes = group("c-cars", "Cars", ticks("c-cars", CODE_CARS, c.classes), CODE_CARS_HINT);
   fields.trips = group("c-trips", "Trips", ticks("c-trips", CODE_TRIPS, c.trips));
   fields.min_cents = codeField("c-min", "Minimum price", text("c-min", c.min_cents === null ? "" : c.min_cents / 100, { inputmode: "numeric", class: "input num" }), "Optional. Before the code and the tip.");
   fields.note = codeField("c-note", "Note", text("c-note", c.note, { maxlength: "200" }), "Optional. Only owners see it.");

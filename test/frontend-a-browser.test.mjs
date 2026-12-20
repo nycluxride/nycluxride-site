@@ -93,7 +93,7 @@ for (const [name, size] of [["chromium", "390x844"], ["webkit", "320x568"]]) {
   await check(`${name} ${size} /rates: every airport price names its airport above it and Book sits in the row header`, async () => {
     const p = await page(engines[name], size, "/rates");
     const rows = await p.evaluate(() => [...document.querySelectorAll("#airport-rates tbody tr")].map((tr) => ({ labels: [...tr.querySelectorAll("td.num")].map((td) => getComputedStyle(td, "::before").content.replace(/"/g, "")), book: !!tr.querySelector("th a.lnk--row") })));
-    assert.equal(rows.length, 6);
+    assert.equal(rows.length, 7);
     for (const r of rows) assert.deepEqual(r, { labels: AIRPORTS, book: true });
     await p.context().close();
   });
@@ -114,7 +114,7 @@ for (const [name, size] of [["chromium", "390x844"], ["webkit", "320x568"]]) {
       const lines = [...t.querySelectorAll("td")].map((td) => { const r = document.createRange(); r.selectNodeContents(td); return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top))).size; });
       return { h: t.getBoundingClientRect().height, rows: t.querySelectorAll("tbody tr").length, maxLines: Math.max(...lines), classCol: getComputedStyle(t.querySelector("tbody td")).display, classLine: getComputedStyle(t.querySelector(".rate-table__class")).display };
     });
-    assert.ok(m.rows === 14 && m.h <= 75 * m.rows, `height ${m.h} for ${m.rows} rows`);
+    assert.ok(m.rows === 15 && m.h <= 75 * m.rows, `height ${m.h} for ${m.rows} rows`);
     assert.ok(m.maxLines <= 2, `lines ${m.maxLines}`);
     assert.deepEqual([m.classCol, m.classLine], ["none", "block"]);
     await p.context().close();

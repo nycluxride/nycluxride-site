@@ -651,7 +651,7 @@ await test("a Sprinter booking tells the rider once, right under the trip detail
   const cases = [];
   for (const key of vans) for (const [shape, fields] of [["one way", one], ["round trip", round], ["by the hour", hour]]) cases.push([`${VEHICLES[key].name} ${shape}`, await booked({ ...fields, class: "sprinter", sprinter: key }), noteOf(key), VEHICLES[key].name]);
   for (const key of vans) cases.push([`${VEHICLES[key].name} one way from the form without JavaScript`, await booked({ ...one, class: key }), noteOf(key), VEHICLES[key].name]);
-  for (const cls of ["suv", "premium", "first", "sedan", "electric"]) for (const [shape, fields] of [["one way", one], ["by the hour", hour]]) cases.push([`${cls} ${shape}`, await booked({ ...fields, class: cls }), "", ""]);
+  for (const cls of ["suv", "premium", "vip", "first", "sedan", "electric"]) for (const [shape, fields] of [["one way", one], ["by the hour", hour]]) cases.push([`${cls} ${shape}`, await booked({ ...fields, class: cls }), "", ""]);
   const soon = cases[0][1];
   const pickup = Date.parse(soon.metadata.pickup_at);
   cases.push(["a Sprinter booked 5 hours ahead", { ...soon, created: Math.floor((pickup - 5 * 3600000) / 1000) }, noteOf(vans[0]), VEHICLES[vans[0]].name]);

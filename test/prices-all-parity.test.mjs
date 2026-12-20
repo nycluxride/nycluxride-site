@@ -106,6 +106,27 @@ const ROWS = [
 ];
 const { localById } = await import("../api/_places.mjs");
 for (const row of ROWS) if (row.to_id && !row.to_text.includes(" ")) row.to_text = localById(row.to_id).label;
+const FLAT_AIRPORTS = ["jfk", "lga", "ewr", "teb", "hpn"];
+const zoneOf = (id) => (id && localById(id) ? localById(id).zone : "");
+const vipWanted = (row, answer) => {
+  if (answer.reason) return [null, answer.reason];
+  if (row.trip_type === "hour") return [15000 * Number(row.hours) + PC(15000 * Number(row.hours), "12"), ""];
+  const legs = row.return ? 2 : 1;
+  const flat = !row.stop1_text && [row.from_text, row.to_text].includes(MAN) && [row.from_id, row.to_id].filter((id) => FLAT_AIRPORTS.includes(zoneOf(id))).length === 1;
+  return flat ? [35000 * legs + Number(row.infant_seats || 0) * 2000 * legs + Number(row.small_dogs || 0) * 2000 + Number(row.large_dogs || 0) * 4500, ""] : [null, "no-airport"];
+};
+const apart = (answer, row, label) => {
+  if (!answer.classes) return answer;
+  const vip = answer.classes.find((c) => c.class === "vip");
+  assert.deepEqual([answer.classes.indexOf(vip), vip.total_cents, vip.reason || ""], [2, ...vipWanted(row, answer)], `${label} vip`);
+  return { ...answer, classes: answer.classes.filter((c) => c !== vip) };
+};
+const VIP_FIGURES = [{ jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 }, { rate: 15000, hours: 3, fare: 45000, fee: 5400, total: 50400 }];
+const withoutVip = (figures, label) => {
+  assert.deepEqual([figures.nyc.vip, figures.hour.vip], VIP_FIGURES, `${label} vip`);
+  const strip = (row) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== "vip"));
+  return { ...figures, nyc: strip(figures.nyc), hour: strip(figures.hour) };
+};
 const later = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 const onDate = (row, date) => ({ ...row, date, ...(row.return && { return_date: later(date, 2) }) });
 
@@ -118,7 +139,7 @@ const STATES = {
   "the owner's book as today's Prices screen saves it, with 57 keys": () => Object.assign(db, { version: 36, book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.fillBook(TODAY(OWNER.book))[key]])) }),
 };
 
-await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class price, Sprinter and SUV price, price line and extra in options, and every Stripe parameter and metadata value of a payment, equal production under the same book with the words tip and driver in place of gratuity and chauffeur, for the factory book, a 52-key and a 57-key factory book, a full factory book and the owner's book with 52 and 57 keys", async () => {
+await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class price, Sprinter and SUV price, price line and extra in options, and every Stripe parameter and metadata value of a payment, equal production under the same book with the words tip and driver in place of gratuity and chauffeur, for the factory book, a 52-key and a 57-key factory book, a full factory book and the owner's book with 52 and 57 keys, with the new VIP First Class SUV checked on its own", async () => {
   process.env.PRICES_LIVE = "on";
   let compared = 0;
   const kinds = {};
@@ -129,7 +150,7 @@ await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class pri
       for (const date of DATES) {
         for (const row of ROWS.map((r) => onDate(r, date))) {
           const [was, now] = [await ask(OLD, row, "options"), await ask(NEW, row, "options")];
-          assert.deepEqual(priced(now.answer), worded(priced(was.answer)), `${state} ${date} options ${JSON.stringify(row)}`);
+          assert.deepEqual(priced(apart(now.answer, row, `${state} ${date} options ${JSON.stringify(row)}`)), worded(priced(was.answer)), `${state} ${date} options ${JSON.stringify(row)}`);
           const [paidWas, paidNow] = [await ask(OLD, row, "pay"), await ask(NEW, row, "pay")];
           assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} ${date} pay ${JSON.stringify(row)}`);
           assert.deepEqual(params(paidNow.call), worded(params(paidWas.call)), `${state} ${date} stripe ${JSON.stringify(row)}`);
@@ -148,7 +169,7 @@ await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class pri
   assert.ok(sent.length >= kinds.pay * 2, "both trees sent each payment to Stripe");
 });
 
-await test("the engine prices the airport figures, the hourly rates and long trips, Hamptons, pairs and routes from Times Square exactly as production under the owner-shaped book and under the factory book", async () => {
+await test("the engine prices the airport figures, the hourly rates and long trips, Hamptons, pairs and routes from Times Square exactly as production under the owner-shaped book and under the factory book, with the new VIP First Class SUV checked on its own", async () => {
   const trip = async (M, to, miles, minutes, extra = {}) => {
     const placed = await M.placeTrip(M.readInput({ trip_type: "one", from_text: MAN, to_text: to, date: DATES[1], time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options", ...extra }), {});
     return { ...placed, legs: placed.legs.map((item) => ({ ...item, reason: "", ride: { tenths: miles * 10, minutes, tolls: 0 } })) };
@@ -156,10 +177,11 @@ await test("the engine prices the airport figures, the hourly rates and long tri
   const cases = [["Philadelphia, PA 19103", 95, 115], ["Boston, MA 02116", 215, 270], ["East Hampton, NY 11937", 105, 150], ["Albany, NY 12207", 150, 165], ["10 Elm St, Greenwich, CT 06830", 35, 60]];
   for (const [name, oldTable, newTable] of [["factory", OLD_B.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", OLD_P.tablesOf(OLD_P.fillBook(TODAY(OWNER.book))), P.tablesOf(P.fillBook(TODAY(OWNER.book)))]]) {
     const four = ({ low, ...figures }) => ({ ...figures, ...Object.fromEntries(["air", "nyc"].map((group) => [group, Object.fromEntries(Object.entries(figures[group]).map(([key, row]) => [key, Object.fromEntries(Object.entries(row).filter(([airport]) => airport !== "hpn"))]))])) });
-    for (const date of DATES) assert.deepEqual(four(await P.timesSquare(newTable, date)), await OLD_P.timesSquare(oldTable, date), `${name} ${date}: every figure but the new Westchester ones`);
+    for (const date of DATES) assert.deepEqual(four(withoutVip(await P.timesSquare(newTable, date), `${name} ${date}`)), await OLD_P.timesSquare(oldTable, date), `${name} ${date}: every figure but the new Westchester ones`);
     for (const [to, miles, minutes] of cases) {
       const [o, w] = [await trip(OLD_T, to, miles, minutes), await trip(T, to, miles, minutes)];
-      for (const key of T.RATE_KEYS) {
+      assert.equal(T.classReason({ ...w, class: "vip", vehicle: "" }, "vip"), "no-airport", `${name} ${to} vip`);
+      for (const key of T.DRIVEN_KEYS) {
         const [cls, vehicle] = Object.hasOwn(T.RATE_KEYS, key) || !key.startsWith("sprinter") ? [key, ""] : ["sprinter", key];
         const before = OLD_B.withTables(oldTable, () => OLD_T.priceTrip({ ...o, class: cls, vehicle }));
         const after = B.withTables(newTable, () => T.priceTrip({ ...w, class: cls, vehicle }));
@@ -171,7 +193,7 @@ await test("the engine prices the airport figures, the hourly rates and long tri
 
 const LIVE_BOOK = JSON.parse(readFileSync(new URL("./fixtures/live-book-113.json", import.meta.url), "utf8")).book;
 const R = await import("../api/_rates.mjs");
-const VEHICLE_ROWS = Object.keys(R.VEHICLES).map((vehicle) => [R.VEHICLES[vehicle].cls, vehicle]);
+const VEHICLE_ROWS = Object.keys(R.VEHICLES).filter((vehicle) => !Object.hasOwn(R.FLAT_ONLY, R.VEHICLES[vehicle].cls)).map((vehicle) => [R.VEHICLES[vehicle].cls, vehicle]);
 const NEW_ROWS = [
   ...["jfk", "lga", "ewr", "teb", "hpn"].flatMap((ap) => ["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: MAN, to_text: localById(ap).label, to_id: ap, class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-executive" }) }))),
   ...R.BOROUGH_EXAMPLES.flatMap((example) => ["sedan", "suv", "premium", "first", "electric", "sprinter"].map((cls) => ({ trip_type: "one", from_text: example.from, to_text: localById(example.airport).label, to_id: example.airport, class: cls, ...(cls === "sprinter" && { sprinter: "sprinter-luxury-jet" }) }))),
@@ -202,7 +224,7 @@ const LIVE_STATES = {
   "the owner's book with every new key at its starting value": () => Object.assign(db, { version: 42, book: P.fillBook(LIVE_BOOK) }),
 };
 
-await test("with every borough price, lowest fare, New York and New Jersey amount, waiting rate, the Westchester switch and lowest airport price at its starting value, every option, price line, extra and Stripe parameter equals the live release for Times Square to every airport, each borough example, Queens to LaGuardia, Newark to JFK, JFK to Jersey City, LaGuardia to Westfield, Westchester to Greenwich, Islip, Philadelphia, Albany, East Hampton, stops, a round trip, Ardsley to Westchester one way, with a stop and round trip, Westchester to Newark, Islip to Westchester and every vehicle by the hour", async () => {
+await test("with every borough price, lowest fare, New York and New Jersey amount, waiting rate, the Westchester switch and lowest airport price at its starting value, every option, price line, extra and Stripe parameter equals the live release for Times Square to every airport, each borough example, Queens to LaGuardia, Newark to JFK, JFK to Jersey City, LaGuardia to Westfield, Westchester to Greenwich, Islip, Philadelphia, Albany, East Hampton, stops, a round trip, Ardsley to Westchester one way, with a stop and round trip, Westchester to Newark, Islip to Westchester and every vehicle by the hour, with the new VIP First Class SUV checked on its own", async () => {
   process.env.PRICES_LIVE = "on";
   let compared = 0;
   try {
@@ -211,7 +233,7 @@ await test("with every borough price, lowest fare, New York and New Jersey amoun
       shift += 31000;
       for (const row of NEW_ROWS.map((r) => onDate(r, DATES[1]))) {
         const [was, now] = [await ask(LIVE_B, row, "options"), await ask(NEW, row, "options")];
-        assert.deepEqual(priced(now.answer), priced(was.answer), `${state} options ${JSON.stringify(row)}`);
+        assert.deepEqual(priced(apart(now.answer, row, `${state} options ${JSON.stringify(row)}`)), priced(was.answer), `${state} options ${JSON.stringify(row)}`);
         const [paidWas, paidNow] = [await ask(LIVE_B, row, "pay"), await ask(NEW, row, "pay")];
         assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} pay ${JSON.stringify(row)}`);
         assert.deepEqual(params(paidNow.call), params(paidWas.call), `${state} stripe ${JSON.stringify(row)}`);
@@ -225,17 +247,18 @@ await test("with every borough price, lowest fare, New York and New Jersey amoun
   assert.equal(compared, Object.keys(LIVE_STATES).length * NEW_ROWS.length);
 });
 
-await test("the Times Square figures and every borough example trip price exactly as the live release under the starting prices and the owner's book", async () => {
+await test("the Times Square figures and every borough example trip price exactly as the live release under the starting prices and the owner's book, with the new VIP First Class SUV checked on its own", async () => {
   const placed = async (M, example) => {
     const made = await M.placeTrip(M.readInput({ trip_type: "one", from_text: example.from, to_text: localById(example.airport).label, to_id: example.airport, date: DATES[1], time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options" }), {});
     return { ...made, legs: made.legs.map((item) => ({ ...item, reason: "", ride: { tenths: example.miles * 10, minutes: example.minutes, tolls: 0 } })) };
   };
   for (const [name, oldTable, newTable] of [["factory", LIVE_BK.FACTORY, P.tablesOf(P.FACTORY_BOOK)], ["owner", LIVE_P.tablesOf(LIVE_P.fillBook(LIVE_BOOK)), P.tablesOf(P.fillBook(LIVE_BOOK))]]) {
-    const { low, ...figures } = await P.timesSquare(newTable, DATES[1]);
+    const { low, ...figures } = withoutVip(await P.timesSquare(newTable, DATES[1]), `${name} Times Square`);
     assert.deepEqual(figures, await LIVE_P.timesSquare(oldTable, DATES[1]), `${name} Times Square`);
     for (const example of R.BOROUGH_EXAMPLES) {
       const [o, w] = [await placed(LIVE_T, example), await placed(T, example)];
-      for (const key of T.RATE_KEYS) {
+      assert.equal(T.classReason({ ...w, class: "vip", vehicle: "" }, "vip"), "no-airport", `${name} ${example.id} vip`);
+      for (const key of T.DRIVEN_KEYS) {
         const [cls, vehicle] = key.startsWith("sprinter") ? ["sprinter", key] : [key, ""];
         const before = LIVE_BK.withTables(oldTable, () => LIVE_T.priceTrip({ ...o, class: cls, vehicle }));
         const after = B.withTables(newTable, () => T.priceTrip({ ...w, class: cls, vehicle }));

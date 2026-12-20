@@ -156,6 +156,8 @@ await test("D3: options with a code price the selected class and every covered c
   assert.equal((await options({ code: "WINTER10", tip: "custom", tip_amount: "15" })).body.discount.text.includes("tip"), false, "a tip in dollars has no percent to explain");
   const suv = r.body.classes.find((c) => c.class === "suv");
   assert.deepEqual([suv.code, suv.regular_cents, suv.total_cents], ["WINTER10", plain.classes.find((c) => c.class === "suv").total_cents, plain.classes.find((c) => c.class === "suv").total_cents - saving]);
+  const vip = r.body.classes.find((c) => c.class === "vip");
+  assert.deepEqual([vip.code, vip.regular_cents, vip.total_cents, plain.classes.find((c) => c.class === "vip").total_cents], [undefined, undefined, 35000, 35000], "no code covers the VIP First Class SUV, so its card keeps the regular price");
   assert.ok(r.body.vehicles.every((v) => v.total_cents === null || v.code === "WINTER10"));
   const [check] = codeCalls();
   assert.equal(check.fn, "code_check");

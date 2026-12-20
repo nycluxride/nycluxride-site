@@ -7,7 +7,7 @@ import { JSDOM } from "jsdom";
 const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CLASSES, VEHICLES, HOURS, PASSENGERS, MAX_DOGS, MAX_BAGS, BAG_SIZES, LUGGAGE_FITS, BAG_INCHES, SEATS_BY_PASSENGERS, CHILD_SEAT_LIMITS, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, CLASS_DEFAULT_VEHICLE } = await load("_rates.mjs");
-const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_NOTES, CHILD_LIMITS, TIP_SHARE, TIP_ASK } = await load("_copy.mjs");
+const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_NOTES, CHILD_LIMITS, TIP_SHARE, TIP_ASK, VIP_NOTE } = await load("_copy.mjs");
 const OLD_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
 const { PLACE_LIST, norm } = await load("_places.mjs");
 const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
@@ -43,7 +43,7 @@ const ICON = (id) => `<svg class="icon" aria-hidden="true" focusable="false"><us
 const MEET = ['<fieldset class="bk-meet" id="bk-meet-f" data-show="from-priced">', '<legend>Where we meet<span class="bk-nojs"> (airport pickups)</span></legend>', '<label class="bk-mrow" for="bk-meet"><input type="radio" id="bk-meet" name="meet" value="1"><span class="bk-mrow__t">Inside pickup</span><span class="bk-mrow__p" id="bk-meet-p"></span><span class="bk-mrow__s" id="bk-meet-h">Meet and greet. <span id="bk-meet-bc">Your driver waits inside near baggage claim with a name sign. </span>Airport parking is charged after the ride.</span></label>', '<label class="bk-mrow" for="bk-meet-no"><input type="radio" id="bk-meet-no" name="meet" value="" checked><span class="bk-mrow__t">Curbside pickup</span><span class="bk-mrow__p">Included</span><span class="bk-mrow__s">Your driver confirms the exact spot by phone or WhatsApp once you have your bags.</span></label>', "</fieldset>"].join("\n");
 const INCL = `<ul class="incl" id="bk-incl" role="list" aria-labelledby="bk-incl-h"><li data-show="from-airline">${ICON("i-plane-arrive")}<span>Free waiting</span> <small>after you land</small></li><li>${ICON("i-clock")}<span>15 minutes of free waiting</span> <small>at other pickups</small></li><li data-show="from-airline">${ICON("i-shield")}<span>Live flight tracking</span></li><li>${ICON("i-wifi")}<span>Free Wi-Fi</span> <small>in every class</small></li><li>${ICON("i-phone")}<span>We answer</span> <small>24 hours a&nbsp;day, every day</small></li></ul>`;
 const INCL_FACTS = ["Free waiting after you land", "15 minutes of free waiting at other pickups", "Live flight tracking", "Free Wi-Fi in every class", "We answer 24 hours a day, every day"];
-const PILLS = '<div class="bk-pills bk-js-only" id="bk-pills" aria-hidden="true"><button class="bk-pill" type="button" tabindex="-1" data-c="suv"><span>Business SUV</span><span id="bk-pp-suv"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="premium"><span>Business Premium SUV</span><span id="bk-pp-premium"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="first"><span>First Class</span><span id="bk-pp-first"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sedan"><span>Executive Sedan</span><span id="bk-pp-sedan"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="electric"><span>Electric Class</span><span id="bk-pp-electric"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sprinter"><span>Luxury Sprinter</span><span id="bk-pp-sprinter"></span></button></div>';
+const PILLS = '<div class="bk-pills bk-js-only" id="bk-pills" aria-hidden="true"><button class="bk-pill" type="button" tabindex="-1" data-c="suv"><span>Business SUV</span><span id="bk-pp-suv"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="premium"><span>Business Premium SUV</span><span id="bk-pp-premium"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="vip"><span>VIP First Class SUV</span><span id="bk-pp-vip"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="first"><span>First Class</span><span id="bk-pp-first"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sedan"><span>Executive Sedan</span><span id="bk-pp-sedan"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="electric"><span>Electric Class</span><span id="bk-pp-electric"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sprinter"><span>Luxury Sprinter</span><span id="bk-pp-sprinter"></span></button></div>';
 const BAR = `<div class="bk-bar bk-js-only" id="bk-bar" data-show="side"><p class="bk-bar__sum" aria-hidden="true"><span id="bk-bar-name"></span><span id="bk-bar-total"></span></p><p class="bk-bar__q" id="bk-bar-q"></p><button class="btn" id="bk-bar-go" type="button" aria-describedby="bk-nopay">Continue</button><a class="btn" id="bk-bar-mail" href="mailto:info@nycluxride.com">Email us</a><button class="btn" id="bk-bar-fix" type="button"></button></div>`;
 const EXT = `${ICON("i-external")}<span class="sr-only"> (opens in a new tab)</span>`;
 const CONSENT = `<p class="bk-consent" id="bk-consent" data-show="details">${ICON("i-lock")}You pay on Stripe and accept the <a href="/terms-of-service#payments" target="_blank" rel="noopener">terms of service${EXT}</a> and the <a href="/rates#policies" target="_blank" rel="noopener">cancellation, no-show and waiting <span class="nowrap">terms${ICON("i-external")}</span><span class="sr-only"> (opens in a new tab)</span></a>.</p>`;
@@ -54,7 +54,7 @@ const MONITOR = "Set the pickup time to your scheduled landing time. We track yo
 const MONITOR_TEB = "For a private flight, add the details as a note in the Details step.";
 const P1_TERMS = POLICY.cancelShort;
 const VAN_PHOTOS = { "sprinter-luxury-jet": ["sprinter-luxury-jet-street-card", "The black Jet Sprinter with its side door open"], "sprinter-limo-10": ["sprinter-limo-card", "Black Mercedes-Benz Sprinter van in a white studio"], "sprinter-presidential": ["sprinter-presidential-night-card", "The black Presidential Sprinter at night with its steps lit"], "sprinter-executive": ["sprinter-executive-sunset-card", "The black Executive Luxury Sprinter at sunset"], "sprinter-limo": ["sprinter-limo-black-front-card", "The black 14 passenger Limo Sprinter seen from the front"], "sprinter-white-limo": ["sprinter-white-limo-castle-card", "The White Limo Sprinter with its side door open"] };
-const MODELS = { suv: "Chevrolet Suburban or similar", premium: "Cadillac Escalade ESV", first: "Mercedes-Benz S-Class or BMW 7 Series", sedan: "Mercedes-Benz E-Class or similar", electric: "Cadillac Lyriq or similar", sprinter: "Five kinds of Sprinter" };
+const MODELS = { suv: "Chevrolet Suburban or similar", premium: "Cadillac Escalade ESV", vip: "2026 or 2027 Cadillac Escalade ESV", first: "Mercedes-Benz S-Class or BMW 7 Series", sedan: "Mercedes-Benz E-Class or similar", electric: "Cadillac Lyriq or similar", sprinter: "Five kinds of Sprinter" };
 
 const nt = (s) => s.replace(/\s+/g, " ").trim();
 const read = (f) => readFileSync(join(ROOT, f), "utf8");
@@ -491,7 +491,7 @@ check("step 1: the bags, three counts in the sheet behind the Bags row, right un
   for (const k of ["sedan", "suv"]) assert.ok(answer.includes(`with ${LUGGAGE_FITS[k].map((r, i) => phrase(r) + (i ? "" : r.small === 1 ? " bag" : " bags")).join(", or ")}.`), `the FAQ lists every row of the ${k} chart`);
   const lists = [...faq.querySelectorAll("#q-passengers-and-bags .acc__body > ul")].map((ul) => [nt(ul.previousElementSibling.textContent), [...ul.children].map((li) => [li.tagName, nt(li.textContent)])]);
   const rows = (k) => LUGGAGE_FITS[k].map((r, i, all) => ["LI", phrase(r) + (i ? "" : r.small === 1 ? " bag" : " bags") + (i < all.length - 1 ? ", or" : ".")]);
-  assert.deepEqual(lists, [["An Executive Sedan, Electric Class or First Class car takes up to 3 passengers with", rows("sedan")], ["A Business SUV or Business Premium SUV takes up to 6 passengers with", rows("suv")], [`A Luxury Sprinter takes up to ${ROOM} passengers with`, PER_SEAT.map((t) => ["LI", t])]], "each car with more than one luggage row lists one row a line");
+  assert.deepEqual(lists, [["An Executive Sedan, Electric Class or First Class car takes up to 3 passengers with", rows("sedan")], ["A Business SUV, Business Premium SUV or VIP First Class SUV takes up to 6 passengers with", rows("suv")], [`A Luxury Sprinter takes up to ${ROOM} passengers with`, PER_SEAT.map((t) => ["LI", t])]], "each car with more than one luggage row lists one row a line");
   for (const [k, d] of Object.entries(BAG_INCHES)) assert.ok(answer.includes(d.join(" x ")), `the FAQ gives the ${k} size`);
   assert.ok(!answer.includes("counts as a large one") && !faq.querySelector("main").textContent.includes("counts as a large one"), "a medium suitcase no longer counts as a large one");
   const ld = JSON.parse([...faq.querySelectorAll('script[type="application/ld+json"]')].map((x) => x.textContent).find((t) => t.includes("FAQPage")));
@@ -518,8 +518,8 @@ check("every class card states its luggage chart as data-fits from LUGGAGE_FITS,
   }
   const SEDAN = "2,0,1 1,1,1 0,2,2 0,0,4";
   const SUV = "3,0,2 2,1,2 2,2,0 1,3,1 0,4,2 0,0,6";
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.fits), [SUV, SUV, SEDAN, SEDAN, SEDAN, ...VANS.map((v) => `10,0,2 0,0,${VEHICLES[v].seats}`)]);
-  for (const h of HOSTS) for (const k of ["suv", "premium", "first", "sedan", "electric", ...VANS]) assert.ok(new RegExp(`for="bk-c-${k}" data-seats="\\d+"( data-kids="\\d+"( data-adults="\\d+")?( data-kids1="\\d+")?( data-kidsp="[\\d,]+")?)?( data-min="\\d+")? data-fits="${rows(k)}">`).test(parts[h]), `${h} ${k}`);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.fits), [SUV, SUV, SUV, SEDAN, SEDAN, SEDAN, ...VANS.map((v) => `10,0,2 0,0,${VEHICLES[v].seats}`)]);
+  for (const h of HOSTS) for (const k of ["suv", "premium", "vip", "first", "sedan", "electric", ...VANS]) assert.ok(new RegExp(`for="bk-c-${k}" data-seats="\\d+"( data-kids="\\d+"( data-adults="\\d+")?( data-kids1="\\d+")?( data-kidsp="[\\d,]+")?)?( data-min="\\d+")? data-fits="${rows(k)}">`).test(parts[h]), `${h} ${k}`);
 });
 
 check("step 2: trips our dispatch team prices show the notes field before Email to reserve and WhatsApp to reserve, it mirrors the details notes and adds a Notes line to both messages", () => {
@@ -534,36 +534,36 @@ check("step 2: trips our dispatch team prices show the notes field before Email 
   assert.ok(pay.includes('a.concat(P2>0&&ab()<"e"?dw():(x=(d.activeElement==q?E.notes.value=q.value:q.value=E.notes.value).trim())?"Notes: "+x:[])'), "the step 2 messages carry no Notes line, or the two notes fields do not mirror each other");
 });
 
-check("five class rows, a row for each Sprinter in the order of VEHICLES with and without JavaScript, then the quote-only Coach bus card, and six pills, in the order Business SUV, Business Premium SUV, First Class, Executive Sedan, Electric Class, each row with its own photo, the Sprinters with the owner's photos", () => {
-  const order = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
-  const names = ["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"];
+check("six class rows, a row for each Sprinter in the order of VEHICLES with and without JavaScript, then the quote-only Coach bus card, and seven pills, in the order Business SUV, Business Premium SUV, VIP First Class SUV, First Class, Executive Sedan, Electric Class, each row with its own photo, the Sprinters with the owner's photos", () => {
+  const order = ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"];
+  const names = ["Business SUV", "Business Premium SUV", "VIP First Class SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"];
   assert.deepEqual(Object.keys(CLASSES), order);
   assert.deepEqual(VANS, ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"]);
   assert.deepEqual([...$("bk-cards").querySelectorAll("input[name=class]")].map((r) => [r.value, r.dataset.v || ""]), [...order.filter((c) => c !== "sprinter").map((c) => [c, ""]), ...VANS.map((v) => [v, v])]);
-  assert.deepEqual([...$("bk-cards").querySelectorAll(".bk-card__name")].map((n) => nt(n.textContent)), [...names.slice(0, 5), "Jet Sprinter", "Limo Sprinter, 10 passengers", "Presidential Sprinter", "Executive Luxury Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll(".bk-card__name")].map((n) => nt(n.textContent)), [...names.slice(0, 6), "Jet Sprinter", "Limo Sprinter, 10 passengers", "Presidential Sprinter", "Executive Luxury Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
   assert.deepEqual([...$("bk-cards").children].filter((c) => !c.matches("legend, p.bk-e, #bk-vehicle-f")).map((c) => c.id || c.getAttribute("for")).slice(-4), ["bk-c-sprinter-white-limo", "bk-coach-mini", "bk-coach-standard", "bk-coach-large"], "the three coach cards end the list");
   assert.deepEqual([...$("bk-pills").querySelectorAll(".bk-pill")].map((b) => [b.dataset.c, nt(b.firstElementChild.textContent)]), order.map((c, i) => [c, names[i]]));
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.seats), ["6", "6", "3", "3", "3", "8", "10", "14", "14", "14", "10"]);
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => [c.dataset.kids, c.dataset.adults, c.dataset.kids1, c.dataset.kidsp]), [["3", "1", "2", "3,3,3,3,3,0"], ["3", "1", "2", "3,3,3,3,3,0"], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ...Array(6).fill(["14", "1", undefined, undefined])]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.seats), ["6", "6", "6", "3", "3", "3", "8", "10", "14", "14", "14", "10"]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => [c.dataset.kids, c.dataset.adults, c.dataset.kids1, c.dataset.kidsp]), [["3", "1", "2", "3,3,3,3,3,0"], ["3", "1", "2", "3,3,3,3,3,0"], ["3", "1", "2", "3,3,3,3,3,0"], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ["1", "1", undefined, undefined], ...Array(6).fill(["14", "1", undefined, undefined])]);
   const cardOf = (k) => form.querySelector(`label[for="bk-c-${k === "sprinter" ? CLASS_DEFAULT_VEHICLE.sprinter : k}"]`);
   for (const [k, l] of Object.entries(CHILD_SEAT_LIMITS)) assert.equal(cardOf(k).dataset.kidsp, l.byPassengers && Object.keys(l.byPassengers).map((p, i) => (assert.equal(Number(p), i + 1), l.byPassengers[p])).join(","), k);
   assert.equal(CHILD_SEAT_LIMITS.suv.byPassengers, SEATS_BY_PASSENGERS);
   for (const [k, l] of Object.entries(CHILD_SEAT_LIMITS)) assert.deepEqual([cardOf(k).dataset.kids, cardOf(k).dataset.adults, cardOf(k).dataset.kids1], [String(l.seats), l.adults && String(l.adults), l.oneAdult === undefined ? undefined : String(l.oneAdult)], k);
   for (const k of Object.keys(CLASSES)) assert.equal(cardOf(k).dataset.seats, String(CLASSES[k].seats), k);
-  for (const h of HOSTS) for (const k of ["suv", "premium"]) assert.ok(parts[h].includes(`id="bk-s-${k}"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-user"></use></svg><span aria-hidden="true">6</span><span class="sr-only">Up to 6 passengers</span>`), `${h} ${k}`);
+  for (const h of HOSTS) for (const k of ["suv", "premium", "vip"]) assert.ok(parts[h].includes(`id="bk-s-${k}"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-user"></use></svg><span aria-hidden="true">6</span><span class="sr-only">Up to 6 passengers</span>`), `${h} ${k}`);
   assert.deepEqual([$("bk-busy"), $("price-busy").outerHTML, $("price-busy").previousElementSibling.id], [null, '<p class="bk-mrow__x" id="price-busy" hidden=""></p>', "price-notes"], "the price box has an empty busy line that pay.js fills from the server for a Sprinter or First Class booked at short notice");
   for (const h of HOSTS) assert.equal(parts[h].split(OLD_BUSY).length - 1, 0, h);
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].slice(5, 11).map((c) => c.dataset.seats), VANS.map((v) => String(VEHICLES[v].seats)));
-  assert.deepEqual([...$("bk-cards").querySelectorAll("picture > img")].map((i) => i.getAttribute("src")), ["/fleet/chevrolet-suburban-card-300.webp", "/fleet/cadillac-escalade-card-300.webp", "/fleet/mercedes-s-class-card-300.webp", "/fleet/mercedes-e-class-studio-card-300.webp", "/fleet/cadillac-lyriq-card-300.webp", ...Object.values(VAN_PHOTOS).map(([slug]) => `/fleet/${slug}-300.webp`), "/fleet/coach-bus-card-300.webp"]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].slice(6, 12).map((c) => c.dataset.seats), VANS.map((v) => String(VEHICLES[v].seats)));
+  assert.deepEqual([...$("bk-cards").querySelectorAll("picture > img")].map((i) => i.getAttribute("src")), ["/fleet/chevrolet-suburban-card-300.webp", "/fleet/cadillac-escalade-card-300.webp", "/fleet/vip-escalade-card-300.webp", "/fleet/mercedes-s-class-card-300.webp", "/fleet/mercedes-e-class-studio-card-300.webp", "/fleet/cadillac-lyriq-card-300.webp", ...Object.values(VAN_PHOTOS).map(([slug]) => `/fleet/${slug}-300.webp`), "/fleet/coach-bus-card-300.webp"]);
   const plain = form.querySelector('label[for="bk-c-sprinter-presidential"]');
   assert.deepEqual([plain.children[1].tagName, plain.querySelectorAll("picture > img").length, $("bk-cards").querySelector(".bk-ph")], ["PICTURE", 1, null], "the Presidential Sprinter has its photo and no card keeps the plain panel");
   const first = form.querySelector('label[for="bk-c-first"] picture > img');
   assert.deepEqual([first.getAttribute("width"), first.getAttribute("height")], ["960", "1192"]);
   assert.match(first.getAttribute("alt"), /^Black Mercedes-Benz S-Class /);
-  const alts = ["Black Chevrolet Suburban in a white studio", "Black Cadillac Escalade ESV in a white studio", "Black Mercedes-Benz S-Class in a white studio", "Black Cadillac Lyriq in a white studio", "Our black coach bus at Teterboro Airport"];
-  assert.deepEqual([...$("bk-cards").querySelectorAll("picture > img")].map((i) => [i.getAttribute("width"), i.getAttribute("height"), i.getAttribute("alt")]), [...alts.slice(0, 3).map((a) => ["960", "1192", a]), ["960", "1192", "Black Mercedes-Benz E-Class in a white studio"], ["960", "1192", alts[3]], ...Object.values(VAN_PHOTOS).map(([, a]) => ["960", "1192", a]), ["960", "1192", alts[4]]]);
+  const alts = ["Black Chevrolet Suburban in a white studio", "Black Cadillac Escalade ESV in a white studio", "Black 2026 Cadillac Escalade ESV in a white studio", "Black Mercedes-Benz S-Class in a white studio", "Black Cadillac Lyriq in a white studio", "Our black coach bus at Teterboro Airport"];
+  assert.deepEqual([...$("bk-cards").querySelectorAll("picture > img")].map((i) => [i.getAttribute("width"), i.getAttribute("height"), i.getAttribute("alt")]), [...alts.slice(0, 4).map((a) => ["960", "1192", a]), ["960", "1192", "Black Mercedes-Benz E-Class in a white studio"], ["960", "1192", alts[4]], ...Object.values(VAN_PHOTOS).map(([, a]) => ["960", "1192", a]), ["960", "1192", alts[5]]]);
   const sizes = "(min-width: 600px) 128px, 96px";
-  assert.deepEqual([...$("bk-cards").querySelectorAll("picture")].map((p) => [...p.querySelectorAll("source")].map((s) => s.getAttribute("sizes"))), [...order.slice(0, 5), ...Object.keys(VAN_PHOTOS), "coach"].map(() => [sizes, sizes]));
+  assert.deepEqual([...$("bk-cards").querySelectorAll("picture")].map((p) => [...p.querySelectorAll("source")].map((s) => s.getAttribute("sizes"))), [...order.slice(0, 6), ...Object.keys(VAN_PHOTOS), "coach"].map(() => [sizes, sizes]));
 });
 
 check("the First Class model line keeps S-Class in one nowrap span and joins BMW 7 Series with no-break spaces, so neither splits on a phone, on Check your trip or on the confirmation", () => {
@@ -574,7 +574,7 @@ check("the First Class model line keeps S-Class in one nowrap span and joins BMW
 check("class rows follow CLASSES with photo, name, model line, seats and bags with their spoken forms, each bag count in its own nowrap span, empty price and check", () => {
   const cards = [...$("bk-cards").querySelectorAll("label.bk-card")];
   assert.deepEqual(cards.map((c) => c.getAttribute("for")), [...Object.keys(CLASSES).filter((k) => k !== "sprinter"), ...VANS].map((k) => `bk-c-${k}`));
-  const BAGS = { suv: ["3 large, 2 small", "3 large and 2 small bags"], premium: ["3 large, 2 small", "3 large and 2 small bags"], first: ["2 large, 1 small", "2 large and 1 small bag"], sedan: ["2 large, 1 small", "2 large and 1 small bag"], electric: ["2 large, 1 small", "2 large and 1 small bag"], sprinter: ["10 large, 2 small", "10 large and 2 small bags"] };
+  const BAGS = { suv: ["3 large, 2 small", "3 large and 2 small bags"], premium: ["3 large, 2 small", "3 large and 2 small bags"], vip: ["3 large, 2 small", "3 large and 2 small bags"], first: ["2 large, 1 small", "2 large and 1 small bag"], sedan: ["2 large, 1 small", "2 large and 1 small bag"], electric: ["2 large, 1 small", "2 large and 1 small bag"], sprinter: ["10 large, 2 small", "10 large and 2 small bags"] };
   for (const [k, c] of Object.entries(CLASSES).filter(([k]) => k !== "sprinter")) {
     const card = form.querySelector(`label[for="bk-c-${k}"]`), radio = $(`bk-c-${k}`);
     assert.ok(card.contains(radio) && radio.matches(`input[type=radio][name=class][value="${k}"]`), k);
@@ -598,6 +598,40 @@ check("class rows follow CLASSES with photo, name, model line, seats and bags wi
     assert.deepEqual([...card.querySelectorAll("picture source")].map((s) => s.type), ["image/avif", "image/webp"], k);
     for (const s of card.querySelectorAll("picture source")) assert.match(s.getAttribute("srcset"), /-300\.\w+ 300w, \/fleet\/.+-400\.\w+ 400w$/, k);
   }
+});
+
+check("the VIP First Class SUV card follows the Business Premium SUV card with its seats, bags and child seat limits, its name, model line, VIP_NOTE, an empty price and its own studio photo, a New tag right before the name span and outside it, which book.css draws above the name or, in a desktop window 800 px tall or less, on the photo, and its pill third, the same on the six full forms, and a /book?class=vip link chooses it", () => {
+  const card = form.querySelector('label[for="bk-c-vip"]'), premium = form.querySelector('label[for="bk-c-premium"]');
+  assert.ok(card.previousElementSibling === premium && card.nextElementSibling === form.querySelector('label[for="bk-c-first"]'), "right after the Business Premium SUV card, before First Class");
+  assert.deepEqual({ ...card.dataset }, { ...premium.dataset }, "the seats, luggage chart and child seat limits of the Business Premium SUV");
+  assert.deepEqual([CLASSES.vip.seats, CLASSES.vip.bags, LUGGAGE_FITS.vip, CHILD_SEAT_LIMITS.vip], [CLASSES.premium.seats, CLASSES.premium.bags, LUGGAGE_FITS.premium, CHILD_SEAT_LIMITS.premium]);
+  assert.ok(card.firstElementChild === $("bk-c-vip") && $("bk-c-vip").matches('input[type=radio][name=class][value="vip"]:not([data-v])') && !$("bk-c-vip").checked);
+  assert.deepEqual([...card.children].map((c) => `${c.tagName.toLowerCase()} ${c.getAttribute("class") || ""}`.trim()), ["input", "picture", "span bk-card__tag", "span bk-card__name", "span bk-card__model", "span bk-card__cap", "span bk-card__bags", "span bk-card__note", "span bk-card__price", "svg icon bk-card__check"]);
+  const tag = card.querySelector(".bk-card__tag");
+  assert.equal(tag.outerHTML, '<span class="bk-card__tag" aria-hidden="true">New</span>');
+  assert.ok(tag.previousElementSibling.tagName === "PICTURE" && tag.nextElementSibling === $("bk-n-vip") && !$("bk-n-vip").contains(tag), "pay.js reads the name span for Changed to ..., so the tag stays outside it");
+  assert.deepEqual([$("bk-n-vip").textContent, $("bk-m-vip").textContent, card.querySelector(".bk-card__note").textContent], [CLASSES.vip.name, VEHICLES[CLASS_DEFAULT_VEHICLE.vip].model, VIP_NOTE]);
+  assert.deepEqual([CLASSES.vip.name, VEHICLES.vip.model, VIP_NOTE], ["VIP First Class SUV", "2026 or 2027 Cadillac Escalade ESV", "The latest model. Airport rides to and from Manhattan, or by the hour."]);
+  assert.equal($("bk-p-vip").textContent, "", "no static price, the live total comes after a search");
+  const img = card.querySelector("picture > img");
+  assert.deepEqual(["src", "width", "height", "alt", "loading", "decoding"].map((a) => img.getAttribute(a)), ["/fleet/vip-escalade-card-300.webp", "960", "1192", "Black 2026 Cadillac Escalade ESV in a white studio", "lazy", "async"]);
+  assert.deepEqual([...card.querySelectorAll("picture source")].map((x) => [x.type, x.getAttribute("srcset"), x.getAttribute("sizes")]), ["avif", "webp"].map((f) => [`image/${f}`, `/fleet/vip-escalade-card-300.${f} 300w, /fleet/vip-escalade-card-400.${f} 400w`, "(min-width: 600px) 128px, 96px"]));
+  for (const w of [300, 400]) for (const f of ["avif", "webp"]) assert.ok(statSync(join(ROOT, "fleet", `vip-escalade-card-${w}.${f}`)).size > 0, `vip-escalade-card-${w}.${f}`);
+  assert.equal(premium.querySelector("picture > img").getAttribute("src"), "/fleet/cadillac-escalade-card-300.webp", "the Business Premium SUV keeps its photo");
+  assert.deepEqual([...$("bk-pills").children].slice(1, 4).map((b) => [b.dataset.c, b.firstElementChild.textContent, b.lastElementChild.id, b.lastElementChild.textContent]), [["premium", "Business Premium SUV", "bk-pp-premium", ""], ["vip", "VIP First Class SUV", "bk-pp-vip", ""], ["first", "First Class", "bk-pp-first", ""]]);
+  assert.doesNotMatch([card.textContent, img.alt, $("bk-pills").textContent].join(" "), /[\u2013\u2014;]|2026-2027/);
+  const src = parts["book.html"].slice(parts["book.html"].indexOf('<label class="bk-card" for="bk-c-vip"'), parts["book.html"].indexOf("</label>", parts["book.html"].indexOf('for="bk-c-vip"')) + 8);
+  assert.ok(src.endsWith("</label>") && src.includes("bk-card__tag"));
+  for (const h of HOSTS) assert.deepEqual([parts[h].split(src).length - 1, parts[h].split('data-c="vip"').length - 1], [1, 1], h);
+  const css = read(`assets/${readdirSync(join(ROOT, "assets")).find((n) => /^book\.[A-Za-z0-9_-]+\.css$/.test(n))}`);
+  assert.ok(css.includes(".bk-card__tag{grid-area:1/2/2/-2;place-self:start;padding:2px 8px;border-radius:999px;background:var(--gold-100);font:var(--c5);color:var(--ink-2);pointer-events:none}\n.bk-card__tag+.bk-card__name{padding-top:26px}"), "the tag sits above the name in the name's own columns at every width");
+  assert.ok(css.includes("@media (min-width:1024px) and (max-height:800px){.bk-cards{gap:6px}.bk[data-step$=s]{row-gap:12px}.bk-card__tag{grid-area:1/1/4/2;place-self:end start;z-index:1;margin:0 0 6px 10px}.bk-card__tag+.bk-card__name{padding-top:0}.bk-card>.bk-card__note{margin-top:0}}"), "in a desktop window 800 px tall or less the tag sits on the photo and the card lines close up, so the first four class prices stay in the first screen");
+  assert.deepEqual([...css.matchAll(/\.bk\[data-step=options\] \.bk-pills\{position:fixed;[^}]*\}/g)].map((m) => [/;display:flex;gap:12px;/.test(m[0]), /grid-template/.test(m[0])]), [[true, false], [true, false]], "both pill bar rules hold the seven pills on one flex row, with no grid columns to outgrow");
+  assert.equal(css.split(".bk-pill{display:flex;flex:1 1 auto;align-items:center;justify-content:center;min-width:0;min-height:40px;padding:2px 8px;").length - 1, 2, "each pill takes its share of the bar by the length of its name");
+  assert.ok(css.includes("@media (min-width:1366px){.bk[data-step=options] .bk-pills{gap:6px}.bk-pill{flex-direction:column;padding-inline:3px;font-size:12px}"), "from 1366 px the seven names and prices fit one line each");
+  const pay = read(`assets/${readdirSync(join(ROOT, "assets")).find((n) => /^pay\.[A-Za-z0-9_-]+\.js$/.test(n))}`);
+  const link = /\/\^\(([a-z|]+)\)\$\/\.test\(q\.class\)&&\(QC=q\.class\)/.exec(pay);
+  assert.deepEqual(link && link[1].split("|"), Object.keys(CLASSES), "a /book?class= link may choose every class, the VIP First Class SUV third");
 });
 
 check("each Sprinter row follows VEHICLES like a class row: a radio whose value is its Sprinter, the seats of that Sprinter, its 4-hour minimum, the class luggage with its spoken form and one small bag per seat, the owner's photo of it, an empty price and the check, shown with and without JavaScript, with no Luxury Sprinter row and no picker to show", () => {
@@ -909,16 +943,17 @@ check("every one of the six Sprinter cards, which also show without JavaScript, 
   for (const h of HOSTS) {
     const page = new JSDOM(parts[h]).window.document;
     const cards = [...page.querySelectorAll("#bk-cards label.bk-card")];
-    assert.equal(cards.length, 11, h);
+    assert.equal(cards.length, 12, h);
     for (const card of cards) {
       const v = card.querySelector("[name=class]").value;
       const van = VANS.includes(v);
       assert.equal(card.classList.contains("bk-js-only"), false, `${h} ${card.htmlFor} shows without JavaScript`);
       const notes = [...card.querySelectorAll(".bk-card__note")];
-      assert.deepEqual(notes.map((n) => [n.tagName, n.textContent, n.id, n.nextElementSibling && n.nextElementSibling.className]), van ? [["SPAN", noteOf(v), "", "bk-card__price"]] : [], `${h} ${card.htmlFor}`);
+      assert.deepEqual(notes.map((n) => [n.tagName, n.textContent, n.id, n.nextElementSibling && n.nextElementSibling.className]), van ? [["SPAN", noteOf(v), "", "bk-card__price"]] : v === "vip" ? [["SPAN", VIP_NOTE, "", "bk-card__price"]] : [], `${h} ${card.htmlFor}`);
       for (const note of Object.values(SPRINTER_NOTES)) assert.equal(card.textContent.includes(note), van && note === noteOf(v), `${h} ${card.htmlFor}`);
     }
-    assert.deepEqual(cards.filter((c) => c.querySelector(".bk-card__note")).map((c) => c.htmlFor), VANS.map((v) => `bk-c-${v}`), h);
+    assert.deepEqual(cards.filter((c) => c.querySelector(".bk-card__note")).map((c) => c.htmlFor), ["bk-c-vip", ...VANS.map((v) => `bk-c-${v}`)], h);
+    assert.deepEqual(cards.filter((c) => Object.values(SPRINTER_NOTES).some((n) => c.textContent.includes(n))).map((c) => c.htmlFor), VANS.map((v) => `bk-c-${v}`), h);
     for (const coach of page.querySelectorAll(".bk-coach")) assert.ok(!/SUVs/.test(coach.textContent), `${h}: the coach cards have no such line`);
     assert.deepEqual([...page.querySelectorAll("#bk-sprinter option")].map((o) => [o.value, o.dataset.suvs]), VANS.map((v) => [v, VEHICLES[v].seats <= 10 ? "2" : "3"]), h);
     const box = page.getElementById("price-spn");

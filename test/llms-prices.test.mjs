@@ -51,6 +51,7 @@ const pricesOf = (line) => Object.fromEntries(line.replace(/^- [^:]+: /, "").rep
 }));
 const expected = (model, airport) => {
   const out = Object.fromEntries(CARS.map((cls) => [R.CLASSES[cls].name, money(cls === "electric" ? model.nyc.electric[airport] : model.air[cls][airport])]));
+  out[R.CLASSES.vip.name] = money(model.nyc.vip[airport]);
   const vans = SPRINTERS.filter((key) => Object.hasOwn(model.nyc[key], airport)).map((key) => model.nyc[key][airport]);
   if (vans.length) out[R.CLASSES.sprinter.name] = money(Math.min(...vans));
   return out;
@@ -106,10 +107,12 @@ await test("each airport line is one way per car to or from Manhattan, and its p
   for (const [airport, name] of AIRPORTS.filter(([airport]) => airport !== "hpn")) {
     const shown = pricesOf(lineOf(block, name)[0]);
     for (const cls of CARS) assert.equal(shown[R.CLASSES[cls].name], cell(`airport-${cls}`, column[airport]), `${name} ${cls}`);
+    assert.equal(shown[R.CLASSES.vip.name], cell("airport-vip", column[airport]), `${name} vip`);
     assert.equal(shown[R.CLASSES.sprinter.name], cell("airport-sprinter", column[airport]), `${name} sprinter`);
   }
   const hpn = squash(document.getElementById("airport-hpn").textContent);
   for (const [cls, price] of Object.entries(pricesOf(lineOf(block, "Westchester (HPN)")[0]))) assert.ok(hpn.includes(`${cls} ${price}`), cls);
+  assert.ok(hpn.includes(`From any Manhattan address, ${R.CLASSES.vip.name} ${pricesOf(lineOf(block, "Westchester (HPN)")[0])[R.CLASSES.vip.name]}.`), hpn);
 });
 
 await test("the electric and Sprinter airport totals and the owner's flat cells of the book are the prices llms.txt prints", async () => {
@@ -121,6 +124,21 @@ await test("the electric and Sprinter airport totals and the owner's flat cells 
   assert.equal(pricesOf(lineOf(block, "JFK")[0])["Electric Class"], "$260");
   assert.equal(pricesOf(lineOf(block, "Newark (EWR)")[0])["Luxury Sprinter"], money(Math.min(47000, ...SPRINTERS.filter((key) => key !== "sprinter-executive").map((key) => book[`nyc.${key}.ewr`]))));
   for (const airport of ["jfk", "lga", "ewr", "teb", "hpn"]) assert.equal(pricesOf(lineOf(block, AIRPORTS.find(([a]) => a === airport)[1])[0])["Electric Class"], money(book[`nyc.electric.${airport}`]), airport);
+});
+
+await test("the VIP First Class SUV totals of the book are the prices llms.txt prints, one on each of the five airport lines, in price order among the cars, and its car line names its model and seats", async () => {
+  const book = { ...P.factoryBook(), "nyc.vip.jfk": 36000, "nyc.vip.lga": 20000, "nyc.vip.ewr": 29000, "nyc.vip.teb": 9000, "nyc.vip.hpn": 100000 };
+  assert.deepEqual(P.checkBook(book), []);
+  const block = llmsBlock(await rateModel(P.tablesOf(book), DAY));
+  const names = (label) => Object.keys(pricesOf(lineOf(block, label)[0]));
+  assert.equal(lineOf(block, "JFK")[0], "- JFK to or from Manhattan: Executive Sedan $170, Business SUV $185, Business Premium SUV $228, Electric Class $250, First Class $310, VIP First Class SUV $360, Luxury Sprinter from $450.");
+  assert.equal(lineOf(block, "LaGuardia (LGA)")[0], "- LaGuardia (LGA) to or from Manhattan: Executive Sedan $143, Business SUV $167, Business Premium SUV $198, VIP First Class SUV $200, Electric Class $215, First Class $257, Luxury Sprinter from $450.");
+  assert.deepEqual(names("Newark (EWR)").slice(3, 6), ["Electric Class", "VIP First Class SUV", "First Class"]);
+  assert.equal(names("Teterboro (TEB)")[0], "VIP First Class SUV");
+  assert.equal(lineOf(block, "Westchester (HPN)")[0], "- Westchester (HPN) to or from Manhattan: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350, First Class $420, VIP First Class SUV $1,000.");
+  for (const [airport, name] of AIRPORTS) assert.equal(block.split("\n").filter((l) => l.startsWith(`- ${name} `)).join("").split(R.CLASSES.vip.name).length - 1, 1, airport);
+  assert.equal(withLlms(TXT, block).replace(blockOf(withLlms(TXT, block)), ""), TXT.replace(blockOf(TXT), ""));
+  assert.ok(TXT.split("\n").includes(`- ${R.CLASSES.vip.name}: ${R.VEHICLES.vip.model}. Up to ${R.CLASSES.vip.seats} passengers. Airport rides to and from Manhattan, or by the hour.`));
 });
 
 await test("for 30 random valid books every price in the block is that book's figure, in rising order with the Sprinter last, and nothing else in llms.txt moves", async () => {

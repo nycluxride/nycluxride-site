@@ -16,7 +16,7 @@ const ORIGIN = "https://www.nycluxride.com";
 const URL_ = `${ORIGIN}/${SLUG}`;
 const LASTMOD = "2026-12-16";
 const LINKED = "2026-12-16";
-const RATES_DAY = "2026-12-18";
+const RATES_DAY = "2026-12-20";
 const SEE_ALL = "See every Sprinter on our Sprinters and coach buses page.";
 const served = new JSDOM(await renderRates(TEMPLATE, FACTORY, pricingDay())).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -208,7 +208,7 @@ check(`sitemap.xml lists the page with lastmod ${LASTMOD}, and the fleet page, t
   assert.equal(doc.querySelectorAll('main a[href="/sprinter-van-service-nyc"]').length, 1, "the page links the Sprinter van page back");
 });
 
-check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED}, when its footer changed, and the rates page ${RATES_DAY}, when its Child seats line changed`, () => {
+check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED}, when its footer changed, and the rates page ${RATES_DAY}, when the VIP First Class SUV joined its tables`, () => {
   const linkIn = (d, label) => {
     const links = [...d.querySelectorAll(`main a[href^="/${SLUG}"]`)];
     assert.deepEqual(links.map((a) => [a.getAttribute("href"), norm(a.textContent)]), [[`/${SLUG}`, "Sprinters and coach buses"]], label);

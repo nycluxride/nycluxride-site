@@ -74,7 +74,8 @@ async function ask(M, fields, action) {
   const res = await M.POST(new Request(`${LOCAL}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: LOCAL, "x-real-ip": `10.7.${(n >> 8) % 250}.${n % 250}` }, body: JSON.stringify(body) }));
   return { answer: await res.json(), form: sent.length > before ? sent[before] : null };
 }
-const { percentCents: PC } = await import("../api/_rates.mjs");
+const { percentCents: PC, AIRPORT_TOTALS } = await import("../api/_rates.mjs");
+const HOURLY = T.hourlyPrice;
 const tipless = (price) => {
   if (!price || !("untipped_cents" in price)) return price || null;
   const { untipped_cents, tips_cents, ...rest } = price;
@@ -82,6 +83,9 @@ const tipless = (price) => {
   return rest;
 };
 const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: tipless(answer.price), extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
+const apart = (answer) => { const p = priced(answer); return [{ ...p, classes: p.classes.filter(([c]) => c !== "vip") }, [p.classes.findIndex(([c]) => c === "vip"), p.classes.find(([c]) => c === "vip")]]; };
+const vipHour = (hours) => { const { fare, fee } = HOURLY("vip", hours); return fare + fee; };
+const vip = (shape, zone) => [2, /Secaucus/.test(shape) ? ["vip", null, "no-airport"] : shape === "by the hour" ? ["vip", vipHour(4), ""] : ["vip", AIRPORT_TOTALS.vip[zone] * (/return/.test(shape) ? 2 : 1), ""]];
 const TEXTS = /^(?:payment_intent_data\[metadata\]|metadata)\[(?:from_text|to_text)\]$/;
 const params = (form) => (form ? [...form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k) && !TEXTS.test(k)).map(([k, v]) => `${k}=${v}`) : null);
 const keys = (form) => (form ? [...form].map(([k]) => k).sort() : null);
@@ -129,7 +133,7 @@ await test("T3 withTerminal writes the choice the way the place list does, and N
   }
 });
 
-await test("T4 a terminal chosen on a JFK, LaGuardia or Newark end never changes the options or a Stripe parameter: every choice, chain of choices and place list form equals production for the end as picked, for a flat fare, a fare by the mile, a drop-off with a return and an hourly start", async () => {
+await test("T4 a terminal chosen on a JFK, LaGuardia or Newark end never changes the options or a Stripe parameter: every choice, chain of choices and place list form equals production for the end as picked, for a flat fare, a fare by the mile, a drop-off with a return and an hourly start, with the VIP First Class SUV checked on its own", async () => {
   let compared = 0;
   for (const [zone, end] of ENDS) {
     for (const [shape, make] of SHAPES) {
@@ -139,7 +143,9 @@ await test("T4 a terminal chosen on a JFK, LaGuardia or Newark end never changes
       for (const text of forms(end, zone)) {
         const fields = make(end, text);
         const now = await ask(NEW, fields, "options");
-        assert.deepEqual(priced(now.answer), priced(was.answer), `${shape} ${end.text} as ${text}`);
+        const [rest, own] = apart(now.answer);
+        assert.deepEqual(rest, priced(was.answer), `${shape} ${end.text} as ${text}`);
+        assert.deepEqual(own, vip(shape, zone), `${shape} ${text}: the VIP First Class SUV third, on its own`);
         const paid = await ask(NEW, fields, "pay");
         assert.equal(paid.answer.kind, "pay", `${shape} ${text}`);
         assert.deepEqual(params(paid.form), params(paidWas.form), `${shape} ${end.text} as ${text}`);
@@ -161,7 +167,7 @@ await test("T5 the fare by the mile from JFK to Secaucus differs between the JFK
   for (const text of chains(short("jfk-t4"), "jfk")) assert.equal(await suv(NEW, text, "jfk-t4"), four, text);
 });
 
-await test("T6 a Google pick of a JFK place keeps its ticket and its place with any terminal chosen, also when the booking page has matched the pick to a place row, and a text that changes more than the terminal loses the ticket", async () => {
+await test("T6 a Google pick of a JFK place keeps its ticket and its place with any terminal chosen, also when the booking page has matched the pick to a place row, and a text that changes more than the terminal loses the ticket, with the VIP First Class SUV checked on its own", async () => {
   const now = Date.now();
   const picked = "JFK Terminal 4, Queens, NY";
   const ticket = TICKET.signTicket("mock-jfk-t4", "jfk", picked, now);
@@ -172,7 +178,9 @@ await test("T6 a Google pick of a JFK place keeps its ticket and its place with 
       assert.deepEqual([trip.ends.from.place, trip.ends.from.zone, trip.ends.from.text], ["mock-jfk-t4", "jfk", text], `${text} with the row ${id || "none"}`);
       const fields = { trip_type: "one", from_text: text, from_ticket: ticket, from_id: id, to_text: SECAUCUS, class: "suv" };
       const [was, got] = [await ask(OLD, { ...fields, from_text: picked }, "options"), await ask(NEW, fields, "options")];
-      assert.deepEqual(priced(got.answer), priced(was.answer), `${text} with the row ${id || "none"}`);
+      const [rest, own] = apart(got.answer);
+      assert.deepEqual(rest, priced(was.answer), `${text} with the row ${id || "none"}`);
+      assert.deepEqual(own, vip("to Secaucus by the mile", "jfk"), `${text}: the VIP First Class SUV third, on its own`);
     }
   }
   for (const text of ["JFK Terminal 4, Brooklyn, NY", "LaGuardia Terminal B, Queens, NY", "Terminal 4, Queens, NY, Gate 9"]) {

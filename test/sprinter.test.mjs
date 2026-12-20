@@ -650,7 +650,7 @@ await test("the owner's 3 hour Sprinter notice is said once where each page desc
   const van = [...dom("sprinter-van-service-nyc.html").querySelectorAll("dl.facts dt")].map((dt) => [text(dt), text(dt.nextElementSibling)]);
   assert.deepEqual(van.find(([dt]) => dt === "Booking ahead"), ["Booking ahead", SPRINTER_AHEAD]);
   assert.ok(!sentences(dom("sprinter-van-service-nyc.html")).some((t) => new RegExp(`(at least|next) ${MIN_NOTICE_MINUTES} minutes|Sooner by email`).test(t)), "the Sprinter van page offers no Sprinter online sooner than 3 hours");
-  const BY_CLASS = `for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, ${NOTICE_MINUTES.first} minutes for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`;
+  const BY_CLASS = `for the Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and Electric Class, ${NOTICE_MINUTES.first} minutes for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`;
   const IN_CLASSES = `${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`;
   const faq = dom("faq.html");
   const answer = text(faq.querySelector("#q-when-to-book .acc__body"));

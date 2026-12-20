@@ -95,12 +95,13 @@ await test("the seven lowest fare keys: Electric $50 to $1,000, Sprinters $100 t
   assert.deepEqual(P.tablesOf({ ...P.FACTORY_BOOK, "low.electric": 15000 }).LOW_FARES, { electric: 15000 });
 });
 
-await test("New York and New Jersey: rule.nynj at 0, 2000 and 4000 moves only Sedan, SUV, Premium and First Class trips by distance with ends in both states", async () => {
+await test("New York and New Jersey: rule.nynj at 0, 2000 and 4000 moves only Sedan, SUV, Premium and First Class trips by distance with ends in both states, and the VIP First Class SUV asks for a price on that trip", async () => {
   const nj = await trip({ to_text: "1 Nassau St, Princeton, NJ 08542" }, 50, 75);
-  const bases = Object.fromEntries(T.RATE_KEYS.map((key) => [key, price(FACTORY, nj, key).total]));
+  const bases = Object.fromEntries(T.DRIVEN_KEYS.map((key) => [key, price(FACTORY, nj, key).total]));
   for (const cents of [0, 2000, 4000]) {
     const table = book({ "rule.nynj": cents });
-    for (const key of T.RATE_KEYS) {
+    assert.equal(withTables(table, () => T.classReason({ ...nj, class: "vip", vehicle: "" }, "vip")), "no-airport", `vip ${cents}`);
+    for (const key of T.DRIVEN_KEYS) {
       const total = price(table, nj, key).total;
       if (["sedan", "suv", "premium", "first"].includes(key)) assert.equal(total, bases[key] - 2000 + cents, `${key} ${cents}`);
       else assert.equal(total, bases[key], `${key} ${cents}`);

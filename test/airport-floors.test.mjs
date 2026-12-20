@@ -110,7 +110,7 @@ await test("stops follow the airport price rule: Sedan, SUV, Premium and First p
   for (const key of [...CARS, "electric"]) assert.deepEqual(price(ON, far, key), price(FACTORY, far, key), `a long trip already costs more ${key}`);
 });
 
-await test("only trips between Westchester and a place outside New York City move: Manhattan, the boroughs, JFK and LaGuardia keep today's prices, Newark, Teterboro and Islip count as outside, and Westchester to Greenwich beats the True North limit", async () => {
+await test("only trips between Westchester and a place outside New York City move: Manhattan, the boroughs, JFK and LaGuardia keep today's prices, Newark, Teterboro and Islip count as outside, Westchester to Greenwich beats the True North limit, and the VIP First Class SUV keeps $350 from Manhattan and asks for a price on every other trip", async () => {
   const same = [
     await driven({ from_text: MAN, ...at("to", "hpn") }, 33, 50),
     await driven({ from_text: "100 Court St, Brooklyn, NY 11201", ...at("to", "hpn") }, 42, 65),
@@ -119,7 +119,10 @@ await test("only trips between Westchester and a place outside New York City mov
     await driven({ from_text: MAN, to_text: ARDSLEY }, 22, 40),
     await driven({ from_text: ARDSLEY, to_text: "10 Elm St, Greenwich, CT 06830" }, 15, 25),
   ];
-  for (const trip of same) for (const key of T.RATE_KEYS) assert.deepEqual(price(ON, trip, key), price(FACTORY, trip, key), `${trip.from_text} to ${trip.to_text} ${key}`);
+  for (const trip of same) for (const key of T.DRIVEN_KEYS) assert.deepEqual(price(ON, trip, key), price(FACTORY, trip, key), `${trip.from_text} to ${trip.to_text} ${key}`);
+  const vip = (table, trip) => withTables(table, () => T.classReason({ ...trip, class: "vip", vehicle: "" }, "vip") || T.priceTrip({ ...trip, class: "vip", vehicle: "" }));
+  assert.deepEqual(same.map((trip) => vip(ON, trip)), same.map((trip) => vip(FACTORY, trip)));
+  assert.deepEqual(same.map((trip) => vip(ON, trip)).map((answer) => (typeof answer === "string" ? answer : answer.total)), [35000, "no-airport", "no-airport", "no-airport", "no-airport", "no-airport"]);
   const away = [
     await driven({ ...at("from", "hpn"), ...at("to", "ewr") }, 30, 50),
     await driven({ ...at("from", "teb"), ...at("to", "hpn") }, 20, 35),
@@ -127,6 +130,7 @@ await test("only trips between Westchester and a place outside New York City mov
     await driven({ ...at("from", "hpn"), to_text: "10 Elm St, Greenwich, CT 06830" }, 9, 18),
   ];
   for (const trip of away) {
+    assert.equal(vip(ON, trip), "no-airport", `${trip.from_text} to ${trip.to_text} vip`);
     for (const key of [...CARS, "electric"]) {
       const was = price(FACTORY, trip, key).total;
       assert.equal(price(ON, trip, key).total, Math.max(was, HPN[key]), `${trip.from_text} to ${trip.to_text} ${key}`);
@@ -203,7 +207,8 @@ await test("by the hour, Electric Class and the Sprinters never take a lowest ai
 
 await test("the five keys: the switch is Off by default, On or Off only, the lowest airport prices start empty with the airport limits, $90 to $1,000, all in the Airport section, and a book needs all five or none", () => {
   assert.deepEqual(P.FLOOR_KEYS, ["hpn.outside", "airlow.sedan", "airlow.suv", "airlow.premium", "airlow.first"]);
-  assert.deepEqual(P.KEY_NAMES.slice(-5), P.FLOOR_KEYS);
+  assert.deepEqual(P.KEY_NAMES.slice(212, 217), P.FLOOR_KEYS);
+  assert.deepEqual(P.KEY_NAMES.slice(217), P.VIP_KEYS);
   const hpn = P.keySpec("hpn.outside");
   assert.deepEqual([hpn.min, hpn.max, hpn.nullable, hpn.section, hpn.unit, P.FACTORY_BOOK["hpn.outside"]], [0, 1, false, "airport", "switch", 0]);
   for (const cls of CARS) {
@@ -229,7 +234,7 @@ await test("the five keys: the switch is Off by default, On or Off only, the low
   assert.equal(P.sectionKeys("airport").filter((key) => P.FLOOR_KEYS.includes(key)).length, 5);
 });
 
-await test("with the five keys at their starting values every total, line and leg equals the live release, under the starting prices, today's 212 key book and the owner's book, on the trips the two settings touch", async () => {
+await test("with the five keys at their starting values every total, line and leg equals the live release, under the starting prices, today's 212 key book and the owner's book, on the trips the two settings touch, and the VIP First Class SUV prices only its two Manhattan airport rides there, at $350", async () => {
   const LIVE = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
   const LT = await import(`${LIVE}/_trip.mjs`);
   const LP = await import(`${LIVE}/_prices.mjs`);
@@ -257,7 +262,7 @@ await test("with the five keys at their starting values every total, line and le
   for (const [name, was, now] of books) {
     for (const row of ROWS) {
       const [o, w] = [await place(LT, row), await place(T, row)];
-      for (const key of T.RATE_KEYS) {
+      for (const key of T.DRIVEN_KEYS) {
         const [cls, vehicle] = carOf(key);
         const before = LB.withTables(was, () => LT.priceTrip({ ...o, class: cls, vehicle }));
         const after = withTables(now, () => T.priceTrip({ ...w, class: cls, vehicle }));
@@ -266,7 +271,16 @@ await test("with the five keys at their starting values every total, line and le
       }
     }
   }
-  assert.equal(compared, books.length * ROWS.length * T.RATE_KEYS.length);
+  assert.equal(compared, books.length * ROWS.length * T.DRIVEN_KEYS.length);
+  const vip = [];
+  for (const [, , now] of books) {
+    for (const row of ROWS) {
+      const w = { ...(await place(T, row)), class: "vip", vehicle: "" };
+      vip.push(withTables(now, () => T.classReason(w, "vip") || T.priceTrip(w).total));
+    }
+  }
+  const OWN = ["no-airport", "no-airport", "no-airport", "no-airport", "no-airport", "no-airport", 35000, 35000, "no-airport", "no-airport"];
+  assert.deepEqual(vip, [...OWN, ...OWN, ...OWN]);
   assert.deepEqual(await P.hpnFigures(P.tablesOf(P.FACTORY_BOOK), DATE), { sedan: 15925, suv: 18610, premium: 21953, first: 28665, electric: 21739 });
   assert.deepEqual(await P.hpnFigures(ON, DATE), HPN);
 });

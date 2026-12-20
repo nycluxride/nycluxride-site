@@ -116,12 +116,12 @@ function newValue(spec) {
   return Math.min(spec.max, Math.max(spec.min, Math.round((from * 0.9) / 100) * 100 + 37));
 }
 
-await test("P4: for each of the 57 prices and the 5 Westchester prices, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
+await test("P4: for each of the 57 prices, the 5 Westchester prices and the VIP First Class SUV's 5 airport prices and hourly rate, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
   assert.ok(BASE.size > 7500, String(BASE.size));
   assert.ok(sameOnEveryDate(BASE, "factory") > 1500);
   assert.ok(sameOnEveryDate(BASE_HOURS, "factory hourly") > 40);
   const original = P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group));
-  assert.deepEqual(original.map((k) => k.key), [...P.KEY_NAMES.slice(0, 57), ...P.AIRPORT_KEYS]);
+  assert.deepEqual(original.map((k) => k.key), [...P.KEY_NAMES.slice(0, 57), ...P.AIRPORT_KEYS, "nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip"]);
   for (const spec of original) {
     const value = newValue(spec);
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
@@ -278,10 +278,13 @@ async function oracle(cls, ap) {
   return { T: await import(pathToFileURL(join(dir, "_trip.mjs")).href) };
 }
 
-await test("P6: Automatic on each of today's six numbered cells equals an oracle built from today's code with that cell removed from FLAT_KEEP and OWNER_FLATS, on every date", async () => {
+await test("P6: Automatic on each of today's six numbered cells equals an oracle built from today's code with that cell removed from FLAT_KEEP and OWNER_FLATS, on every date, and leaves the VIP First Class SUV's answers as they are", async () => {
   const cells = AIR.filter((spec) => factory()[spec.key] !== null && !P.AIRPORT_KEYS.includes(spec.key));
   assert.equal(cells.length, 6);
   const grid = trips({ airports: R.FLOOR_AIRPORTS, ends: [...MANHATTAN, CITY[0], OUTSIDE[1]], tenths: [0, 90, 179, 300], stops: [0, 1] });
+  const VIP = CARS.filter((car) => car.key === "vip");
+  const vip = await priced(FACTORY, grid, { cars: VIP, drive: true });
+  assert.ok([...vip.values()].filter((entry) => entry.total === 35000).length > 100 && [...vip.values()].filter((entry) => entry.total === "no-airport").length > 100);
   for (const spec of cells) {
     const old = await oracle(spec.cls, spec.airport);
     const mine = await priced(P.tablesOf({ ...factory(), [spec.key]: null }), grid, { drive: true });
@@ -289,7 +292,7 @@ await test("P6: Automatic on each of today's six numbered cells equals an oracle
     for (const row of grid) {
       const resolved = await old.T.resolveTrip(old.T.readInput(row.input), { now: NOW });
       const check = old.T.checkTrip(resolved, NOW, ON);
-      for (const car of CARS) {
+      for (const car of CARS.filter((item) => T.DRIVEN_KEYS.includes(item.key))) {
         const id = `${row.ap}|${row.text}|${row.date}|${row.dir}|${row.miles}|${row.stop}|${car.key}`;
         const vehicle = car.vehicle === "sprinter-limo-10" ? "sprinter-luxury-jet" : car.vehicle;
         const reason = check.kind !== "price" ? `${check.kind}:${check.reason}` : old.T.classReason({ ...resolved, class: car.cls, vehicle }, car.cls);
@@ -299,10 +302,11 @@ await test("P6: Automatic on each of today's six numbered cells equals an oracle
       }
     }
     assert.ok(n > 1000, `${spec.key} ${n}`);
+    for (const [id, entry] of vip) assert.equal(mine.get(id).total, entry.total, `${spec.key} ${id}`);
   }
 });
 
-await test("P7: an Electric Class or Sprinter number is paid by every New York City address on every date with today's tolls line, and routed trips that touch the airport keep its new fare as their floor", async () => {
+await test("P7: an Electric Class or Sprinter number is paid by every New York City address on every date with today's tolls line, and routed trips that touch the airport keep its new fare as their floor, while a VIP First Class SUV number is paid by every Manhattan address and the other boroughs and places ask for a price", async () => {
   const grid = trips({ ends: [...MANHATTAN.slice(0, 3), ...CITY], tenths: [0, 90, 300] });
   const outside = trips({ ends: [OUTSIDE[1]], tenths: [30], airports: ["ewr"] });
   for (const spec of P.KEYS.filter((k) => k.group === "nyc")) {
@@ -312,12 +316,14 @@ await test("P7: an Electric Class or Sprinter number is paid by every New York C
     const tolls = withTables(FACTORY, () => T.priceLeg(spec.rate, spec.airport).tolls);
     const got = await priced(table, grid.filter((row) => row.ap === spec.airport), { cars: [car] });
     for (const [id, entry] of got) {
+      if (spec.rate === "vip") assert.ok(entry.row.zone === "manhattan" ? typeof entry.total === "number" : entry.total === "no-airport", `${spec.key} ${id} ${entry.total}`);
       if (typeof entry.total !== "number") continue;
       assert.equal(entry.total, value, `${spec.key} ${id}`);
       assert.equal(entry.price.tolls, tolls, `${spec.key} ${id}`);
     }
     if (spec.airport === "ewr") {
       const far = await priced(table, outside, { cars: [car] });
+      if (spec.rate === "vip") assert.deepEqual([...far.values()].map((entry) => entry.total), [...far.values()].map(() => "no-airport"));
       for (const [id, entry] of far) {
         if (typeof entry.total !== "number") continue;
         assert.equal(entry.price.fare, table.AIRPORT_FARES[spec.rate].ewr, `${spec.key} ${id}`);
@@ -351,7 +357,7 @@ await test("P8: every vehicle by the hour from its minimum to 12 hours is rate t
       }
     }
   }
-  assert.equal(booked, 13 * 3 * DATES.length * 2);
+  assert.equal(booked, 14 * 3 * DATES.length * 2);
   const auto = hourly(P.tablesOf({ ...factory(), "hour.first": null }));
   const base = hourly(FACTORY);
   for (const [id, entry] of auto) if (entry.vehicle === "first") assert.equal(entry.total, base.get(id).total, `Automatic First Class keeps its own rule ${id}`);

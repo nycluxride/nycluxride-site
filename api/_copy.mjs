@@ -13,6 +13,7 @@ export const FIRST_BUSY = "If no S-Class or BMW 7 Series is free, we send a Cadi
 export const BUSY_NOTES = { first: FIRST_BUSY };
 export const BUSY_LINES = { first: FIRST_BUSY };
 export const CANADA_SWAP = "On Canada trips, we may send a similar vehicle if this one isn't available.";
+export const VIP_NOTE = "The latest model. Airport rides to and from Manhattan, or by the hour.";
 const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
 const seatCount = (n) => `${n} child seat${n === 1 ? "" : "s"}`;

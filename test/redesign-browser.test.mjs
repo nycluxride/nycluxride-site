@@ -336,7 +336,7 @@ for (const route of ["/faq", "/fleet", "/"]) {
     });
     const answers = await p.evaluate(() => document.body.textContent);
     check(`/faq: answers are in the static html, not javascript`, () => {
-      assert.match(answers, /Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter/);
+      assert.match(answers, /Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter/);
       assert.match(answers, /Can I bring my dog\?[\s\S]*Service animals ride free\./);
     });
   }
@@ -868,7 +868,7 @@ for (const width of [320, 390, 600, 650, 900, 1280, 1440]) {
     return [Math.round(icon.left - word.right), Math.abs(icon.top + icon.height / 2 - (word.top + word.height / 2)) <= 2];
   }));
   check(`/: at ${width}px every fleet slide link ends with its arrow 8px after the last word, on the same line`, () => {
-    assert.equal(gaps.length, 6);
+    assert.equal(gaps.length, 7);
     assert.deepEqual(gaps, gaps.map(() => [8, true]));
   });
   await p.close();

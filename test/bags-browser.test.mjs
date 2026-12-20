@@ -238,6 +238,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const cases = {
       suv: [[3, 2, false], [4, 0, true], [3, 3, true], [2, 3, false], [0, 6, false], [0, 7, true], [0, 2, false, 4], [1, 0, true, 4], [0, 0, false, 4], [0, 0, true, 5], [2, 0, false, 2], [2, 1, true, 2]],
       premium: [[3, 2, false], [4, 0, true], [1, 1, false, 3], [1, 2, true, 3], [0, 6, false], [0, 7, true]],
+      vip: [[3, 2, false], [4, 0, true], [1, 1, false, 3], [1, 2, true, 3], [0, 6, false], [0, 7, true]],
       first: [[2, 1, false], [3, 0, true], [2, 2, true], [1, 1, false, 1], [1, 2, true, 1], [0, 2, false, 2], [0, 3, true, 2], [0, 4, false], [0, 5, true], [1, 0, false, 1], [2, 0, true, 1]],
       sedan: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 2, false, 2], [1, 1, true, 2], [14, 14, true]],
       electric: [[2, 1, false], [0, 4, false], [3, 0, true], [1, 3, true], [0, 1, false, 2], [1, 1, true, 2]],
@@ -284,8 +285,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await priced(page);
     await bags(page, 4, 0);
     await quiet(page);
-    assert.deepEqual(await offCards(page), ["suv", "premium", "first", "sedan", "electric"], "4 large bags fit only the Sprinters");
-    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)), [OFF, OFF, OFF, OFF, OFF, "$575.00", "$575.00", "$650.00", "$450.00", "$700.00", "$750.00"]);
+    assert.deepEqual(await offCards(page), ["suv", "premium", "vip", "first", "sedan", "electric"], "4 large bags fit only the Sprinters");
+    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)), [OFF, OFF, OFF, OFF, OFF, OFF, "$575.00", "$575.00", "$650.00", "$450.00", "$700.00", "$750.00"]);
     assert.deepEqual([await page.isVisible("#price"), await page.isVisible("#bk-next"), await page.isVisible("#q-too-many-bags"), (await page.textContent("#q-too-many-bags p")).trim(), await page.textContent("#bk-bar-q"), await page.textContent("#q-fix")], [false, false, true, REASONS["too-many-bags"].text, OFF, "Choose a bigger car"]);
     assert.deepEqual([(await page.textContent("#q-too-many-bags h3")).trim(), await page.isVisible("#q-body"), await page.textContent("#bk-fix"), await page.isVisible("#bk-fix")], [OFF, false, "Choose a bigger car", true], "the block names the problem, no request steps while a bigger car takes the bags, and the fix is the button by the price");
     await page.click("#q-fix");
@@ -348,7 +349,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     for (const [large, small, medium] of [[ROOM.sprinter[0] + 1, 0, 0], [0, 0, ROOM.sprinter[0] + 1], [0, ROOM.sprinter[0] + ROOM.sprinter[1] + 1, 1], [MAX_BAGS, MAX_BAGS, MAX_BAGS]]) {
       await bags(page, large, small, medium);
       await quiet(page);
-      assert.deepEqual([await noteShown(page), await page.textContent("#bk-bagfit"), await status(page), (await offCards(page)).length], [true, NONE, NONE, 11], `${large} ${medium} ${small}`);
+      assert.deepEqual([await noteShown(page), await page.textContent("#bk-bagfit"), await status(page), (await offCards(page)).length], [true, NONE, NONE, 12], `${large} ${medium} ${small}`);
       assert.deepEqual([await page.textContent("#q-too-many-bags p"), await page.isVisible("#q-body"), await page.isVisible("#bk-fix"), await page.evaluate(() => document.getElementById("q-mail").classList.contains("btn--ghost"))], [NONE_BLOCK, true, false, false], `${large} ${medium} ${small}: with no car for the bags the block asks for the trip with the request steps and Email to reserve is the gold button`);
     }
     await bags(page, ROOM.sprinter[0], 0, 0);
@@ -459,7 +460,7 @@ for (const [width, height] of [[1024, 768], [1280, 800], [1366, 768]]) {
     const r = await layout(page);
     sheetRows(r, 40);
     const prices = await page.$$eval(".bk-card__price", (o) => o.filter((x) => x.checkVisibility()).map((x) => Math.round(x.getBoundingClientRect().bottom)));
-    assert.ok(prices.length === 11 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
+    assert.ok(prices.length === 12 && (width < 1280 || prices.slice(0, 4).every((b) => b <= height)) && prices.every((b, i) => !i || b > prices[i - 1]), JSON.stringify(prices));
     assert.equal(await page.$("#bk-sx"), null, "no 4 more Sprinters row, the ten rows end with the five Sprinters");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0, true);
     const [value, shifts] = await cls(page);
@@ -603,7 +604,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await page.evaluate(() => { const s = document.getElementById("bk-k-infant"); s.value = "1"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     await quiet(page);
     assert.deepEqual([await page.inputValue("#bk-pax"), await page.inputValue("#bk-k-infant"), ...(await counts(page)).map(([v]) => v)], ["6", "1", "2", "3", "3"]);
-    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)).then((t) => t.filter((_, i) => i < 5 || i === 8)), [OFF, OFF, "Seats 3", "Seats 3", "Seats 3", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)]);
+    assert.deepEqual(await page.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent)).then((t) => t.filter((_, i) => i < 6 || i === 9)), [OFF, OFF, OFF, "Seats 3", "Seats 3", "Seats 3", cash(AIRPORT_TOTALS["sprinter-executive"].jfk + CHILD_SEAT_CENTS)]);
     assert.deepEqual([await page.isVisible("#price"), await page.isVisible("#q-too-many-bags"), await page.textContent("#bk-bagfit")], [false, true, NOTE]);
     await page.click("#q-fix");
     await quiet(page);

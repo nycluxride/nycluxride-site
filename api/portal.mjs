@@ -735,6 +735,7 @@ const CHECKS_PER_INSTANCE = 200;
 const CHECK_COUNTS = ["passengers", "infant_seats", "toddler_seats", "booster_seats", "small_dogs", "large_dogs"];
 const QUICK_PLACES = [{ id: "times-square", label: "Times Square", text: TIMES_SQUARE }, ...AIRPORTS.map((id) => ({ id, label: AIRPORT_LABELS[id], text: localById(id).label }))];
 const SUV_VEHICLES = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "suv");
+const CHECK_LADDER = ["sedan", "suv", "premium", "vip", "first"];
 const CHECK_LINES = {
   trip_type: ["trip", "Pick One way, Round trip or By the hour."],
   from: ["from", "Add where the trip starts."],
@@ -756,6 +757,7 @@ const CAR_REASONS = {
   adult: "Not offered. The car needs an adult on board.",
   "one-adult": "Not offered. Too many child seats with one adult.",
   "street-address": "Not offered until the customer adds a street address.",
+  "no-airport": "Not priced online. The website asks the customer to send this trip.",
   "first-notice": `The website hides this car for pickups in the next ${NOTICE_MINUTES.first} minutes.`,
   "sprinter-notice": `The website hides this car for pickups in the next ${SPRINTER_NOTICE_HOURS} hours.`,
 };
@@ -844,7 +846,7 @@ function stagedTables(books, asked) {
 }
 
 function checkCars(hour) {
-  const cars = LADDER.flatMap((cls) => (hour && cls === "suv" ? SUV_VEHICLES.map((vehicle) => [cls, vehicle]) : [[cls, hour ? CLASS_DEFAULT_VEHICLE[cls] : ""]]));
+  const cars = CHECK_LADDER.flatMap((cls) => (hour && cls === "suv" ? SUV_VEHICLES.map((vehicle) => [cls, vehicle]) : [[cls, hour ? CLASS_DEFAULT_VEHICLE[cls] : ""]]));
   return [...cars, ["electric", hour ? "electric" : ""], ...SPRINTERS.map((vehicle) => ["sprinter", vehicle])];
 }
 
@@ -945,7 +947,7 @@ async function priceCheck(ctx, d) {
         cars: cars.map(([cls, vehicle]) => {
           const reason = classReason({ ...trip, class: cls, vehicle }, cls);
           const rate = rateKey(cls, vehicle);
-          return { rate, vehicle, name: hour ? rowName(keySpec(`hour.${vehicle}`)) : rateName(rate), total_cents: null, ...(reason && { reason_text: CAR_REASONS[reason] || "Not offered for this trip." }) };
+          return { rate, vehicle, name: hour ? rowName(keySpec(`hour.${vehicle}`)) : rateName(rate), total_cents: null, ...(reason && reason !== "no-airport" && { reason_text: CAR_REASONS[reason] || "Not offered for this trip." }) };
         }),
       };
     }

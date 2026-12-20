@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
-import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, nycToUtc, receipt, RATE_KEYS } from "../api/_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, nycToUtc, receipt, classReason, RATE_KEYS } from "../api/_trip.mjs";
 import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import * as RATES from "../api/_rates.mjs";
 import { localById } from "../api/_places.mjs";
@@ -28,7 +28,7 @@ const PRINTED = { sedan: { jfk: 176, lga: 153, ewr: 192, teb: 182, hpn: 216 }, s
 const FLATS = { jfk: 18500, ewr: 19500 };
 const KEPT = { jfk: { suv: 18500, sedan: 17000, first: 31000 }, ewr: { suv: 19000, premium: 22500, sedan: 17500 } };
 const OWNER = { jfk: { sedan: 17000, first: 31000 }, ewr: { suv: 19000, premium: 22500, sedan: 17500 }, hpn: { sedan: 25000, suv: 29000, premium: 32500, first: 42000 } };
-const OWN_HOURLY = { sedan: 8500, "suv-suburban": 9500, "suv-denali": 10000, "suv-navigator": 10000, premium: 10500 };
+const OWN_HOURLY = { sedan: 8500, "suv-suburban": 9500, "suv-denali": 10000, "suv-navigator": 10000, premium: 10500, vip: 15000 };
 const PAIR = { sedan: 22400, suv: 25000, premium: 29000, first: 38700 };
 const CAPS = {
   hudson: { suv: 21143, premium: 25143, first: 35429, sedan: 19428 },
@@ -59,6 +59,15 @@ const CARS = RATE_KEYS.map((key) => {
   return { key, cls, vehicle: cls === "sprinter" ? key : "" };
 });
 const KEPT_CARS = CARS.filter((car) => !ALL_IN.includes(car.key));
+const FLAT_CARS = CARS.filter((car) => Object.hasOwn(RATES.FLAT_ONLY, car.key));
+const DRIVEN_CARS = CARS.filter((car) => !FLAT_CARS.includes(car));
+const sameAnswer = (before, later, car, label) => {
+  const reason = classReason(before, car.cls);
+  assert.equal(classReason(later, car.cls), reason, label);
+  if (reason) assert.equal(reason, "no-airport", label);
+  else assert.deepEqual([priceOf(before, car).total, priceOf(later, car).total], [35000 * before.legs.length, 35000 * later.legs.length], label);
+  return reason;
+};
 
 const tn = (cls, tenths, states) => {
   const at = Math.max(tenths, 20) / 10;
@@ -196,6 +205,7 @@ await test("the load check of api/_trip.mjs, run on a copy of api/ with other da
 await test("every class on the grid trips costs on December 10, 23 and 31 and on June 1, 2027 exactly what it costs on December 9: the four all-in classes at True North minus $10, the owner's numbers where they are, every trip True North prints for its area held at that printed price minus $10 apart from the owner's Executive Sedan $170 and First Class $310 between Manhattan and JFK and his Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Manhattan and Newark, which no cap lowers, and Electric Class and every Sprinter unchanged", async () => {
   await mock(async () => {
     let held = 0;
+    let flat = 0;
     for (const row of GRID) {
       const [name] = row;
       const before = await gridTrip(row, BEFORE);
@@ -208,10 +218,12 @@ await test("every class on the grid trips costs on December 10, 23 and 31 and on
           assert.equal(now.fare + now.fee + now.tolls, now.total, `${name} ${cls} ${date}`);
           if (now.total === area(name, cls)) held++;
         }
-        for (const car of KEPT_CARS) assert.equal(priceOf(later, car).total, priceOf(before, car).total, `${name} ${car.key} ${date} is unchanged`);
+        for (const car of KEPT_CARS.filter((car) => !FLAT_CARS.includes(car))) assert.equal(priceOf(later, car).total, priceOf(before, car).total, `${name} ${car.key} ${date} is unchanged`);
+        for (const car of FLAT_CARS) if (!sameAnswer(before, later, car, `${name} ${car.key} ${date}`)) flat++;
       }
     }
     assert.ok(held >= 10 * LATER.length, `${held} held at True North's printed price minus $10`);
+    assert.equal(flat, 5 * LATER.length * FLAT_CARS.length, "the VIP First Class SUV keeps its $350 between Midtown and each of the four airports");
   });
 });
 
@@ -231,7 +243,7 @@ await test("the owner's numbers hold on every date: JFK and Newark to Times Squa
   });
 });
 
-await test("with no route, the airport rides from and to Times Square cost the same on every date in the four all-in classes, the rates page total held at True North's lowest Times Square price minus $10, the owner's Executive Sedan $170 and First Class $310 at JFK and Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 at Newark exactly, with their tolls line, and Electric Class and the Sprinters keep their flat totals", async () => {
+await test("with no route, the airport rides from and to Times Square cost the same on every date in the four all-in classes, the rates page total held at True North's lowest Times Square price minus $10, the owner's Executive Sedan $170 and First Class $310 at JFK and Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 at Newark exactly, with their tolls line, and Electric Class, the VIP First Class SUV and the Sprinters keep their flat totals", async () => {
   await noGoogle(async () => {
     for (const zone of RATES.AIRPORT_PLACES) {
       for (const [from, to] of [[place(TIMES_SQUARE), airport(zone)], [airport(zone), place(TIMES_SQUARE)]]) {
@@ -275,7 +287,7 @@ const hourlyWant = (vehicle, hours) => {
   return rate * hours + Math.round((rate * hours * 12) / 100);
 };
 
-await test("hourly in every vehicle at every length from its minimum to 12 hours costs the same on December 9, 10, 23 and 31 and on June 1, 2027: the owner's rate plus the 12% service fee with no credit in the Executive Sedan, all three Business SUVs and the Business Premium SUV, $85, $95, $100, $100 and $105 an hour, exactly $10 under True North in First Class, and Electric Class and the Sprinters at their hourly rate plus the service fee", async () => {
+await test("hourly in every vehicle at every length from its minimum to 12 hours costs the same on December 9, 10, 23 and 31 and on June 1, 2027: the owner's rate plus the 12% service fee with no credit in the Executive Sedan, all three Business SUVs, the Business Premium SUV and the VIP First Class SUV, $85, $95, $100, $100, $105 and $150 an hour, exactly $10 under True North in First Class, and Electric Class and the Sprinters at their hourly rate plus the service fee", async () => {
   let checked = 0;
   for (const vehicle of Object.keys(RATES.VEHICLES)) {
     for (let hours = RATES.VEHICLES[vehicle].minHours || RATES.HOURS.min; hours <= RATES.HOURS.max; hours++) {
@@ -292,7 +304,7 @@ await test("hourly in every vehicle at every length from its minimum to 12 hours
       assert.ok(totals.every((each) => each[0] === totals[0][0] && each[1] === totals[0][1]), `${vehicle} ${hours} hours`);
     }
   }
-  assert.equal(checked, (7 * 10 + 6 * 9) * DATES.length);
+  assert.equal(checked, (8 * 10 + 6 * 9) * DATES.length);
   assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium", "first"].map((vehicle) => hourlyWant(vehicle, 3)), [28560, 31920, 33600, 33600, 35280, 53000]);
 });
 
@@ -310,7 +322,7 @@ await test("the date read in New York time changes nothing: 11:59 PM on December
   }
 });
 
-await test("a round trip with the return on December 10, also across midnight, or on December 23 or 31 or in June 2027 prices both legs like December 9: a distance ride at True North minus $10 both ways, the Business SUV $185, the Executive Sedan $170 and First Class $310 to JFK both ways, and Electric Class and the Sprinters what both legs on December 9 cost", async () => {
+await test("a round trip with the return on December 10, also across midnight, or on December 23 or 31 or in June 2027 prices both legs like December 9: a distance ride at True North minus $10 both ways, the Business SUV $185, the Executive Sedan $170, First Class $310 and the VIP First Class SUV $350 to JFK both ways, and Electric Class and the Sprinters what both legs on December 9 cost", async () => {
   await mock(async () => {
     const [ts, greenwich, jfk] = [place(TIMES_SQUARE), place(GREENWICH), airport("jfk")];
     const round = (from, to, out, back, tenths) => {
@@ -324,11 +336,12 @@ await test("a round trip with the return on December 10, also across midnight, o
         const price = priceTrip({ ...trip, class: cls }, ON);
         assert.deepEqual([price.legs.map((item) => item.total), price.total], [[tn(cls, 306, ["NY", "CT"]) - LESS, tn(cls, 306, ["NY", "CT"]) - LESS], 2 * (tn(cls, 306, ["NY", "CT"]) - LESS)], `${cls} ${out} ${back}`);
       }
-      for (const car of KEPT_CARS) assert.equal(priceOf(trip, car).total, priceOf(same, car).total, `${car.key} ${out} ${back}`);
+      for (const car of KEPT_CARS.filter((car) => !FLAT_CARS.includes(car))) assert.equal(priceOf(trip, car).total, priceOf(same, car).total, `${car.key} ${out} ${back}`);
+      for (const car of FLAT_CARS) assert.equal(sameAnswer(same, trip, car, `${car.key} ${out} ${back}`), "no-airport");
     }
     for (const [out, back] of [[BEFORE, "2026-12-10"], [BEFORE, "2026-12-31"], ["2026-12-10", "2026-12-12"], ["2026-12-23", "2027-06-01"]]) {
       const flat = await round(ts, jfk, [out, "10:00"], [back, "18:00"], 175);
-      for (const [cls, legs] of [["suv", [18500, 18500]], ["sedan", [17000, 17000]], ["first", [31000, 31000]], ["premium", [tn("premium", 175, ["NY"]) - LESS, tn("premium", 175, ["NY"]) - LESS]]]) assert.deepEqual(priceOf(flat, { cls, vehicle: "" }).legs.map((item) => item.total), legs, `${cls} out ${out} back ${back}`);
+      for (const [cls, legs] of [["suv", [18500, 18500]], ["sedan", [17000, 17000]], ["first", [31000, 31000]], ["premium", [tn("premium", 175, ["NY"]) - LESS, tn("premium", 175, ["NY"]) - LESS]], ["vip", [35000, 35000]]]) assert.deepEqual(priceOf(flat, { cls, vehicle: "" }).legs.map((item) => item.total), legs, `${cls} out ${out} back ${back}`);
     }
     assert.deepEqual([tn("suv", 175, ["NY"]) - LESS, tn("sedan", 175, ["NY"]) - LESS], [19150, 16375], "the owner's $185 holds where True North minus $10 is higher, and the $170 where it is lower");
   });
@@ -501,7 +514,7 @@ const paidRight = (trip, car, label) => {
   return price;
 };
 
-await test("the owner's Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Newark and Manhattan, both ways, from every Newark terminal picked and Newark typed four ways, for every Manhattan address tried, with a route at 12, 16.8 and 25 miles and with no route, on December 9, 10, 23 and 31 and on June 1, 2027: exactly the owner's price, so no cap lowers it and no date raises it, First Class, Electric Class and the Sprinters keep their prices, and Stripe gets line items equal to metadata[total_cents] equal to the total", async () => {
+await test("the owner's Business SUV $190, Business Premium SUV $225 and Executive Sedan $175 between Newark and Manhattan, both ways, from every Newark terminal picked and Newark typed four ways, for every Manhattan address tried, with a route at 12, 16.8 and 25 miles and with no route, on December 9, 10, 23 and 31 and on June 1, 2027: exactly the owner's price, so no cap lowers it and no date raises it, First Class, Electric Class, the VIP First Class SUV and the Sprinters keep their prices, and Stripe gets line items equal to metadata[total_cents] equal to the total", async () => {
   const seen = { routed: 0, typed: 0, none: 0 };
   await mock(async () => {
     for (const text of MANHATTAN_ADDRESSES) {
@@ -571,7 +584,7 @@ await test("the owner's Business SUV $190, Business Premium SUV $225 and Executi
   });
 });
 
-await test("a Newark and Manhattan ride with one or two stops pays the higher of the owner's price and the whole route at True North minus $10 plus $20 a stop in the Business SUV, Business Premium SUV and Executive Sedan, First Class pays the whole route plus the stops, every class prices the same on December 9, 10, 23 and 31 and on June 1, 2027, and Stripe agrees, both ways", async () => {
+await test("a Newark and Manhattan ride with one or two stops pays the higher of the owner's price and the whole route at True North minus $10 plus $20 a stop in the Business SUV, Business Premium SUV and Executive Sedan, First Class pays the whole route plus the stops, the VIP First Class SUV asks for a price, every other class prices the same on December 9, 10, 23 and 31 and on June 1, 2027, and Stripe agrees, both ways", async () => {
   const park = "200 Park Ave, New York, NY 10166";
   const plaza = PLAZA;
   let checked = 0;
@@ -584,7 +597,8 @@ await test("a Newark and Manhattan ride with one or two stops pays the higher of
             const extra = { stop1_text: stops[0], ...(stops[1] && { stop2_text: stops[1] }) };
             const input = { ...one(from, to, date, "10:00", extra), route: signRoute([[routeKey(from.point, to.point, nycToUtc(date, "10:00").toISOString(), stops.map((address) => ({ address }))), tenths, 50]], NOW) };
             const trip = await resolved(input);
-            for (const car of CARS) {
+            for (const car of FLAT_CARS) assert.equal(classReason(trip, car.cls), "no-airport", `${from.text} by ${stops.length} stops ${car.key} ${tenths} ${date}`);
+            for (const car of DRIVEN_CARS) {
               const price = paidRight(trip, car, `${from.text} by ${stops.length} stops ${car.key} ${tenths} ${date}`);
               const fee = stops.length * RATES.STOP_FEE_CENTS;
               const route = tn(car.key, tenths, ["NJ", "NY", "NY"]) - LESS;
@@ -600,7 +614,7 @@ await test("a Newark and Manhattan ride with one or two stops pays the higher of
       }
     }
   });
-  assert.equal(checked, 2 * 2 * 2 * DATES.length * CARS.length);
+  assert.equal(checked, 2 * 2 * 2 * DATES.length * DRIVEN_CARS.length);
   assert.deepEqual(["suv", "premium", "sedan"].map((cls) => [tn(cls, 90, ["NJ", "NY"]) - 1000, tn(cls, 250, ["NJ", "NY"]) - 1000]), [[18600, 23400], [21775, 26975], [16250, 20250]], "9 miles is under the owner's prices and 25 miles above them");
 });
 
@@ -618,7 +632,7 @@ await test("a round trip between Newark and Times Square out on December 9 and b
   });
 });
 
-await test("by the hour, every vehicle at 3, 5 and 8 hours on December 9, 10, 23 and 31 and on June 1, 2027: the owner's $85, $95, $100, $100 and $105 an hour plus the 12% service fee, First Class at True North minus $10, Electric Class and the Sprinters at their hourly rate plus the fee, and Stripe gets line items equal to metadata[total_cents] equal to the total", async () => {
+await test("by the hour, every vehicle at 3, 5 and 8 hours on December 9, 10, 23 and 31 and on June 1, 2027: the owner's $85, $95, $100, $100, $105 and $150 an hour plus the 12% service fee, First Class at True North minus $10, Electric Class and the Sprinters at their hourly rate plus the fee, and Stripe gets line items equal to metadata[total_cents] equal to the total", async () => {
   let checked = 0;
   for (const vehicle of Object.keys(RATES.VEHICLES)) {
     for (const hours of [3, 5, 8]) {
@@ -636,7 +650,7 @@ await test("by the hour, every vehicle at 3, 5 and 8 hours on December 9, 10, 23
       }
     }
   }
-  assert.equal(checked, (7 * 3 + 6 * 2) * DATES.length);
+  assert.equal(checked, (8 * 3 + 6 * 2) * DATES.length);
   assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium"].map((vehicle) => hourlyWant(vehicle, 3)), [28560, 31920, 33600, 33600, 35280], "production charged $325.00, $385.00, $385.00, $385.00 and $445.00 from December 10");
 });
 

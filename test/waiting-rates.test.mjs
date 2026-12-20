@@ -43,6 +43,19 @@ const LIVE_RAW = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
 const LIVE_TEMPLATE = LIVE_RAW.replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
+const VIP_ROWS = ["airport-vip", "vip-first-class-suv", "waiting-vip"];
+const VIP_LINE = "<p>The VIP First Class SUV books online for airport rides to and from Manhattan, or by the hour. We send a price for its other trips.</p>";
+const VIP_TEXT = [" The VIP First Class SUV has one flat price for every Manhattan address, and we send a price for other addresses.", ' From any Manhattan address, <span class="nowrap">VIP First Class SUV</span> $350.'];
+const vipRows = (lines) => new Set(VIP_ROWS.flatMap((id) => {
+  const start = lines.findIndex((line) => line.startsWith(`<tr id="${id}"`));
+  const end = lines.findIndex((line, i) => i >= start && line.endsWith("</tr>"));
+  assert.ok(start >= 0 && end >= start, id);
+  return Array.from({ length: end - start + 1 }, (_, n) => start + n);
+}).concat(lines.indexOf(VIP_LINE)));
+const vipOffer = (node) => Boolean(node) && node["@type"] === "Offer" && / VIP First Class SUV$/.test(node.name);
+const unvip = (node) => (Array.isArray(node) ? node.filter((item) => !vipOffer(item)).map(unvip) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).map(([key, value]) => [key, unvip(value)])) : node);
+const vipOffers = (node) => (Array.isArray(node) ? node.flatMap(vipOffers) : node && typeof node === "object" ? (vipOffer(node) ? [node] : Object.values(node).flatMap(vipOffers)) : []);
+const vipless = (html, skip) => html.split("\n").filter((_, i) => !skip.has(i)).map((line) => (line.startsWith("{") && line.includes("VIP First Class SUV") ? JSON.stringify(unvip(JSON.parse(line))) : VIP_TEXT.reduce((text, part) => text.replace(part, () => ""), line))).join("\n");
 
 let failures = 0;
 async function test(name, fn) {
@@ -76,15 +89,24 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the lede with no every trip and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's three rows, two sentences, Other trips line and six offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
   assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
-  const now = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
+  const rendered = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
+  const skip = vipRows(TEMPLATE.split("\n"));
+  assert.deepEqual([rendered.split("\n").length, skip.size, TEMPLATE.split("\n").filter((line) => line === VIP_LINE).length], [TEMPLATE.split("\n").length, 15, 1]);
+  const lines = rendered.split("\n");
+  assert.deepEqual([...skip].sort((a, b) => a - b).flatMap((i) => moneyOf(lines[i])), ["$350.00", "$350.00", "$350.00", "$350.00", "$150", "$450", "$1.80"]);
+  assert.deepEqual(VIP_TEXT.map((part) => rendered.split(part).length - 1), [1, 1]);
+  assert.deepEqual(lines.filter((line) => line.startsWith("{")).flatMap((line) => vipOffers(JSON.parse(line))).map((offer) => [offer.name, offer.price]), [...["JFK", "Newark", "Teterboro", "LaGuardia", "Westchester"].map((name) => [`Airport transfer, ${name}, VIP First Class SUV`, "350"]), ["Hourly and as directed, VIP First Class SUV", "150"]]);
+  const now = vipless(rendered, skip);
   const live = (await LIVE_RATES.renderRates(LIVE_TEMPLATE, LIVE_BOOK.FACTORY)).split("\n");
-  const template = TEMPLATE.split("\n");
+  const template = vipless(TEMPLATE, skip).split("\n");
   const labelled = template.map((line, i) => line !== LIVE_TEMPLATE.split("\n")[i]);
   assert.equal(now.split("\n").length, live.length);
-  assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 11);
+  assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 12);
+  const lede = template.findIndex((line) => line.startsWith('<p class="lede">'));
+  assert.deepEqual([labelled[lede], template[lede], LIVE_TEMPLATE.split("\n")[lede]], [true, '<p class="lede">Trips show their total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>', '<p class="lede">Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>']);
   const seats = template.findIndex((line) => line.startsWith("<dt>Child seats</dt>"));
   assert.deepEqual([labelled[seats], template[seats], LIVE_TEMPLATE.split("\n")[seats]], [true, '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a> are $20 per seat for each ride, charged at booking. A round trip counts as two rides</dd>', '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a>, $20 per seat, charged once at booking, even on a round trip</dd>']);
   for (const [i, line] of now.split("\n").entries()) {
@@ -93,23 +115,26 @@ await test("with the starting values the rendered rates page is byte for byte th
     else assert.equal(line, template[i], `line ${i + 1}`);
     assert.deepEqual(moneyOf(line), moneyOf(live[i]), `line ${i + 1} prices`);
   }
-  assert.equal(now, await renderRates(TEMPLATE, FACTORY));
-  assert.deepEqual(rows(now), { cells: { suv: "$1.50", premium: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $4.00 a minute after the free waiting, by vehicle class" });
+  assert.equal(rendered, await renderRates(TEMPLATE, FACTORY));
+  assert.deepEqual(rows(rendered), { cells: { suv: "$1.50", premium: "$1.80", vip: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $4.00 a minute after the free waiting, by vehicle class" });
 });
 
-await test("with wait.suv at $1.75 the rates page row waiting-suv shows $1.75, the other rows stay, and the range line follows the lowest and highest rates", async () => {
-  assert.deepEqual(rows(await renderRates(TEMPLATE, book({ "wait.suv": 175 }))).cells, { suv: "$1.75", premium: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" });
+await test("with wait.suv at $1.75 the rates page row waiting-suv shows $1.75, the other rows stay, and the range line follows the lowest and highest rates, the VIP First Class SUV's among them", async () => {
+  assert.deepEqual(rows(await renderRates(TEMPLATE, book({ "wait.suv": 175 }))).cells, { suv: "$1.75", premium: "$1.80", vip: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" });
   assert.equal(rows(await renderRates(TEMPLATE, book({ "wait.sedan": 90, "wait.electric": 95, "wait.sprinter": 525 }))).line, "$0.90 to $5.25 a minute after the free waiting, by vehicle class");
-  const same = Object.fromEntries(P.WAIT_KEYS.map((key) => [key, 200]));
+  const same = Object.fromEntries([...P.WAIT_KEYS, "wait.vip"].map((key) => [key, 200]));
   assert.equal(rows(await renderRates(TEMPLATE, book(same))).line, "$2.00 a minute after the free waiting, by vehicle class");
+  const vip = rows(await renderRates(TEMPLATE, book({ "wait.vip": 500 })));
+  assert.deepEqual(vip, { cells: { suv: "$1.50", premium: "$1.80", vip: "$5.00", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $5.00 a minute after the free waiting, by vehicle class" });
   const other = await renderRates(TEMPLATE, book({ "wait.suv": 175 }));
   const base = await renderRates(TEMPLATE, FACTORY);
   assert.equal(other.replace('<td class="num">$1.75</td>', '<td class="num">$1.50</td>'), base);
 });
 
 await test("waitPrice reads the price book: today's rates outside a request, the book's rate inside one, and the Stripe fare description says Extra waiting is $1.75 a minute", async () => {
-  assert.deepEqual(Object.fromEntries(Object.keys(R.WAIT_CENTS_PER_MINUTE).map((cls) => [cls, waitPrice(cls)])), { sedan: "$1.20", electric: "$1.20", suv: "$1.50", premium: "$1.80", first: "$2.80", sprinter: "$4.00" });
+  assert.deepEqual(Object.fromEntries(Object.keys(R.WAIT_CENTS_PER_MINUTE).map((cls) => [cls, waitPrice(cls)])), { sedan: "$1.20", electric: "$1.20", suv: "$1.50", premium: "$1.80", vip: "$1.80", first: "$2.80", sprinter: "$4.00" });
   assert.equal(withTables(book({ "wait.suv": 175 }), () => waitPrice("suv")), "$1.75");
+  assert.equal(withTables(book({ "wait.vip": 200 }), () => waitPrice("vip")), "$2.00");
   assert.equal(Object.hasOwn(POLICY, "waitPrices"), false);
   process.env.PRICES_LIVE = "on";
   try {
@@ -128,9 +153,9 @@ await test("waitPrice reads the price book: today's rates outside a request, the
   assert.equal(tables(), FACTORY);
 });
 
-await test("the six waiting keys are $0.50 to $10.00 a minute, start at today's rates, are not page keys, and sit in Extras on their own card", () => {
+await test("the six waiting keys and the VIP First Class SUV's are $0.50 to $10.00 a minute, start at today's rates, are not page keys, and sit in Extras on their own card", () => {
   assert.deepEqual(P.WAIT_KEYS, ["wait.sedan", "wait.electric", "wait.suv", "wait.premium", "wait.first", "wait.sprinter"]);
-  for (const key of P.WAIT_KEYS) {
+  for (const key of [...P.WAIT_KEYS, "wait.vip"]) {
     const spec = P.keySpec(key);
     assert.deepEqual([spec.min, spec.max, spec.nullable, spec.section, spec.unit, Boolean(spec.pages), P.FACTORY_BOOK[key]], [50, 1000, false, "extras", "money", false, R.WAIT_CENTS_PER_MINUTE[spec.cls]], key);
     assert.deepEqual(P.checkBook({ ...P.FACTORY_BOOK, [key]: 1001 }).map((p) => p.code), ["bounds"], key);
@@ -139,6 +164,7 @@ await test("the six waiting keys are $0.50 to $10.00 a minute, start at today's 
   assert.deepEqual(P.tablesOf(P.FACTORY_BOOK).WAIT, R.WAIT_CENTS_PER_MINUTE);
   assert.equal(P.valueText(175, "wait.suv"), "$1.75 a minute");
   assert.equal(P.keyLabel("wait.sprinter"), "Sprinters, extra waiting");
+  assert.equal(P.keyLabel("wait.vip"), "VIP First Class SUV, extra waiting");
   assert.equal(P.changeLine({ key: "wait.suv", old: 150, new: 175 }), "Business SUV, extra waiting, $1.50 a minute to $1.75 a minute.");
   assert.equal(P.boundsText(P.keySpec("wait.suv")), "Use a price between $0.50 and $10.");
 });

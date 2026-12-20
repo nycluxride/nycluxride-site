@@ -67,7 +67,8 @@ function grid(table) {
       for (const key of T.RATE_KEYS) {
         const [cls, vehicle] = carOf(key);
         const priced = { ...trip, class: cls, vehicle };
-        const price = T.priceTrip(priced);
+        const asked = Object.hasOwn(R.FLAT_ONLY, key) && T.classReason(priced, cls);
+        const price = asked ? { total: asked, fare: null, fee: null, tolls: null, lines: [] } : T.priceTrip(priced);
         out.set(`${id}|${key}`, { id, key, kind: "trip", routed, total: price.total, fare: price.fare, fee: price.fee, tolls: price.tolls, lines: price.lines });
       }
     }
@@ -184,7 +185,8 @@ await test("First Class by the hour while Automatic takes the dollars under True
 
 await test("both Hamptons factors move East Hampton by exactly the factor in their own cars and no other trip", () => {
   const states = ["NY", "NY"];
-  for (const [key, cars] of [["rule.hamptons", Object.keys(R.ALL_IN_RATES)], ["rule.hamptons-long", T.RATE_KEYS.filter((k) => !allIn(k))]]) {
+  assert.deepEqual(Object.keys(R.FLAT_ONLY).map((key) => BASE_GRID.get(`east-hampton|${key}`).total), ["no-airport"]);
+  for (const [key, cars] of [["rule.hamptons", Object.keys(R.ALL_IN_RATES)], ["rule.hamptons-long", T.DRIVEN_KEYS.filter((k) => !allIn(k))]]) {
     for (const value of [100000, 120000, 160000]) {
       const table = tableOf({ [key]: value });
       const next = grid(table);
@@ -210,6 +212,10 @@ await test("the service fee moves hourly prices and Electric Class and Sprinter 
         continue;
       }
       if (entry.kind !== "trip") continue;
+      if (typeof entry.total === "string") {
+        assert.deepEqual([entry.total, base.total], ["no-airport", "no-airport"], `${fee} ${id}`);
+        continue;
+      }
       if (!entry.routed || allIn(entry.key) || id.startsWith("ewr-jfk|")) {
         if (!id.startsWith("jfk-tip|")) assert.equal(entry.total, base.total, `${fee} ${id}`);
         if (!entry.routed) assert.equal(entry.tolls, base.tolls, `${fee} ${id} tolls line`);
@@ -232,7 +238,8 @@ await test("each extra is charged at its new price in the lines and the total, t
     assert.equal(delta(`jfk-seat|${key}`), 500, key);
     assert.equal(delta(`jfk-small-dog|${key}`), 200, key);
     assert.equal(delta(`jfk-large-dog|${key}`), 500, key);
-    assert.equal(delta(`greenwich-stop|${key}`), 1000, key);
+    if (Object.hasOwn(R.FLAT_ONLY, key)) assert.deepEqual([next.get(`greenwich-stop|${key}`).total, BASE_GRID.get(`greenwich-stop|${key}`).total], ["no-airport", "no-airport"], key);
+    else assert.equal(delta(`greenwich-stop|${key}`), 1000, key);
     assert.equal(delta(`jfk-meet|${key}`), sprinter(key) ? 1000 : 1000, key);
     assert.equal(next.get(`jfk-meet|${key}`).lines.find((line) => /meet/i.test(line.label)).cents, sprinter(key) ? 9000 : 3500, key);
     assert.ok(next.get(`jfk-seat|${key}`).lines.some((line) => line.cents === 2500), key);

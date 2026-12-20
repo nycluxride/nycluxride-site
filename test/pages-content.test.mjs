@@ -435,7 +435,7 @@ const FREE = ["Free waiting", "45 minutes after a domestic landing, 60 after an 
 const HOUR = ["By the hour", "Any class, with a 3-hour minimum, or 4 hours in a Sprinter."];
 const CHILD = ["Child seats", `Child, infant and booster seats, ${SEAT}, charged at booking.`];
 const AHEAD = ["Booking ahead", "30 minutes online, 90 for First Class, 3 hours for a Sprinter. Sooner by email or WhatsApp if a car is free."];
-const PRICE = () => ["Airport price", "A fixed total for each class, shown before you book, with tolls, airport fees and the service fee included."];
+const PRICE = () => ["Airport price", "A fixed total, shown before you book, with tolls, airport fees and the service fee included."];
 const IN_AREA = { "midtown-manhattan": "in Midtown", manhattan: "in Manhattan", brooklyn: "in Brooklyn", queens: "in Queens", bronx: "in the Bronx", "staten-island": "on Staten Island", "financial-district": "in the Financial District", soho: "in SoHo", "upper-east-side": "on the Upper East Side", "upper-west-side": "on the Upper West Side", "long-island-city": "in Long Island City" };
 const RAILS = {};
 for (const [slug, area] of Object.entries(IN_AREA)) RAILS[`locations/${slug}.html`] = [PRICE(`address ${area}`), FREE, HOUR, CHILD, AHEAD];
@@ -905,7 +905,7 @@ check("locations/staten-island.html and black-car-service-brooklyn.html: the tol
   assert.ok([...si.querySelectorAll("main p")].some((p) => norm(p.textContent).endsWith("Tolls are in the price on one-way trips. On hourly trips, they are charged after the ride.")), "the route paragraph");
   const toll = "Yes, both ways. Tolls are in the price on one-way trips, and on hourly trips they are charged after the ride. A round trip over the bridge means two tolls.";
   assert.deepEqual([norm(si.querySelector("#q-toll .acc__body").textContent), ldAnswer(si, "Is the Verrazzano toll charged both ways?")], [toll, toll]);
-  const cost = "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too. Other one-way trips, long ones too, show their total on the booking page. We price hourly bookings by vehicle class, with a 3-hour minimum, or 4 hours in a Sprinter, for days with several stops. See all rates.";
+  const cost = "Airport rides to or from JFK, LaGuardia, Newark and Teterboro show their fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too. Other one-way trips, long ones too, show their total on the booking page. We price hourly bookings by vehicle class, with a 3-hour minimum, or 4 hours in a Sprinter, for days with several stops. See all rates.";
   assert.deepEqual([norm(bk.querySelector("#q-brooklyn-cost .acc__body").textContent), ldAnswer(bk, "How much does black car service in Brooklyn cost?")], [cost, cost]);
 });
 check("corporate-car-service-nyc.html: the busy times answer keeps the no surge claim to airport rides to or from New York City and hourly bookings, and says other one-way trips, long ones too, show their total before you pay, visible and in JSON-LD", () => {
@@ -917,15 +917,15 @@ check("corporate-car-service-nyc.html: the busy times answer keeps the no surge 
 check("about.html: the vehicle count in At a glance equals the vehicles listed on fleet.html", () => {
   const fleet = read("fleet.html").document.querySelectorAll("h3.fleet-card__name").length;
   const dt = [...read("about.html").document.querySelectorAll("dt")].find((d) => d.textContent.trim() === "Vehicles");
-  assert.deepEqual([fleet, dt.nextElementSibling.textContent.trim()], [14, "14"]);
+  assert.deepEqual([fleet, dt.nextElementSibling.textContent.trim()], [15, "15"]);
 });
 
 const SUV_SEATS = CLASSES.suv.seats;
 const PAGE_FILES = (dir = "") => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (["test", "node_modules", "assets", "fleet", "scripts", "api"].includes(e.name) || e.name.startsWith(".") ? [] : PAGE_FILES(join(dir, e.name))) : e.name.endsWith(".html") ? [join(dir, e.name)] : []));
 const pageText = (html) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;|\s+/g, " ");
 
-check(`every page and its structured data seats ${SUV_SEATS} in a Business SUV or Business Premium SUV, as CLASSES says, and no sentence still gives an SUV 5 seats`, () => {
-  assert.deepEqual([CLASSES.suv.seats, CLASSES.premium.seats], [6, 6]);
+check(`every page and its structured data seats ${SUV_SEATS} in a Business SUV, Business Premium SUV or VIP First Class SUV, as CLASSES says, and no sentence still gives an SUV 5 seats`, () => {
+  assert.deepEqual([CLASSES.suv.seats, CLASSES.premium.seats, CLASSES.vip.seats], [6, 6, 6]);
   const SUV = /\b(SUVs?|Escalade|Suburban|Denali|Navigator)\b/;
   const FIVE = [/\b(seats?|takes?|carr(y|ies)|holds?|fits?|room for|up to)\s+(up to\s+)?5\b(?!\s*(minutes|miles|hours|stops|days|AM|PM|:|,\d))/i, /\b5 (passengers|people|seats|each|in an? SUV)\b/i, /\bfour or five\b/i];
   const found = [];

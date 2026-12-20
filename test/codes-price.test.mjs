@@ -103,7 +103,7 @@ await test("D1: the half ceiling and the Fare floor hold, a percent saving round
 
 const DATES = ["2026-12-09", "2026-12-10", "2026-12-23", "2026-12-31", "2027-06-01"];
 
-await test("D1: every class key and every hourly vehicle, percent and dollar, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, with each gratuity, a typed gratuity and every extra, keeps every invariant and saves the same on every date", async () => {
+await test("D1: every class key and every hourly vehicle, percent and dollar, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, with each gratuity, a typed gratuity and every extra, keeps every invariant and saves the same on every date, and the VIP First Class SUV, which no code names, keeps its price", async () => {
   const keys = T.RATE_KEYS.map((key) => (R.VEHICLES[key] && R.VEHICLES[key].cls === "sprinter" ? { cls: "sprinter", sprinter: key } : { cls: key }));
   const seen = new Map();
   const same = (id, value) => {
@@ -118,6 +118,12 @@ await test("D1: every class key and every hourly vehicle, percent and dollar, on
           const { trip, price } = await build(fields);
           for (const r of [rule(), rule({ percent: 33 }), amount(2000), amount(50000)]) {
             const done = T.applyCode(price, trip, r);
+            if (cls === "vip") {
+              assert.deepEqual(done, { reason: "car" }, `${date} vip ${ap} ${JSON.stringify(extra)} ${r.code}`);
+              same(`vip ${ap} ${JSON.stringify(extra)} ${r.code} ${r.percent || r.amount_cents}`, [price.total, price.total - price.tip - price.meet - price.seats - price.dogs]);
+              assert.equal(price.total - price.tip - price.meet - price.seats - price.dogs, 35000, `${date} vip ${ap} ${JSON.stringify(extra)}`);
+              continue;
+            }
             invariants(price, done.price, done.cents, `${date} ${cls} ${sprinter || ""} ${ap} ${JSON.stringify(extra)} ${r.code}`);
             same(`${cls} ${sprinter || ""} ${ap} ${JSON.stringify(extra)} ${r.code} ${r.percent || r.amount_cents}`, [price.total, done.cents, done.price.total]);
             if (extra.tip && extra.tip !== "custom") assert.equal(done.price.tip, R.percentCents(price.fare, extra.tip), "the percent gratuity stays on the fare before the code");
@@ -130,6 +136,10 @@ await test("D1: every class key and every hourly vehicle, percent and dollar, on
       const { trip, price } = await hourly(vehicle, hours, date, { tip: "20" });
       for (const r of [rule(), amount(2000)]) {
         const done = T.applyCode(price, trip, r);
+        if (vehicle === "vip") {
+          assert.deepEqual([done, price.total - price.tip], [{ reason: "car" }, 50400], `${date} vip hourly ${r.code}`);
+          continue;
+        }
         invariants(price, done.price, done.cents, `${date} ${vehicle} hourly ${r.code}`);
         same(`${vehicle} hourly ${r.code} ${r.percent || r.amount_cents}`, [price.total, done.cents, done.price.total]);
       }
@@ -222,10 +232,14 @@ function seeded(seed) {
   };
 }
 
-await test("D2: under 200 random valid price books, every airport class, Sprinter and hourly vehicle with a random percent or dollar code keeps every invariant", async () => {
+await test("D2: under 200 random valid price books, every airport class, Sprinter and hourly vehicle with a random percent or dollar code keeps every invariant, and the VIP First Class SUV keeps its random price with no code", async () => {
+  const draw = (rand, spec) => (spec.nullable && rand() < 0.35 ? null : spec.min + Math.floor(rand() * (spec.max - spec.min + 1)));
+  const vehicles = Object.keys(R.VEHICLES).filter((key) => key !== "vip");
+  let vips = 0;
   for (let i = 0; i < 200; i++) {
     const rand = seeded(9000 + i);
-    const book = Object.fromEntries(P.KEYS.map((spec) => [spec.key, spec.nullable && rand() < 0.35 ? null : spec.min + Math.floor(rand() * (spec.max - spec.min + 1))]));
+    const book = P.fillBook(Object.fromEntries(P.KEYS.filter((spec) => !P.VIP_KEYS.includes(spec.key)).map((spec) => [spec.key, draw(rand, spec)])));
+    assert.equal(Object.keys(book).length, P.KEYS.length, `book ${i}`);
     if (P.checkBook(book).length) continue;
     const table = P.tablesOf(book);
     const r = rand() < 0.5 ? rule({ percent: 1 + Math.floor(rand() * 50) }) : amount(100 * (1 + Math.floor(rand() * 500)));
@@ -234,14 +248,25 @@ await test("D2: under 200 random valid price books, every airport class, Sprinte
     for (const fields of [
       { trip_type: "one", from_text: MAN, to_text: airportEnd(ap).text, to_id: ap, class: ["suv", "premium", "first", "sedan", "electric"][i % 5], date, tip: "20" },
       { trip_type: "one", from_text: airportEnd(ap).text, from_id: ap, to_text: MAN, class: "sprinter", sprinter: Object.keys(R.VEHICLES).filter((k) => R.VEHICLES[k].cls === "sprinter")[i % 5], date, meet: "1", flight: "DL 401" },
-      { trip_type: "hour", from_text: MAN, hours: "4", class: R.VEHICLES[Object.keys(R.VEHICLES)[i % 12]].cls, vehicle: Object.keys(R.VEHICLES)[i % 12], suv: Object.keys(R.VEHICLES)[i % 12], sprinter: Object.keys(R.VEHICLES)[i % 12], date },
+      { trip_type: "hour", from_text: MAN, hours: "4", class: R.VEHICLES[vehicles[i % 12]].cls, vehicle: vehicles[i % 12], suv: vehicles[i % 12], sprinter: vehicles[i % 12], date },
     ]) {
       const { trip, price } = await build(fields, table);
       const done = T.applyCode(price, trip, r);
       if (done.reason) assert.fail(`${i} ${done.reason}`);
       invariants(price, done.price, done.cents, `book ${i} ${fields.trip_type} ${fields.class}`);
     }
+    const vip = { ...book, ...Object.fromEntries(P.KEYS.filter((spec) => P.VIP_KEYS.includes(spec.key)).map((spec) => [spec.key, draw(rand, spec)])) };
+    assert.deepEqual(P.checkBook(vip), [], `book ${i} vip`);
+    for (const [fields, total] of [
+      [{ trip_type: "one", from_text: airportEnd(ap).text, from_id: ap, to_text: MAN, class: "vip", date }, vip[`nyc.vip.${ap}`]],
+      [{ trip_type: "hour", from_text: MAN, hours: "4", class: "vip", vehicle: "vip", date }, 4 * vip["hour.vip"] + R.percentCents(4 * vip["hour.vip"], String(vip["rule.fee"] / 100))],
+    ]) {
+      const { trip, price } = await build(fields, P.tablesOf(vip));
+      assert.deepEqual([price.total, T.applyCode(price, trip, r)], [total, { reason: "car" }], `book ${i} vip ${fields.trip_type}`);
+      vips++;
+    }
   }
+  assert.ok(vips >= 100, `${vips} VIP prices`);
 });
 
 await test("D5: the code line keeps Stripe's 40,000 character limit for a line item's product description, keeps the whole code note, never splits a character and leaves a short fare line as it is", async () => {
@@ -265,7 +290,7 @@ await test("D6: the code floor, the code amount and minimum ranges and the absol
   assert.deepEqual(R.CODE_AMOUNT, { min: 100, max: 50000 });
   assert.deepEqual(R.CODE_MINIMUM, { min: 0, max: 10000000 });
   assert.deepEqual(R.PRICE_LIMITS, { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000] });
-  for (const spec of P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group))) assert.deepEqual(spec.absolute, spec.group === "air" ? R.PRICE_LIMITS.air : spec.group === "nyc" ? R.PRICE_LIMITS[spec.rate === "electric" ? "electric" : "sprinter"] : R.PRICE_LIMITS[R.VEHICLES[spec.vehicle].cls === "sprinter" ? "van" : "car"], spec.key);
+  for (const spec of P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group))) assert.deepEqual(spec.absolute, spec.group === "air" ? R.PRICE_LIMITS.air : spec.group === "nyc" ? R.PRICE_LIMITS[spec.rate === "electric" ? "electric" : spec.rate === "vip" ? "air" : "sprinter"] : R.PRICE_LIMITS[R.VEHICLES[spec.vehicle].cls === "sprinter" ? "van" : "car"], spec.key);
   for (const spec of P.KEYS.filter((k) => k.group === "pair")) assert.deepEqual(spec.absolute, R.PRICE_LIMITS[R.VEHICLES[spec.rate] && R.VEHICLES[spec.rate].cls === "sprinter" ? "sprinter" : "air"], spec.key);
   const body = (over) => ({ ok: true, id: "00000000-0000-4000-8000-000000000001", version: 1, code: "SAVE20", kind: "amount", amount_cents: 2000, classes: ALL, trips: TRIPS, min_cents: null, ...over });
   for (const cents of [R.CODE_AMOUNT.min, R.CODE_AMOUNT.max]) assert.equal(C.ruleOf(body({ amount_cents: cents })).amount_cents, cents);

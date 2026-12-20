@@ -23,7 +23,7 @@ export const LATER = {
     leave: "Leave a Google review",
   },
 };
-const BOOK_CLASS = /^(suv|premium|first|sedan|electric|sprinter)$/;
+const BOOK_CLASS = /^(suv|premium|vip|first|sedan|electric|sprinter)$/;
 const SPRINTER_ID = /^sprinter-[a-z0-9-]{1,40}$/;
 const DEFAULTS = { host: "smtp.gmail.com", port: "465", from: "NYC LUX RIDE <info@nycluxride.com>", owners: "info@nycluxride.com,nycluxride@gmail.com" };
 const HOST = /^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/;

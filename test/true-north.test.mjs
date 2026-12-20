@@ -437,13 +437,13 @@ await test("the miles shown are the miles priced: an all-in booking's label, met
   });
 });
 
-await test("the price box never says the tolls are the same in every class: JFK to Manhattan with a route has the Business SUV, Executive Sedan and First Class flats with their tolls line, Electric Class with its flat tolls line and the routed Business Premium SUV with none, while with no route every flat class has its $12.76 line", async () => {
+await test("the price box never says the tolls are the same in every class: JFK to Manhattan with a route has the Business SUV, Executive Sedan and First Class flats with their tolls line, Electric Class and the VIP First Class SUV with their flat tolls line and the routed Business Premium SUV with none, while with no route every flat class has its $12.76 line", async () => {
   const ask = async (env, cls) => withEnv({ BOOK_MOCK: "true", PAYMENTS_ENABLED: "true", ...env }, async () => {
     const day = new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const input = { ...one(localById("jfk-t4").label, TIMES_SQUARE, { from_id: "jfk-t4", class: cls }), date: day, action: "options", nonce: `nonce-same-tolls-${cls}-0001` };
     return (await POST(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE }, body: JSON.stringify(input) }))).json();
   });
-  for (const cls of ["suv", "sedan", "first", "premium", "electric"]) {
+  for (const cls of ["suv", "sedan", "first", "premium", "electric", "vip"]) {
     const routed = await ask({ GOOGLE_MOCK: "true" }, cls);
     assert.deepEqual([Object.keys(routed.price).sort(), routed.price.lines.some((item) => item.label === "Tolls"), routed.price.untipped_cents], [["currency", "lines", "notes", "tips_cents", "total_cents", "untipped_cents"], cls !== "premium", routed.price.total_cents], cls);
     const flat = await ask({}, cls);

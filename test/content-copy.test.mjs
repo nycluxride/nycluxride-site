@@ -53,10 +53,18 @@ const BANNED = [
   "bag figure",
   "whichever is higher",
   "also on a round trip",
+  "Every route has a fixed price",
+  "Each of these trips has a fixed total",
+  "Every trip shows its total",
+  "fixed price for your class",
+  "fixed total for the class you choose",
+  "Each airport shows its fixed total",
+  "each have a fixed price",
+  "Each one has a fixed price",
 ];
 
 const A = {
-  A1: "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too.",
+  A1: "Airport rides to or from JFK, LaGuardia, Newark and Teterboro show their fixed total by vehicle class before you book, with tolls, airport fees and the service fee included. Cars between New York City and Westchester Airport have a fixed total too.",
   A2: "With us, a tip is optional, 100% to your chauffeur.",
   A3: "After an airport transfer, only true extras are charged to the card saved at booking: waiting beyond the free window, extra stops and parking, each with an itemized receipt.",
   A4: "Hourly bookings are charged the hourly fare with the service fee at booking. Tolls and parking are charged after the ride to the card saved at booking, each with an itemized receipt.",
@@ -104,7 +112,7 @@ const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario a
 
 const RATES_TITLE = "Car Service Rates and Airport Cost from $143 | NYC LUX RIDE";
 const RATES_DESCRIPTION = "Airport car service to or from Times Square from $143 for LaGuardia, $170 for JFK, $172 for Teterboro and $175 for Newark, tolls and fees included.";
-const RATES_LEDE = "Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
+const RATES_LEDE = "Trips show their total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There's no meter and no surge pricing.";
 const RATES_HOURLY_CAPTION = "A 12% service fee is added at booking. Tolls and parking are charged after the ride.";
 const RATES_FACTS = {
   "Meet and greet": "Inside the terminal with a name sign, $25, or $80 in a Sprinter, charged at booking, plus any airport parking charged after the ride",
@@ -129,6 +137,7 @@ const RATES_FAQ = [
 const RATES_CLASSES = [
   ["airport-suv", "Business SUV", "Chevrolet Suburban or similar, GMC Denali, Lincoln Navigator", "185", "190", "197", "167"],
   ["airport-premium", "Business Premium SUV", "Cadillac Escalade ESV", "228", "225", "230", "198"],
+  ["airport-vip", "VIP First Class SUV", "2026 or 2027 Cadillac Escalade ESV", "350", "350", "350", "350"],
   ["airport-first", "First Class", "Mercedes-Benz S-Class, BMW 7 Series", "310", "304.52", "293", "257"],
   ["airport-sedan", "Executive Sedan", "Mercedes-Benz E-Class or similar", "170", "175", "172", "143"],
   ["airport-electric", "Electric Class", "Cadillac Lyriq or similar", "250", "250", "250", "215"],
@@ -139,7 +148,7 @@ const RATES_AIRPORT_OFFERS = RATES_CLASSES.filter(([id]) => id !== "airport-spri
   [`Airport transfer, Newark, ${name}`, id, ewr, ["EWR"]],
   [`Airport transfer, Teterboro, ${name}`, id, teb, ["TEB"]],
   [`Airport transfer, LaGuardia, ${name}`, id, lga, ["LGA"]],
-]).concat([["Business SUV", "290"], ["Business Premium SUV", "325"], ["First Class", "420"], ["Executive Sedan", "250"], ["Electric Class", "350"]].map(([name, price]) => [`Airport transfer, Westchester, ${name}`, "airport-hpn", price, ["HPN"]]));
+]).concat([["Business SUV", "290"], ["Business Premium SUV", "325"], ["VIP First Class SUV", "350"], ["First Class", "420"], ["Executive Sedan", "250"], ["Electric Class", "350"]].map(([name, price]) => [`Airport transfer, Westchester, ${name}`, "airport-hpn", price, ["HPN"]]));
 const RATES_SPRINTER_OFFERS = [
   ["Jet Sprinter", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
   ["Limo Sprinter, 10 passengers", "550", "605", ["JFK", "EWR", "TEB", "LGA"]],
@@ -388,7 +397,7 @@ const WESTCHESTER = [
   ["corporate-car-service-nyc.html", "A hotel concierge or front desk can send a guest by car to JFK, LaGuardia, Newark, Teterboro or Westchester Airport at a fixed price from the hotel door, or book a car by the hour for an evening out.", "send a guest to JFK, LaGuardia, Newark or Teterboro at a fixed price"],
   ["chauffeur-service-nyc.html", "We also offer fixed airport prices to JFK, LaGuardia, Newark, Teterboro and Westchester.", "fixed airport prices to JFK, LaGuardia, Newark and Teterboro."],
   ["wedding-car-service-nyc.html", "Guests flying in for the weekend can book their own ride from JFK, LaGuardia, Newark, Teterboro or Westchester at a fixed airport price.", "from JFK, LaGuardia, Newark or Teterboro at a fixed airport price."],
-  ["car-service-with-car-seat-nyc.html", "A ride between New York City and any of these four airports has a fixed price for your class, shown before you book. Cars between New York City and Westchester Airport have a fixed price too.", "any of the four airports"],
+  ["car-service-with-car-seat-nyc.html", "Rides between New York City and these four airports have a fixed price, shown before you book. Cars between New York City and Westchester Airport have a fixed price too.", "any of the four airports"],
   ["locations.html", "Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro, and for cars to Westchester Airport.", ["from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro.", "Newark Liberty, Teterboro and Westchester."]],
   ["locations.html", "Outside the city, we drive to and from four more airports with airline flights, from MacArthur on Long Island and Stewart in the Hudson Valley to Philadelphia and Bradley in Connecticut. For these airports, you see the price when you book.", "five more airports"],
   ["locations/manhattan.html", "Chauffeur and black car service from Inwood to Battery Park City, with fixed airport prices and hourly service by vehicle class.", "all four airports"],
@@ -456,6 +465,7 @@ const WESTCHESTER_FIXED = {
   "fleet.html": [
     "Book it by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.",
     "Book them by the hour or as a fixed price airport ride to JFK, LaGuardia, Newark, Teterboro or Westchester.",
+    "Book it by the hour, or as a fixed price airport ride between Manhattan and JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.",
   ],
   "index.html": ["A fixed total to or from JFK, LaGuardia, Newark and Teterboro, and for cars at Westchester Airport, shown before you book."],
   "locations.html": ["Airport rides have fixed prices from all five boroughs to JFK, LaGuardia, Newark Liberty and Teterboro, and for cars to Westchester Airport.", "At Westchester the fixed price is for cars."],
@@ -538,7 +548,7 @@ check("rates.html: the airport table rows, columns and footer are exact", () => 
   const firstText = (el) => [...el.childNodes].find((n) => n.nodeType === 3 && n.nodeValue.trim())?.nodeValue;
   const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [tr.id, squash(tr.querySelector("th").firstChild.textContent), squash(tr.querySelector("th small").textContent), ...[...tr.querySelectorAll("td")].map((td) => squash(firstText(td)))]);
   assert.deepEqual(rows, RATES_CLASSES.map(([id, name, vehicles, ...prices]) => [id, name, vehicles, ...prices.map((price) => `$${Number(price).toFixed(2)}`)]), "every price in the table shows its cents, as /book does");
-  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. The Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City."]);
+  assert.deepEqual([...table.querySelectorAll("tfoot td")].map((td) => squash(td.textContent)), ["One-way totals in either direction, with tolls, airport fees and the service fee included. Other addresses show their total before you pay. The Business SUV and Executive Sedan between Manhattan and JFK or Newark, First Class between Manhattan and JFK and the Business Premium SUV between Manhattan and Newark have one flat price for every address. Electric Class and Luxury Sprinter have one flat price anywhere in New York City. The VIP First Class SUV has one flat price for every Manhattan address, and we send a price for other addresses."]);
 });
 
 check("rates.html: both First Class model lines keep S-Class in one nowrap span and join BMW 7 Series with no-break spaces", () => {
@@ -609,26 +619,29 @@ check("rates.html: the OfferCatalog has an airport offer per car class for JFK, 
     assert.deepEqual(o.priceSpecification, { "@type": "PriceSpecification", priceCurrency: "USD", price }, o.name);
     assert.deepEqual([].concat(o.areaServed).map((a) => [a["@type"], a.iataCode]), iata.map((c) => ["Airport", c]), o.name);
   });
-  assert.deepEqual(catalog.itemListElement.slice(0, 31), airport);
-  const hourly = catalog.itemListElement.slice(31);
+  assert.deepEqual(catalog.itemListElement.slice(0, 36), airport);
+  const hourly = catalog.itemListElement.slice(36);
   const ROUTE = "Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, ";
-  assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"].map((c) => `Fixed-price route, Newark Airport (EWR) to JFK, either direction, ${c}`), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
-  assert.deepEqual(hourly.slice(11, 17).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "377.36"], ["sedan", "218.54"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
-  assert.deepEqual(hourly.slice(6, 11).map((o) => o.priceSpecification.maxPrice), ["211.43", "251.43", "354.29", "194.28", "285.72"]);
+  assert.deepEqual(hourly.map((o) => o.name), ["Hourly and as directed, Business SUV", "Hourly and as directed, Business Premium SUV", "Hourly and as directed, VIP First Class SUV", "Hourly and as directed, First Class", "Hourly and as directed, Executive Sedan", "Hourly and as directed, Electric Class", "Hourly and as directed, Luxury Sprinter", ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class"].map((c) => ROUTE + c), ...["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"].map((c) => `Fixed-price route, Newark Airport (EWR) to JFK, either direction, ${c}`), "Meet and greet", "Child seat", "Small dog", "Large dog"]);
+  assert.deepEqual(hourly.slice(12, 18).map((o) => { const s = o.priceSpecification; return [o.url, s.price, s.minPrice, s.maxPrice]; }), [["suv", "250"], ["premium", "290"], ["first", "377.36"], ["sedan", "218.54"], ["electric", "286"]].map(([id, price]) => [`https://www.nycluxride.com/rates#pair-${id}`, price, undefined, undefined]).concat([["https://www.nycluxride.com/rates#pair-sprinter", undefined, "443", "686"]]));
+  assert.deepEqual(hourly.slice(7, 12).map((o) => o.priceSpecification.maxPrice), ["211.43", "251.43", "354.29", "194.28", "285.72"]);
   assert.deepEqual(hourly.at(-3), { "@type": "Offer", name: "Child seat", description: "Child, infant or booster seat, charged for each ride", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price: "20", priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price: "20" } });
   assert.deepEqual(Object.keys(hourly.at(-2)), Object.keys(hourly.at(-1)));
   const dog = (name, price) => ({ "@type": "Offer", name, description: "Charged once per booking. Service animals ride free", url: "https://www.nycluxride.com/rates#add-ons", priceCurrency: "USD", price, priceSpecification: { "@type": "PriceSpecification", priceCurrency: "USD", price } });
   assert.deepEqual(hourly.slice(-2), [dog("Small dog", "20"), dog("Large dog", "45")]);
-  assert.deepEqual(hourly.slice(0, 5).map((o) => { const s = o.priceSpecification; return [s["@type"], s.price, s.minPrice, s.maxPrice, s.unitCode]; }), [["UnitPriceSpecification", undefined, "95", "100", "HUR"], ["UnitPriceSpecification", "105", undefined, undefined, "HUR"], ["UnitPriceSpecification", "157.74", undefined, undefined, "HUR"], ["UnitPriceSpecification", "85", undefined, undefined, "HUR"], ["UnitPriceSpecification", "125", undefined, undefined, "HUR"]]);
+  assert.deepEqual(hourly.slice(0, 6).map((o) => { const s = o.priceSpecification; return [s["@type"], s.price, s.minPrice, s.maxPrice, s.unitCode]; }), [["UnitPriceSpecification", undefined, "95", "100", "HUR"], ["UnitPriceSpecification", "105", undefined, undefined, "HUR"], ["UnitPriceSpecification", "150", undefined, undefined, "HUR"], ["UnitPriceSpecification", "157.74", undefined, undefined, "HUR"], ["UnitPriceSpecification", "85", undefined, undefined, "HUR"], ["UnitPriceSpecification", "125", undefined, undefined, "HUR"]]);
   assert.deepEqual(hourly[0].priceSpecification.eligibleQuantity, { "@type": "QuantitativeValue", minValue: 3, unitCode: "HUR" });
-  assert.deepEqual(hourly.slice(0, 5).map((o) => o.description), Array(5).fill("A 12% service fee is added at booking."));
-  assert.deepEqual(hourly[3].priceSpecification.eligibleQuantity, hourly[4].priceSpecification.eligibleQuantity);
-  assert.deepEqual(hourly[4].url, "https://www.nycluxride.com/rates#electric-class");
+  assert.deepEqual(hourly.slice(0, 6).map((o) => o.description), Array(6).fill("A 12% service fee is added at booking."));
+  assert.deepEqual(hourly[4].priceSpecification.eligibleQuantity, hourly[5].priceSpecification.eligibleQuantity);
+  assert.deepEqual(hourly[2].priceSpecification.eligibleQuantity, hourly[0].priceSpecification.eligibleQuantity);
+  assert.deepEqual(hourly[5].url, "https://www.nycluxride.com/rates#electric-class");
+  assert.deepEqual(hourly[2].url, "https://www.nycluxride.com/rates#vip-first-class-suv");
 });
 
 const { MIN_NOTICE_MINUTES, NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, CLASSES } = await import(join(ROOT, "api/_rates.mjs"));
 const COPY = await import(join(ROOT, "api/_copy.mjs"));
 const BY_CLASS = `for the ${CLASSES.sedan.name}, ${CLASSES.suv.name}, ${CLASSES.premium.name} and ${CLASSES.electric.name}, ${NOTICE_MINUTES.first} minutes for ${CLASSES.first.name} and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter`;
+const BY_CLASS_VIP = `for the ${CLASSES.sedan.name}, ${CLASSES.suv.name}, ${CLASSES.premium.name}, ${CLASSES.vip.name} and ${CLASSES.electric.name}, ${NOTICE_MINUTES.first} minutes for ${CLASSES.first.name} and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter`;
 const NOTICE = {
   N1: `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS}.`,
   N2: "For a pickup sooner than that, email or WhatsApp us.",
@@ -644,9 +657,10 @@ const NOTICE = {
   N12: `Book online ${MIN_NOTICE_MINUTES} minutes ahead, ${NOTICE_MINUTES.first} for First Class, ${SPRINTER_NOTICE_HOURS} hours for a Sprinter.`,
   N13: `${MIN_NOTICE_MINUTES} minutes online, ${NOTICE_MINUTES.first} for First Class, ${SPRINTER_NOTICE_HOURS} hours for a Sprinter. Sooner by email or WhatsApp if a car is free.`,
   N14: "For a pickup sooner than the times above, message us on WhatsApp.",
+  N15: `Book online at least ${MIN_NOTICE_MINUTES} minutes before pickup ${BY_CLASS_VIP}.`,
 };
 const NOTICE_USED = {
-  N1: ["faq.html", "blog/corporate-black-car-nyc-april-3.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
+  N1: ["blog/corporate-black-car-nyc-april-3.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
   N2: ["about.html", "index.html", "blog/teterboro-airport-fbos-manhattan-november-19.html"],
   N4: ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"],
   N5: ["corporate-car-service-nyc.html"],
@@ -655,6 +669,7 @@ const NOTICE_USED = {
   N12: ["about.html", "corporate-car-service-nyc.html", "index.html"],
   N13: ["contact.html", "schedule.html", "limousine-service-nyc.html", "wedding-car-service-nyc.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html", "locations/jfk-airport.html", "locations/queens.html", "locations/manhattan.html", "locations/bronx.html", "locations/staten-island.html", "locations/republic-airport.html", "cruise-terminal-car-service-nyc.html"],
   N14: ["schedule.html"],
+  N15: ["faq.html"],
 };
 const OLD_NOTICE = [/\b(at least|within|less than|under)( the next)? (an?|one|1)[ -]hours?\b/i, /\bnext hour\b/i, /\b(an?|one|1)[ -]hours? (before|ahead of) (the |your )?pickup\b/i, /\b(an?|one|1)[ -]hours? away\b/i];
 const HOUR_ELSEWHERE = [
@@ -680,9 +695,10 @@ walkCopy({ ...COPY });
 
 check(`the online cutoff is MIN_NOTICE_MINUTES, ${MIN_NOTICE_MINUTES} minutes, with ${NOTICE_MINUTES.first} for First Class and ${SPRINTER_NOTICE_HOURS} hours for a Sprinter, and api/_copy.mjs has no hour notice wording`, () => {
   assert.equal(MIN_NOTICE_MINUTES, 30);
-  assert.deepEqual([NOTICE_MINUTES.suv, NOTICE_MINUTES.premium, NOTICE_MINUTES.sedan, NOTICE_MINUTES.electric, NOTICE_MINUTES.first, NOTICE_MINUTES.sprinter], [30, 30, 30, 30, 90, 180]);
+  assert.deepEqual([NOTICE_MINUTES.suv, NOTICE_MINUTES.premium, NOTICE_MINUTES.vip, NOTICE_MINUTES.sedan, NOTICE_MINUTES.electric, NOTICE_MINUTES.first, NOTICE_MINUTES.sprinter], [30, 30, 30, 30, 30, 90, 180]);
   assert.equal(COPY.REASONS["short-notice"].text, NOTICE.N4);
   assert.equal(NOTICE.N1, "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.");
+  assert.equal(NOTICE.N15, "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.");
   assert.deepEqual(copyStrings.filter((v) => OLD_NOTICE.some((re) => re.test(v))), []);
   assert.deepEqual(copyStrings.flatMap(hourHits), []);
 });
@@ -715,7 +731,7 @@ for (const [file, p] of pages) {
   check(`${file}: the online booking times are said at most once, in short words`, () => {
     const said = [p.text, ...p.strings].join(" ").match(/\b90 (minutes )?for First Class\b/g) || [];
     assert.ok(said.length <= (p.strings.some((v) => /\b90 (minutes )?for First Class\b/.test(v)) ? 2 : 1), `${said.length} times`);
-    assert.doesNotMatch(p.text, /30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class/);
+    assert.doesNotMatch(p.text, /30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV(?:, VIP First Class SUV)? and Electric Class/);
   });
 }
 
@@ -785,19 +801,23 @@ check("no page says Newark or Teterboro costs the same as JFK, since each airpor
   assert.equal(seen, 0, "no page says Newark or Teterboro costs the same as JFK");
 });
 
-check("the Newark, Teterboro, Staten Island, Midtown, private jet, services, locations and Brooklyn pages give the car and SUV price rule in plain sentences, in the page and in json-ld", () => {
+check("the JFK, LaGuardia, Newark, Teterboro, Staten Island, Midtown, private jet, services, locations and Brooklyn pages give the car and SUV price rule in plain sentences, in the page and in json-ld", () => {
   const SAID = [
+    ["locations/jfk-airport.html", "Routes have a fixed price, set when you book, with tolls, airport fees and the service fee included. See all rates.", false],
+    ["locations/laguardia-airport.html", "Routes have a fixed price, set when you book, with tolls, airport fees and the service fee included. See all rates.", false],
+    ["locations/teterboro-airport.html", "These trips have a fixed total by class, set when you book. Tunnel and bridge traffic can change the drive time. It never changes the price. See all rates.", false],
+    ["locations/staten-island.html", "Car service with a chauffeur anywhere on Staten Island, from St. George and the North Shore down to Tottenville. Newark Liberty is the closest airport. JFK, LaGuardia, Newark and Teterboro have fixed prices.", false],
     ["locations/newark-airport.html", "It depends on the class you book. Each class has its own fixed price at Newark and at JFK, to or from any Manhattan address, with tolls, airport fees and the service fee included. See both airports side by side.", true],
-    ["locations/teterboro-airport.html", "A trip between Teterboro and any address in the five boroughs shows its fixed total by class before you book, with tolls, airport fees and the service fee included. See all rates.", true],
-    ["locations/staten-island.html", "Yes, from almost the whole island. Newark Liberty is over the Goethals Bridge and down the Turnpike. JFK means crossing the Verrazzano-Narrows Bridge and most of Brooklyn. Each airport shows its fixed total before you book. Choose the airport that suits your flight. LaGuardia uses the same Verrazzano crossing as JFK.", true],
+    ["locations/teterboro-airport.html", "Trips between Teterboro and the five boroughs show their fixed total by class before you book, with tolls, airport fees and the service fee included. See all rates.", true],
+    ["locations/staten-island.html", "Yes, from almost the whole island. Newark Liberty is over the Goethals Bridge and down the Turnpike. JFK means crossing the Verrazzano-Narrows Bridge and most of Brooklyn. Airport rides have a fixed total, shown before you book. Choose the airport that suits your flight. LaGuardia uses the same Verrazzano crossing as JFK.", true],
     ["locations/midtown-manhattan.html", "Each class shows its fixed total for Teterboro before you book. It is about 12 miles away through the Lincoln Tunnel.", true],
-    ["locations/staten-island.html", "Airport prices stay the same in any traffic. Every airport ride shows its fixed total before you book. Tolls are in the price on one-way trips. On hourly trips, they are charged after the ride.", false],
-    ["private-jet-car-service-nyc.html", "A ride between any Teterboro FBO and an address in the five boroughs has a fixed total for the class you choose, shown before you book. See the Teterboro rates. A car between a Westchester FBO and an address in the five boroughs has a fixed total too. For a Sprinter at Westchester and for Morristown, Republic, MacArthur and Stewart, you see the price when you book.", false],
+    ["locations/staten-island.html", "Airport prices stay the same in any traffic. Airport rides show their fixed total before you book. Tolls are in the price on one-way trips. On hourly trips, they are charged after the ride.", false],
+    ["private-jet-car-service-nyc.html", "Rides between the Teterboro FBOs and the five boroughs have a fixed total, shown before you book. See the Teterboro rates. A car between a Westchester FBO and an address in the five boroughs has a fixed total too. For a Sprinter at Westchester and for Morristown, Republic, MacArthur and Stewart, you see the price when you book.", false],
     ["private-jet-car-service-nyc.html", "Yes, and to Westchester, MacArthur and Stewart as well. A car between a Westchester FBO and the five boroughs has a fixed total. For a Sprinter there and for the other airports, you see the price when you book.", true],
     ["services.html", "Teterboro has a fixed price from the city, shown before you book. Cars between Westchester Airport and New York City have a fixed price too. For a Sprinter there and for the other airfields, you see the price when you book. Our private jet car service page lists the FBOs at each one.", false],
-    ["locations.html", "JFK is in Jamaica, Queens. LaGuardia is in East Elmhurst, the closest commercial airport to Manhattan. Newark Liberty and Teterboro are in New Jersey, and Westchester is in White Plains. Each one has a fixed price from the city, shown before you book. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
+    ["locations.html", "JFK is in Jamaica, Queens. LaGuardia is in East Elmhurst, the closest commercial airport to Manhattan. Newark Liberty and Teterboro are in New Jersey, and Westchester is in White Plains. These airports have fixed prices from the city, shown before you book. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
     ["black-car-service-brooklyn.html", "Newark and Teterboro mean crossing Manhattan or Staten Island first. Newark costs a little more in most cars and SUVs.", false],
-    ["blog/teterboro-airport-fbos-manhattan-november-19.html", "The price doesn't change with traffic. Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included. See the Teterboro rates.", false],
+    ["blog/teterboro-airport-fbos-manhattan-november-19.html", "The price doesn't change with traffic. Airport rides from any New York City address show their fixed total before you book, with tolls, airport fees and the service fee included. See the Teterboro rates.", false],
     ["private-jet-car-service-nyc.html", "Cars to and from the FBOs at six private airfields around New York City. Teterboro has a fixed price from the city, shown before you book. Cars between Westchester Airport and New York City have a fixed price too. For a Sprinter there and for the other airfields, you see the price when you book.", false],
     ["services.html", "The airport price is the same in any traffic. Busy times don't change the price. At Westchester the fixed price is for cars. Sprinters see their price when they book.", false],
   ];
@@ -806,6 +826,18 @@ check("the Newark, Teterboro, Staten Island, Midtown, private jet, services, loc
     assert.ok([...p.document.querySelectorAll("main p")].some((n) => squash(n.textContent) === text), `${file}: ${text}`);
     if (ld) assert.ok(p.strings.includes(text), `${file} json-ld: ${text}`);
   }
+});
+
+const SUV_SEATS = [
+  ["blog/car-seats-nyc-car-service-parents-november-19.html", "A First Class sedan takes up to 3 passengers. The Business SUV and Business Premium SUV take up to 6."],
+  ["blog/teterboro-airport-fbos-manhattan-november-19.html", "The Business SUV and Business Premium SUV take up to 6 passengers with 3 large and 2 small bags."],
+  ["locations/teterboro-airport.html", "The Business SUV and Business Premium SUV take up to 6 passengers and 3 large plus 2 small bags."],
+  ["long-distance-car-service/nyc-to-philadelphia.html", "The Business SUV and Business Premium SUV take up to 6 passengers."],
+  ["private-jet-car-service-nyc.html", "The Business SUV and Business Premium SUV take up to 6 with 3 large plus 2 small bags."],
+];
+check("no page, meta or json-ld says both SUV classes, since the VIP First Class SUV is a third, and the five pages that gave the seats of both name the Business SUV and Business Premium SUV", () => {
+  assert.deepEqual(FILES.filter((f) => [pages.get(f).text, ...pages.get(f).blocks].some((t) => /\bboth SUV classes\b/i.test(t))), []);
+  assert.deepEqual(SUV_SEATS.filter(([file, text]) => ![...pages.get(file).document.querySelectorAll("main p")].some((n) => squash(n.textContent).includes(text))).map(([file]) => file), []);
 });
 
 const wordCount = (s) => squash(s).split(" ").filter(Boolean).length;
@@ -942,7 +974,7 @@ check("prices are told true: no page says an airport ride has no distance surcha
     assert.ok(!/Hourly and other trips add a service fee/i.test(text), f);
   }
   const about = squash(pages.get("about.html").document.body.textContent);
-  assert.ok(about.includes("There's no meter, and every airport ride shows its fixed total before you book.") && about.includes("Hourly and other trips show their total, service fee included, before you pay."));
+  assert.ok(about.includes("There's no meter, and airport rides show their fixed total before you book.") && about.includes("Hourly and other trips show their total, service fee included, before you pay."));
   assert.ok(squash(pages.get("blog/manhattan-hourly-chauffeur-service-april-10.html").document.body.textContent).includes("A service fee is added when you book, and tolls and parking are charged after the ride"));
   assert.ok(squash(pages.get("blog/nyc-limo-service-comparison-guide-april-29.html").document.body.textContent).includes("Our hourly rates add a service fee when you book, and tolls and parking are charged after the ride."));
   const wedding = squash(pages.get("blog/wedding-event-limo-nyc-march-27.html").document.body.textContent);
@@ -1017,7 +1049,7 @@ check("every meta description is at most 160 characters, and fleet and the Brook
     const m = pages.get(f).document.querySelector('meta[name="description"]');
     if (m) assert.ok(m.getAttribute("content").length <= 160, `${f}: ${m.getAttribute("content").length}`);
   }
-  assert.equal(pages.get("fleet.html").document.querySelector('meta[name="description"]').getAttribute("content"), "Six classes with a chauffeur, from the Executive Sedan to the Luxury Sprinter, with the passengers and bags each one takes.");
+  assert.equal(pages.get("fleet.html").document.querySelector('meta[name="description"]').getAttribute("content"), "Seven classes with a chauffeur, from the Executive Sedan to the Luxury Sprinter, with the passengers and bags each one takes.");
   assert.ok(pages.get("black-car-service-brooklyn.html").document.querySelector('meta[name="description"]').getAttribute("content").endsWith(" and hourly service by vehicle class."));
 });
 

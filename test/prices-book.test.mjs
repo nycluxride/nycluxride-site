@@ -18,20 +18,22 @@ async function test(name, fn) {
 const codes = (book) => checkBook(book).map((p) => `${p.key} ${p.code}`);
 const with_ = (changes) => ({ ...factoryBook(), ...changes });
 
-await test("the book has 217 keys: the first 57 are 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, then the 56 new ones, then the 5 Westchester prices, then 80 borough airport prices, 7 lowest fares, the New York and New Jersey amount and 6 waiting rates, then the Westchester outside New York City switch and 4 lowest airport prices, and no December 10 switch", () => {
-  assert.equal(KEYS.length, 217);
+await test("the book has 224 keys: the first 57 are 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, then the 56 new ones, then the 5 Westchester prices, then 80 borough airport prices, 7 lowest fares, the New York and New Jersey amount and 6 waiting rates, then the Westchester outside New York City switch and 4 lowest airport prices, then the VIP First Class SUV's 5 airport prices, hourly rate and waiting rate, and no December 10 switch", () => {
+  assert.equal(KEYS.length, 224);
   const count = (group) => KEYS.filter((k) => k.group === group).length;
-  assert.deepEqual([count("air"), count("nyc"), count("hour")], [20, 29, 13]);
+  assert.deepEqual([count("air"), count("nyc"), count("hour")], [20, 34, 14]);
   assert.deepEqual(KEY_NAMES.slice(113, 118), ["air.suv.hpn", "air.premium.hpn", "air.first.hpn", "air.sedan.hpn", "nyc.electric.hpn"]);
   assert.deepEqual(KEYS.slice(0, 57).map((k) => k.group), [...Array(16).fill("air"), ...Array(28).fill("nyc"), ...Array(13).fill("hour")]);
   assert.deepEqual([...new Set(KEYS.slice(0, 113).map((k) => k.group))], ["air", "nyc", "hour", "long", "trip", "pair", "route", "extra", "hours", "rule"]);
   assert.deepEqual([count("long"), count("trip"), count("pair"), count("route"), count("extra"), count("hours"), count("rule")], [7, 4, 11, 21, 6, 2, 6]);
-  assert.deepEqual([count("boro"), count("low"), count("wait"), count("hpn"), count("airlow")], [80, 7, 6, 1, 4]);
-  assert.deepEqual([...new Set(KEYS.slice(118).map((k) => k.group))], ["boro", "low", "rule", "wait", "hpn", "airlow"]);
-  assert.deepEqual(KEY_NAMES.slice(198), ["low.electric", "low.sprinter-luxury-jet", "low.sprinter-limo-10", "low.sprinter-presidential", "low.sprinter-executive", "low.sprinter-limo", "low.sprinter-white-limo", "rule.nynj", "wait.sedan", "wait.electric", "wait.suv", "wait.premium", "wait.first", "wait.sprinter", "hpn.outside", "airlow.sedan", "airlow.suv", "airlow.premium", "airlow.first"]);
+  assert.deepEqual([count("boro"), count("low"), count("wait"), count("hpn"), count("airlow")], [80, 7, 7, 1, 4]);
+  assert.deepEqual([...new Set(KEYS.slice(118, 217).map((k) => k.group))], ["boro", "low", "rule", "wait", "hpn", "airlow"]);
+  assert.deepEqual(KEY_NAMES.slice(198, 217), ["low.electric", "low.sprinter-luxury-jet", "low.sprinter-limo-10", "low.sprinter-presidential", "low.sprinter-executive", "low.sprinter-limo", "low.sprinter-white-limo", "rule.nynj", "wait.sedan", "wait.electric", "wait.suv", "wait.premium", "wait.first", "wait.sprinter", "hpn.outside", "airlow.sedan", "airlow.suv", "airlow.premium", "airlow.first"]);
+  assert.deepEqual(KEY_NAMES.slice(217), ["nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip", "wait.vip"]);
+  assert.deepEqual(KEYS.slice(217).map((k) => k.group), ["nyc", "nyc", "nyc", "nyc", "nyc", "hour", "wait"]);
   assert.equal(KEYS.filter((k) => k.group === "nyc" && k.rate === "electric").length, 5);
-  assert.deepEqual(KEYS.filter((k) => k.group === "hour").map((k) => k.vehicle), Object.keys(RATES.VEHICLES));
-  assert.deepEqual(new Set(KEY_NAMES).size, 217);
+  assert.deepEqual(KEYS.filter((k) => k.group === "hour").map((k) => k.vehicle), [...Object.keys(RATES.VEHICLES).filter((vehicle) => vehicle !== "vip"), "vip"]);
+  assert.deepEqual(new Set(KEY_NAMES).size, 224);
   assert.equal(KEY_NAMES.includes("owner_peak"), false);
   for (const spec of KEYS) assert.ok(Number.isInteger(spec.min) && Number.isInteger(spec.max) && spec.min < spec.max, spec.key);
 });
@@ -101,7 +103,7 @@ await test("P1: every price accepts both ends of its bounds and refuses one cent
   const absolute = { air: [9000, 100000], electric: [9000, 100000], sprinter: [25000, 300000], car: [5000, 50000], van: [10000, 80000], long: [20000, 1000000], trip: [20000, 500000], route: [9000, 1000000], extra: [500, 20000], hours: [3, 8], "north-less": [0, 5000], hamptons: [100000, 160000], "hamptons-long": [100000, 160000], fee: [500, 2000], north: [0, 1], boro: [9000, 100000], wait: [50, 1000], nynj: [0, 5000], hpn: [0, 1], airlow: [9000, 100000] };
   const sprinter = (key) => Object.hasOwn(RATES.VEHICLES, key) && RATES.VEHICLES[key].cls === "sprinter";
   for (const spec of KEYS) {
-    const limits = spec.group === "air" ? absolute.air : spec.group === "nyc" ? (spec.rate === "electric" ? absolute.electric : absolute.sprinter) : spec.group === "hour" ? (RATES.VEHICLES[spec.vehicle].cls === "sprinter" ? absolute.van : absolute.car) : spec.group === "pair" ? (sprinter(spec.rate) ? absolute.sprinter : absolute.air) : spec.group === "rule" ? absolute[spec.rule] : spec.group === "low" ? (spec.rate === "electric" ? [5000, 100000] : [10000, 300000]) : absolute[spec.group];
+    const limits = spec.group === "air" ? absolute.air : spec.group === "nyc" ? (spec.rate === "electric" ? absolute.electric : spec.rate === "vip" ? absolute.air : absolute.sprinter) : spec.group === "hour" ? (RATES.VEHICLES[spec.vehicle].cls === "sprinter" ? absolute.van : absolute.car) : spec.group === "pair" ? (sprinter(spec.rate) ? absolute.sprinter : absolute.air) : spec.group === "rule" ? absolute[spec.rule] : spec.group === "low" ? (spec.rate === "electric" ? [5000, 100000] : [10000, 300000]) : absolute[spec.group];
     assert.deepEqual(spec.absolute, limits, spec.key);
     assert.equal(spec.min, spec.key === "rule.north" ? 0 : limits[0], spec.key);
     assert.equal(spec.max, spec.key === "rule.north" ? 1 : limits[1], spec.key);
@@ -112,6 +114,7 @@ await test("P1: every price accepts both ends of its bounds and refuses one cent
   }
   const sedan = KEYS.find((k) => k.key === "air.sedan.jfk");
   assert.deepEqual([sedan.min, sedan.max], [9000, 100000]);
+  assert.deepEqual(["nyc.vip.jfk", "hour.vip", "wait.vip"].map((key) => [KEYS.find((k) => k.key === key).min, KEYS.find((k) => k.key === key).max]), [[9000, 100000], [5000, 50000], [50, 1000]]);
 });
 
 await test("P1: an Automatic cell's bounds come from its Times Square price with the defaults, the same on every date, and null is allowed only for the 16 airport cells and First Class by the hour", async () => {
@@ -193,8 +196,8 @@ await test("a number in an Automatic cell gives it a flat Manhattan price, and A
 const inputOf = (airport, date) => readInput({ trip_type: "one", from_text: "1535 Broadway, New York, NY 10036", to_text: "John F. Kennedy (JFK)", to_id: airport, date, time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options" });
 
 await test("P9: two pricing runs with different books, forced to interleave at their awaits, each price every class with their own book", async () => {
-  const cheap = tablesOf(with_({ "air.sedan.jfk": 15000, "air.suv.jfk": 16000, "air.first.jfk": 29000, "air.premium.jfk": 21000, "nyc.electric.jfk": 24000, "nyc.sprinter-executive.jfk": 44000, "hour.sedan": 8000 }));
-  const dear = tablesOf(with_({ "air.sedan.jfk": 19000, "air.suv.jfk": 20000, "air.first.jfk": 33000, "air.premium.jfk": 25000, "nyc.electric.jfk": 26000, "nyc.sprinter-executive.jfk": 47000, "hour.sedan": 9000 }));
+  const cheap = tablesOf(with_({ "air.sedan.jfk": 15000, "air.suv.jfk": 16000, "air.first.jfk": 29000, "air.premium.jfk": 21000, "nyc.electric.jfk": 24000, "nyc.vip.jfk": 34000, "nyc.sprinter-executive.jfk": 44000, "hour.sedan": 8000 }));
+  const dear = tablesOf(with_({ "air.sedan.jfk": 19000, "air.suv.jfk": 20000, "air.first.jfk": 33000, "air.premium.jfk": 25000, "nyc.electric.jfk": 26000, "nyc.vip.jfk": 36000, "nyc.sprinter-executive.jfk": 47000, "hour.sedan": 9000 }));
   const trip = await placeTrip(inputOf("jfk", "2026-12-09"), {});
   const order = [];
   let release;
@@ -221,8 +224,8 @@ await test("P9: two pricing runs with different books, forced to interleave at t
   const expect = (book) => withTables(book, () => [...RATE_KEYS.map((key) => priceTrip({ ...trip, class: RATES.VEHICLES[key] && RATES.VEHICLES[key].cls === "sprinter" ? "sprinter" : key, vehicle: RATES.VEHICLES[key] && RATES.VEHICLES[key].cls === "sprinter" ? key : "" }).total), hourlyPrice("sedan", 3).fare]);
   assert.deepEqual(x, expect(cheap));
   assert.deepEqual(y, expect(dear));
-  assert.deepEqual(x.slice(0, 5), [16000, 21000, 29000, 15000, 24000]);
-  assert.deepEqual(y.slice(0, 5), [20000, 25000, 33000, 19000, 26000]);
+  assert.deepEqual(x.slice(0, 6), [16000, 21000, 34000, 29000, 15000, 24000]);
+  assert.deepEqual(y.slice(0, 6), [20000, 25000, 36000, 33000, 19000, 26000]);
   assert.deepEqual([x.at(-1), y.at(-1)], [24000, 27000]);
 });
 

@@ -15,6 +15,7 @@ const tollsAt = (zone, key) => (zone === "ewr" ? (EWR_CENT.includes(key) ? EWR_T
 const TABLE = {
   suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13771, 1653, 1276, 16700], ewr: [15402, 1848, 2250, 19500], teb: [16450, 1974, 1276, 19700], hpn: [20352, 2442, 1276, 24070] },
   premium: { name: "Business Premium SUV", jfk: [19218, 2306, 1276, 22800], lga: [16539, 1985, 1276, 19800], ewr: [19688, 2363, 2249, 24300], teb: [19396, 2328, 1276, 23000], hpn: [23743, 2849, 1276, 27868] },
+  vip: { name: "VIP First Class SUV", jfk: [30111, 3613, 1276, 35000], lga: [30111, 3613, 1276, 35000], ewr: [29241, 3509, 2250, 35000], teb: [30111, 3613, 1276, 35000], hpn: [30111, 3613, 1276, 35000] },
   first: { name: "First Class", jfk: [25557, 3067, 1276, 29900], lga: [21807, 2617, 1276, 25700], ewr: [25760, 3091, 2249, 31100], teb: [25021, 3003, 1276, 29300], hpn: [31767, 3812, 1276, 36855] },
   sedan: { name: "Executive Sedan", jfk: [13682, 1642, 1276, 16600], lga: [11629, 1395, 1276, 14300], ewr: [14242, 1709, 2249, 18200], teb: [14218, 1706, 1276, 17200], hpn: [17254, 2070, 1276, 20600] },
   electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20313, 2438, 2249, 25000], teb: [21182, 2542, 1276, 25000], hpn: [30111, 3613, 1276, 35000] },
@@ -82,8 +83,8 @@ await test("percentCents rounds the half cent up and is exact: 15379 at FEE_PERC
   assert.equal(percentCents(0, FEE_PERCENT), 0);
 });
 
-await test("the owner's table: six classes in order, the fare plus its 12% service fee is the total less $12.76 of tolls and airport fees at JFK, LaGuardia and Teterboro and $22.50 at Newark in every class ($22.49 in First Class, Executive Sedan, Business Premium SUV and Electric Class, where a 12% fee to the cent cannot land on $22.50), the four True North classes at their Times Square fallback but the Business SUV's $185 and $195, Newark costs more than JFK in every class but the Electric Class, and the Electric Class is $250 at JFK, Newark and Teterboro and $215 at LaGuardia", () => {
-  assert.deepEqual(Object.keys(CLASSES), ["suv", "premium", "first", "sedan", "electric", "sprinter"]);
+await test("the owner's table: seven classes in order, the fare plus its 12% service fee is the total less $12.76 of tolls and airport fees at JFK, LaGuardia and Teterboro and $22.50 at Newark in every class ($22.49 in First Class, Executive Sedan, Business Premium SUV and Electric Class, where a 12% fee to the cent cannot land on $22.50), the four True North classes at their Times Square fallback but the Business SUV's $185 and $195, Newark costs more than JFK in every class but the Electric Class and the VIP First Class SUV, the Electric Class is $250 at JFK, Newark and Teterboro and $215 at LaGuardia, and the VIP First Class SUV is $350 at all five airports", () => {
+  assert.deepEqual(Object.keys(CLASSES), ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"]);
   assert.deepEqual(Object.values(CLASSES).map((c) => c.name), Object.values(TABLE).map((c) => c.name));
   assert.deepEqual(AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb", "hpn"]);
   assert.deepEqual([Object.keys(TABLE.sprinter), Object.keys(AIRPORT_TOTALS[rateKey("sprinter")])], [["name", "jfk", "lga", "ewr", "teb"], ["jfk", "lga", "ewr", "teb"]], "Westchester has no Sprinter flat");
@@ -98,7 +99,7 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
       assert.deepEqual(priceLeg(rateKey(cls), zone), { fare, fee, tolls, total }, `${cls} ${zone}`);
     }
   }
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => [AIRPORT_TOTALS[rateKey(cls)].jfk, AIRPORT_TOTALS[rateKey(cls)].lga]), [[18500, 16700], [22800, 19800], [29900, 25700], [16600, 14300], [25000, 21500], [45000, 45000]]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => [AIRPORT_TOTALS[rateKey(cls)].jfk, AIRPORT_TOTALS[rateKey(cls)].lga]), [[18500, 16700], [22800, 19800], [35000, 35000], [29900, 25700], [16600, 14300], [25000, 21500], [45000, 45000]]);
   for (const cls of Object.keys(TABLE)) {
     const [jfkFare, jfkFee] = figures(cls, "jfk");
     const [tebFare, tebFee] = figures(cls, "teb");
@@ -112,9 +113,14 @@ await test("the owner's table: six classes in order, the fare plus its 12% servi
       assert.deepEqual([tebFare, tebFee], [jfkFare, jfkFee], `${cls}: Teterboro splits like JFK`);
       assert.equal(AIRPORT_TOTALS[rateKey(cls)].teb, AIRPORT_TOTALS[rateKey(cls)].jfk, cls);
     }
+    if (cls === "vip") {
+      assert.equal(AIRPORT_TOTALS.vip.ewr, AIRPORT_TOTALS.vip.jfk, cls);
+      continue;
+    }
     assert.ok(cls === "electric" ? AIRPORT_TOTALS.electric.ewr === 25000 : AIRPORT_TOTALS[rateKey(cls)].ewr > AIRPORT_TOTALS[rateKey(cls)].jfk, cls);
   }
   assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 });
+  assert.deepEqual(AIRPORT_TOTALS.vip, { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 });
 });
 
 await test("Newark to Manhattan in a Business SUV is the owner's $190.00 fixed: Fare $149.55, Service fee $17.95 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions, while the rest of the city with no route keeps the $195.00 table total", async () => {
@@ -293,7 +299,7 @@ await test("a custom gratuity is the same in every class total and every hourly 
   const percent = await priced(toAirport("jfk", { tip: "20" }));
   for (const cls of Object.keys(CLASSES)) assert.equal(classTotal(percent.trip, cls), totalOf(cls, "jfk", OWNER) + percentCents(figures(cls, "jfk", OWNER)[0], "20"), cls);
   const hourly = await priced({ ...BASE, trip_type: "hour", from_text: MANHATTAN, hours: "3", class: "suv", vehicle: "suv-denali", tip: "custom", tip_amount: "40" });
-  for (const [cls, total] of [["suv", 33600], ["premium", 35280], ["first", 53000], ["sedan", 28560], ["electric", 42000], ["sprinter", null]]) assert.equal(classTotal(hourly.trip, cls), total && total + 4000, cls);
+  for (const [cls, total] of [["suv", 33600], ["premium", 35280], ["vip", 50400], ["first", 53000], ["sedan", 28560], ["electric", 42000], ["sprinter", null]]) assert.equal(classTotal(hourly.trip, cls), total && total + 4000, cls);
   for (const [vehicle, total] of [["suv-suburban", 31920], ["suv-denali", 33600], ["suv-navigator", 33600]]) assert.equal(priceTrip({ ...hourly.trip, vehicle }, ON).total, total + 4000, vehicle);
 });
 
@@ -343,6 +349,8 @@ const HOURLY = [
   ["first", "first", "3", [47321, 5679], 53000],
   ["first", "first", "12", [191964, 23036], 215000],
   ["premium", "premium", "4", [42000, 5040], 47040],
+  ["vip", "vip", "3", [45000, 5400], 50400],
+  ["vip", "vip", "12", [180000, 21600], 201600],
 ];
 const TN_HOURLY = { first: 18000 };
 
@@ -385,7 +393,7 @@ await test("the Electric Class costs more because it is harder to find a driver:
   assert.equal(WAIT_CENTS_PER_MINUTE.electric, WAIT_CENTS_PER_MINUTE.sedan);
   assert.equal(TOLL_CLASS.electric, TOLL_CLASS.sedan);
   assert.equal(CLASS_DEFAULT_VEHICLE.electric, "electric");
-  assert.deepEqual(Object.keys(CLASSES).slice(3, 5), ["sedan", "electric"]);
+  assert.deepEqual(Object.keys(CLASSES).slice(4, 6), ["sedan", "electric"]);
 });
 
 await test("the return example: Fare 30758, service fee 3690, tolls 2552, total 37000, 15% tip 4614", async () => {

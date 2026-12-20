@@ -226,6 +226,7 @@ for (const [engine, b] of ENGINES) {
       assert.equal(s.line, `You save ${cash(saving)} with WINTER10. The regular total is ${cash(regular)}.`);
       assert.equal(s.remove, true);
       assert.ok(s.tags.length >= 5 && s.tags.every((t) => t === "With WINTER10"), s.tags.join("|"));
+      assert.deepEqual(await page.$eval("#bk-p-vip", (x) => [x.querySelector(".bk-fig").textContent, !!x.querySelector(".bk-ctag")]), ["$350.00", false], "codes do not apply to the VIP First Class SUV, so its card keeps its price with no tag");
       assert.equal(s.suv, `${cash(regular - saving)}With WINTER10`);
       const after = await page.$$eval("#price-lines tr", (rows) => rows.map((tr) => [tr.cells[0].textContent, tr.cells[1].textContent]));
       assert.deepEqual(after.map((r) => r[0]), lines.map((r) => r[0]), "the same lines Stripe shows, no minus line");

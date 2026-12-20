@@ -40,7 +40,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 const { TEMPLATE } = await import("../api/_rates-template.mjs");
 const { GET, HEAD } = await import("../api/rates-page.mjs");
-const { renderRates, rateModel, money, money2 } = await import("../api/_rates-page.mjs");
+const { renderRates, rateModel, llmsBlock, money, money2 } = await import("../api/_rates-page.mjs");
 const { FACTORY } = await import("../api/_book.mjs");
 const P = await import("../api/_prices.mjs");
 const R = await import("../api/_rates.mjs");
@@ -107,6 +107,8 @@ const COLUMNS = ["jfk", "ewr", "teb", "lga"];
 const AIRPORT = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia" };
 const PLACE = { jfk: "JFK Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", lga: "LaGuardia Airport" };
 const CLASS_NAMES = { suv: "Business SUV", premium: "Business Premium SUV", first: "First Class", sedan: "Executive Sedan" };
+const VIP = "VIP First Class SUV";
+const VIP_FOOT = "The VIP First Class SUV has one flat price for every Manhattan address, and we send a price for other addresses.";
 const SPRINTERS = { "luxury-jet": "sprinter-luxury-jet", "limo-10": "sprinter-limo-10", presidential: "sprinter-presidential", executive: "sprinter-executive", limo: "sprinter-limo", "white-limo": "sprinter-white-limo" };
 const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
 const squash = (text) => text.replace(/\s+/g, " ").trim();
@@ -126,6 +128,7 @@ async function checkPage(table, date, label) {
   const cells = (id) => [...document.querySelectorAll(`#${id} td.num`)].map((td) => td.firstChild.nodeValue);
   for (const cls of CLASSES) assert.deepEqual(cells(`airport-${cls}`), COLUMNS.map((ap) => money2(model.air[cls][ap])), `${label} ${cls}`);
   assert.deepEqual(cells("airport-electric"), COLUMNS.map((ap) => money2(model.nyc.electric[ap])), `${label} electric`);
+  assert.deepEqual(cells("airport-vip"), COLUMNS.map((ap) => money2(model.nyc.vip[ap])), `${label} vip`);
   assert.deepEqual(cells("airport-sprinter"), COLUMNS.map((ap) => money2(Math.min(...Object.values(SPRINTERS).map((key) => model.nyc[key][ap])))), `${label} sprinter row`);
   const trips = Object.fromEntries(await Promise.all(COLUMNS.map(async (ap) => [ap, await P.timesSquare(table, date)])));
   for (const cls of CLASSES) for (const ap of COLUMNS) assert.equal(model.air[cls][ap], trips[ap].air[cls][ap], `${label} ${cls} ${ap}`);
@@ -133,7 +136,7 @@ async function checkPage(table, date, label) {
     const shown = squash(document.querySelector(`#sprinter-airport-${id} td`).textContent).replace(/Book.*$/, "");
     assert.equal(shown, COLUMNS.map((ap) => `${AIRPORT[ap]} ${money(model.nyc[key][ap])}`).join(", "), `${label} ${id}`);
   }
-  for (const [id, key] of [["business-premium-suv", "premium"], ["first-class", "first"], ["executive-sedan", "sedan"], ["electric-class", "electric"], ...Object.entries(SPRINTERS).map(([id, key]) => [`hourly-${id}`, key])]) {
+  for (const [id, key] of [["business-premium-suv", "premium"], ["vip-first-class-suv", "vip"], ["first-class", "first"], ["executive-sedan", "sedan"], ["electric-class", "electric"], ...Object.entries(SPRINTERS).map(([id, key]) => [`hourly-${id}`, key])]) {
     const tds = [...document.querySelectorAll(`#${id} td.num`)].map((td) => td.firstChild.nodeValue);
     assert.deepEqual(tds, [money(model.hour[key].rate), money(model.hour[key].fare)], `${label} ${id}`);
   }
@@ -149,6 +152,10 @@ async function checkPage(table, date, label) {
   assert.ok(answer("How much is a car from Manhattan to JFK?").endsWith(" A tip is optional and 100% goes to your chauffeur."), label);
   for (const [name, ap] of [["How much is a car from Manhattan to JFK?", "jfk"], ["How much is a car to LaGuardia?", "lga"]]) for (const cls of CLASSES) assert.ok(answer(name).includes(money(model.air[cls][ap])), `${label} ${cls} ${ap} answer`);
   for (const ap of COLUMNS) assert.equal(offer(`Airport transfer, ${AIRPORT[ap]}, Electric Class`).price, plain(model.nyc.electric[ap]));
+  for (const ap of COLUMNS) {
+    const o = offer(`Airport transfer, ${AIRPORT[ap]}, ${VIP}`);
+    assert.deepEqual([o.price, o.priceSpecification.price, o.url, o.description], [plain(model.nyc.vip[ap]), plain(model.nyc.vip[ap]), "https://www.nycluxride.com/rates#airport-vip", `${PLACE[ap]} to or from any Manhattan address, one way, with tolls, airport fees and the service fee included.`], `${label} offer vip ${ap}`);
+  }
   const westchester = squash(document.getElementById("airport-hpn").textContent);
   for (const cls of CLASSES) {
     assert.ok(westchester.includes(`${CLASS_NAMES[cls]} ${money(model.air[cls].hpn)}`), `${label} Westchester ${cls}`);
@@ -158,12 +165,21 @@ async function checkPage(table, date, label) {
   }
   assert.ok(westchester.includes(`Electric Class ${money(model.nyc.electric.hpn)}`) && westchester.endsWith("Sprinters show their total before you pay."), `${label} Westchester electric`);
   assert.equal(offer("Airport transfer, Westchester, Electric Class").price, plain(model.nyc.electric.hpn));
+  const manhattan = westchester.match(/ From any Manhattan address, (.*?)\. (?:From Times Square|Sprinters show)/);
+  assert.ok(manhattan && manhattan[1].split(/, | and /).includes(`${VIP} ${money(model.nyc.vip.hpn)}`), `${label} Westchester vip: ${westchester}`);
+  assert.equal(westchester.split(VIP).length - 1, 1, `${label} Westchester vip once`);
+  const vipHpn = offer(`Airport transfer, Westchester, ${VIP}`);
+  assert.deepEqual([vipHpn.price, vipHpn.priceSpecification.price, vipHpn.url, vipHpn.description], [plain(model.nyc.vip.hpn), plain(model.nyc.vip.hpn), "https://www.nycluxride.com/rates#airport-hpn", "Westchester Airport (HPN) to or from any Manhattan address, one way, with tolls, airport fees and the service fee included."], `${label} Westchester offer vip`);
   for (const key of Object.values(SPRINTERS)) {
     const spec = offer(`Airport transfer, ${R.VEHICLES[key].name}`).priceSpecification;
     const values = COLUMNS.map((ap) => model.nyc[key][ap]);
     assert.deepEqual([spec.minPrice, spec.maxPrice], [plain(Math.min(...values)), plain(Math.max(...values))]);
   }
-  for (const [cls, key] of [["premium", "premium"], ["first", "first"], ["sedan", "sedan"], ["electric", "electric"]]) assert.equal(offer(`Hourly and as directed, ${R.CLASSES[cls].name}`).price, plain(model.hour[key].rate));
+  for (const [cls, key] of [["premium", "premium"], ["vip", "vip"], ["first", "first"], ["sedan", "sedan"], ["electric", "electric"]]) assert.equal(offer(`Hourly and as directed, ${R.CLASSES[cls].name}`).price, plain(model.hour[key].rate));
+  const vipHour = offer(`Hourly and as directed, ${VIP}`);
+  assert.deepEqual([vipHour.url, vipHour.priceSpecification.price, vipHour.priceSpecification.eligibleQuantity.minValue], ["https://www.nycluxride.com/rates#vip-first-class-suv", plain(model.hour.vip.rate), model.hours.car], `${label} hourly vip`);
+  assert.equal(offers.length, 58, `${label} offers`);
+  assert.equal(document.querySelector("#waiting-vip td").textContent, money2(table.WAIT.vip), `${label} waiting vip`);
   const faq = graph.find((n) => n["@type"] === "FAQPage");
   for (const q of faq.mainEntity) {
     const box = [...document.querySelectorAll("details.acc")].find((d) => squash(d.querySelector("summary").textContent) === q.name);
@@ -187,6 +203,7 @@ async function checkPage(table, date, label) {
   }
   const expected = new Set(CLASSES.flatMap((cls) => COLUMNS.filter((ap) => model.flat(cls, ap)).map((ap) => `${CLASS_NAMES[cls]} ${AIRPORT[ap]}`)));
   assert.deepEqual([...pairs].sort(), [...expected].sort(), `${label} footer: ${foot}`);
+  assert.ok(foot.endsWith(` New York City. ${VIP_FOOT}`), `${label} footer vip: ${foot}`);
   for (const cls of CLASSES) for (const ap of COLUMNS) assert.equal(model.flat(cls, ap), table.OWNER_FLATS[cls] ? Object.hasOwn(table.OWNER_FLATS[cls], ap) || (FACTORY === table && cls === "suv" && ap === "jfk") : false, `${label} flat ${cls} ${ap}`);
   const bad = /[—–;]/;
   assert.equal(bad.test(text), false, `${label} dash or semicolon: ${(bad.exec(text) || {}).index}`);
@@ -251,6 +268,62 @@ await test("G5: a cold instance during an outage renders from the snapshot and t
   db.mode = "ok";
 });
 
+await test("G5: the factory page lists the VIP First Class SUV third: airport-vip after airport-premium with 6 seats, its fit labels, its model, a Book link read as Book a VIP First Class SUV and four $350.00 cells, the two new sentences, the hourly row after business-premium-suv at $150 and $450, waiting-vip after waiting-premium at $1.80 with the range still $1.20 to $4.00, and its six offers each after the Business Premium SUV offer of its kind, 58 in all", async () => {
+  const { document, graph, text } = readPage(RATES_HTML);
+  const row = document.getElementById("airport-vip");
+  assert.equal(row.previousElementSibling.id, "airport-premium");
+  assert.equal(row.dataset.seats, String(R.CLASSES.vip.seats));
+  const th = row.querySelector("th");
+  assert.deepEqual([th.firstChild.textContent, th.querySelector(".fits-yes").textContent, th.querySelector(".fits-no").textContent, th.querySelector("small").textContent], [VIP, "Fits your group", "Seats 6", R.VEHICLES.vip.model]);
+  const book = th.querySelector("a.lnk--row");
+  assert.deepEqual([book.getAttribute("href"), squash(book.textContent)], ["/book?class=vip", "Book a VIP First Class SUV"]);
+  assert.deepEqual([...row.querySelectorAll("td.num")].map((td) => [td.dataset.label, td.textContent]), COLUMNS.map((ap) => [AIRPORT[ap], "$350.00"]));
+  assert.ok(squash(document.querySelector("#airport-rates tfoot td").textContent).endsWith(`Electric Class and Luxury Sprinter have one flat price anywhere in New York City. ${VIP_FOOT}`));
+  assert.equal(squash(document.getElementById("airport-hpn").textContent), "Westchester (HPN) to or from any address in New York City, one way: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with tolls, airport fees and the service fee included. From any Manhattan address, VIP First Class SUV $350. Sprinters show their total before you pay.");
+  const hour = document.getElementById("vip-first-class-suv");
+  assert.equal(hour.previousElementSibling.id, "business-premium-suv");
+  assert.equal(hour.dataset.seats, "6");
+  assert.deepEqual([hour.querySelector("th").firstChild.textContent, hour.querySelector("th small").textContent, ...[...hour.querySelectorAll("td")].map((td) => td.firstChild.nodeValue)], [VIP, R.VEHICLES.vip.model, "6", "$150", "$450"]);
+  const link = hour.querySelector("a.lnk--row");
+  assert.deepEqual([link.getAttribute("href"), squash(link.textContent)], ["/book?trip-type=hour&hours=3&class=vip", "Book by the hour, VIP First Class SUV"]);
+  const wait = document.getElementById("waiting-vip");
+  assert.deepEqual([wait.previousElementSibling.id, wait.querySelector("th").textContent, wait.querySelector("td").textContent], ["waiting-premium", VIP, "$1.80"]);
+  assert.ok(text.includes("$1.20 to $4.00 a minute after the free waiting, by vehicle class"));
+  const names = graph.find((n) => n["@type"] === "OfferCatalog").itemListElement.map((o) => o.name);
+  assert.equal(names.length, 58);
+  const after = (name) => names[names.indexOf(name) + 1];
+  assert.deepEqual(["JFK", "Newark", "Teterboro", "LaGuardia"].map((place, i) => names[names.indexOf("Airport transfer, LaGuardia, Business Premium SUV") + 1 + i]), ["JFK", "Newark", "Teterboro", "LaGuardia"].map((place) => `Airport transfer, ${place}, ${VIP}`));
+  assert.equal(after("Airport transfer, Westchester, Business Premium SUV"), `Airport transfer, Westchester, ${VIP}`);
+  assert.equal(after("Hourly and as directed, Business Premium SUV"), `Hourly and as directed, ${VIP}`);
+  assert.equal(names.filter((name) => name.includes(VIP)).length, 6);
+});
+
+await test("R1: a VIP First Class SUV JFK price of $360 moves its JFK cell, its JFK offer and the JFK line of llms.txt together on every date, and nothing else on /rates or in llms.txt", async () => {
+  const book = { ...factory(), "nyc.vip.jfk": 36000 };
+  assert.deepEqual(P.checkBook(book), []);
+  const table = P.tablesOf(book);
+  const offersOf = (graph) => graph.find((n) => n["@type"] === "OfferCatalog").itemListElement;
+  const before = offersOf(readPage(RATES_HTML).graph);
+  const baseBlock = llmsBlock(await rateModel(FACTORY, DATES[0]));
+  for (const date of DATES) {
+    const { html, graph, model } = await checkPage(table, date, `vip jfk ${date}`);
+    const was = RATES_HTML.split("\n");
+    const now = html.split("\n");
+    assert.equal(now.length, was.length, date);
+    const changed = now.map((line, i) => [i, line]).filter(([i, line]) => line !== was[i]);
+    assert.deepEqual(changed.map(([i, line]) => (line.startsWith("{") ? "json-ld" : `${was[i]} -> ${line}`)), ["json-ld", '<td class="num" data-label="JFK">$350.00</td> -> <td class="num" data-label="JFK">$360.00</td>'], date);
+    assert.equal(now[changed[1][0] - 2], '<tr id="airport-vip" data-seats="6">', date);
+    const after = offersOf(graph);
+    const moved = after.filter((o, i) => JSON.stringify(o) !== JSON.stringify(before[i]));
+    assert.deepEqual(moved.map((o) => [o.name, o.price, o.priceSpecification.price]), [[`Airport transfer, JFK, ${VIP}`, "360", "360"]], date);
+    const block = llmsBlock(model);
+    const lines = block.split("\n");
+    const jfk = lines.findIndex((l) => l.startsWith("- JFK to or from Manhattan: "));
+    assert.equal(lines[jfk], "- JFK to or from Manhattan: Executive Sedan $170, Business SUV $185, Business Premium SUV $228, Electric Class $250, First Class $310, VIP First Class SUV $360, Luxury Sprinter from $450.", date);
+    assert.deepEqual(lines.filter((l, i) => i !== jfk), baseBlock.split("\n").filter((l, i) => i !== jfk), date);
+  }
+});
+
 await test("R1: for the edge books on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01, every figure is the price from Times Square under that book and the same on every date, every offer equals its cell, every FAQ answer is on the page word for word, the head matches the tables, the footer names exactly the flat cells, nothing says December or up to, and the copy has no dash or semicolon", async () => {
   for (const [label, book] of Object.entries(EDGE)) {
     assert.deepEqual(P.checkBook(book), [], label);
@@ -289,7 +362,7 @@ await test("R1: a Westchester borough price that differs from the Westchester pr
     const table = P.tablesOf({ ...factory(), "boro.sedan.hpn.brooklyn": 29900 });
     assert.equal((await P.boroughFigures(table, date)).sedan.hpn.brooklyn, 29900, date);
     const { html, graph } = await checkPage(table, date, `Brooklyn Westchester ${date}`);
-    assert.equal(line(html), "Westchester (HPN) to or from any address in New York City, one way: Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with tolls, airport fees and the service fee included. From any Manhattan address, Executive Sedan $250. Sprinters show their total before you pay.", date);
+    assert.equal(line(html), "Westchester (HPN) to or from any address in New York City, one way: Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with tolls, airport fees and the service fee included. From any Manhattan address, Executive Sedan $250 and VIP First Class SUV $350. Sprinters show their total before you pay.", date);
     assert.equal(offer(graph, "sedan").description, "Westchester Airport (HPN) to or from any Manhattan address, one way, with tolls, airport fees and the service fee included.", date);
     assert.equal(offer(graph, "suv").description, "Westchester Airport (HPN) to or from any New York City address, Manhattan included, one way, with tolls, airport fees and the service fee included.", date);
     assert.equal(await renderRates(TEMPLATE, P.tablesOf({ ...factory(), "boro.sedan.hpn.brooklyn": 25000 }), date), RATES_HTML, date);

@@ -97,11 +97,11 @@ for (const [name, b] of ENGINES) {
     for (const host of HOSTS) {
       const page = await open(b, [390, 844], host === "/book" ? url() : host);
       await page.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#bk-cards [name=class]")].map((r) => [r.value, r.dataset.v || "", r.closest("label").classList.contains("bk-js-only")])), [["suv", "", false], ["premium", "", false], ["first", "", false], ["sedan", "", false], ["electric", "", false], ...VANS.map((v) => ["sprinter", v, false])], host);
+      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#bk-cards [name=class]")].map((r) => [r.value, r.dataset.v || "", r.closest("label").classList.contains("bk-js-only")])), [["suv", "", false], ["premium", "", false], ["vip", "", false], ["first", "", false], ["sedan", "", false], ["electric", "", false], ...VANS.map((v) => ["sprinter", v, false])], host);
       assert.equal(await page.isVisible("#bk-sprinter-f"), false, host);
       if (host === "/book") {
         await options(page);
-        assert.deepEqual(await shownCards(page), [["suv", ""], ["premium", ""], ["first", ""], ["sedan", ""], ["electric", ""], ...VANS.map((v) => ["sprinter", v])]);
+        assert.deepEqual(await shownCards(page), [["suv", ""], ["premium", ""], ["vip", ""], ["first", ""], ["sedan", ""], ["electric", ""], ...VANS.map((v) => ["sprinter", v])]);
         await page.locator('label[for="bk-c-sprinter-limo"]').scrollIntoViewIfNeeded();
         await Promise.all([answered(page), page.click('label[for="bk-c-sprinter-limo"]')]);
         await settled(page);
@@ -118,7 +118,7 @@ for (const [name, b] of ENGINES) {
   await check(`${name}: without JavaScript the five Sprinter cards show and post their own key, with no Luxury Sprinter row and no Sprinter select`, async () => {
     for (const host of HOSTS) {
       const page = await open(b, [390, 844], host, { javaScriptEnabled: false });
-      assert.deepEqual((await shownCards(page)).slice(5), VANS.map((v) => [v, v]), host);
+      assert.deepEqual((await shownCards(page)).slice(6), VANS.map((v) => [v, v]), host);
       assert.deepEqual([await page.isVisible("#bk-sprinter-f"), await page.locator("#bk-c-sprinter").count()], [false, 0], host);
       if (host === "/book") {
         await page.check("#bk-c-sprinter-white-limo", { force: true });
@@ -133,6 +133,9 @@ for (const [name, b] of ENGINES) {
   await check(`${name}: the three coach sizes end the car list, the Mini coach with the photo, each Quote only with Email us and WhatsApp us links that carry the trip and its size, never a price or a pick`, async () => {
     const page = await open(b, [1440, 900], url());
     await options(page);
+    await page.locator("#bk-coach-mini img").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => { const i = document.querySelector("#bk-coach-mini img"); return i.complete && i.naturalWidth > 0; });
+    await page.evaluate(() => scrollTo(0, 0));
     const coaches = await page.evaluate(() => {
       const cards = [...document.querySelectorAll("#bk-cards label.bk-card")];
       return [...document.querySelectorAll(".bk-coach")].map((c, i, all) => {

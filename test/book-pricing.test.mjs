@@ -58,6 +58,8 @@ const LEG = [["Fare", 15379], ["Service fee", 1845], ["Tolls and airport fees", 
 const OLD_LEG = [["Fare", 15500], ["NYC sales tax", 1376], ["Black Car Fund", 349], ["Tolls and airport fees", 1275]];
 const FEE = (fare) => percentCents(fare, RATES.FEE_PERCENT);
 const ALL_IN = (cls) => Object.hasOwn(RATES.ALL_IN_RATES, cls);
+const FLAT = (cls) => Object.hasOwn(RATES.FLAT_ONLY, cls);
+const DRIVEN = Object.keys(CLASSES).filter((cls) => !FLAT(cls));
 const HELD = (cap, cls, total) => (Object.hasOwn(RATES.ALL_IN_RATES, cls) ? Math.min(total, RATES.TRUE_NORTH_CAPS[cap].totals[cls] - RATES.TRUE_NORTH_LESS_CENTS) : total);
 const TN = (cls, tenths, nj = false) => RATES.ALL_IN_RATES[cls].start + Math.round((RATES.ALL_IN_RATES[cls].near * (Math.min(Math.max(tenths, 20), 400) - 20) + RATES.ALL_IN_RATES[cls].far * Math.max(tenths - 400, 0)) / 10) + (nj ? RATES.NY_NJ_CENTS : 0);
 const FAR = (cls, tenths) => RATES.ALL_IN_RATES[cls].start + Math.round((RATES.ALL_IN_RATES[cls].far * (Math.max(tenths, 20) - 20)) / 10);
@@ -97,6 +99,9 @@ const isError = async (fields, code, settings = ON, now = NOW) => assert.deepEqu
 const isQuote = async (fields, reason, field = "", settings = ON, now = NOW) => assert.deepEqual((await run(fields, settings, now)).result, { kind: "quote", reason, field }, JSON.stringify(fields));
 const isClass = async (fields, reason, settings = ON) => assert.deepEqual((await run(fields, settings)).result, { kind: "price", reason, hold: "" }, JSON.stringify(fields));
 const isHold = async (fields, hold, settings = ON, now = NOW) => assert.deepEqual((await run(fields, settings, now)).result, { kind: "price", reason: "", hold }, JSON.stringify(fields));
+const asks = async (...list) => {
+  for (const fields of list) await isClass({ ...fields, class: "vip" }, "no-airport");
+};
 
 const realNow = Date.now;
 let skew = 0;
@@ -387,7 +392,7 @@ await test("short-notice within 30 minutes of the earliest pickup, 29 minutes aw
 
 await test("the online notice is MIN_NOTICE_MINUTES, 30 minutes, the shortest of NOTICE_MINUTES, checked against the instant: 29 minutes 59 seconds away is short notice, 30 and 31 minutes are priced", async () => {
   assert.equal(MIN_NOTICE_MINUTES, 30);
-  assert.deepEqual(RATES.NOTICE_MINUTES, { suv: 30, premium: 30, first: 90, sedan: 30, electric: 30, sprinter: 180 });
+  assert.deepEqual(RATES.NOTICE_MINUTES, { suv: 30, premium: 30, vip: 30, first: 90, sedan: 30, electric: 30, sprinter: 180 });
   assert.deepEqual(Object.keys(RATES.NOTICE_MINUTES).sort(), Object.keys(CLASSES).sort());
   assert.equal(MIN_NOTICE_MINUTES, Math.min(...Object.values(RATES.NOTICE_MINUTES)));
   assert.equal(RATES.NOTICE_MINUTES.sprinter, SPRINTER_NOTICE_HOURS * 60);
@@ -477,7 +482,7 @@ await test("the old Sprinter short-notice line is merged into the swap note: SPR
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
   assert.deepEqual([24 * H - 1, 24 * H - 60000, 3 * H, 0, 24 * H, 5 * 24 * H].map((ahead) => busyNote("sprinter", pickup, pickup - ahead)), ["", "", "", "", "", ""]);
   assert.deepEqual([2 * H - 1, 2 * H].map((ahead) => busyNote("first", pickup, pickup - ahead)), [FIRST_BUSY, ""]);
-  assert.deepEqual(Object.keys(CLASSES).filter((cls) => cls !== "first").map((cls) => busyNote(cls, pickup, pickup - H)), ["", "", "", "", ""]);
+  assert.deepEqual(Object.keys(CLASSES).filter((cls) => cls !== "first").map((cls) => busyNote(cls, pickup, pickup - H)), ["", "", "", "", "", ""]);
 });
 
 await test("a paid Sprinter session never carries the old two SUVs short-notice line, also when its Stripe page from before this release showed it, while First Class keeps its line when its page showed it, with the session's creation time deciding only when Stripe sends no page text", async () => {
@@ -905,7 +910,7 @@ const withMock = async (fn) => {
   }
 };
 
-await test("the owner's distance and time rates and limits are in api/_rates.mjs, in cents, with a rate for every class and every Sprinter, and no list of areas a ride must start or end in", () => {
+await test("the owner's distance and time rates and limits are in api/_rates.mjs, in cents, with a rate for every class but the VIP First Class SUV and every Sprinter, and no list of areas a ride must start or end in", () => {
   assert.deepEqual(DISTANCE_RATES, {
     suv: { base: 8500, mile: 400, minute: 65, minimum: 8500 },
     premium: { base: 9500, mile: 475, minute: 80, minimum: 9500 },
@@ -934,7 +939,8 @@ await test("the owner's distance and time rates and limits are in api/_rates.mjs
   });
   assert.deepEqual([RATES.SHORT_MILES, RATES.LONG_MILES, RATES.FEE_PERCENT, RATES.TIME_CAP_PER_MILE, RATES.TIME_CAP_BASE], [50, 75, "12", 2.5, 10]);
   for (const [key, rate] of Object.entries(DISTANCE_RATES)) assert.equal(rate.minimum, VEHICLES[key] && VEHICLES[key].cls === "sprinter" ? Math.round((35000 * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly) : key === "first" ? 17000 : rate.base, key);
-  assert.deepEqual(Object.keys(DISTANCE_RATES), [...Object.keys(CLASSES).filter((cls) => cls !== "sprinter").map((cls) => rateKey(cls)), ...Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter")]);
+  assert.deepEqual(Object.keys(DISTANCE_RATES), [...DRIVEN.filter((cls) => cls !== "sprinter").map((cls) => rateKey(cls)), ...Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter")]);
+  assert.deepEqual([Object.keys(DISTANCE_RATES).includes("vip"), Object.keys(RATES.LONG_RATES).includes("vip")], [false, false]);
   assert.equal(rateKey("sprinter"), "sprinter-executive");
   for (const key of ["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-limo", "sprinter-white-limo"]) for (const card of [DISTANCE_RATES, RATES.LONG_RATES]) for (const part of Object.keys(card[key])) assert.equal(card[key][part], Math.round((card["sprinter-executive"][part] * VEHICLES[key].hourly) / VEHICLES["sprinter-executive"].hourly), `${key} ${part}`);
   assert.ok(!("DISTANCE_AREAS" in RATES), "a ride needs no end in New York City");
@@ -1176,7 +1182,7 @@ await test("an airport fare is the floor of a ride between an airport and an add
   assert.deepEqual(priceDistance("suv", { tenths: 250, minutes: 45 }, "jfk"), { fare: 21425, fee: 2571, tolls: 0, total: 23996 });
   assert.deepEqual(priceDistance("sedan", { tenths: 90, minutes: 18 }, "jfk"), { fare: AIRPORT_FARES.sedan.jfk, fee: 1642, tolls: 0, total: 15324 });
   assert.equal(priceDistance("sedan", { tenths: 90, minutes: 18 }, "jfk").total, AIRPORT_TOTALS.sedan.jfk - priceLeg("sedan", "jfk").tolls, "the floor is the flat total without its tolls");
-  for (const cls of Object.keys(CLASSES)) {
+  for (const cls of DRIVEN) {
     for (const airport of RATES.FLOOR_AIRPORTS) {
       for (const [tenths, minutes] of [[0, 0], [90, 18], [250, 45], [600, 180]]) {
         const fare = Math.max(AIRPORT_FARES[rateKey(cls)][airport], distanceFare(rateKey(cls), tenths, minutes));
@@ -1198,7 +1204,8 @@ await test("an airport trip to or from an address outside New York City is price
     assert.deepEqual(floor.notes, [POLICY.later.outside]);
     const ewr = await priced({ ...NJ_JFK, to_text: "Newark Liberty (EWR)", to_id: "ewr" });
     assert.deepEqual([pairs(ewr.lines), ewr.tolls, ewr.total, ewr.service, ewr.notes], [[["Fare", 14821], [FEE_LINE, 1779]], 0, 16600, "distance", ALL_IN_AIRPORT], "Secaucus to Newark is 9.0 miles, with no floor at the Newark total");
-    for (const cls of Object.keys(CLASSES)) {
+    await asks({ ...NJ_JFK, to_text: "Newark Liberty (EWR)", to_id: "ewr" }, NJ_JFK, JFK_NJ);
+    for (const cls of DRIVEN) {
       const out = await priced({ ...NJ_JFK, to_text: "Newark Liberty (EWR)", to_id: "ewr", class: cls });
       if (ALL_IN(rateKey(cls))) assert.equal(out.total, TN(rateKey(cls), 90), cls);
       else assert.equal(out.fare, AIRPORT_FARES[rateKey(cls)].ewr, cls);
@@ -1228,7 +1235,7 @@ await test("an airport trip to or from an address outside New York City is price
     assert.deepEqual(pairs(floored.lines), [["Fare", AIRPORT_FARES["sprinter-executive"].ewr], [FEE_LINE, 4955]]);
     assert.deepEqual([floored.tolls, floored.total, floored.service, floored.notes], [0, AIRPORT_TOTALS["sprinter-executive"].ewr - priceLeg("sprinter-executive", "ewr").tolls, "distance", [POLICY.later.outside]]);
     const { trip } = await run({ ...NJ_JFK, class: "sprinter" });
-    assert.deepEqual(["suv", "premium", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(trip, cls)), [23400, 26975, 34850, 20250, 28001, 43724]);
+    assert.deepEqual(["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(trip, cls)), [23400, 26975, null, 34850, 20250, 28001, 43724]);
     assert.deepEqual(trip.legs.map((leg) => [leg.from, leg.to, leg.airport, leg.direction, leg.reason, leg.ride]), [["outside", "jfk", "jfk", "to-airport", "", { tenths: 250, minutes: 45 }]]);
     assert.match(trip.route, ROUTE);
     assert.deepEqual([...readRoute(trip.route, NOW).values()].map(({ tenths, minutes }) => [tenths, minutes]), [[250, 45], [250, 45]]);
@@ -1675,7 +1682,8 @@ await test("Philadelphia to Boston, 308.6 miles and 322 minutes with neither end
       const price = await priced({ ...fields, class: cls });
       assert.deepEqual([total, price.total, price.fare + price.fee, price.tolls, price.service, price.notes], [FAR(cls, 3086), total, total, 0, "distance", ALL_IN_NOTES], cls);
     }
-    for (const cls of Object.keys(CLASSES).filter((cls) => !ALL_IN(rateKey(cls)))) {
+    await asks(fields);
+    for (const cls of DRIVEN.filter((cls) => !ALL_IN(rateKey(cls)))) {
       const price = await priced({ ...fields, class: cls });
       const want = priceRide(rateKey(cls), { tenths: 3086, minutes: 322 });
       assert.deepEqual([price.fare, price.fee, price.tolls, price.total, price.service, price.notes], [want.fare, want.fee, 0, want.total, "distance", [POLICY.later.hourly]], cls);
@@ -1871,7 +1879,8 @@ await test("Philadelphia to JFK, 97.5 miles and 118 minutes, is priced by distan
       const price = await priced({ ...fields, class: cls });
       assert.deepEqual([TN(cls, 975), price.total, price.fare + price.fee, price.tolls, price.service, price.notes], [total, total, total, 0, "distance", ALL_IN_AIRPORT], cls);
     }
-    for (const cls of Object.keys(CLASSES).filter((cls) => !ALL_IN(rateKey(cls)))) {
+    await asks(fields);
+    for (const cls of DRIVEN.filter((cls) => !ALL_IN(rateKey(cls)))) {
       const price = await priced({ ...fields, class: cls });
       const fare = Math.max(AIRPORT_FARES[rateKey(cls)].jfk, distanceFare(rateKey(cls), 975, 118));
       assert.deepEqual([price.fare, price.fee, price.total, price.tolls, price.service, price.notes], [fare, FEE(fare), priceRide(rateKey(cls), { tenths: 975, minutes: 118 }, ["jfk"]).total, 0, "distance", [POLICY.later.outside]], cls);
@@ -1892,11 +1901,18 @@ await test("Philadelphia to JFK, 97.5 miles and 118 minutes, is priced by distan
   });
 });
 
-await test("airport transfers to or from a New York City address keep their flat totals in every class at JFK, LaGuardia, Newark and Teterboro with no route, with the tolls line, one way and round trip, while with a route the all-in classes are priced by distance apart from the Business SUV between Manhattan and JFK or Newark, the Executive Sedan and First Class between Manhattan and JFK and the Business Premium SUV and Executive Sedan between Manhattan and Newark, which keep their flat totals, $185, $190, $170, $310, $225 and $175, with any route token", async () => {
+await test("airport transfers to or from a New York City address keep their flat totals in every class at JFK, LaGuardia, Newark and Teterboro with no route, the VIP First Class SUV for Manhattan alone, with the tolls line, one way and round trip, while with a route the all-in classes are priced by distance apart from the Business SUV between Manhattan and JFK or Newark, the Executive Sedan and First Class between Manhattan and JFK and the Business Premium SUV and Executive Sedan between Manhattan and Newark, which keep their flat totals, $185, $190, $170, $310, $225 and $175, with any route token", async () => {
   const CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB" };
   const check = async (google) => {
     for (const cls of Object.keys(CLASSES)) {
       for (const airport of RATES.FLOOR_AIRPORTS) {
+        if (FLAT(cls)) {
+          const to = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "" });
+          const both = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "", ...ROUND_TRIP });
+          await asks({ ...FROM_JFK, from_text: CODES[airport], from_id: "", to_text: BROOKLYN });
+          assert.deepEqual([to.total, both.total, to.service, both.service, to.fare, to.lines.at(-1).label], [FLAT_AT(cls, airport), 2 * FLAT_AT(cls, airport), "airport", "airport", FARE_AT(cls, airport), "Tolls and airport fees"], `${cls} ${airport}`);
+          continue;
+        }
         const to = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "" });
         const from = await priced({ ...FROM_JFK, class: cls, from_text: CODES[airport], from_id: "", to_text: BROOKLYN });
         const both = await priced({ ...BASE, class: cls, to_text: CODES[airport], to_id: "", ...ROUND_TRIP });
@@ -2078,7 +2094,8 @@ await test("the owner's trip with a stop, LaGuardia to 26 Ann St then 55 Church 
     assert.deepEqual(trip.legs[0].plain, { from: "lga", to: "manhattan", airport: "lga", direction: "from-airport", back: false, reason: "", salesTax: { area: "8081", percent: "8.875" } });
     const NEAR = signRoute([[stopKey([ANN]), 100, 30]], NOW);
     const OWNER = { suv: 18900, premium: 22100, first: 28100, sedan: 16500, electric: 23500, sprinter: 47000 };
-    assert.deepEqual(Object.keys(OWNER), Object.keys(CLASSES));
+    assert.deepEqual(Object.keys(OWNER), DRIVEN);
+    await asks({ ...STOPS, route: NEAR }, STOPS);
     for (const [cls, total] of Object.entries(OWNER)) {
       if (ALL_IN(cls)) {
         const price = await priced({ ...STOPS, class: cls, route: NEAR });
@@ -2121,9 +2138,9 @@ await test("the owner's trip with a stop, LaGuardia to 26 Ann St then 55 Church 
     const owner = await priced({ ...STOPS, class: "sprinter", route: signRoute([[stopKey([ANN]), 125, 46]], NOW) });
     assert.deepEqual([distanceFare("sprinter-executive", 125, 46), 8000 + 11250 + 46 * 145], [35000, 25920]);
     assert.deepEqual([pairs(owner.lines), owner.total, (await priced({ ...STOPS, route: NEAR })).total], [pairs(sprinter.lines), AIRPORT_TOTALS["sprinter-executive"].lga + STOP_FEE_CENTS, 18900]);
-    assert.deepEqual(["suv", "premium", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(trip, cls)), [20940, 24310, 31160, 18200, 23776, 47000]);
+    assert.deepEqual(["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(trip, cls)), [20940, 24310, null, 31160, 18200, 23776, 47000]);
     const { trip: nearTrip } = await run({ ...STOPS, route: NEAR });
-    assert.deepEqual(["suv", "premium", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(nearTrip, cls)), [18900, 22100, 28100, 16500, 23500, 47000]);
+    assert.deepEqual(["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"].map((cls) => classTotal(nearTrip, cls)), [18900, 22100, null, 28100, 16500, 23500, 47000]);
     assert.equal(serviceLabel(nearTrip), "Business SUV, 10.0 miles and 30 min");
     assert.equal(serviceLabel({ ...nearTrip, class: "electric" }), "From LaGuardia (LGA), Electric Class");
     assert.equal(serviceLabel(trip), "Business SUV, 16.8 miles and 43 min");
@@ -2152,6 +2169,10 @@ await test("the owner's trip with a stop, LaGuardia to 26 Ann St then 55 Church 
     assert.deepEqual([backNearElectric.fare, backNearElectric.meet, backNearElectric.stops, backNearElectric.total, backNearElectric.service], [AIRPORT_FARES.electric.lga, 0, 2000, 23500, "airport"]);
     for (const cls of Object.keys(CLASSES)) {
       const key = rateKey(cls);
+      if (FLAT(cls)) {
+        await asks({ ...STOPS, stop1_text: "Hoboken, NJ 07030", to_text: "John F. Kennedy (JFK)", to_id: "jfk" }, { ...FROM_JFK, stop1_text: "Hoboken, NJ 07030", to_text: "LaGuardia (LGA)", to_id: "lga" });
+        continue;
+      }
       if (ALL_IN(key)) {
         const toJfk = await priced({ ...STOPS, class: cls, stop1_text: "Hoboken, NJ 07030", to_text: "John F. Kennedy (JFK)", to_id: "jfk" });
         const back = await priced({ ...FROM_JFK, class: cls, stop1_text: "Hoboken, NJ 07030", to_text: "LaGuardia (LGA)", to_id: "lga" });
@@ -2227,6 +2248,10 @@ await test("trips with stops whose parts are all airport transfers take the stop
   const ALL_IN_SUV = [20940, 20940, 20940, 22940, 20940];
   await withMock(async () => {
     for (const cls of Object.keys(CLASSES)) {
+      if (FLAT(cls)) {
+        await asks(...BY_ROUTE.map(([fields]) => fields), TWO, { ...TWO, ...ROUND_TRIP });
+        continue;
+      }
       if (ALL_IN(rateKey(cls))) {
         for (const [i, [fields, airports]] of BY_ROUTE.entries()) {
           const price = await priced({ ...fields, class: cls });
@@ -2316,6 +2341,10 @@ await test("a part of the ride out between two airports, an airport stop next to
   let owned = 0;
   await withMock(async () => {
     for (const cls of Object.keys(CLASSES)) {
+      if (FLAT(cls)) {
+        await asks(...CASES.map(([, fields]) => fields));
+        continue;
+      }
       for (const [i, [name, fields, totals, service, stops, rule]] of CASES.entries()) {
         const price = await priced({ ...fields, class: cls });
         if (ALL_IN(rateKey(cls))) {
@@ -2358,7 +2387,8 @@ await test("a part of the ride out between two airports, an airport stop next to
       assert.deepEqual(resolved.legs.filter((item) => !item.back).map((item) => [item.stops, item.reason, item.ride]), [[(fields.stop2_text ? 2 : 1), "", WHOLE]], name);
     }
     for (const fields of [trip(J, [MANHATTAN], L, ROUND_TRIP), trip(L, [BROOKLYN], J, ROUND_TRIP), trip(MANHATTAN, [J], H), trip(MANHATTAN, [H], J), trip(L, [H], MANHATTAN), trip(J, [L, H], MANHATTAN)]) {
-      for (const cls of Object.keys(CLASSES)) {
+      await asks(fields);
+      for (const cls of DRIVEN) {
         const price = await priced({ ...fields, class: cls });
         assert.equal(price.lines.reduce((sum, item) => sum + item.cents, 0), price.total, `${cls} ${JSON.stringify(fields)}`);
       }
@@ -2440,7 +2470,8 @@ await test("a round trip with stops: in the all-in classes each ride is priced b
     assert.deepEqual(trip.legs.map((leg) => [leg.from, leg.to, leg.back, leg.stops, leg.flat, leg.reason, leg.ride]), [["lga", "manhattan", false, 1, undefined, "", { tenths: 168, minutes: 43 }], ["manhattan", "lga", true, undefined, true, "", { tenths: 168, minutes: 43 }]]);
     const nearTrip = (await run({ ...STOPS, ...ROUND_TRIP, route: NEAR })).trip;
     assert.deepEqual([serviceLabel(nearTrip), serviceLabel({ ...nearTrip, class: "electric" })], ["Business SUV, 2 rides, 26.8 miles and 73 min", "Electric Class, 2 airport transfers"]);
-    for (const cls of Object.keys(CLASSES)) {
+    await asks({ ...STOPS, ...ROUND_TRIP, route: NEAR });
+    for (const cls of DRIVEN) {
       const total = (await priced({ ...STOPS, ...ROUND_TRIP, class: cls, route: NEAR })).total;
       assert.equal(total, ALL_IN(rateKey(cls)) ? TN(cls, 100) + TN(cls, 168) + STOP_FEE_CENTS : 2 * AIRPORT_TOTALS[rateKey(cls)].lga + STOP_FEE_CENTS, cls);
     }
@@ -2481,7 +2512,8 @@ await test("a round trip with an airport stop on the ride out, 350 5th Ave by JF
   const ROUND = { electric: 39872, sprinter: 82924 };
   const ALL_IN_ROUND = { suv: 36280, premium: 42720, first: 54920, sedan: 31400 };
   await withMock(async () => {
-    for (const cls of Object.keys(CLASSES)) {
+    await asks(OUT, { ...OUT, ...ROUND_TRIP });
+    for (const cls of DRIVEN) {
       const one = await priced({ ...OUT, class: cls });
       const round = await priced({ ...OUT, ...ROUND_TRIP, class: cls });
       if (ALL_IN(cls)) {
@@ -2529,7 +2561,8 @@ await test("an airport stop on a route priced by distance sets the floor like an
     const key = routeKey({ address: MANHATTAN }, { address: "Hoboken, NJ 07030" }, nycToUtc("2026-10-14", "07:30").toISOString(), [localById("jfk").gid ? { placeId: localById("jfk").gid } : { address: localById("jfk").addr }]);
     const alone = routeKey({ address: MANHATTAN }, { address: "Hoboken, NJ 07030" }, nycToUtc("2026-10-14", "07:30").toISOString(), ["alone"]);
     const NEAR = signRoute([[key, 60, 20], [alone, 40, 15]], NOW);
-    for (const cls of Object.keys(CLASSES)) {
+    await asks({ ...PAST, route: NEAR }, PAST, { ...BASE, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "Hoboken, NJ 07030", stop2_text: "John F. Kennedy (JFK)", stop2_id: "jfk", to_text: MANHATTAN, to_id: "" });
+    for (const cls of DRIVEN) {
       const past = await priced({ ...PAST, class: cls, route: NEAR });
       if (ALL_IN(cls)) {
         assert.deepEqual([past.total, past.stops, past.tolls, past.service, past.notes, past.legs.length], [TN(cls, 60, true) + STOP_FEE_CENTS, STOP_FEE_CENTS, 0, "distance", ALL_IN_AIRPORT, 1], cls);
@@ -2630,7 +2663,8 @@ await test("a stop in Mexico or in Canada outside Ontario and Quebec stays with 
       assert.deepEqual([trip.route, trip.legs.every((leg) => !leg.ride)], ["", true], JSON.stringify(fields));
     }
     for (const fields of [{ stop1_text: "Westchester County (HPN)", stop1_id: "hpn" }, { stop1_text: "John F. Kennedy (JFK)", stop1_id: "jfk", stop2_text: "Westchester County (HPN)", stop2_id: "hpn" }]) {
-      for (const cls of Object.keys(CLASSES)) {
+      await asks({ ...STOPS, ...fields });
+      for (const cls of DRIVEN) {
         const price = await priced({ ...STOPS, ...fields, class: cls });
         assert.equal(price.lines.reduce((sum, item) => sum + item.cents, 0), price.total, `${cls} ${JSON.stringify(fields)}`);
       }
@@ -2730,7 +2764,8 @@ await test("an address to address trip with a stop costs the whole route by dist
     ];
     for (const [name, stops, list, whole, near] of CASES) {
       const fields = { ...TRIP, ...stops, route: signRoute([[key(list), whole.tenths, whole.minutes]], NOW) };
-      for (const cls of Object.keys(CLASSES)) {
+      await asks(fields);
+      for (const cls of DRIVEN) {
         const price = await priced({ ...fields, class: cls });
         const fee = list.length * STOP_FEE_CENTS;
         if (ALL_IN(cls)) {
@@ -2785,6 +2820,12 @@ await test("trips with stops keep what is not new: a trip between two airports b
   await withMock(async () => {
     for (const cls of Object.keys(CLASSES)) {
       const fields = { ...BASE, class: cls, from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: BROOKLYN };
+      if (FLAT(cls)) {
+        await asks(fields, { ...STOPS, stop1_text: "Hoboken, NJ 07030", to_text: "John F. Kennedy (JFK)", to_id: "jfk" });
+        const plain = await priced({ ...STOPS, class: cls, stop1_text: "" });
+        assert.deepEqual([plain.total, plain.stops, plain.service, plain.lines.some((item) => /^Extra/.test(item.label))], [AIRPORT_TOTALS[cls].lga, 0, "airport", false], cls);
+        continue;
+      }
       const flat = await priced(fields);
       if (ALL_IN(cls)) {
         const hoboken = await priced({ ...STOPS, class: cls, stop1_text: "Hoboken, NJ 07030", to_text: "John F. Kennedy (JFK)", to_id: "jfk" });
@@ -3422,11 +3463,11 @@ await test("bags: BAG_SIZES is large, medium and small and MAX_BAGS is 14 in api
   const SEDAN = [row(2, 0, 1), row(1, 1, 1), row(0, 2, 2), row(0, 0, 4)];
   const SUV = [row(3, 0, 2), row(2, 1, 2), row(2, 2, 0), row(1, 3, 1), row(0, 4, 2), row(0, 0, 6)];
   const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
-  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)], ...Object.fromEntries(VANS.map((k) => [k, [row(10, 0, 2), row(0, 0, VEHICLES[k].seats)]])) });
+  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, vip: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)], ...Object.fromEntries(VANS.map((k) => [k, [row(10, 0, 2), row(0, 0, VEHICLES[k].seats)]])) });
   assert.deepEqual(Object.keys(RATES.LUGGAGE_FITS), [...Object.keys(CLASSES), ...VANS], "each Sprinter also takes one small bag per seat");
   assert.ok(!("BAG_CAPACITY" in RATES), "the chart rows replace the old large and small counts");
   assert.deepEqual(RATES.BAG_INCHES, { large: [30, 20, 12], medium: [26, 18, 10], small: [22, 14, 9] });
-  assert.deepEqual(Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.bags])), { suv: "3 large plus 2 small bags", premium: "3 large plus 2 small bags", first: "2 large plus 1 small bag", sedan: "2 large plus 1 small bag", electric: "2 large plus 1 small bag", sprinter: "10 large plus 2 small bags" });
+  assert.deepEqual(Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.bags])), { suv: "3 large plus 2 small bags", premium: "3 large plus 2 small bags", vip: "3 large plus 2 small bags", first: "2 large plus 1 small bag", sedan: "2 large plus 1 small bag", electric: "2 large plus 1 small bag", sprinter: "10 large plus 2 small bags" });
 });
 
 await test("the bag limit: 0 to 14 bags of each size, on one way, round trip and hourly bookings and on options and quotes, and anything else is the bags error with its own message, checked on the server whatever the page sent", async () => {
@@ -3460,6 +3501,7 @@ await test("bags are free and add no price line, and a class is off with too-man
   const edges = {
     suv: [[3, 0, 2, true], [3, 0, 3, false], [2, 0, 3, true], [2, 1, 2, true], [2, 2, 0, true], [2, 2, 1, false], [1, 1, 3, true], [1, 3, 1, true], [0, 3, 3, true], [0, 4, 2, true], [0, 5, 0, false], [0, 0, 6, true], [0, 0, 7, false], [4, 0, 0, false], [3, 1, 0, false], [2, 3, 3, false]],
     premium: [[3, 0, 2, true], [3, 0, 3, false], [2, 2, 0, true], [1, 3, 1, true], [0, 4, 2, true], [0, 4, 3, false], [0, 0, 6, true], [0, 0, 7, false]],
+    vip: [[3, 0, 2, true], [3, 0, 3, false], [2, 2, 0, true], [1, 3, 1, true], [0, 4, 2, true], [0, 4, 3, false], [0, 0, 6, true], [0, 0, 7, false]],
     first: [[2, 0, 1, true], [2, 0, 2, false], [1, 1, 1, true], [1, 1, 2, false], [0, 1, 3, true], [0, 2, 2, true], [0, 3, 0, false], [0, 0, 4, true], [0, 0, 5, false], [3, 0, 0, false], [1, 2, 0, false], [1, 0, 3, false], [0, 2, 3, false]],
     sedan: [[2, 0, 1, true], [2, 0, 2, false], [1, 1, 1, true], [1, 1, 2, false], [0, 1, 3, true], [0, 2, 2, true], [0, 3, 0, false], [0, 0, 4, true], [0, 0, 5, false], [3, 0, 0, false], [1, 2, 0, false], [1, 0, 3, false], [0, 2, 3, false]],
     electric: [[2, 0, 1, true], [1, 1, 1, true], [0, 2, 2, true], [0, 0, 4, true], [2, 1, 0, false], [0, 0, 5, false]],
@@ -3474,9 +3516,10 @@ await test("bags are free and add no price line, and a class is off with too-man
   }
   const owner = { ...BASE, passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3" };
   const { trip: ownerTrip } = await run(owner);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => [cls, classTotal(ownerTrip, cls)]), [["suv", null], ["premium", null], ["first", null], ["sedan", null], ["electric", null], ["sprinter", AIRPORT_TOTALS["sprinter-executive"].jfk + RATES.CHILD_SEAT_CENTS]], "the owner's 6 passengers with 2 large, 3 medium and 3 small bags fit only the Luxury Sprinter");
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => [cls, classTotal(ownerTrip, cls)]), [["suv", null], ["premium", null], ["vip", null], ["first", null], ["sedan", null], ["electric", null], ["sprinter", AIRPORT_TOTALS["sprinter-executive"].jfk + RATES.CHILD_SEAT_CENTS]], "the owner's 6 passengers with 2 large, 3 medium and 3 small bags fit only the Luxury Sprinter");
   await isClass({ ...owner, class: "suv" }, "too-many-bags");
   await isClass({ ...owner, class: "premium" }, "too-many-bags");
+  await isClass({ ...owner, class: "vip" }, "too-many-bags");
   await isClass({ ...owner, class: "first" }, "seats");
   await isClass({ ...owner, class: "sprinter" }, "");
   const hourly = await priced({ ...HOURLY, small_bags: "1" });
@@ -3551,11 +3594,11 @@ await test("the reserve by email and WhatsApp messages and the dispatch quote pa
   }
 });
 
-await test("child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, the Business SUV and Business Premium SUV seat 6 with up to 3 child seats, at least 1 adult, 2 child seats with only 1 adult and at most SEATS_BY_PASSENGERS for the passenger count, and the Sprinters keep one child seat per passenger", async () => {
+await test("child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, the Business SUV, Business Premium SUV and VIP First Class SUV seat 6 with up to 3 child seats, at least 1 adult, 2 child seats with only 1 adult and at most SEATS_BY_PASSENGERS for the passenger count, and the Sprinters keep one child seat per passenger", async () => {
   const { childReason } = await import("../api/_trip.mjs");
   assert.deepEqual(RATES.SEATS_BY_PASSENGERS, { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 0 });
-  assert.deepEqual(RATES.CHILD_SEAT_LIMITS, { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, first: { seats: 1, adults: 1 }, sedan: { seats: 1, adults: 1 }, electric: { seats: 1, adults: 1 }, sprinter: { seats: 14, adults: 1 } });
-  assert.deepEqual([CLASSES.suv.seats, CLASSES.premium.seats, CLASSES.first.seats, CLASSES.sedan.seats, CLASSES.electric.seats], [6, 6, 3, 3, 3]);
+  assert.deepEqual(RATES.CHILD_SEAT_LIMITS, { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, vip: { seats: 3, adults: 1, oneAdult: 2, byPassengers: RATES.SEATS_BY_PASSENGERS }, first: { seats: 1, adults: 1 }, sedan: { seats: 1, adults: 1 }, electric: { seats: 1, adults: 1 }, sprinter: { seats: 14, adults: 1 } });
+  assert.deepEqual([CLASSES.suv.seats, CLASSES.premium.seats, CLASSES.vip.seats, CLASSES.first.seats, CLASSES.sedan.seats, CLASSES.electric.seats], [6, 6, 6, 3, 3, 3]);
   for (const cls of ["sedan", "electric", "first"]) {
     assert.equal((await priced({ ...BASE, class: cls, passengers: "2", infant_seats: "1" })).seatCount, 1, cls);
     assert.equal((await priced({ ...BASE, class: cls, passengers: "2", booster_seats: "1" })).seatCount, 1, cls);
@@ -3567,7 +3610,7 @@ await test("child seat limits per class: the Executive Sedan, Electric Class and
     await isClass({ ...BASE, class: cls, passengers: "3", toddler_seats: "3" }, "child-seats");
     await isClass({ ...BASE, class: cls, passengers: "4", toddler_seats: "1" }, "seats");
   }
-  for (const cls of ["suv", "premium"]) {
+  for (const cls of ["suv", "premium", "vip"]) {
     assert.equal((await priced({ ...BASE, class: cls, passengers: "4", toddler_seats: "2" })).total, AIRPORT_TOTALS[cls].jfk + 4000, `${cls}: 2 adults and 2 children`);
     assert.equal((await priced({ ...BASE, class: cls, passengers: "4", infant_seats: "1", booster_seats: "1" })).seatCount, 2, cls);
     assert.equal((await priced({ ...BASE, class: cls, passengers: "5", toddler_seats: "1" })).seatCount, 1, `${cls}: 4 adults and 1 child seat`);
@@ -3599,13 +3642,13 @@ await test("child seat limits per class: the Executive Sedan, Electric Class and
   for (const cls of Object.keys(CLASSES)) assert.equal(childReason({ passengers: "1", seats: { booster: "1" } }, cls), "adult", `${cls}: a party of children only needs an adult in every class`);
   await isError({ ...BASE, class: "sedan", passengers: "1", infant_seats: "2" }, "child_seats");
   const four = { passengers: "4", seats: { toddler: "3" } };
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason(four, cls)), ["one-adult", "one-adult", "child-seats", "child-seats", "child-seats", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "2" } }, cls)), ["", "", "child-seats", "child-seats", "child-seats", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "3" } }, cls)), ["", "", "child-seats", "child-seats", "child-seats", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "4" } }, cls)), ["child-seats", "child-seats", "child-seats", "child-seats", "child-seats", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: { infant: "1" } }, cls)), ["child-seats", "child-seats", "", "", "", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: {} }, cls)), ["", "", "", "", "", ""]);
-  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "3", seats: { infant: "1" } }, cls)), ["", "", "", "", "", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason(four, cls)), ["one-adult", "one-adult", "one-adult", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "2" } }, cls)), ["", "", "", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "3" } }, cls)), ["", "", "", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "5", seats: { booster: "4" } }, cls)), ["child-seats", "child-seats", "child-seats", "child-seats", "child-seats", "child-seats", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: { infant: "1" } }, cls)), ["child-seats", "child-seats", "child-seats", "", "", "", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "6", seats: {} }, cls)), ["", "", "", "", "", "", ""]);
+  assert.deepEqual(Object.keys(CLASSES).map((cls) => childReason({ passengers: "3", seats: { infant: "1" } }, cls)), ["", "", "", "", "", "", ""]);
   assert.deepEqual(["child-seats", "adult", "one-adult"].map((r) => [REASONS[r].group, REASONS[r].text]), [
     ["phone", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers. Choose another car or send the trip."],
     ["phone", "Every car needs at least 1 adult on board. Children count as passengers. Add an adult, or send us the trip."],
@@ -3641,17 +3684,17 @@ await test("2 adults and 3 children book 3 child seats in a Business SUV or Busi
   }
 });
 
-await test("a trip to Canada is priced in every class but Electric Class, which is too far at 491.3 miles to Toronto, CANADA_SWAP_CLASSES carry the Canada note and the other classes none, and a trip with no Canadian end keeps every class with no note", async () => {
+await test("a trip to Canada is priced in every class but Electric Class, which is too far at 491.3 miles to Toronto, and the VIP First Class SUV, which asks for a price, CANADA_SWAP_CLASSES carry the Canada note and the other classes none, and a trip with no Canadian end keeps every class with no note", async () => {
   assert.ok(!("CANADA_CLASSES" in RATES), "no class is kept off Canada trips");
   await withMock(async () => {
     const toronto = { ...BASE, from_text: MANHATTAN, to_text: "CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9", to_id: "" };
     for (const cls of Object.keys(CLASSES)) {
       const { result, trip } = await run({ ...toronto, class: cls });
-      const reason = cls === "electric" ? "electric-range" : "";
+      const reason = cls === "electric" ? "electric-range" : FLAT(cls) ? "no-airport" : "";
       assert.deepEqual([result, classReason(trip, cls), canadaNote(trip, cls)], [{ kind: "price", reason, hold: "" }, reason, RATES.CANADA_SWAP_CLASSES.includes(cls) ? CANADA_SWAP : ""], cls);
       assert.equal(canadaNote((await run({ ...RIDE, class: cls })).trip, cls), "", `${cls}: no note on a US trip`);
     }
-    for (const cls of Object.keys(CLASSES)) assert.deepEqual((await run({ ...RIDE, class: cls })).result, { kind: "price", reason: "", hold: "" }, cls);
+    for (const cls of Object.keys(CLASSES)) assert.deepEqual((await run({ ...RIDE, class: cls })).result, { kind: "price", reason: FLAT(cls) ? "no-airport" : "", hold: "" }, cls);
   });
 });
 
@@ -3738,7 +3781,7 @@ await test("service area: a one way trip, a round trip and a trip with a stop wh
   });
 });
 
-await test("service area: a trip with one end inside the 120 miles is priced as before in every class, Manhattan to Chicago, Chicago to Manhattan, Philadelphia to Washington, Boston to Philadelphia and a picked Boston to JFK", async () => {
+await test("service area: a trip with one end inside the 120 miles is priced as before in every class, the VIP First Class SUV asking for a price, Manhattan to Chicago, Chicago to Manhattan, Philadelphia to Washington, Boston to Philadelphia and a picked Boston to JFK", async () => {
   await withMock(async () => {
     const near = [
       { ...BASE, to_text: AREA.chicago, to_id: "" },
@@ -3750,7 +3793,8 @@ await test("service area: a trip with one end inside the 120 miles is priced as 
     for (const fields of near) {
       const { trip, result } = await run(fields);
       assert.deepEqual(result, { kind: "price", reason: "", hold: "" }, JSON.stringify(fields));
-      assert.ok(Object.keys(CLASSES).filter((cls) => cls !== "electric").every((cls) => Number.isInteger(classTotal(trip, cls))), JSON.stringify(fields));
+      assert.ok(DRIVEN.filter((cls) => cls !== "electric").every((cls) => Number.isInteger(classTotal(trip, cls))), JSON.stringify(fields));
+      assert.deepEqual([classTotal(trip, "vip"), classReason(trip, "vip")], [null, "no-airport"], JSON.stringify(fields));
     }
   });
 });

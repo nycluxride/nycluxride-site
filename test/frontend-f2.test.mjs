@@ -67,7 +67,7 @@ await check("owner request 1: on the six booking forms the five Sprinters are th
   const forms = HOSTS.map((f) => doc(f).getElementById("book-form"));
   for (const [i, form] of forms.entries()) {
     const radios = [...form.querySelectorAll("[name=class]")];
-    assert.deepEqual(radios.map((r) => r.value), ["suv", "premium", "first", "sedan", "electric", ...VANS], HOSTS[i]);
+    assert.deepEqual(radios.map((r) => r.value), ["suv", "premium", "vip", "first", "sedan", "electric", ...VANS], HOSTS[i]);
     for (const key of VANS) {
       const card = form.querySelector(`label[for="bk-c-${key}"]`);
       assert.equal(card.className, "bk-card", `${HOSTS[i]} ${key} shows without JavaScript`);

@@ -19,7 +19,7 @@ const REPORT = WORDS.report.map(([name, source, flags]) => [name, new RegExp(sou
 const ALLOW = new Set(WORDS.allow.map(squash));
 
 const A = [
-  "Every airport ride to or from JFK, LaGuardia, Newark and Teterboro shows its fixed total by vehicle class before you book, with tolls, airport fees and the service fee included.",
+  "Airport rides to or from JFK, LaGuardia, Newark and Teterboro show their fixed total by vehicle class before you book, with tolls, airport fees and the service fee included.",
   "A gratuity for your chauffeur is optional and chosen when you book.",
   "After an airport transfer, only true extras are charged to the card saved at booking: waiting beyond the free window, extra stops and parking, each with an itemized receipt.",
   "Hourly bookings are charged the hourly fare with the service fee at booking. Tolls and parking are charged after the ride to the card saved at booking, each with an itemized receipt.",
@@ -50,7 +50,7 @@ const FORMS_64 = new Set([
   "Online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.",
   "Sooner by email or WhatsApp when a car is free.",
   "45 minutes after a domestic landing, 60 after an international landing, 15 at any other pickup.",
-  "Each class shows its fixed total from any New York City address before you book, with tolls, airport fees and the service fee included.",
+  "Airport rides from any New York City address show their fixed total before you book, with tolls, airport fees and the service fee included.",
   "Airport prices include tolls, airport fees and the service fee.",
   "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter.",
   "For a pickup sooner than that, email or WhatsApp us.",

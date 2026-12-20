@@ -15,11 +15,11 @@
 
 One way, per car, in either direction, with tolls, airport fees and the service fee included. Each price is to or from Times Square in Manhattan, and some classes cost the same from any Manhattan address.
 
-- JFK to or from Manhattan: Executive Sedan $170, Business SUV $187, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $460.
-- LaGuardia (LGA) to or from Manhattan: Executive Sedan $155, Business SUV $166.99, Business Premium SUV $198, Electric Class $215, First Class $257, Luxury Sprinter from $395.
-- Newark (EWR) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $222, Electric Class $250, First Class $310, Luxury Sprinter from $450.
-- Teterboro (TEB) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $230, Electric Class $250, First Class $310, Luxury Sprinter from $450.
-- Westchester (HPN) to or from Manhattan: Executive Sedan $207, Business SUV $240, Business Premium SUV $270, Electric Class $350, First Class $360.
+- JFK to or from Manhattan: Executive Sedan $170, Business SUV $187, Business Premium SUV $222, Electric Class $250, First Class $310, VIP First Class SUV $350, Luxury Sprinter from $460.
+- LaGuardia (LGA) to or from Manhattan: Executive Sedan $155, Business SUV $166.99, Business Premium SUV $198, Electric Class $215, First Class $257, VIP First Class SUV $350, Luxury Sprinter from $395.
+- Newark (EWR) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $222, Electric Class $250, First Class $310, VIP First Class SUV $350, Luxury Sprinter from $450.
+- Teterboro (TEB) to or from Manhattan: Executive Sedan $170, Business SUV $190, Business Premium SUV $230, Electric Class $250, First Class $310, VIP First Class SUV $350, Luxury Sprinter from $450.
+- Westchester (HPN) to or from Manhattan: Executive Sedan $207, Business SUV $240, Business Premium SUV $270, Electric Class $350, VIP First Class SUV $350, First Class $360.
 
 Newark Airport (EWR) to JFK, in either direction, has its own price. Other one-way trips are priced by distance. Every price: https://www.nycluxride.com/rates
 
@@ -34,6 +34,7 @@ Manhattan, Brooklyn, Queens, the Bronx and Staten Island, plus Long Island and t
 - First Class: Mercedes-Benz S-Class or BMW 7 Series. Up to 3 passengers.
 - Business SUV: GMC Denali, Chevrolet Suburban or similar, or Lincoln Navigator. Up to 6 passengers.
 - Business Premium SUV: Cadillac Escalade ESV. Up to 6 passengers.
+- VIP First Class SUV: 2026 or 2027 Cadillac Escalade ESV. Up to 6 passengers. Airport rides to and from Manhattan, or by the hour.
 - Luxury Sprinter: Jet Sprinter, Limo Sprinter, Presidential Sprinter, Executive Luxury Sprinter and White Limo Sprinter. 8 to 14 passengers.
 
 ## Child seats, dogs and extra luggage

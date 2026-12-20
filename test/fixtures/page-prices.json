@@ -239,7 +239,7 @@
   "Hourly, <span class=\"nowrap\">{=hours.car}-hour</span> minimum</li>": {
     "black-car-service-brooklyn.html": 4,
     "chauffeur-service-nyc.html": 4,
-    "fleet.html": 8,
+    "fleet.html": 9,
     "limousine-service-nyc.html": 3
   },
   "an SUV by the hour, with a {hours.car}-hour minimum.": {

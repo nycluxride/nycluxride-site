@@ -111,6 +111,11 @@ const GRID = [
   { trip_type: "one", from_text: MAN, stop1_text: "40 Wall St, New York, NY 10005", to_text: "John F. Kennedy (JFK)", to_id: "jfk", class: "suv", passengers: "4", infant_seats: "1", toddler_seats: "1" },
 ];
 for (const row of GRID) if (row.to_id && !row.to_text.includes(" ")) row.to_text = (await import("../api/_places.mjs")).localById(row.to_id).label;
+const VIP_GRID = [
+  { trip_type: "one", from_text: MAN, to_text: GRID[0].to_text, to_id: "jfk", class: "vip", tip: "15" },
+  { trip_type: "one", from_text: "Newark Liberty (EWR)", from_id: "ewr", to_text: MAN, class: "vip", meet: "1", flight: "UA 15", infant_seats: "1" },
+  { trip_type: "hour", from_text: MAN, hours: "3", class: "vip", tip: "20" },
+];
 
 const WORST = { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "40 Wall St, New York, NY 10005", to_text: MAN, return: "1", return_date: day(6), return_time: "18:00", return_flight: "DL 402", flight: "DL 401", meet: "1", sign: "Ben Ortiz", class: "sprinter", sprinter: "sprinter-limo", passengers: "6", tip: "20", rider: "other", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", reach: "whatsapp", notes: "Two strollers and a wheelchair", infant_seats: "1", booster_seats: "1", small_dogs: "1", large_dogs: "1", large_bags: "4", small_bags: "2" };
 const MARKERS = ["emailed_at", "email_attempt", "reminded"];
@@ -169,7 +174,7 @@ await test("T1: for the factory book, the edge books and 200 random valid books,
   for (const [i, book] of books.entries()) {
     assert.deepEqual(P.checkBook(book), [], `book ${i}`);
     useBook(book);
-    const rows = i < 1 + EDGE.length ? GRID : [GRID[(i * 7) % GRID.length], GRID[(i * 11 + 3) % GRID.length], GRID.at(-1 - (i % 4))];
+    const rows = i < 1 + EDGE.length ? [...GRID, ...VIP_GRID] : [GRID[(i * 7) % GRID.length], GRID[(i * 11 + 3) % GRID.length], GRID.at(-1 - (i % 4)), VIP_GRID[i % VIP_GRID.length]];
     for (const row of rows) {
       const totals = [];
       const least = row.trip_type === "hour" ? book[row.class === "sprinter" ? "hours.sprinter" : "hours.car"] : 0;
@@ -184,7 +189,7 @@ await test("T1: for the factory book, the edge books and 200 random valid books,
       assert.equal(new Set(totals).size, 1, `book ${i} ${JSON.stringify(row)} ${totals}`);
     }
   }
-  assert.equal(sessions, (1 + EDGE.length) * GRID.length * DATES.length + 200 * 3 * 2);
+  assert.equal(sessions, (1 + EDGE.length) * (GRID.length + VIP_GRID.length) * DATES.length + 200 * 4 * 2);
   delete process.env.PRICES_LIVE;
 });
 

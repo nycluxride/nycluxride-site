@@ -100,12 +100,12 @@ await test("in the JSON-LD every Newark and JFK offer names the route and says i
   }
 });
 
-await test("every airport offer names its airport and Manhattan, with any Manhattan address only where the price is flat there and Times Square in Manhattan otherwise", async () => {
+await test("every airport offer names its airport and Manhattan, with any Manhattan address only where the price is flat there and Times Square in Manhattan otherwise, and any Manhattan address for the VIP First Class SUV at all five airports", async () => {
   for (const [label, table] of Object.entries(BOOKS)) {
     const model = await rateModel(table, DAY);
     const { offers } = read(await renderRates(TEMPLATE, table, DAY));
     const airport = offers.filter((o) => o.name.startsWith("Airport transfer, "));
-    assert.equal(airport.length, 5 * 5 + 6, label);
+    assert.equal(airport.length, 5 * 6 + 6, label);
     for (const offer of airport) {
       const codes = [].concat(offer.areaServed).map((a) => a.iataCode);
       const where = codes.length > 1 ? `${codes.slice(0, -1).map((c) => PLACES[c]).join(", ")} or ${PLACES[codes.at(-1)]}` : PLACES[codes[0]];
@@ -120,6 +120,7 @@ await test("every airport offer names its airport and Manhattan, with any Manhat
         assert.equal(offer(`Airport transfer, ${NAMES[ap]}, ${R.CLASSES[cls].name}`).description, `${PLACES[code]} to or from ${to}, one way${ALL_IN}`, `${label} ${cls} ${ap}`);
       }
       assert.equal(offer(`Airport transfer, ${NAMES[ap]}, Electric Class`).description, `${PLACES[code]} to or from any New York City address, Manhattan included, one way${ALL_IN}`, `${label} electric ${ap}`);
+      assert.equal(offer(`Airport transfer, ${NAMES[ap]}, ${R.CLASSES.vip.name}`).description, `${PLACES[code]} to or from any Manhattan address, one way${ALL_IN}`, `${label} vip ${ap}`);
     }
   }
 });
@@ -127,7 +128,7 @@ await test("every airport offer names its airport and Manhattan, with any Manhat
 await test("every priced trip offer in the JSON-LD names where it goes, so none reads as a from price for every trip", async () => {
   const { offers } = read(RATES_HTML);
   const trips = offers.filter((o) => !/^Hourly and as directed, /.test(o.name) && !/#add-ons$/.test(o.url));
-  assert.equal(trips.length, 31 + 5 + 6);
+  assert.equal(trips.length, 36 + 5 + 6);
   for (const o of trips) assert.match(`${o.name} ${o.description}`, /Manhattan|Newark Airport \(EWR\) to JFK, either direction|Jersey City, Hoboken/, o.name);
 });
 

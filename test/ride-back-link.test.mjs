@@ -42,6 +42,7 @@ const ROUND = await session({ from_text: "John F. Kennedy (JFK), Terminal 4", fr
 const HOURLY = await session({ trip_type: "hour", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", hours: "4", flight: "BA 117", passengers: "1", class: "premium", vehicle: "premium" });
 const AIRPORTS = await session({ from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: "LaGuardia (LGA)", to_id: "lga", flight: "DL 401", passengers: "2", class: "suv" });
 const STREETS = await session({ from_text: "1 Main Street, Brooklyn, NY 11201", to_text: MANHATTAN, passengers: "2", class: "suv" });
+const VIP = await session({ from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", to_text: MANHATTAN, flight: "DL 401", passengers: "2", class: "vip" });
 delete process.env.GOOGLE_MOCK;
 
 const withSwitch = (value, fn) => {
@@ -97,6 +98,15 @@ await test("the airport is named without the arrival terminal, a private termina
   assert.deepEqual(params(TEB), { pickup: MANHATTAN, dropoff: "Teterboro (TEB), Atlantic Aviation", passengers: "2", class: "suv" });
   assert.deepEqual(params(SPRINTER), { pickup: MANHATTAN, dropoff: "John F. Kennedy (JFK)", passengers: "10", class: "sprinter", sprinter: "sprinter-executive" });
   for (const s of [LGA, EWR_STOP, TEB, SPRINTER]) assert.ok(rideBackLink(s).startsWith("https://www.nycluxride.com/book?pickup="), s.id);
+});
+
+await test("a VIP First Class SUV arrival at JFK gets the line with its own car class, the link ending in &class=vip, and with the switch off no line", () => {
+  const link = "https://www.nycluxride.com/book?pickup=350%205th%20Ave%2C%20New%20York%2C%20NY%2010118&dropoff=John%20F.%20Kennedy%20(JFK)&passengers=2&class=vip";
+  assert.deepEqual([VIP.metadata.class, VIP.amount_total], ["vip", 35000]);
+  assert.equal(rideBackLink(VIP), link);
+  assert.ok(customer("on", VIP).text.includes(`${LINE}: ${link}\n\n`));
+  for (const letter of letters(undefined, VIP)) assert.ok(!letter.text.includes(LINE) && !letter.html.includes(LINE), letter.kind);
+  assert.deepEqual(owner("on", VIP), owner(undefined, VIP));
 });
 
 await test("only one-way airport arrivals: a departure, a round trip, an hourly booking, an airport to airport ride and an address to address ride get no line even with the switch on", () => {

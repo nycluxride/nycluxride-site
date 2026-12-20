@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T05:22:58.689Z",
+  "generatedAt": "2026-12-20T06:32:04.729Z",
   "generator": "scripts/images.mjs",
   "targetWidths": [
     300,
@@ -93,6 +93,10 @@
       1400
     ],
     "cadillac-escalade-card": [
+      300,
+      400
+    ],
+    "vip-escalade-card": [
       300,
       400
     ],
@@ -279,10 +283,10 @@
     "webp": "cwebp -q 80 -m 6 -sharp_yuv -af -pass 10 -quiet {tmp.png} -o {out.webp}"
   },
   "totals": {
-    "masters": 83,
-    "masterBytes": 27339560,
-    "variantCount": 881,
-    "variantBytes": 58203561,
+    "masters": 85,
+    "masterBytes": 27778502,
+    "variantCount": 895,
+    "variantBytes": 58625061,
     "cropCount": 0,
     "cropBytes": 0
   },
@@ -8728,6 +8732,168 @@
       "srcset": {
         "avif": "/fleet/sprinter-white-limo-studio-300.avif 300w, /fleet/sprinter-white-limo-studio-400.avif 400w, /fleet/sprinter-white-limo-studio-600.avif 600w, /fleet/sprinter-white-limo-studio-900.avif 900w, /fleet/sprinter-white-limo-studio-1100.avif 1100w, /fleet/sprinter-white-limo-studio-1400.avif 1400w",
         "webp": "/fleet/sprinter-white-limo-studio-300.webp 300w, /fleet/sprinter-white-limo-studio-400.webp 400w, /fleet/sprinter-white-limo-studio-600.webp 600w, /fleet/sprinter-white-limo-studio-900.webp 900w, /fleet/sprinter-white-limo-studio-1100.webp 1100w, /fleet/sprinter-white-limo-studio-1400.webp 1400w"
+      }
+    },
+    {
+      "slug": "vip-escalade-card",
+      "master": {
+        "path": "fleet/vip-escalade-card.webp",
+        "url": "/fleet/vip-escalade-card.webp",
+        "width": 960,
+        "height": 1192,
+        "bytes": 112648,
+        "aspectRatio": 0.8054
+      },
+      "variants": [
+        {
+          "path": "fleet/vip-escalade-card-300.avif",
+          "url": "/fleet/vip-escalade-card-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 373,
+          "bytes": 5106
+        },
+        {
+          "path": "fleet/vip-escalade-card-300.webp",
+          "url": "/fleet/vip-escalade-card-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 373,
+          "bytes": 7458
+        },
+        {
+          "path": "fleet/vip-escalade-card-400.avif",
+          "url": "/fleet/vip-escalade-card-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 497,
+          "bytes": 7846
+        },
+        {
+          "path": "fleet/vip-escalade-card-400.webp",
+          "url": "/fleet/vip-escalade-card-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 497,
+          "bytes": 11542
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/vip-escalade-card-300.avif 300w, /fleet/vip-escalade-card-400.avif 400w",
+        "webp": "/fleet/vip-escalade-card-300.webp 300w, /fleet/vip-escalade-card-400.webp 400w"
+      }
+    },
+    {
+      "slug": "vip-escalade",
+      "master": {
+        "path": "fleet/vip-escalade.webp",
+        "url": "/fleet/vip-escalade.webp",
+        "width": 1400,
+        "height": 933,
+        "bytes": 326294,
+        "aspectRatio": 1.5005
+      },
+      "variants": [
+        {
+          "path": "fleet/vip-escalade-300.avif",
+          "url": "/fleet/vip-escalade-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 5934
+        },
+        {
+          "path": "fleet/vip-escalade-300.webp",
+          "url": "/fleet/vip-escalade-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 9320
+        },
+        {
+          "path": "fleet/vip-escalade-400.avif",
+          "url": "/fleet/vip-escalade-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 9580
+        },
+        {
+          "path": "fleet/vip-escalade-400.webp",
+          "url": "/fleet/vip-escalade-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 14750
+        },
+        {
+          "path": "fleet/vip-escalade-600.avif",
+          "url": "/fleet/vip-escalade-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 18191
+        },
+        {
+          "path": "fleet/vip-escalade-600.webp",
+          "url": "/fleet/vip-escalade-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 28500
+        },
+        {
+          "path": "fleet/vip-escalade-900.avif",
+          "url": "/fleet/vip-escalade-900.avif",
+          "format": "avif",
+          "width": 900,
+          "height": 600,
+          "bytes": 37333
+        },
+        {
+          "path": "fleet/vip-escalade-900.webp",
+          "url": "/fleet/vip-escalade-900.webp",
+          "format": "webp",
+          "width": 900,
+          "height": 600,
+          "bytes": 54802
+        },
+        {
+          "path": "fleet/vip-escalade-1100.avif",
+          "url": "/fleet/vip-escalade-1100.avif",
+          "format": "avif",
+          "width": 1100,
+          "height": 733,
+          "bytes": 52662
+        },
+        {
+          "path": "fleet/vip-escalade-1100.webp",
+          "url": "/fleet/vip-escalade-1100.webp",
+          "format": "webp",
+          "width": 1100,
+          "height": 733,
+          "bytes": 76454
+        },
+        {
+          "path": "fleet/vip-escalade-1400.avif",
+          "url": "/fleet/vip-escalade-1400.avif",
+          "format": "avif",
+          "width": 1400,
+          "height": 933,
+          "bytes": 83081
+        },
+        {
+          "path": "fleet/vip-escalade-1400.webp",
+          "url": "/fleet/vip-escalade-1400.webp",
+          "format": "webp",
+          "width": 1400,
+          "height": 933,
+          "bytes": 118794
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/vip-escalade-300.avif 300w, /fleet/vip-escalade-400.avif 400w, /fleet/vip-escalade-600.avif 600w, /fleet/vip-escalade-900.avif 900w, /fleet/vip-escalade-1100.avif 1100w, /fleet/vip-escalade-1400.avif 1400w",
+        "webp": "/fleet/vip-escalade-300.webp 300w, /fleet/vip-escalade-400.webp 400w, /fleet/vip-escalade-600.webp 600w, /fleet/vip-escalade-900.webp 900w, /fleet/vip-escalade-1100.webp 1100w, /fleet/vip-escalade-1400.webp 1400w"
       }
     }
   ]

@@ -17,7 +17,7 @@ const MANHATTAN = "350 5th Ave, New York, NY 10118";
 const CHICAGO = "233 S Wacker Dr, Chicago, IL 60606";
 const ATLANTA = "225 Baker St NW, Atlanta, GA 30313";
 const LOS_ANGELES = "2800 E Observatory Rd, Los Angeles, CA 90027";
-const CARS = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
+const CARS = ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"];
 const SPRINTERS = Object.keys(RATES.VEHICLES).filter((key) => RATES.VEHICLES[key].cls === "sprinter");
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", rider: "me", reach: "phone" };
 const ny = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(ms));
@@ -70,9 +70,9 @@ const allIn = (key, tenths) => {
   return rate.start + Math.round((rate.near * (Math.min(tenths, 400) - 20) + rate.far * Math.max(tenths - 400, 0)) / 10);
 };
 const TRIPS = [
-  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [1046227, 1046227, 1192025, 853280, 1288941, 1336973]],
-  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [1135544, 1135544, 1294577, 925063, 1400303, 1452721]],
-  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1332435], ["premium", 1542680], ["first", 1827490], ["sedan", 1259770], ["electric", null], ["sprinter", 2939674]], [3608830, 3608830, 4114421, 2939674, 4450561, 4617251]],
+  ["Willis Tower in Chicago", CHICAGO, 7904, 760, 6842, "790.4 miles and 12 h 40 min", [["suv", 382340], ["premium", 442570], ["vip", null], ["first", 527360], ["sedan", 359680], ["electric", null], ["sprinter", 853280]], [1046227, 1046227, 1192025, 853280, 1288941, 1336973]],
+  ["the Georgia Aquarium in Atlanta", ATLANTA, 8685, 795, 1724, "868.5 miles and 13 h 15 min", [["suv", 419438], ["premium", 485525], ["vip", null], ["first", 578125], ["sedan", 394825], ["electric", null], ["sprinter", 925063]], [1135544, 1135544, 1294577, 925063, 1400303, 1452721]],
+  ["Griffith Observatory in Los Angeles", LOS_ANGELES, 27906, 2465, 4185, "2,790.6 miles and 41 h 5 min", [["suv", 1332435], ["premium", 1542680], ["vip", null], ["first", 1827490], ["sedan", 1259770], ["electric", null], ["sprinter", 2939674]], [3608830, 3608830, 4114421, 2939674, 4450561, 4617251]],
 ];
 
 await test("DISTANCE_LIMITS and CANADA_CLASSES are gone, the long-trip and canada-class requests are gone, CANADA_SWAP_CLASSES is First Class, Electric Class and the Sprinters, and DRIVE_HOURS_FROM is the 120 minutes from which a drive reads in hours", () => {
@@ -109,7 +109,7 @@ await test("drive times under DRIVE_HOURS_FROM read in minutes as before, and fr
 
 for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS) {
   const cars = normal;
-  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10 in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, the owner booking email and the ride reminder carry the trip with ${time}`, async () => {
+  await test(`Midtown to ${name}, ${tenths / 10} miles and ${minutes} minutes with $${(tolls / 100).toFixed(2)} of tolls, is priced at True North minus $10 in the four True North classes and on the long-distance card in the Sprinters, with no Canada line, Electric Class is off past 400 miles with its reason, the VIP First Class SUV asks for a price, every other card pays by JSON and form post, Stripe gets line items that add up to the total and metadata within 500 characters, and the confirmation, the calendar event, the owner booking email and the ride reminder carry the trip with ${time}`, async () => {
     mocked();
     const fields = { ...BASE, to_text: to };
     const options = await json({ ...fields, action: "options" });
@@ -117,7 +117,7 @@ for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS)
     assert.deepEqual(totals(options), cars);
     for (const [cls, cents] of cars) if (Object.hasOwn(RATES.ALL_IN_RATES, cls)) assert.equal(cents, allIn(cls, tenths), cls);
     assert.deepEqual(options.vehicles.map((v) => [v.vehicle, v.total_cents, v.reason || ""]), SPRINTERS.map((key, i) => [key, sprinters[i], ""]));
-    assert.deepEqual(options.classes.map((c) => [c.class, c.reason, c.busy || ""]), CARS.map((cls) => [cls, cls === "electric" ? "electric-range" : "", ""]));
+    assert.deepEqual(options.classes.map((c) => [c.class, c.reason, c.busy || ""]), CARS.map((cls) => [cls, cls === "electric" ? "electric-range" : cls === "vip" ? "no-airport" : "", ""]));
     assert.deepEqual(options.price.lines.map((l) => l.label), ["Fare", "Service fee"], "the all-in Business SUV has the tolls inside its price");
     for (const [cls, sprinter] of [...CARS.filter((cls) => cls !== "sprinter").map((cls) => [cls, ""]), ...SPRINTERS.map((key) => ["sprinter", key])]) {
       const chosen = { ...fields, class: cls, ...(sprinter && { sprinter }) };
@@ -126,6 +126,12 @@ for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS)
         const refused = await json(chosen);
         assert.deepEqual([refused.kind, refused.reason, refused.text], ["quote", "electric-range", REASONS["electric-range"].text], key);
         assert.match((await book({ ...chosen, nonce: next() }, true)).headers.get("location"), /^\/book#q-electric-range$/, key);
+        continue;
+      }
+      if (cls === "vip") {
+        const refused = await json(chosen);
+        assert.deepEqual([refused.kind, refused.reason, refused.text], ["quote", "no-airport", REASONS["no-airport"].text], key);
+        assert.match((await book({ ...chosen, nonce: next() }, true)).headers.get("location"), /^\/book#q-no-airport$/, key);
         continue;
       }
       const trip = await resolveTrip(readInput(chosen), { now: Date.now() });
@@ -161,7 +167,8 @@ for (const [name, to, tenths, minutes, tolls, time, normal, sprinters] of TRIPS)
       assert.ok(reminder.text.includes(`Drop-off: ${to}`) && reminder.text.includes("Pickup: 350 5th Ave, New York, NY 10118"), key);
     }
     const round = await json({ ...fields, return: "1", return_date: ny(Date.now() + 9 * 86400000), return_time: "10:00", action: "options" });
-    assert.deepEqual([round.kind, round.reason, round.pay, round.classes.every((c) => Number.isInteger(c.total_cents) === (c.class !== "electric"))], ["options", "", true, true], "the round trip is priced too, Electric Class off");
+    assert.deepEqual([round.kind, round.reason, round.pay, round.classes.every((c) => Number.isInteger(c.total_cents) === (c.class !== "electric" && c.class !== "vip"))], ["options", "", true, true], "the round trip is priced too, Electric Class and the VIP First Class SUV off");
+    assert.equal(round.classes.find((c) => c.class === "vip").reason, "no-airport");
   });
 }
 

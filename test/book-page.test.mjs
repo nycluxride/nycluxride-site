@@ -387,7 +387,7 @@ check("the server and the booking page agree on child seats: on every car card o
   let parties = 0;
   for (const f of HOSTS.slice(0, FULL_HOSTS)) {
     const cards = [...read(f).document.querySelectorAll("#bk-cards label.bk-card")];
-    assert.equal(cards.length, 11, f);
+    assert.equal(cards.length, 12, f);
     for (const card of cards) {
       const input = card.querySelector("input[name=class]");
       const key = input.dataset.v || input.value;
@@ -405,7 +405,7 @@ check("the server and the booking page agree on child seats: on every car card o
   assert.deepEqual(differ, []);
   assert.ok(parties > 1000, String(parties));
   const mixed = (n) => ({ infant: String(Math.min(n, 1)), toddler: String(Math.min(Math.max(n - 1, 0), 1)), booster: String(Math.max(n - 2, 0)) });
-  for (const key of ["suv", "premium"]) {
+  for (const key of ["suv", "premium", "vip"]) {
     assert.deepEqual(most[key], { 1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 0 }, `${key}: the most child seats for 1 to 6 passengers`);
     const card = $(`bk-c-${key}`).parentElement;
     assert.deepEqual([[5, 3], [4, 3], [6, 1], [6, 0], [3, 3]].map(([passengers, seats]) => [onPage(card, passengers, seats), childReason({ passengers: String(passengers), seats: mixed(seats) }, key)]), [["", ""], ["one-adult", "one-adult"], ["child-seats", "child-seats"], ["", ""], ["adult", "adult"]], key);

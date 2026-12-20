@@ -9,7 +9,7 @@ const ORIGIN = "https://www.nycluxride.com";
 const FILE = "extra-luggage-car-service-nyc.html";
 const ROUTE = "/extra-luggage-car-service-nyc";
 const URL_ = `${ORIGIN}${ROUTE}`;
-const TODAY = "2026-12-16";
+const TODAY = "2026-12-20";
 const LUGGAGE = "We accommodate and help with extra luggage.";
 const { LUGGAGE_FITS, CLASSES, VEHICLES, BAG_INCHES, MAX_BAGS } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { bodyBlocks, measure } = await import(pathToFileURL(join(ROOT, "test", "uniqueness-lib.mjs")).href);
@@ -127,6 +127,7 @@ check("what fits in each car comes from LUGGAGE_FITS: the sedan list, the SUV li
   assert.deepEqual(LUGGAGE_FITS.first, LUGGAGE_FITS.sedan);
   assert.deepEqual(LUGGAGE_FITS.electric, LUGGAGE_FITS.sedan);
   assert.deepEqual(LUGGAGE_FITS.premium, LUGGAGE_FITS.suv);
+  assert.deepEqual(LUGGAGE_FITS.vip, LUGGAGE_FITS.suv);
   const text = norm(mainCopy.textContent);
   const [van] = LUGGAGE_FITS.sprinter;
   assert.ok(text.includes(`A Luxury Sprinter takes ${van.large} large and ${van.small} small bags, or one small bag for each seat.`));
@@ -142,7 +143,7 @@ check("the Suburban, Escalade and Sprinter answers and the large suitcase line c
   assert.equal(ans("q-suv-bags"), `${suv.large} large and ${suv.small} small bags, with up to ${CLASSES.suv.seats} passengers. That is the ${CLASSES.suv.name}, a ${VEHICLES["suv-suburban"].model}, and the ${CLASSES.premium.name}, a ${VEHICLES.premium.model}. The list on this page gives the other mixes.`);
   const seats = [...new Set(Object.values(VEHICLES).filter((v) => v.cls === "sprinter").map((v) => v.seats))].sort((a, b) => a - b);
   assert.equal(ans("q-sprinter-bags"), `${van.large} large and ${van.small} small bags, or one small bag for each seat, in any of our Sprinters. No vehicle you can book online takes more. They seat ${seats.slice(0, -1).join(", ")} or ${seats.at(-1)} passengers, by model.`);
-  const most = Math.max(...["sedan", "electric", "first", "suv", "premium"].flatMap((k) => LUGGAGE_FITS[k].map((r) => r.large)));
+  const most = Math.max(...["sedan", "electric", "first", "suv", "premium", "vip"].flatMap((k) => LUGGAGE_FITS[k].map((r) => r.large)));
   assert.equal(most, 3);
   assert.ok(norm(mainCopy.textContent).includes(`Four or more large suitcases need one, since no car or SUV takes more than ${most}.`));
 });

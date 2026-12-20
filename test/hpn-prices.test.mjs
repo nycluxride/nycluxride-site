@@ -62,10 +62,10 @@ const priced = (fields, table = FACTORY) =>
     const trip = await T.resolveTrip(T.readInput(fields), { now: NOW });
     const check = T.checkTrip(trip, NOW, ON);
     const price = (cls, vehicle = "") => T.classReason({ ...trip, class: cls, vehicle }, cls) || T.priceTrip({ ...trip, class: cls, vehicle }, ON);
-    return { trip, check, prices: Object.fromEntries([...CARS.map((cls) => [cls, price(cls)]), ...SPRINTERS.map((key) => [key, price("sprinter", key)])]) };
+    return { trip, check, prices: Object.fromEntries([...CARS.map((cls) => [cls, price(cls)]), ["vip", price("vip")], ...SPRINTERS.map((key) => [key, price("sprinter", key)])]) };
   });
 
-await test("Westchester (HPN) and each of its three FBOs to and from every borough pays the owner's price in Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with a route and without, as an all-in total with $12.76 of tolls and airport fees", async () => {
+await test("Westchester (HPN) and each of its three FBOs to and from every borough pays the owner's price in Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350 and First Class $420, with a route and without, as an all-in total with $12.76 of tolls and airport fees, and the VIP First Class SUV $350 to and from Manhattan with a price sent for the other boroughs", async () => {
   assert.deepEqual(R.AIRPORT_PLACES, ["jfk", "lga", "ewr", "teb", "hpn"]);
   assert.deepEqual(ENDS.map((end) => PL.localById(end.id).zone), ["hpn", "hpn", "hpn", "hpn"]);
   for (const google of [true, false]) {
@@ -81,6 +81,8 @@ await test("Westchester (HPN) and each of its three FBOs to and from every borou
               assert.deepEqual([price.total, price.fare + price.fee + price.tolls, price.tolls, price.service, price.lines.map((line) => line.label)], [HPN[cls], HPN[cls], 1276, "airport", [C.LABELS.fare, C.LABELS.fee, C.LABELS.tolls]], `${cls} ${from.text} to ${to.text} google ${google}`);
               assert.equal(price.fee, T.feeOf(price.fare), cls);
             }
+            if (zone === "manhattan") assert.deepEqual([prices.vip.total, prices.vip.fare + prices.vip.fee + prices.vip.tolls, prices.vip.tolls, prices.vip.service], [35000, 35000, 1276, "airport"], `vip ${from.text} to ${to.text} google ${google}`);
+            else assert.equal(prices.vip, "no-airport", `vip ${from.text} to ${to.text} google ${google}`);
           }
         }
       }

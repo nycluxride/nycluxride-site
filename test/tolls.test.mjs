@@ -373,7 +373,8 @@ await test("tamper: the toll estimate rides in the signed route token, a changed
   const options = await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, route: changed, action: "options", nonce: "nonce-tolls-tamper-0001" }) }));
   const answer = await options.json();
   assert.deepEqual(answer.price.lines.map(({ label, cents }) => [label, cents]), [["Fare", 37584], ["Service fee", 4510], ["Tolls", 2250]]);
-  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium", "first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525))), 44344, 73882]]);
+  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium"].map((cls) => riverside(cls, allIn(cls, 525))), null, ...["first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525))), 44344, 73882]]);
+  assert.equal(answer.classes.find((c) => c.class === "vip").reason, "no-airport");
   assert.match(answer.route, ROUTE);
 });
 
@@ -475,9 +476,9 @@ await test("the toll table in api/_rates.mjs: Port Authority E-ZPass by vehicle 
   assert.deepEqual(["10:59", "11:00", "14:00", "20:59", "21:00"].map((time) => at("2026-11-14", time)), [1479, 1679, 1679, 1679, 1479]);
   assert.deepEqual([at("2026-11-15", "14:00"), at("2026-11-13", "07:00"), at("2026-11-13", "12:00")], [1679, 1679, 1479]);
   assert.deepEqual([crossingCents(nycToUtc("2026-11-09", "08:00"), "2"), crossingCents(nycToUtc("2026-11-09", "14:00"), "2"), crossingCents(nycToUtc("2026-11-09", "17:00"), "8A"), crossingCents(nycToUtc("2026-11-09", "14:00"), "8A")], [4534, 4334, 2100, 1680]);
-  assert.deepEqual([TOLL_CLASS, TOLL_GROUP], [{ suv: "1", premium: "1", first: "1", sedan: "1", electric: "1", sprinter: "1" }, "1"]);
+  assert.deepEqual([TOLL_CLASS, TOLL_GROUP], [{ suv: "1", premium: "1", vip: "1", first: "1", sedan: "1", electric: "1", sprinter: "1" }, "1"]);
   assert.throws(() => tollClassOf({ ...TOLL_CLASS, sprinter: "2" }), /toll-config/);
-  assert.throws(() => tollClassOf({ suv: "3", premium: "3", first: "3", sedan: "3", electric: "3", sprinter: "3" }), /toll-config/);
+  assert.throws(() => tollClassOf({ suv: "3", premium: "3", vip: "3", first: "3", sedan: "3", electric: "3", sprinter: "3" }), /toll-config/);
 });
 
 await test("the fallback finds the table tolls on the route Google drew: Newark Liberty to 19 Coventry Ln enters the Turnpike at 14, leaves at 18E and crosses the George Washington Bridge into New York, all in one part from the airport to past the bridge, the way back pays only the Turnpike, a ride that leaves the Turnpike at an exit with no table entry or a stop on the bridge is never split", () => {

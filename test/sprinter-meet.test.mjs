@@ -104,7 +104,7 @@ await test("inside pickup costs $80 in each of the six Sprinters and $25 in ever
       checked++;
     }
   }
-  assert.equal(checked, 3 * 11);
+  assert.equal(checked, 3 * 12);
 });
 
 await test("a pickup away from an airport offers no inside pickup in any car, so no Sprinter pays the $80 there", async () => {

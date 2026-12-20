@@ -11,12 +11,13 @@ const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
 const DATE = nyDate(5);
 const SLUGS = ["chevrolet-suburban", "cadillac-escalade", "mercedes-s-class", "cadillac-lyriq", "sprinter-limo"];
-const CARD_KEYS = ["suv", "premium", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"];
+const CARD_KEYS = ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"];
 const STUDIO = ["mercedes-e-class", "sprinter-executive", "sprinter-luxury-jet", "sprinter-presidential", "sprinter-limo-black", "sprinter-white-limo"];
 const OWNER_CARDS = ["sprinter-luxury-jet-street-card", "sprinter-limo-card", "sprinter-presidential-night-card", "sprinter-executive-sunset-card", "sprinter-limo-black-front-card", "sprinter-white-limo-castle-card"];
-const CARD_PHOTOS = [...SLUGS.slice(0, 3).map((s) => `${s}-card`), `${STUDIO[0]}-studio-card`, `${SLUGS[3]}-card`, ...OWNER_CARDS];
-const CARD_MASTERS = [...SLUGS.slice(0, 4).map((s) => `${s}-card`), `${STUDIO[0]}-studio-card`, ...OWNER_CARDS, "coach-bus-card"];
+const CARD_PHOTOS = [...SLUGS.slice(0, 2).map((s) => `${s}-card`), "vip-escalade-card", `${SLUGS[2]}-card`, `${STUDIO[0]}-studio-card`, `${SLUGS[3]}-card`, ...OWNER_CARDS];
+const CARD_MASTERS = [...SLUGS.slice(0, 4).map((s) => `${s}-card`), "vip-escalade-card", `${STUDIO[0]}-studio-card`, ...OWNER_CARDS, "coach-bus-card"];
 const RATIO = 960 / 1192;
+const NOTED = (k) => k.startsWith("sprinter") || k === "vip";
 const GOLD = "rgb(168, 133, 28)";
 const LINE = "rgb(230, 223, 210)";
 const TILE = "rgb(244, 244, 243)";
@@ -26,21 +27,21 @@ const INK = "rgb(15, 19, 25)";
 const ring = (color, px) => `${color} 0px 0px 0px ${px}px inset`;
 
 const ONE_WAY = [
-  [320, 640, 68, [152, 156, 152, 152, 132, 132, 156, 132, 156, 156, 132]],
-  [375, 812, 92, [108, 132, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
-  [390, 844, 92, [108, 132, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
-  [430, 932, 92, [108, 108, 128, 108, 108, 108, 132, 108, 132, 132, 108]],
-  [768, 1024, 124, Array(11).fill(88)],
-  [1024, 768, 124, Array(11).fill(78)],
-  [1280, 800, 124, Array(11).fill(78)],
-  [1366, 768, 124, Array(11).fill(78)],
-  [1440, 900, 124, Array(11).fill(96)],
-  [1920, 1080, 124, Array(11).fill(96)],
+  [320, 640, 68, [152, 156, 178, 152, 152, 132, 132, 156, 132, 156, 156, 132]],
+  [375, 812, 92, [108, 132, 178, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
+  [390, 844, 92, [108, 132, 178, 128, 128, 108, 108, 132, 132, 132, 132, 132]],
+  [430, 932, 92, [108, 108, 134, 128, 108, 108, 108, 132, 108, 132, 132, 108]],
+  [768, 1024, 124, [88, 88, 114, ...Array(9).fill(88)]],
+  [1024, 768, 124, Array(12).fill(78)],
+  [1280, 800, 124, Array(12).fill(78)],
+  [1366, 768, 124, Array(12).fill(78)],
+  [1440, 900, 124, [96, 96, 116, ...Array(9).fill(96)]],
+  [1920, 1080, 124, [96, 96, 116, ...Array(9).fill(96)]],
 ];
 const BY_THE_HOUR = [
-  [390, 844, 92, [108, 132, 128, 128, 108, 108, 132, 108, 108, 132, 108]],
-  [768, 1024, 124, Array(11).fill(108)],
-  [1440, 900, 124, Array(11).fill(96)],
+  [390, 844, 92, [108, 132, 178, 128, 128, 108, 108, 132, 108, 108, 132, 108]],
+  [768, 1024, 124, [108, 108, 134, ...Array(9).fill(108)]],
+  [1440, 900, 124, [96, 96, 116, ...Array(9).fill(96)]],
 ];
 const FIRST_SCREEN = [1280, 1366, 1440, 1920];
 
@@ -158,7 +159,7 @@ async function options(page, hourly = false) {
   await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && !document.getElementById("bk-wait").textContent.startsWith("Finding") && /\$/.test(document.getElementById("bk-p-suv").textContent));
   if (await page.isVisible("#bk-sx")) await page.click("#bk-sx");
   await page.waitForFunction(() => [...document.querySelectorAll("label.bk-card")].every((c) => c.checkVisibility()));
-  await page.evaluate(() => [...document.querySelectorAll("label.bk-card")].pop().scrollIntoView({ block: "end", behavior: "instant" }));
+  await page.evaluate(async () => { for (const c of document.querySelectorAll("label.bk-card")) { c.scrollIntoView({ block: "center", behavior: "instant" }); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } });
   await page.waitForFunction(() => [...document.querySelectorAll(".bk-card img")].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await page.waitForTimeout(150);
@@ -183,12 +184,12 @@ for (const [engine, type] of ENGINES) {
       await options(p);
       const r = await rows(p);
       assert.deepEqual(r.map((x) => x.row), heights, "row heights");
-      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map((k) => k.startsWith("sprinter")), "only the Sprinter cards have the two SUVs line");
-      assert.deepEqual(r.map((x) => x.tile[0]), Array(11).fill(tile), "tile widths");
-      assert.deepEqual(r.map((x) => x.left), Array(11).fill(4), "tile left insets");
+      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map(NOTED), "only the Sprinter cards have the two SUVs line and the VIP First Class SUV its own line");
+      assert.deepEqual(r.map((x) => x.tile[0]), Array(12).fill(tile), "tile widths");
+      assert.deepEqual(r.map((x) => x.left), Array(12).fill(4), "tile left insets");
       if (width < 600) assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h, i) => [80, (h - 80) / 2, (h - 80) / 2 + r[i].note]), "80 px tiles centred in the row");
       else assert.deepEqual(r.map((x) => [x.tile[1], x.top, x.bottom]), heights.map((h, i) => [h - 8, 4, 4 + r[i].note]), "tile heights and insets");
-      if (width >= 600) assert.deepEqual(r.map((x) => [x.name, x.model]), Array(11).fill([1, 1]), "name and model lines");
+      if (width >= 600) assert.deepEqual(r.map((x) => [x.name, x.model]), Array(12).fill([1, 1]), "name and model lines");
       if (FIRST_SCREEN.includes(width)) assert.ok(r.slice(0, width >= 1920 ? 6 : 4).every((x) => x.price <= height) && r.every((x, i) => !i || x.price > r[i - 1].price), `price ends ${r.map((x) => Math.round(x.price))}`);
       assert.deepEqual(r.map((x) => x.src.replace(/-(300|400)\.(avif|webp)$/, "")), CARD_PHOTOS, r.map((x) => x.src).join(", "));
       assert.ok(r.every((x) => Math.abs(x.ratio - RATIO) / RATIO < 0.005), `natural ratios ${r.map((x) => x.ratio.toFixed(4))}`);
@@ -205,7 +206,7 @@ for (const [engine, type] of ENGINES) {
       await options(p, true);
       const r = await rows(p);
       assert.deepEqual(r.map((x) => x.row), heights, "row heights");
-      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map((k) => k.startsWith("sprinter")), "only the Sprinter cards have the two SUVs line");
+      assert.deepEqual(r.map((x) => x.note > 0), CARD_KEYS.map(NOTED), "only the Sprinter cards have the two SUVs line and the VIP First Class SUV its own line");
       assert.deepEqual(r.map((x) => [x.tile[0], x.tile[1], x.left, x.top, x.bottom]), heights.map((h, i) => (width < 600 ? [tile, 80, 4, (h - 80) / 2, (h - 80) / 2 + r[i].note] : [tile, h - 8, 4, 4, 4 + r[i].note])), "tiles");
       assert.ok((await sideways(p)) <= 0, "the page scrolls sideways");
       assert.deepEqual(p.errors, []);
@@ -219,7 +220,7 @@ for (const [engine, type] of ENGINES) {
       for (const path of ["/", "/locations/jfk-airport", "/book"]) {
         const p = await open(ctx, path);
         const tiles = await p.evaluate(() => [...document.querySelectorAll("label.bk-card")].filter((c) => c.checkVisibility()).map((c) => Math.round(c.querySelector("picture").getBoundingClientRect().width)));
-        assert.deepEqual(tiles, Array(11).fill(92), path);
+        assert.deepEqual(tiles, Array(12).fill(92), path);
         assert.deepEqual(await p.$$eval("label.bk-card", (l) => l.filter((c) => c.checkVisibility()).map((c) => c.getAttribute("for"))), CARD_KEYS.map((k) => `bk-c-${k}`), `${path}: without javascript every Sprinter row shows`);
         assert.ok((await sideways(p)) <= 0, `${path} scrolls sideways`);
         await p.close();
@@ -252,7 +253,7 @@ function cardLook(l, chosen, phone) {
     assert.equal(c.radius, "16px 16px 16px 16px", k);
     assert.equal(c.shadow, l.shadow, `${k}: the card shadow is --shadow-card`);
     assert.equal(c.ring, ring(c.on ? GOLD : LINE, c.on ? 3 : 1), k);
-    assert.equal(c.note > 0, k.startsWith("sprinter"), `${k}: only the Sprinter cards have the two SUVs line`);
+    assert.equal(c.note > 0, NOTED(k), `${k}: only the Sprinter cards have the two SUVs line and the VIP First Class SUV its own line`);
     assert.deepEqual(c.tile, ["12px 12px 12px 12px", TILE, 4, ...(phone ? [(c.h - 80) / 2, (c.h - 80) / 2 + c.note, 80] : [4, 4 + c.note, c.h - 8])], k);
     assert.equal(c.badge, c.on ? "1" : "0", `${k}: the check badge`);
   }
@@ -297,9 +298,10 @@ for (const [engine, type] of ENGINES) {
     await check(`P3 ${engine} at 1440 with motion allowed: the photo eases its scale over 0.6 s on the settle curve, a hovered row's photo drifts to 1.04 over 1.2 s and the row's box does not move`, async () => {
       const p = await open(ctx, "/book");
       await options(p);
+      const card = 'label[for="bk-c-first"]';
+      await p.locator(card).scrollIntoViewIfNeeded();
       await p.mouse.move(0, 0);
       await p.waitForTimeout(700);
-      const card = 'label[for="bk-c-first"]';
       const rest = await p.evaluate((sel) => {
         const probe = document.createElement("div");
         probe.style.transitionTimingFunction = "var(--ease-settle)";

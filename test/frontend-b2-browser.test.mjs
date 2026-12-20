@@ -137,11 +137,11 @@ for (const [engine, b] of ENGINES) {
   for (const width of [320, 390, 1440]) {
     const at = `${engine} at ${width}`;
 
-    await check(`N1 ${at}: one way, the car list shows the five classes and every Sprinter as its own option with its seats, bags and price, no 4 more Sprinters row, the photos at the class card size, and each Sprinter sends class sprinter with its own vehicle`, async () => {
+    await check(`N1 ${at}: one way, the car list shows the six classes and every Sprinter as its own option with its seats, bags and price, no 4 more Sprinters row, the photos at the class card size, and each Sprinter sends class sprinter with its own vehicle`, async () => {
       const page = await open(b, width, url());
       await options(page);
       const list = await cards(page);
-      assert.deepEqual(list.map((c) => c.k), ["suv", "premium", "first", "sedan", "electric", ...VANS]);
+      assert.deepEqual(list.map((c) => c.k), ["suv", "premium", "vip", "first", "sedan", "electric", ...VANS]);
       assert.equal(await page.$("#bk-sx"), null);
       for (const v of VANS) {
         const c = list.find((x) => x.k === v);

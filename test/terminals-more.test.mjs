@@ -62,7 +62,8 @@ async function ask(M, fields, action) {
   const res = await M.POST(new Request(`${LOCAL}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: LOCAL, "x-real-ip": `10.8.${(n >> 8) % 250}.${n % 250}` }, body: JSON.stringify(body) }));
   return { answer: await res.json(), form: sent.length > before ? sent[before] : null };
 }
-const { percentCents: PC } = await import("../api/_rates.mjs");
+const { percentCents: PC, AIRPORT_TOTALS } = await import("../api/_rates.mjs");
+const { hourlyPrice: HOURLY } = await import("../api/_trip.mjs");
 const tipless = (price) => {
   if (!price || !("untipped_cents" in price)) return price || null;
   const { untipped_cents, tips_cents, ...rest } = price;
@@ -70,6 +71,9 @@ const tipless = (price) => {
   return rest;
 };
 const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: tipless(answer.price), extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
+const apart = (answer) => { const p = priced(answer); return [{ ...p, classes: p.classes.filter(([c]) => c !== "vip") }, [p.classes.findIndex(([c]) => c === "vip"), p.classes.find(([c]) => c === "vip")]]; };
+const vipHour = (hours) => { const { fare, fee } = HOURLY("vip", hours); return fare + fee; };
+const vip = (shape, zone) => [2, /Secaucus/.test(shape) ? ["vip", null, "no-airport"] : shape === "by the hour" ? ["vip", vipHour(4), ""] : ["vip", AIRPORT_TOTALS.vip[zone] * (/return/.test(shape) ? 2 : 1), ""]];
 const TEXTS = /^(?:payment_intent_data\[metadata\]|metadata)\[(?:from_text|to_text)\]$/;
 const params = (form) => (form ? [...form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k) && !TEXTS.test(k)).map(([k, v]) => `${k}=${v}`) : null);
 const keys = (form) => (form ? [...form].map(([k]) => k).sort() : null);
@@ -131,7 +135,9 @@ async function same(list, shapes, field) {
       for (const text of forms(end, zone)) {
         const fields = make(end, text);
         const now = await ask(NEW, fields, "options");
-        assert.deepEqual(priced(now.answer), priced(was.answer), `${shape} ${end.text} as ${text}`);
+        const [rest, own] = apart(now.answer);
+        assert.deepEqual(rest, priced(was.answer), `${shape} ${end.text} as ${text}`);
+        assert.deepEqual(own, vip(shape, zone), `${shape} ${text}: the VIP First Class SUV third, on its own`);
         const paid = await ask(NEW, fields, "pay");
         assert.equal(paid.answer.kind, "pay", `${shape} ${text}`);
         assert.deepEqual(params(paid.form), params(paidWas.form), `${shape} ${end.text} as ${text}`);
@@ -145,12 +151,12 @@ async function same(list, shapes, field) {
   return compared;
 }
 
-await test("TM1 a drop-off terminal chosen on a ride to JFK, LaGuardia or Newark never changes the options or a Stripe parameter: every choice, chain of choices and place list form equals production for the drop-off as picked, one way and with a return, at a flat fare and by the mile", async () => {
+await test("TM1 a drop-off terminal chosen on a ride to JFK, LaGuardia or Newark never changes the options or a Stripe parameter: every choice, chain of choices and place list form equals production for the drop-off as picked, one way and with a return, at a flat fare and by the mile, with the VIP First Class SUV checked on its own", async () => {
   const compared = await same(DROPS, DROP_SHAPES, "to_text");
   assert.equal(compared, DROPS.reduce((sum, [zone, end]) => sum + DROP_SHAPES.length * forms(end, zone).length, 0));
 });
 
-await test("TM2 Newark Terminals A, B and C picked from the list, the Newark row and a Google style Newark text keep their production price with every pickup terminal choice, to Manhattan, by the mile, with a return to Newark and by the hour", async () => {
+await test("TM2 Newark Terminals A, B and C picked from the list, the Newark row and a Google style Newark text keep their production price with every pickup terminal choice, to Manhattan, by the mile, with a return to Newark and by the hour, with the VIP First Class SUV checked on its own", async () => {
   const compared = await same(NEWARK, PICKUP_SHAPES, "from_text");
   assert.equal(compared, NEWARK.reduce((sum, [zone, end]) => sum + PICKUP_SHAPES.length * forms(end, zone).length, 0));
 });

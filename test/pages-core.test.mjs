@@ -1,9 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { CLASSES, VEHICLES, DISTANCE_RATES, CHILD_SEAT_CENTS, CLASS_DEFAULT_VEHICLE } from "../api/_rates.mjs";
+import { CLASSES, VEHICLES, DISTANCE_RATES, CHILD_SEAT_CENTS, CLASS_DEFAULT_VEHICLE, FLAT_ONLY, LUGGAGE_FITS, NOTICE_MINUTES, MIN_NOTICE_MINUTES } from "../api/_rates.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const BASELINE = JSON.parse(readFileSync(join(ROOT, "test/fixtures/seo-baseline.json"), "utf8"));
@@ -64,6 +64,11 @@ const KEYS = Object.keys(CLASSES);
 const SPRINTERS = Object.values(VEHICLES).filter((v) => v.cls === "sprinter");
 const SPRINTER_KEY = new Map(Object.entries(VEHICLES).filter(([, v]) => v.cls === "sprinter").map(([k, v]) => [v, k]));
 const BY_HOUR = KEYS.filter((k) => k !== "sprinter");
+const ROUTED = BY_HOUR.filter((k) => !FLAT_ONLY[k]);
+const COUNT = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const VIP_PHOTO = ["/fleet/vip-escalade-600.webp", "1400", "933", "Black 2026 Cadillac Escalade ESV at a private jet terminal at dusk"];
+const VIP_WIDTHS = [300, 400, 600, 900, 1100, 1400];
+const onDisk = (pic) => [pic.querySelector("img").getAttribute("src"), ...[...pic.querySelectorAll("source")].flatMap((s) => s.getAttribute("srcset").split(", ").map((x) => x.split(" ")[0]))].filter((src) => !existsSync(join(ROOT, src.slice(1))));
 
 {
   const doc = load("index.html");
@@ -148,25 +153,38 @@ const BY_HOUR = KEYS.filter((k) => k !== "sprinter");
     assert.equal(doc.querySelectorAll("[data-slider], .slider__tab, [class*=slider]").length, 0);
     assert.equal(doc.getElementById("fleet-track").parentElement.getAttribute("aria-labelledby"), "fleet-h");
   });
-  check("index.html: the fleet slides are the six classes in class order, sized to the shelf grid, with #i-user seats and their own /fleet link", () => {
+  check("index.html: the fleet slides are the seven classes in class order, sized to the shelf grid, with #i-user seats and their own /fleet link", () => {
     const slides = [...doc.querySelectorAll("#fleet-track > article.slide")];
-    assert.deepEqual(slides.map((a) => norm(a.querySelector(".eyebrow").textContent)), ["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"]);
-    assert.deepEqual(slides.map((a) => a.id), ["class-business-suv", "class-business-premium-suv", "class-first-class", "class-executive-sedan", "class-electric-class", "class-luxury-sprinter"]);
-    assert.deepEqual(slides.map((a) => [...a.querySelectorAll(".lnk")].map((l) => l.getAttribute("href"))), ["business-suv", "business-premium-suv", "first-class", "executive-sedan", "electric-class", "luxury-sprinter"].map((id) => [`/fleet#${id}`]));
+    assert.equal(norm(doc.querySelector("#fleet-h + p").textContent), `One example from each of the ${COUNT[KEYS.length]} classes.`);
+    assert.deepEqual(slides.map((a) => norm(a.querySelector(".eyebrow").textContent)), ["Business SUV", "Business Premium SUV", "VIP First Class SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"]);
+    assert.deepEqual(slides.map((a) => norm(a.querySelector(".eyebrow").textContent)), KEYS.map((k) => CLASSES[k].name));
+    assert.deepEqual(slides.map((a) => a.id), ["class-business-suv", "class-business-premium-suv", "class-vip-first-class-suv", "class-first-class", "class-executive-sedan", "class-electric-class", "class-luxury-sprinter"]);
+    assert.deepEqual(slides.map((a) => [...a.querySelectorAll(".lnk")].map((l) => l.getAttribute("href"))), ["business-suv", "business-premium-suv", "vip-first-class-suv", "first-class", "executive-sedan", "electric-class", "luxury-sprinter"].map((id) => [`/fleet#${id}`]));
     slides.forEach((a, i) => assert.deepEqual([...a.querySelectorAll("source")].map((src) => src.getAttribute("sizes")), [SLIDE_SIZES(i), SLIDE_SIZES(i)], a.id));
-    assert.deepEqual(slides.map((a) => a.querySelector(".chips li use").getAttribute("href")), Array(6).fill("#i-user"));
-    assert.deepEqual(slides.slice(3, 5).map((a) => [norm(a.querySelector("h3").textContent), a.querySelector("img").getAttribute("src"), a.querySelector("img").getAttribute("alt")]), [["Mercedes-Benz E-Class or similar", "/fleet/mercedes-e-class-600.webp", "Mercedes-Benz E-Class"], ["Cadillac Lyriq or similar", "/fleet/cadillac-lyriq-600.webp", "Black Cadillac Lyriq electric SUV at dusk"]]);
+    assert.deepEqual(slides.map((a) => a.querySelector(".chips li use").getAttribute("href")), Array(7).fill("#i-user"));
+    assert.deepEqual(slides.slice(4, 6).map((a) => [norm(a.querySelector("h3").textContent), a.querySelector("img").getAttribute("src"), a.querySelector("img").getAttribute("alt")]), [["Mercedes-Benz E-Class or similar", "/fleet/mercedes-e-class-600.webp", "Mercedes-Benz E-Class"], ["Cadillac Lyriq or similar", "/fleet/cadillac-lyriq-600.webp", "Black Cadillac Lyriq electric SUV at dusk"]]);
     assert.equal(doc.querySelectorAll('main use[href="#i-seat"]').length, 0);
     for (const a of doc.querySelectorAll("#fleet-track .lnk")) {
       assert.equal(a.lastElementChild, a.lastChild, "the arrow is the last node of the link");
       assert.match(a.lastChild.previousSibling.textContent, /\S$/, "no space before the arrow");
     }
   });
+  check("index.html: the VIP First Class SUV slide is third, with its model, the seats and bags chips, a See the VIP First Class SUV link and the VIP photo of the fleet card, every file on disk", () => {
+    const slide = doc.getElementById("class-vip-first-class-suv");
+    assert.equal(slide, doc.querySelectorAll("#fleet-track > article.slide")[2]);
+    assert.equal(norm(slide.querySelector("h3").textContent), VEHICLES.vip.model);
+    const [fit] = LUGGAGE_FITS.vip;
+    assert.deepEqual([...slide.querySelectorAll(".chips li")].map((li) => [li.querySelector("use").getAttribute("href"), norm(li.textContent)]), [["#i-user", `Up to ${CLASSES.vip.seats} passengers`], ["#i-case", `${fit.large} large and ${fit.small} small bags`]]);
+    assert.equal(slide.querySelector(".lnk").textContent, "See the VIP First Class\u00a0SUV");
+    const img = slide.querySelector("picture img");
+    assert.deepEqual(["src", "width", "height", "alt"].map((k) => img.getAttribute(k)), VIP_PHOTO);
+    assert.deepEqual(onDisk(slide.querySelector("picture")), []);
+  });
 }
 
 const HERO_C = {
   "rates.html": { img: "/fleet/page-rates-900.webp", gold: "rates", eyebrow: "Rates", btns: ["Book a car", "Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Rates</li></ol></nav>', preload: false },
-  "fleet.html": { img: "/fleet/page-fleet-900.webp", gold: "six classes", eyebrow: "Fleet", btns: null, after: ["You book a class. We confirm your car in writing before your ride.", `Child, infant and booster seats are $${CHILD_SEAT_CENTS / 100} per seat, charged at booking. Count children and infants as passengers when you choose a class.`], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Fleet</li></ol></nav>', preload: true },
+  "fleet.html": { img: "/fleet/page-fleet-900.webp", gold: `${COUNT[KEYS.length]} classes`, eyebrow: "Fleet", btns: null, after: ["You book a class. We confirm your car in writing before your ride.", `Child, infant and booster seats are $${CHILD_SEAT_CENTS / 100} per seat, charged at booking. Count children and infants as passengers when you choose a class.`], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Fleet</li></ol></nav>', preload: true },
   "about.html": { img: "/fleet/page-about-900.webp", gold: "NYC\u00a0LUX\u00a0RIDE", eyebrow: "Chauffeur and black car service in New York City", btns: null, crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">About</li></ol></nav>', preload: true },
   "contact.html": { img: "/fleet/page-contact-900.webp", gold: "NYC\u00a0LUX\u00a0RIDE", eyebrow: "Reservations and inquiries", btns: ["Call +1 (646) 775-0556", "WhatsApp us"], crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">Contact</li></ol></nav>', preload: true },
   "faq.html": { img: "/fleet/page-faq-900.webp", gold: "questions", eyebrow: "Support", btns: null, crumbs: '<nav class="crumbs" aria-label="Breadcrumb"><ol role="list"><li><a href="/">Home</a></li><li aria-current="page">FAQ</li></ol></nav>', preload: true },
@@ -248,8 +266,8 @@ check("fleet.html: the class jump list of #fleet-all is tabs, one per class in c
   const doc = load("fleet.html");
   const ul = doc.querySelector('#fleet-all nav[aria-label="Vehicle classes"] > ul');
   assert.equal(ul.className, "jumps jumps--tabs");
-  assert.deepEqual([...ul.querySelectorAll("a")].map((a) => [a.getAttribute("href"), norm(a.textContent)]), [["#fleet-all", "All vehicles"], ["#business-suv", "Business SUV"], ["#business-premium-suv", "Business Premium SUV"], ["#first-class", "First Class"], ["#executive-sedan", "Executive Sedan"], ["#electric-class", "Electric Class"], ["#luxury-sprinter", "Luxury Sprinter"]]);
-  assert.deepEqual([...doc.querySelectorAll(".fleet-set")].map((set) => [set.id, set.querySelectorAll(".fleet-card").length]), [["business-suv", 3], ["business-premium-suv", 1], ["first-class", 2], ["executive-sedan", 1], ["electric-class", 1], ["luxury-sprinter", 6], ["coach-bus", 0]], "the quote-only Coach bus entry follows the Sprinters");
+  assert.deepEqual([...ul.querySelectorAll("a")].map((a) => [a.getAttribute("href"), norm(a.textContent)]), [["#fleet-all", "All vehicles"], ["#business-suv", "Business SUV"], ["#business-premium-suv", "Business Premium SUV"], ["#vip-first-class-suv", "VIP First Class SUV"], ["#first-class", "First Class"], ["#executive-sedan", "Executive Sedan"], ["#electric-class", "Electric Class"], ["#luxury-sprinter", "Luxury Sprinter"]]);
+  assert.deepEqual([...doc.querySelectorAll(".fleet-set")].map((set) => [set.id, set.querySelectorAll(".fleet-card").length]), [["business-suv", 3], ["business-premium-suv", 1], ["vip-first-class-suv", 1], ["first-class", 2], ["executive-sedan", 1], ["electric-class", 1], ["luxury-sprinter", 6], ["coach-bus", 0]], "the quote-only Coach bus entry follows the Sprinters");
   assert.deepEqual([...doc.querySelectorAll("#executive-sedan .fleet-card__name, #electric-class .fleet-card__name")].map((h) => norm(h.textContent)), ["Mercedes-Benz E-Class or similar", "Cadillac Lyriq or similar"]);
   assert.deepEqual([...doc.querySelectorAll("#executive-sedan figcaption.slate, #electric-class figcaption.slate")].map((f) => norm(f.textContent)), ["E-Class Executive Sedan", "Lyriq Electric Class"]);
   for (const file of ["fleet.html", "chauffeur-service-nyc.html", "black-car-service-brooklyn.html"]) {
@@ -264,6 +282,7 @@ check("fleet.html: the class jump list of #fleet-all is tabs, one per class in c
   assert.equal(norm(load("blog/flying-from-new-jersey-jfk-laguardia-november-19.html").querySelector("main figure figcaption").textContent), "GMC Denali Business SUV");
   assert.doesNotMatch(norm(doc.querySelector("main").textContent), /Sedan & Electric|CT6|XT6|Continental/);
   assert.deepEqual([...doc.querySelectorAll("#business-premium-suv .fleet-card__name")].map((h) => norm(h.textContent)), ["Cadillac Escalade ESV"]);
+  assert.deepEqual([...doc.querySelectorAll("#vip-first-class-suv .fleet-card__name")].map((h) => norm(h.textContent)), [VEHICLES.vip.model]);
 });
 
 const FORMS = {
@@ -470,7 +489,7 @@ check("about.html: At a glance names the five airports with fixed prices, Westch
   const airports = readdirSync(join(ROOT, "locations")).filter((f) => f.endsWith("-airport.html")).length;
   const facts = Object.fromEntries([...doc.querySelectorAll("main dl.facts dt")].map((d) => [norm(d.textContent), norm(d.nextElementSibling.textContent)]));
   assert.deepEqual([facts["Fixed-price airports"], "Airports served" in facts], ["JFK, LGA, EWR, TEB, HPN", false]);
-  for (const meta of ['meta[name="description"]', 'meta[property="og:description"]']) assert.equal(doc.querySelector(meta).content, `How NYC LUX RIDE works: six vehicle classes, coverage of the five boroughs and ${airports} airports, what each fare includes and how to book and pay.`, meta);
+  for (const meta of ['meta[name="description"]', 'meta[property="og:description"]']) assert.equal(doc.querySelector(meta).content, `How NYC LUX RIDE works: ${COUNT[KEYS.length]} vehicle classes, coverage of the five boroughs and ${airports} airports, what each fare includes and how to book and pay.`, meta);
   assert.equal(airports, 11);
   assert.ok(norm(doc.querySelector("main").textContent).includes("the five airports with fixed prices, six more airports and private airfields"));
 });
@@ -531,6 +550,10 @@ check("rates.html: the OfferCatalog carries no provider, which schema.org does n
   assert.equal(Object.hasOwn(catalog, "provider"), false);
   assert.deepEqual([page.mainEntity, page.about], [{ "@id": catalog["@id"] }, { "@id": "https://www.nycluxride.com/#organization" }]);
 });
+check("schedule.html: the Vehicle class list offers No preference, then every class by its name in CLASSES order, the VIP First Class SUV third", () => {
+  assert.deepEqual([...load("schedule.html").querySelectorAll("main form #s-vehicle option")].map((o) => [o.getAttribute("value"), norm(o.textContent)]), [["", "No preference"], ...Object.values(CLASSES).map((c) => [null, c.name])]);
+  assert.equal(Object.values(CLASSES)[2].name, "VIP First Class SUV");
+});
 check("privacy-policy.html: section 2 lists the fields the schedule and contact forms ask for, and no others", () => {
   const fields = (file) => [...load(file).querySelectorAll("main form label")].map((l) => norm(l.textContent));
   assert.deepEqual(fields("schedule.html"), ["Full name", "Email", "Mobile number", "Pickup address", "Destination", "Pickup date", "Pickup time", "Flight or train number (optional)", "Passengers (optional)", "Vehicle class (optional)", "Notes (optional)"]);
@@ -540,8 +563,8 @@ check("privacy-policy.html: section 2 lists the fields the schedule and contact 
   for (let n = doc.getElementById("information-we-collect").nextElementSibling; n && n.tagName !== "H2"; n = n.nextElementSibling) if (/\b(schedule|contact) forms?\b/.test(n.textContent)) ps.push(norm(n.textContent));
   assert.deepEqual(ps, ["The schedule form asks for your name, email, mobile, pickup address, destination, date and time. You can also add a flight or train number, the number of passengers, a vehicle class and notes. The contact form asks for your name, an email or mobile number and your message, and you can add a booking reference. These forms open your email app with the details filled in, and nothing is sent until you send that email."]);
 });
-const LASTMOD = {"https://www.nycluxride.com/": "2026-12-18", "https://www.nycluxride.com/about": "2026-12-16", "https://www.nycluxride.com/black-car-service-brooklyn": "2026-12-16", "https://www.nycluxride.com/blog": "2026-12-16", "https://www.nycluxride.com/blog/best-black-car-service-brooklyn-queens-march-20": "2026-12-16", "https://www.nycluxride.com/blog/car-seats-nyc-car-service-parents-november-19": "2026-12-16", "https://www.nycluxride.com/blog/chauffeur-service-nyc-booking-guide-april-30": "2026-12-16", "https://www.nycluxride.com/blog/corporate-black-car-nyc-april-3": "2026-12-16", "https://www.nycluxride.com/blog/dog-nyc-to-boston-or-dc-november-19": "2026-12-16", "https://www.nycluxride.com/blog/flying-from-new-jersey-jfk-laguardia-november-19": "2026-12-16", "https://www.nycluxride.com/blog/jfk-lga-ewr-airport-transfer-guide-april-17": "2026-12-16", "https://www.nycluxride.com/blog/manhattan-hourly-chauffeur-service-april-10": "2026-12-16", "https://www.nycluxride.com/blog/nyc-cruise-terminal-black-car-service-guide-march-6": "2026-12-16", "https://www.nycluxride.com/blog/nyc-limo-service-comparison-guide-april-29": "2026-12-16", "https://www.nycluxride.com/blog/nyc-prom-limo-booking-guide-march-13": "2026-12-16", "https://www.nycluxride.com/blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19": "2026-12-16", "https://www.nycluxride.com/blog/roadshow-day-manhattan-planning-november-19": "2026-12-16", "https://www.nycluxride.com/blog/stewart-westchester-macarthur-airports-by-car-november-19": "2026-12-16", "https://www.nycluxride.com/blog/teterboro-airport-fbos-manhattan-november-19": "2026-12-18", "https://www.nycluxride.com/blog/wedding-event-limo-nyc-march-27": "2026-12-16", "https://www.nycluxride.com/blog/whatsapp-airport-pickup-coordination-nyc-april-24": "2026-12-16", "https://www.nycluxride.com/book": "2026-12-18", "https://www.nycluxride.com/car-service-with-car-seat-nyc": "2026-12-16", "https://www.nycluxride.com/card-authorization": "2026-12-18", "https://www.nycluxride.com/chauffeur-service-nyc": "2026-12-16", "https://www.nycluxride.com/contact": "2026-12-16", "https://www.nycluxride.com/corporate-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/cruise-terminal-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/extra-luggage-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/family-airport-transportation-nyc": "2026-12-18", "https://www.nycluxride.com/faq": "2026-12-16", "https://www.nycluxride.com/fleet": "2026-12-16", "https://www.nycluxride.com/holiday-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/hotel-car-service-nyc": "2026-12-18", "https://www.nycluxride.com/limousine-service-nyc": "2026-12-16", "https://www.nycluxride.com/locations": "2026-12-16", "https://www.nycluxride.com/locations/alpine-tenafly": "2026-12-16", "https://www.nycluxride.com/locations/atlantic-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/bergen-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/bradley-airport": "2026-12-16", "https://www.nycluxride.com/locations/bronx": "2026-12-16", "https://www.nycluxride.com/locations/brooklyn": "2026-12-16", "https://www.nycluxride.com/locations/burlington-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/camden-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/cape-may-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/cumberland-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/edgewater": "2026-12-16", "https://www.nycluxride.com/locations/englewood": "2026-12-16", "https://www.nycluxride.com/locations/essex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/financial-district": "2026-12-16", "https://www.nycluxride.com/locations/fort-lee": "2026-12-16", "https://www.nycluxride.com/locations/gloucester-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/greenwich-ct": "2026-12-16", "https://www.nycluxride.com/locations/hamptons": "2026-12-16", "https://www.nycluxride.com/locations/hoboken": "2026-12-16", "https://www.nycluxride.com/locations/hudson-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/hunterdon-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/jersey-city": "2026-12-16", "https://www.nycluxride.com/locations/jfk-airport": "2026-12-18", "https://www.nycluxride.com/locations/laguardia-airport": "2026-12-18", "https://www.nycluxride.com/locations/long-island": "2026-12-16", "https://www.nycluxride.com/locations/long-island-city": "2026-12-16", "https://www.nycluxride.com/locations/long-island-macarthur-airport": "2026-12-16", "https://www.nycluxride.com/locations/manhattan": "2026-12-16", "https://www.nycluxride.com/locations/mercer-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/middlesex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/midtown-manhattan": "2026-12-16", "https://www.nycluxride.com/locations/monmouth-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/morris-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/morristown": "2026-12-16", "https://www.nycluxride.com/locations/morristown-airport": "2026-12-16", "https://www.nycluxride.com/locations/new-jersey": "2026-12-16", "https://www.nycluxride.com/locations/newark-airport": "2026-12-18", "https://www.nycluxride.com/locations/newark-nj": "2026-12-16", "https://www.nycluxride.com/locations/ocean-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/paramus": "2026-12-16", "https://www.nycluxride.com/locations/passaic-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/philadelphia-airport": "2026-12-16", "https://www.nycluxride.com/locations/princeton": "2026-12-16", "https://www.nycluxride.com/locations/queens": "2026-12-16", "https://www.nycluxride.com/locations/republic-airport": "2026-12-16", "https://www.nycluxride.com/locations/salem-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/secaucus": "2026-12-16", "https://www.nycluxride.com/locations/short-hills-livingston": "2026-12-16", "https://www.nycluxride.com/locations/soho": "2026-12-16", "https://www.nycluxride.com/locations/somerset-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/stamford-ct": "2026-12-16", "https://www.nycluxride.com/locations/staten-island": "2026-12-16", "https://www.nycluxride.com/locations/stewart-airport": "2026-12-16", "https://www.nycluxride.com/locations/summit": "2026-12-16", "https://www.nycluxride.com/locations/sussex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/teterboro-airport": "2026-12-18", "https://www.nycluxride.com/locations/union-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/upper-east-side": "2026-12-16", "https://www.nycluxride.com/locations/upper-west-side": "2026-12-16", "https://www.nycluxride.com/locations/warren-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/weehawken-north-bergen": "2026-12-16", "https://www.nycluxride.com/locations/westchester-airport": "2026-12-16", "https://www.nycluxride.com/locations/westchester-county": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-atlantic-city": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-boston": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-connecticut": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-philadelphia": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-washington-dc": "2026-12-16", "https://www.nycluxride.com/pet-friendly-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/privacy-policy": "2026-12-18", "https://www.nycluxride.com/private-jet-car-service-nyc": "2026-12-18", "https://www.nycluxride.com/rates": "2026-12-18", "https://www.nycluxride.com/roadshow-transportation-nyc": "2026-12-16", "https://www.nycluxride.com/schedule": "2026-12-16", "https://www.nycluxride.com/services": "2026-12-16", "https://www.nycluxride.com/sprinter-van-service-nyc": "2026-12-16", "https://www.nycluxride.com/sprinters-and-coach-buses-nyc": "2026-12-16", "https://www.nycluxride.com/terms-of-service": "2026-11-21", "https://www.nycluxride.com/wedding-car-service-nyc": "2026-12-16"};
-check("sitemap.xml: every URL carries the date its content, structured data or links last changed, 2026-12-18 for the 13 pages that the device bug bash fixes and the tip back on the booking form changed, the home page, /book, /rates, /card-authorization, the family airport, hotel and private jet pages, the JFK, LaGuardia, Newark and Teterboro airport pages, the Teterboro FBO post and the privacy policy with a new Last Updated line, 2026-12-16 for 102 of the other 103 URLs, when the footer and LocalBusiness description of every page dropped the monthly billing line and Canada left the site, the SUV child seat rule changed, batch 1 rewrote and linked the car seat, airport, pet, luggage and Sprinter van pages and the family airport, holiday and hotel pages went live, while the terms keep the date of their Last Updated line, 2026-11-21, since only their footer changed, and the URL list equals the baseline", () => {
+const LASTMOD = {"https://www.nycluxride.com/": "2026-12-20", "https://www.nycluxride.com/about": "2026-12-20", "https://www.nycluxride.com/black-car-service-brooklyn": "2026-12-20", "https://www.nycluxride.com/blog": "2026-12-16", "https://www.nycluxride.com/blog/best-black-car-service-brooklyn-queens-march-20": "2026-12-16", "https://www.nycluxride.com/blog/car-seats-nyc-car-service-parents-november-19": "2026-12-20", "https://www.nycluxride.com/blog/chauffeur-service-nyc-booking-guide-april-30": "2026-12-16", "https://www.nycluxride.com/blog/corporate-black-car-nyc-april-3": "2026-12-16", "https://www.nycluxride.com/blog/dog-nyc-to-boston-or-dc-november-19": "2026-12-16", "https://www.nycluxride.com/blog/flying-from-new-jersey-jfk-laguardia-november-19": "2026-12-16", "https://www.nycluxride.com/blog/jfk-lga-ewr-airport-transfer-guide-april-17": "2026-12-16", "https://www.nycluxride.com/blog/manhattan-hourly-chauffeur-service-april-10": "2026-12-16", "https://www.nycluxride.com/blog/nyc-cruise-terminal-black-car-service-guide-march-6": "2026-12-16", "https://www.nycluxride.com/blog/nyc-limo-service-comparison-guide-april-29": "2026-12-16", "https://www.nycluxride.com/blog/nyc-prom-limo-booking-guide-march-13": "2026-12-16", "https://www.nycluxride.com/blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19": "2026-12-16", "https://www.nycluxride.com/blog/roadshow-day-manhattan-planning-november-19": "2026-12-16", "https://www.nycluxride.com/blog/stewart-westchester-macarthur-airports-by-car-november-19": "2026-12-16", "https://www.nycluxride.com/blog/teterboro-airport-fbos-manhattan-november-19": "2026-12-20", "https://www.nycluxride.com/blog/wedding-event-limo-nyc-march-27": "2026-12-16", "https://www.nycluxride.com/blog/whatsapp-airport-pickup-coordination-nyc-april-24": "2026-12-16", "https://www.nycluxride.com/book": "2026-12-20", "https://www.nycluxride.com/car-service-with-car-seat-nyc": "2026-12-20", "https://www.nycluxride.com/card-authorization": "2026-12-18", "https://www.nycluxride.com/chauffeur-service-nyc": "2026-12-20", "https://www.nycluxride.com/contact": "2026-12-20", "https://www.nycluxride.com/corporate-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/cruise-terminal-car-service-nyc": "2026-12-20", "https://www.nycluxride.com/extra-luggage-car-service-nyc": "2026-12-20", "https://www.nycluxride.com/family-airport-transportation-nyc": "2026-12-20", "https://www.nycluxride.com/faq": "2026-12-20", "https://www.nycluxride.com/fleet": "2026-12-20", "https://www.nycluxride.com/holiday-car-service-nyc": "2026-12-16", "https://www.nycluxride.com/hotel-car-service-nyc": "2026-12-20", "https://www.nycluxride.com/limousine-service-nyc": "2026-12-16", "https://www.nycluxride.com/locations": "2026-12-20", "https://www.nycluxride.com/locations/alpine-tenafly": "2026-12-16", "https://www.nycluxride.com/locations/atlantic-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/bergen-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/bradley-airport": "2026-12-16", "https://www.nycluxride.com/locations/bronx": "2026-12-20", "https://www.nycluxride.com/locations/brooklyn": "2026-12-20", "https://www.nycluxride.com/locations/burlington-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/camden-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/cape-may-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/cumberland-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/edgewater": "2026-12-16", "https://www.nycluxride.com/locations/englewood": "2026-12-16", "https://www.nycluxride.com/locations/essex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/financial-district": "2026-12-20", "https://www.nycluxride.com/locations/fort-lee": "2026-12-16", "https://www.nycluxride.com/locations/gloucester-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/greenwich-ct": "2026-12-16", "https://www.nycluxride.com/locations/hamptons": "2026-12-16", "https://www.nycluxride.com/locations/hoboken": "2026-12-16", "https://www.nycluxride.com/locations/hudson-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/hunterdon-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/jersey-city": "2026-12-16", "https://www.nycluxride.com/locations/jfk-airport": "2026-12-20", "https://www.nycluxride.com/locations/laguardia-airport": "2026-12-20", "https://www.nycluxride.com/locations/long-island": "2026-12-16", "https://www.nycluxride.com/locations/long-island-city": "2026-12-20", "https://www.nycluxride.com/locations/long-island-macarthur-airport": "2026-12-16", "https://www.nycluxride.com/locations/manhattan": "2026-12-20", "https://www.nycluxride.com/locations/mercer-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/middlesex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/midtown-manhattan": "2026-12-20", "https://www.nycluxride.com/locations/monmouth-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/morris-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/morristown": "2026-12-16", "https://www.nycluxride.com/locations/morristown-airport": "2026-12-16", "https://www.nycluxride.com/locations/new-jersey": "2026-12-16", "https://www.nycluxride.com/locations/newark-airport": "2026-12-20", "https://www.nycluxride.com/locations/newark-nj": "2026-12-16", "https://www.nycluxride.com/locations/ocean-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/paramus": "2026-12-16", "https://www.nycluxride.com/locations/passaic-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/philadelphia-airport": "2026-12-16", "https://www.nycluxride.com/locations/princeton": "2026-12-16", "https://www.nycluxride.com/locations/queens": "2026-12-20", "https://www.nycluxride.com/locations/republic-airport": "2026-12-16", "https://www.nycluxride.com/locations/salem-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/secaucus": "2026-12-16", "https://www.nycluxride.com/locations/short-hills-livingston": "2026-12-16", "https://www.nycluxride.com/locations/soho": "2026-12-20", "https://www.nycluxride.com/locations/somerset-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/stamford-ct": "2026-12-16", "https://www.nycluxride.com/locations/staten-island": "2026-12-20", "https://www.nycluxride.com/locations/stewart-airport": "2026-12-16", "https://www.nycluxride.com/locations/summit": "2026-12-16", "https://www.nycluxride.com/locations/sussex-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/teterboro-airport": "2026-12-20", "https://www.nycluxride.com/locations/union-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/upper-east-side": "2026-12-20", "https://www.nycluxride.com/locations/upper-west-side": "2026-12-20", "https://www.nycluxride.com/locations/warren-county-nj": "2026-12-16", "https://www.nycluxride.com/locations/weehawken-north-bergen": "2026-12-16", "https://www.nycluxride.com/locations/westchester-airport": "2026-12-16", "https://www.nycluxride.com/locations/westchester-county": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-atlantic-city": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-boston": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-connecticut": "2026-12-16", "https://www.nycluxride.com/long-distance-car-service/nyc-to-philadelphia": "2026-12-20", "https://www.nycluxride.com/long-distance-car-service/nyc-to-washington-dc": "2026-12-16", "https://www.nycluxride.com/pet-friendly-car-service-nyc": "2026-12-20", "https://www.nycluxride.com/privacy-policy": "2026-12-18", "https://www.nycluxride.com/private-jet-car-service-nyc": "2026-12-20", "https://www.nycluxride.com/rates": "2026-12-20", "https://www.nycluxride.com/roadshow-transportation-nyc": "2026-12-16", "https://www.nycluxride.com/schedule": "2026-12-20", "https://www.nycluxride.com/services": "2026-12-20", "https://www.nycluxride.com/sprinter-van-service-nyc": "2026-12-16", "https://www.nycluxride.com/sprinters-and-coach-buses-nyc": "2026-12-16", "https://www.nycluxride.com/terms-of-service": "2026-11-21", "https://www.nycluxride.com/wedding-car-service-nyc": "2026-12-16"};
+check("sitemap.xml: every URL carries the date its content, structured data or links last changed, 2026-12-20 for the 37 pages that the VIP First Class SUV changed, the home page, /book and /rates, the 31 pages whose price promise sentences changed, the fleet, about, FAQ and airport pages and the Teterboro FBO post among them, and the schedule page, whose Vehicle class list gained it, and the Philadelphia page and the car seat post, which now name the two Business SUVs, 2026-12-18 for /card-authorization, which the device bug bash fixes changed, and the privacy policy with a new Last Updated line, 2026-12-16 for 76 of the other 77 URLs, when the footer and LocalBusiness description of every page dropped the monthly billing line and Canada left the site, the SUV child seat rule changed, batch 1 rewrote and linked the car seat, airport, pet, luggage and Sprinter van pages and the family airport, holiday and hotel pages went live, while the terms keep the date of their Last Updated line, 2026-11-21, since only their footer changed, and the URL list equals the baseline", () => {
   const xml = readFileSync(join(ROOT, "sitemap.xml"), "utf8");
   const mods = [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>\s*<\/url>/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(mods.map(([loc]) => loc), BASELINE.sitemap);
@@ -554,14 +577,14 @@ check("a post whose text did not change keeps its dateModified, so a new lastmod
   for (const f of ["best-black-car-service-brooklyn-queens-march-20"]) assert.deepEqual(dates(`blog/${f}.html`), ["2026-12-04T12:00:00.000Z"], f);
   for (const f of ["chauffeur-service-nyc-booking-guide-april-30", "corporate-black-car-nyc-april-3", "flying-from-new-jersey-jfk-laguardia-november-19", "jfk-lga-ewr-airport-transfer-guide-april-17", "nyc-limo-service-comparison-guide-april-29", "roadshow-day-manhattan-planning-november-19", "teterboro-airport-fbos-manhattan-november-19", "dog-nyc-to-boston-or-dc-november-19", "car-seats-nyc-car-service-parents-november-19", "whatsapp-airport-pickup-coordination-nyc-april-24"]) assert.deepEqual(dates(`blog/${f}.html`), ["2026-12-16T12:00:00.000Z"], f);
 });
-check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts still dated 2026-12-04 carry 2026-12-16, when only their footer changed, which changed no post date, and 9 of the 10 posts whose text changed then carry 2026-12-16 as both, while the tenth, the Teterboro FBO post, carries 2026-12-18 since its rates link changed, which changed no post date", () => {
+check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts still dated 2026-12-04 carry 2026-12-16, when only their footer changed, which changed no post date, and 8 of the 10 posts whose text changed then carry 2026-12-16 as both, while the car seat post and the Teterboro FBO post carry 2026-12-20 since their SUV class or price sentences changed, which changed no post date", () => {
   const posts = readdirSync(join(ROOT, "blog")).filter((f) => f.endsWith(".html"));
   const day = (f) => [...load(`blog/${f}`).querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => { const j = JSON.parse(s.textContent); return j["@graph"] || [j]; }).find((n) => n["@type"] === "BlogPosting").dateModified.slice(0, 10);
   const late = posts.filter((f) => LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] < day(f));
   assert.deepEqual(late, []);
   assert.equal(posts.filter((f) => day(f) === "2026-12-04" && LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] === "2026-12-16").length, 5);
-  assert.equal(posts.filter((f) => day(f) === "2026-12-16" && LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] === "2026-12-16").length, 9);
-  assert.deepEqual(posts.filter((f) => LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] === "2026-12-18").map((f) => [f, day(f)]), [["teterboro-airport-fbos-manhattan-november-19.html", "2026-12-16"]]);
+  assert.equal(posts.filter((f) => day(f) === "2026-12-16" && LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] === "2026-12-16").length, 8);
+  assert.deepEqual(posts.filter((f) => LASTMOD[`https://www.nycluxride.com/blog/${f.slice(0, -5)}`] === "2026-12-20").map((f) => [f, day(f)]), [["car-seats-nyc-car-service-parents-november-19.html", "2026-12-16"], ["teterboro-airport-fbos-manhattan-november-19.html", "2026-12-16"]]);
 });
 
 {
@@ -620,6 +643,10 @@ check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts st
     assert.equal(doc.querySelector('meta[name="robots"]').getAttribute("content"), "noindex");
     assert.equal(doc.querySelector('link[rel="canonical"]'), null);
   });
+  check("404.html: the Fleet row of Where to go next counts the seven classes", () => {
+    const row = banner.nextElementSibling.querySelector('a.ledger__row[href="/fleet"]');
+    assert.equal(norm(row.querySelector(".ledger__note").textContent), `Vehicles in ${COUNT[KEYS.length]} classes, with passenger and bag capacity for each.`);
+  });
 }
 
 {
@@ -636,13 +663,13 @@ check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts st
     assert.equal(f.outerHTML, FITS);
     assert.ok(f.nextElementSibling.matches(".table-scroll") && f.nextElementSibling.querySelector("#airport-rates"), "the chips do not sit right before the airport table");
     const fit = (seats) => ['<span class="fits-yes">Fits your group</span>', `<span class="fits-no">Seats ${seats}</span>`];
-    for (const [sel, want] of [["#airport-rates tbody tr", KEYS.map((k) => [CLASSES[k].name, CLASSES[k].seats])], ["#sprinter-airport tbody tr", SPRINTERS.map((v) => [v.name, v.seats])], ["#hourly tbody tr", [...BY_HOUR.map((k) => [CLASSES[k].name, CLASSES[k].seats]), ...SPRINTERS.map((v) => [v.name, v.seats])]], ["#route-rates tbody tr", KEYS.filter((k) => k !== "sprinter").map((k) => [CLASSES[k].name, CLASSES[k].seats])]]) {
+    for (const [sel, want] of [["#airport-rates tbody tr", KEYS.map((k) => [CLASSES[k].name, CLASSES[k].seats])], ["#sprinter-airport tbody tr", SPRINTERS.map((v) => [v.name, v.seats])], ["#hourly tbody tr", [...BY_HOUR.map((k) => [CLASSES[k].name, CLASSES[k].seats]), ...SPRINTERS.map((v) => [v.name, v.seats])]], ["#route-rates tbody tr", ROUTED.map((k) => [CLASSES[k].name, CLASSES[k].seats])]]) {
       assert.deepEqual(rows(sel).map((tr) => tr.dataset.seats), want.map(([, seats]) => String(seats)));
       assert.deepEqual(rows(sel).map((tr) => { const th = tr.querySelector("th"); return [th.firstChild.textContent, [...th.children].map((c) => c.outerHTML).slice(0, 2)]; }), want.map(([name, seats]) => [name, fit(seats)]));
     }
   });
   check("rates.html: each fixed-price route row carries data-seats and the two fit spans after the class name, so Who is traveling? marks it as in the airport and hourly tables, and the distance table is gone", () => {
-    const keys = Object.keys(CLASSES).filter((k) => k !== "sprinter");
+    const keys = ROUTED;
     assert.deepEqual(Object.keys(DISTANCE_RATES), [...keys, ...Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")]);
     assert.equal(doc.getElementById("distance-rates"), null);
     assert.deepEqual(rows("#route-rates tbody tr").map((tr) => [tr.id, tr.dataset.seats]), keys.map((k) => [`route-${k}`, String(CLASSES[k].seats)]));
@@ -657,10 +684,10 @@ check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts st
 {
   const doc = load("fleet.html");
   const cards = [...doc.querySelectorAll("article.fleet-card")];
-  const SET = { "business-suv": "suv", "business-premium-suv": "premium", "first-class": "first", "executive-sedan": "sedan", "electric-class": "electric", "luxury-sprinter": "sprinter" };
+  const SET = { "business-suv": "suv", "business-premium-suv": "premium", "vip-first-class-suv": "vip", "first-class": "first", "executive-sedan": "sedan", "electric-class": "electric", "luxury-sprinter": "sprinter" };
   const vehicleOf = (c) => SPRINTERS.find((v) => v.name === norm(c.querySelector("h3.fleet-card__name").textContent));
-  check("fleet.html: the 14 rate links point at the airport row of their class, or the Sprinter's own row on rates.html, the 14 Book a car links carry ?class=, the Sprinter ones their Sprinter too, text and aria-label kept (C-05, C-06)", () => {
-    assert.equal(cards.length, 14);
+  check("fleet.html: the 15 rate links point at the airport row of their class, or the Sprinter's own row on rates.html, the 15 Book a car links carry ?class=, the Sprinter ones their Sprinter too, text and aria-label kept (C-05, C-06)", () => {
+    assert.equal(cards.length, 15);
     assert.deepEqual(cards.filter(vehicleOf).map((c) => SPRINTER_KEY.get(vehicleOf(c))), [...SPRINTER_KEY.values()]);
     for (const c of cards) {
       const k = SET[c.closest(".fleet-set").id];
@@ -698,10 +725,68 @@ check("sitemap.xml: no post's lastmod is before its dateModified, the 5 posts st
   check("fleet.html: card sizes start with (min-width: 1200px) 360px so a DPR 2 laptop fetches the 900w file", () => {
     for (const s of doc.querySelectorAll("article.fleet-card source")) assert.match(s.getAttribute("sizes"), /^\(min-width: 1200px\) 360px, /);
   });
+  check("fleet.html: the VIP First Class SUV set follows the Business Premium SUV set with one card, the 2026 or 2027 Escalade ESV with its seats, bags, the 3-hour minimum, The latest model and links to its airport row and to /book?class=vip", () => {
+    const set = doc.getElementById("vip-first-class-suv");
+    assert.equal(set.previousElementSibling, doc.getElementById("business-premium-suv"));
+    assert.equal(set.getAttribute("aria-labelledby"), "h-vip-first-class-suv");
+    assert.equal(norm(doc.getElementById("h-vip-first-class-suv").textContent), CLASSES.vip.name);
+    assert.equal(norm(set.querySelector(".prose p").textContent), `The ${VEHICLES.vip.model}, the latest model, for up to ${CLASSES.vip.seats} passengers with 3 large and 2 small bags. Book it by the hour, or as a fixed price airport ride between Manhattan and JFK, LaGuardia, Newark Liberty, Teterboro or Westchester.`);
+    assert.deepEqual(FLAT_ONLY.vip, ["manhattan"]);
+    const cards = [...set.querySelectorAll("article.fleet-card")];
+    assert.equal(cards.length, 1);
+    const [card] = cards;
+    const [fit] = LUGGAGE_FITS.vip;
+    const items = (sel) => [...card.querySelectorAll(`${sel} li`)].map((li) => [li.querySelector("use").getAttribute("href"), norm(li.textContent)]);
+    assert.deepEqual([card.querySelector("figcaption b").textContent, norm(card.querySelector("figcaption").textContent), norm(card.querySelector("h3").textContent)], ["Escalade ESV", "Escalade ESV VIP First Class SUV", "2026 or 2027 Cadillac Escalade ESV"]);
+    assert.deepEqual(items(".fleet-card__specs"), [["#i-user", `Up to ${CLASSES.vip.seats} passengers`], ["#i-case", `${fit.large} large and ${fit.small} small bags`]]);
+    assert.deepEqual(items(".fleet-card__feats"), [["#i-clock", "Hourly, 3-hour minimum"], ["#i-sparkle", "The latest model"]]);
+    const label = `${CLASSES.vip.name}, ${VEHICLES.vip.model}`;
+    assert.deepEqual([...card.querySelectorAll(".fleet-card__cta a")].map((a) => [a.getAttribute("href"), norm(a.textContent), a.getAttribute("aria-label")]), [["/rates#airport-vip", "Rates for this class", `Rates for this class (${label})`], ["/book?class=vip", "Book a car", `Book a car (${label})`]]);
+    const pic = card.querySelector("picture");
+    assert.deepEqual([...pic.querySelectorAll("source")].map((s) => [s.getAttribute("type"), s.getAttribute("srcset")]), ["avif", "webp"].map((t) => [`image/${t}`, VIP_WIDTHS.map((w) => `/fleet/vip-escalade-${w}.${t} ${w}w`).join(", ")]), "the VIP photo goes through the image pipeline in every size and both formats");
+    const img = pic.querySelector("img");
+    assert.deepEqual(["src", "width", "height", "alt", "loading", "decoding", "fetchpriority"].map((k) => img.getAttribute(k)), [...VIP_PHOTO, "lazy", "async", "low"]);
+    assert.deepEqual(onDisk(pic), []);
+    assert.equal(doc.querySelectorAll('img[src*="cadillac-escalade-esv"]').length, 0, "the stand-in showroom photo is not on the fleet page");
+  });
+  check("fleet.html: the VIP card's rates link opens the VIP First Class SUV row of the airport table on rates.html", () => {
+    const row = load("rates.html").getElementById("airport-vip");
+    assert.ok(row && row.closest("#airport-rates"), "no #airport-vip row in the airport table");
+    assert.equal(norm(row.querySelector("th").firstChild.textContent), CLASSES.vip.name);
+  });
+  check("fleet.html: the compare table has one row per card in card order with the card's name, class, seats and bags, so the VIP First Class SUV row follows the Escalade ESV row", () => {
+    const rows = [...doc.querySelectorAll("#compare tbody tr")].map((tr) => {
+      const th = tr.querySelector("th");
+      return [norm([...th.childNodes].filter((n) => n.nodeName !== "SMALL").map((n) => n.textContent).join("")), norm(th.querySelector("small").textContent), ...[...tr.querySelectorAll("td")].map((td) => norm(td.textContent))];
+    });
+    const want = cards.map((c) => {
+      const cls = norm(c.closest(".fleet-set").querySelector("h2").textContent);
+      const [, large, small] = /^(\d+) large and (\d+) small bags?$/.exec(norm(c.querySelectorAll(".fleet-card__specs li")[1].textContent));
+      return [norm(c.querySelector("h3").textContent), cls, cls, c.dataset.seats, `${large} large, ${small} small`];
+    });
+    assert.deepEqual(rows, want);
+    assert.deepEqual(rows.slice(3, 5), [["Cadillac Escalade ESV", "Business Premium SUV", "Business Premium SUV", "6", "3 large, 2 small"], ["2026 or 2027 Cadillac Escalade ESV", "VIP First Class SUV", "VIP First Class SUV", "6", "3 large, 2 small"]]);
+  });
+  check("fleet.html: the description, og:description, H1 and lede count the seven classes, and the lede names each class in class order", () => {
+    const say = `${COUNT[KEYS.length][0].toUpperCase()}${COUNT[KEYS.length].slice(1)} classes with a chauffeur, from the Executive Sedan to the Luxury Sprinter, with the passengers and bags each one takes.`;
+    assert.deepEqual(['meta[name="description"]', 'meta[property="og:description"]'].map((sel) => doc.querySelector(sel).getAttribute("content")), [say, say]);
+    assert.equal(norm(doc.querySelector("h1").textContent), `Vehicles in ${COUNT[KEYS.length]} classes`);
+    const names = KEYS.map((k) => CLASSES[k].name);
+    assert.ok(norm(doc.querySelector(".banner .lede").textContent).startsWith(`Our fleet has ${COUNT[KEYS.length]} classes: ${names.slice(0, -1).join(", ")} and ${names.at(-1)}. `));
+  });
 }
 {
   const doc = load("about.html");
-  check("about.html: The service in figures says 6 vehicle classes, the number of CLASSES (C-01)", () => {
+  check("about.html: Our fleet counts the seven classes and names each in class order, the VIP First Class SUV as the 2026 or 2027 Cadillac Escalade ESV right after the Business Premium SUV, and the description and og:description say seven vehicle classes", () => {
+    const text = norm([...doc.querySelectorAll("main p")].find((p) => norm(p.textContent).startsWith("Our fleet has ")).textContent);
+    const [count, ...rest] = text.split(/(?<=\.) /);
+    assert.equal(count, `Our fleet has ${COUNT[KEYS.length]} classes.`);
+    assert.deepEqual(rest.map((s) => s.split(" is the ")[0]), KEYS.map((k) => CLASSES[k].name));
+    assert.equal(rest[2], `${CLASSES.vip.name} is the ${VEHICLES.vip.model}.`);
+    const say = `How NYC LUX RIDE works: ${COUNT[KEYS.length]} vehicle classes, coverage of the five boroughs and 11 airports, what each fare includes and how to book and pay.`;
+    assert.deepEqual(['meta[name="description"]', 'meta[property="og:description"]'].map((sel) => doc.querySelector(sel).getAttribute("content")), [say, say]);
+  });
+  check(`about.html: The service in figures says ${KEYS.length} vehicle classes, the number of CLASSES (C-01)`, () => {
     const dt = [...doc.querySelectorAll("main dl.facts dt")].find((d) => norm(d.textContent) === "Vehicle classes");
     assert.equal(norm(dt.nextElementSibling.textContent), String(Object.keys(CLASSES).length));
   });
@@ -745,6 +830,33 @@ check("faq.html: the static filter field of 2.7 item 11 sits above the first que
   assert.equal(f.outerHTML, '<div class="field faq-find js-only"><label for="faq-q">Search the questions</label><input id="faq-q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="faq-n"><p class="field__hint" id="faq-n" role="status"></p></div>');
   assert.ok(f.nextElementSibling.matches("section.section--tight#reservations"));
   assert.equal(doc.querySelector("main details"), f.nextElementSibling.querySelector("details"));
+});
+{
+  const doc = load("faq.html");
+  const ld = (q) => graph(doc).find((n) => n["@type"] === "FAQPage").mainEntity.find((e) => e.name === q).acceptedAnswer.text;
+  const shown = (id) => norm(doc.querySelector(`#${id} .acc__body`).textContent);
+  check("faq.html: the booking ahead answer names the VIP First Class SUV with the classes booked 30 minutes ahead, so it does not read as First Class, visible and in JSON-LD", () => {
+    assert.deepEqual([NOTICE_MINUTES.vip, MIN_NOTICE_MINUTES, NOTICE_MINUTES.first], [30, 30, 90]);
+    const want = "Book online at least 30 minutes before pickup for the Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and Electric Class, 90 minutes for First Class and 3 hours for a Sprinter. For a pickup sooner than that, email info@nycluxride.com or message us on WhatsApp.";
+    assert.deepEqual([shown("q-when-to-book"), ld("When is the best time to schedule my ride?")], [want, want]);
+  });
+  check("faq.html: the bags answer gives the VIP First Class SUV the seats and bag mixes of the two Business SUV classes, visible and in JSON-LD", () => {
+    assert.deepEqual([CLASSES.vip.seats, LUGGAGE_FITS.vip], [CLASSES.suv.seats, LUGGAGE_FITS.suv]);
+    const want = "A Business SUV, Business Premium SUV or VIP First Class SUV takes up to 6 passengers with 3 large and 2 small bags, or 2 large, 1 medium and 2 small, or 2 large and 2 medium, or 1 large, 3 medium and 1 small, or 4 medium and 2 small, or 6 small.";
+    for (const text of [shown("q-passengers-and-bags"), ld("How many passengers and bags fit in each class?")]) assert.ok(text.includes(` ${want} `), text);
+  });
+  check("faq.html: the Rates for every class row counts the seven vehicle classes", () => {
+    const row = [...doc.querySelectorAll("main a.ledger__row")].find((a) => norm(a.querySelector(".ledger__name").textContent) === "Rates for every class");
+    assert.equal(row.getAttribute("href"), "/rates");
+    assert.equal(norm(row.querySelector(".ledger__note").textContent), `Airport prices and hourly rates across all ${COUNT[KEYS.length]} vehicle classes.`);
+  });
+}
+check("fleet.html, about.html, 404.html, faq.html and index.html: every count of the classes, in the text, the metas and the JSON-LD, says seven, the number of CLASSES", () => {
+  const said = {};
+  for (const file of ["fleet.html", "about.html", "404.html", "faq.html", "index.html"]) {
+    for (const m of readFileSync(join(ROOT, file), "utf8").matchAll(/\b([A-Za-z]+|\d+) (?:vehicle )?classes\b/g)) if (COUNT.includes(m[1].toLowerCase()) || /^\d+$/.test(m[1])) (said[file] ||= []).push(m[1].toLowerCase());
+  }
+  assert.deepEqual(said, { "fleet.html": Array(4).fill(COUNT[KEYS.length]), "about.html": Array(3).fill(COUNT[KEYS.length]), "404.html": [COUNT[KEYS.length]], "faq.html": [COUNT[KEYS.length]], "index.html": [COUNT[KEYS.length]] });
 });
 for (const file of ["about.html", "contact.html", "faq.html", "fleet.html", "schedule.html", "card-authorization.html", "privacy-policy.html", "terms-of-service.html", "corporate-car-service-nyc.html"]) {
   check(`${file}: the crumbs equal the page's BreadcrumbList, the last item the current page (G-20, decision 22)`, () => {
@@ -797,8 +909,8 @@ function selectors(body) {
 }
 const cssFile = readdirSync(join(ROOT, "assets")).find((f) => /^lux\.[A-Za-z0-9_-]+\.css$/.test(f));
 const pagesBlock = block(readFileSync(join(ROOT, "assets", cssFile), "utf8"), "@layer pages{");
-check(`assets/${cssFile}: the @layer pages block is at most 26100 bytes, with the waiting band, child seats, pets, amenities, the homepage booking card, the hero reviews line and its hover line and the experience line (${Buffer.byteLength(pagesBlock)})`, () => {
-  assert.ok(Buffer.byteLength(pagesBlock) <= 26100);
+check(`assets/${cssFile}: the @layer pages block is at most 26200 bytes, with the waiting band, child seats, pets, amenities, the homepage booking card, the hero reviews line and its hover line, the experience line and the centered seventh fleet slide (${Buffer.byteLength(pagesBlock)})`, () => {
+  assert.ok(Buffer.byteLength(pagesBlock) <= 26200);
 });
 check(`assets/${cssFile}: every selector of the @layer pages block starts with .home`, () => {
   const list = selectors(pagesBlock.slice("@layer pages{".length, -1));
@@ -806,7 +918,7 @@ check(`assets/${cssFile}: every selector of the @layer pages block starts with .
   assert.deepEqual(list.filter((s) => !s.startsWith(".home")), []);
 });
 
-const CLASS_ORDER = ["Business SUV", "Business Premium SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"];
+const CLASS_ORDER = ["Business SUV", "Business Premium SUV", "VIP First Class SUV", "First Class", "Executive Sedan", "Electric Class", "Luxury Sprinter"];
 for (const file of ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html"]) {
   check(`${file}: the fleet cards follow the class order`, () => {
     const classes = [...load(file).querySelectorAll("article.fleet-card figcaption.slate")].map((f) => norm(f.textContent.replace(f.querySelector("b").textContent, "")));

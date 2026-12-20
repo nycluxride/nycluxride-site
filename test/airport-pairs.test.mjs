@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, priceRide, floorPrice, fixPrice, tollsIn, fixedTrip, feeOf, nycToUtc, receipt, RATE_KEYS } from "../api/_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, priceTrip, priceRide, floorPrice, fixPrice, tollsIn, fixedTrip, feeOf, nycToUtc, receipt, classReason, RATE_KEYS, DRIVEN_KEYS } from "../api/_trip.mjs";
 import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import { AIRPORT_PAIRS, AIRPORT_TOTALS, CLASSES, VEHICLES, STOP_FEE_CENTS, ALL_IN_RATES, NY_NJ_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
 import { NOTES, POLICY, CHECKOUT } from "../api/_copy.mjs";
@@ -16,10 +16,11 @@ const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
 const MANHATTAN = "350 5th Ave, New York, NY 10118";
 const FIXED = { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-executive": 44300, "sprinter-luxury-jet": 54000, "sprinter-limo-10": 54000, "sprinter-presidential": 61300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 };
-const CARS = RATE_KEYS.map((key) => {
+const CARS = DRIVEN_KEYS.map((key) => {
   const cls = VEHICLES[key] && VEHICLES[key].cls === "sprinter" ? "sprinter" : key;
   return { key, cls, vehicle: cls === "sprinter" ? key : "" };
 });
+const VIP = { key: "vip", cls: "vip", vehicle: "" };
 const RIDES = [
   { tenths: 162, minutes: 24, tolls: 0 },
   { tenths: 171, minutes: 29, tolls: 1479 },
@@ -75,11 +76,12 @@ const resolved = async (input) => {
   return trip;
 };
 
-await test("AIRPORT_PAIRS in api/_rates.mjs fixes Newark to JFK in every class: the owner's Business SUV $250.00 and Business Premium SUV $290.00, the Executive Sedan $224.00 and First Class $387.00 at True North's printed Newark Terminal B to JFK Terminal 4 price minus $10, Electric Class and the Sprinters as before, so the classes keep their order", () => {
+await test("AIRPORT_PAIRS in api/_rates.mjs fixes Newark to JFK in every class but the VIP First Class SUV: the owner's Business SUV $250.00 and Business Premium SUV $290.00, the Executive Sedan $224.00 and First Class $387.00 at True North's printed Newark Terminal B to JFK Terminal 4 price minus $10, Electric Class and the Sprinters as before, so the classes keep their order", () => {
   assert.deepEqual([FIXED.sedan, FIXED.first], [23400 - 1000, 39700 - 1000]);
   assert.deepEqual(Object.keys(AIRPORT_PAIRS), ["ewr-jfk"]);
   assert.deepEqual(AIRPORT_PAIRS["ewr-jfk"], FIXED);
-  assert.deepEqual(Object.keys(AIRPORT_PAIRS["ewr-jfk"]).sort(), [...RATE_KEYS].sort());
+  assert.deepEqual(Object.keys(AIRPORT_PAIRS["ewr-jfk"]).sort(), [...DRIVEN_KEYS].sort());
+  assert.deepEqual(RATE_KEYS.filter((key) => !Object.hasOwn(AIRPORT_PAIRS["ewr-jfk"], key)), ["vip"]);
   const order = ["sedan", "suv", "electric", "premium", "first"];
   for (let i = 1; i < order.length; i++) assert.ok(FIXED[order[i]] > FIXED[order[i - 1]], order[i]);
   const sprinters = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
@@ -99,7 +101,7 @@ await test("fixPrice keeps the tolls, puts the 12% service fee on the fare and g
   }
 });
 
-await test("Newark to JFK and JFK to Newark with no stop land on the fixed total in every class and every Sprinter, held at True North's lower Newark and JFK price minus $10 in the four all-in classes (the Executive Sedan $218.54 and First Class $377.36, the owner's Business SUV $250.00 and Business Premium SUV $290.00 under it), for short night rides and long rush-hour rides, whatever the miles, minutes or tolls, with the tolls in the total and a note that says tolls are included", () => {
+await test("Newark to JFK and JFK to Newark with no stop land on the fixed total in every class but the VIP First Class SUV, which asks for a price, and in every Sprinter, held at True North's lower Newark and JFK price minus $10 in the four all-in classes (the Executive Sedan $218.54 and First Class $377.36, the owner's Business SUV $250.00 and Business Premium SUV $290.00 under it), for short night rides and long rush-hour rides, whatever the miles, minutes or tolls, with the tolls in the total and a note that says tolls are included", () => {
   for (const car of CARS) {
     for (const ride of RIDES) {
       for (const [from, to] of [["ewr", "jfk"], ["jfk", "ewr"]]) {
@@ -119,6 +121,7 @@ await test("Newark to JFK and JFK to Newark with no stop land on the fixed total
       }
     }
   }
+  for (const ride of RIDES) for (const [from, to] of [["ewr", "jfk"], ["jfk", "ewr"]]) for (const date of DATES) assert.equal(classReason(pairTrip(VIP, from, to, ride, { date }), "vip"), "no-airport", `vip ${from} ${to} ${date}`);
   assert.deepEqual(["sedan", "suv", "premium", "first"].map(fixedOf), [21854, 25000, 29000, 37736]);
   const far = RIDES[3];
   assert.ok(priceRide("suv", far, ["ewr", "jfk"]).total > FIXED.suv, "a long rush-hour ride would cost more by distance");
@@ -139,6 +142,9 @@ await test("a round trip between Newark and JFK charges each leg the same fixed 
       assert.deepEqual(price.notes, [NOTES.flatTolled, POLICY.later.airport], label);
     }
   }
+  const round = { ...pairTrip(VIP, "ewr", "jfk", RIDES[0]), return: true, return_date: "2026-12-12", return_time: "18:00" };
+  round.legs.push(leg("jfk", "ewr", RIDES[3], { airport: "jfk", back: true }));
+  assert.equal(classReason(round, "vip"), "no-airport");
 });
 
 await test("a trip with a stop is not a fixed-price trip: Newark to JFK by way of Manhattan is priced by distance, the four True North classes at their all-in price for the whole route plus the stop fee with tolls inside, the others by distance and time with the Newark floor, one way and round trip, and the note keeps tolls after the ride when they are not known outside the all-in classes", () => {
@@ -161,6 +167,9 @@ await test("a trip with a stop is not a fixed-price trip: Newark to JFK by way o
       else assert.ok(both.legs.every((l) => l.total > FIXED[car.key]), `${car.key} back on ${date}: the return of a trip with a stop is not fixed either`);
     }
   }
+  const stopped = pairTrip(VIP, "ewr", "jfk", ride, { legs: [leg("ewr", "jfk", ride, { stops: 1, via: ["manhattan"] })] });
+  stopped.ends.stop1 = { text: MANHATTAN, zone: "manhattan", place: "", id: "", region: "8081" };
+  assert.equal(classReason(stopped, "vip"), "no-airport");
   const unknown = pairTrip(CARS.find((car) => car.key === "electric"), "ewr", "jfk", RIDES[4], { legs: [leg("ewr", "jfk", RIDES[4], { stops: 1, via: ["manhattan"] })] });
   unknown.ends.stop1 = { text: MANHATTAN, zone: "manhattan", place: "", id: "", region: "8081" };
   assert.deepEqual([tollsIn(unknown), priceTrip(unknown, ON).notes], [false, [POLICY.later.outside]]);
@@ -176,12 +185,13 @@ await test("other trips between airports are priced by distance: JFK to LaGuardi
         assert.equal(priceTrip(trip, ON).total, expected, `${from} ${to} ${car.key} ${ride.tenths}`);
         assert.equal(fixedTrip(trip), ALL_IN(car.key), `${from} ${to} ${car.key}`);
       }
+      assert.equal(classReason(pairTrip(VIP, from, to, ride), "vip"), "no-airport", `${from} ${to} vip`);
     }
   }
   assert.deepEqual([TRUE_NORTH_CAPS["jfk-lga"].miles, TRUE_NORTH_CAPS["ewr-lga"].miles], [27, 47], "JFK to LaGuardia at 31.8 miles is past its 27 mile limit, Newark to LaGuardia inside its 47");
 });
 
-await test("booked through the route: Newark to JFK Terminal 4 at 2 AM and JFK to Newark at 5:30 PM, with different miles, minutes and tolls, one way and round trip, give every class card the fixed total, and the Stripe lines and metadata[total_cents] equal the total, with tolls included in the checkout text", async () => {
+await test("booked through the route: Newark to JFK Terminal 4 at 2 AM and JFK to Newark at 5:30 PM, with different miles, minutes and tolls, one way and round trip, give every class card the fixed total but the VIP First Class SUV, which asks for a price, and the Stripe lines and metadata[total_cents] equal the total, with tolls included in the checkout text", async () => {
   await withEnv({ GOOGLE_MOCK: "true" }, async () => {
     const cases = [
       [fields("ewr", "jfk-t4", "02:00"), [["ewr", "jfk-t4", "2026-12-09", "02:00", 158, 23, 0]]],
@@ -207,11 +217,12 @@ await test("booked through the route: Newark to JFK Terminal 4 at 2 AM and JFK t
         const after = receipt(metadataFor(priced, price, "48213590"), ON);
         assert.ok(after.notes.every((note) => !AFTER_TOLLS.test(note)), `${label} the receipt never says tolls come after the ride`);
       }
+      assert.equal(classReason({ ...trip, class: "vip", vehicle: "" }, "vip"), "no-airport", JSON.stringify(input));
     }
   });
 });
 
-await test("the booking options for Newark to JFK show the fixed total on the price and on each class card, with the tolls included note", async () => {
+await test("the booking options for Newark to JFK show the fixed total on the price and on each class card, with the tolls included note, and the VIP First Class SUV card asks for a price", async () => {
   await withEnv({ GOOGLE_MOCK: "true", BOOK_MOCK: "true", PAYMENTS_ENABLED: "true" }, async () => {
     const day = new Date(Date.now() + 9 * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
     const input = { ...fields("ewr", "jfk", "10:00"), date: day, action: "options", nonce: "nonce-airport-pair-000001" };
@@ -219,6 +230,7 @@ await test("the booking options for Newark to JFK show the fixed total on the pr
     assert.equal(res.price.total_cents, held("ewr-jfk", "suv", FIXED.suv), JSON.stringify(res.price));
     assert.deepEqual(res.price.notes, [NOTES.flatTolled, POLICY.later.airport]);
     for (const card of res.classes.filter((c) => Number.isInteger(c.total_cents) && c.class !== "sprinter")) assert.equal(card.total_cents, held("ewr-jfk", card.class, FIXED[card.class]), card.class);
+    assert.deepEqual(res.classes.filter((c) => !Number.isInteger(c.total_cents)).map((c) => [c.class, c.reason]), [["vip", "no-airport"]]);
     const stopped = await (await POST(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE }, body: JSON.stringify({ ...input, stop1_text: MANHATTAN, nonce: "nonce-airport-pair-000002" }) }))).json();
     assert.deepEqual(stopped.price.lines.at(-1), { label: "Extra stop", cents: STOP_FEE_CENTS }, JSON.stringify(stopped.price));
     assert.notEqual(stopped.price.total_cents, FIXED.suv);

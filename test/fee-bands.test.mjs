@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { readSettings, priceTrip, priceRide, priceLeg, legLines, hourlyLines, distanceFare, receipt, shownLines, rateKey } from "../api/_trip.mjs";
+import { readSettings, priceTrip, priceRide, priceLeg, legLines, hourlyLines, distanceFare, receipt, shownLines, rateKey, classReason } from "../api/_trip.mjs";
 import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters, bookingEvents, bookingText, reminderLetter } from "../api/_mail.mjs";
 import { LABELS, NOTES } from "../api/_copy.mjs";
@@ -10,7 +10,8 @@ const { DISTANCE_RATES, LONG_RATES, SHORT_MILES, LONG_MILES, FEE_PERCENT, AIRPOR
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
-const KEYS = Object.keys(CLASSES).map((cls) => rateKey(cls));
+const DRIVEN = Object.keys(CLASSES).filter((cls) => !Object.hasOwn(RATES.FLAT_ONLY, cls));
+const KEYS = DRIVEN.map((cls) => rateKey(cls));
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", rider: "me", reach: "phone" };
 const round = (x) => Math.floor(x + 0.5);
 const billed = (tenths, minutes) => Math.min(minutes, Math.floor((tenths * 25) / 100 + 10));
@@ -152,7 +153,7 @@ await test("the expected table at the probed routes, Wednesday 2 PM: the Busines
     Boston: [[2114, 262, 807], { suv: 105218, premium: 120891, first: 149587, sedan: 94280, electric: 130723, sprinter: 241867 }],
   };
   for (const [name, [[tenths, minutes, tolls], want]] of Object.entries(LONG)) {
-    for (const cls of Object.keys(CLASSES)) assert.equal(priceRide(rateKey(cls), { tenths, minutes, tolls }).total, want[cls], `${name} ${cls}`);
+    for (const cls of DRIVEN) assert.equal(priceRide(rateKey(cls), { tenths, minutes, tolls }).total, want[cls], `${name} ${cls}`);
   }
 });
 
@@ -171,9 +172,13 @@ await test("booking 25208695, 1 City Point to 338 Windsor Ave in a Business SUV 
 await test("every priced ride shows one Service fee line of 12% of each ride's fare and no sales tax or Black Car Fund line: distance, round trip, airport, hourly, in every class", () => {
   const trips = [];
   for (const cls of Object.keys(CLASSES)) {
-    trips.push([`${cls} short`, distanceTrip(cls, [leg({ tenths: 231, minutes: 55, tolls: 2379 })])]);
-    trips.push([`${cls} blend`, distanceTrip(cls, [leg({ tenths: 610, minutes: 85 })])]);
-    trips.push([`${cls} long round trip`, distanceTrip(cls, [leg({ tenths: 960, minutes: 114, tolls: 3897 }), leg({ tenths: 962, minutes: 120, tolls: 1479 }, { from: "outside", to: "manhattan", back: true })])]);
+    const distance = [
+      [`${cls} short`, distanceTrip(cls, [leg({ tenths: 231, minutes: 55, tolls: 2379 })])],
+      [`${cls} blend`, distanceTrip(cls, [leg({ tenths: 610, minutes: 85 })])],
+      [`${cls} long round trip`, distanceTrip(cls, [leg({ tenths: 960, minutes: 114, tolls: 3897 }), leg({ tenths: 962, minutes: 120, tolls: 1479 }, { from: "outside", to: "manhattan", back: true })])],
+    ];
+    if (DRIVEN.includes(cls)) trips.push(...distance);
+    else for (const [name, trip] of distance) assert.equal(classReason(trip, cls), "no-airport", name);
     for (const airport of ["jfk", "lga", "ewr", "teb"]) trips.push([`${cls} ${airport}`, airportTrip(cls, airport)]);
   }
   for (const vehicle of Object.keys(VEHICLES)) trips.push([`${vehicle} by the hour`, hourlyTrip(vehicle, VEHICLES[vehicle].minHours || 3)]);
@@ -200,6 +205,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   assert.deepEqual(AIRPORT_TOTALS, {
     suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
     premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
+    vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 },
     first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
     sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
     electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
@@ -233,7 +239,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
     const fare = rate * hours;
     assert.deepEqual(pairs(hourlyLines(vehicle, hours).lines), [[`Fare, ${hours} hours`, fare], [LABELS.fee, fee(fare)]], vehicle);
   }
-  assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium"].map((vehicle) => hourlyLines(vehicle, 3).total), [28560, 31920, 33600, 33600, 35280]);
+  assert.deepEqual(["sedan", "suv-suburban", "suv-denali", "suv-navigator", "premium", "vip"].map((vehicle) => hourlyLines(vehicle, 3).total), [28560, 31920, 33600, 33600, 35280, 50400]);
 });
 
 const OWN_FARES = { suv: { ewr: 14955, hpn: 24754 }, premium: { ewr: 18081, hpn: 27879 }, sedan: { jfk: 14039, ewr: 13617, hpn: 21182 }, first: { jfk: 26539, hpn: 36361 } };
@@ -255,7 +261,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
   assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 20143, 22739]);
   assert.deepEqual(["sedan", "first"].map((cls) => priceTrip(airportTrip(cls, "jfk", { tip: 20 }), ON).total), [17000 + 2808, 31000 + 5308]);
   assert.deepEqual(["suv", "premium", "sedan"].map((cls) => priceTrip(airportTrip(cls, "ewr", { tip: 20 }), ON).total), [19000 + 2991, 22500 + 3616, 17500 + 2723]);
-  assert.deepEqual(["sedan", "suv", "premium", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
+  assert.deepEqual(["sedan", "suv", "premium", "vip", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 35000 + 6022, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {

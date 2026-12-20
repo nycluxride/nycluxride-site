@@ -4,6 +4,7 @@ const SUV_LUGGAGE = [{ large: 3, medium: 0, small: 2 }, { large: 2, medium: 1, s
 export const LUGGAGE_FITS = {
   suv: SUV_LUGGAGE,
   premium: SUV_LUGGAGE,
+  vip: SUV_LUGGAGE,
   first: SEDAN_LUGGAGE,
   sedan: SEDAN_LUGGAGE,
   electric: SEDAN_LUGGAGE,
@@ -13,6 +14,7 @@ const bagRoom = ([{ large, small }]) => `${large} large plus ${small} small bag$
 export const CLASSES = {
   suv: { name: "Business SUV", seats: 6, bags: bagRoom(LUGGAGE_FITS.suv) },
   premium: { name: "Business Premium SUV", seats: 6, bags: bagRoom(LUGGAGE_FITS.premium) },
+  vip: { name: "VIP First Class SUV", seats: 6, bags: bagRoom(LUGGAGE_FITS.vip) },
   first: { name: "First Class", seats: 3, bags: bagRoom(LUGGAGE_FITS.first) },
   sedan: { name: "Executive Sedan", seats: 3, bags: bagRoom(LUGGAGE_FITS.sedan) },
   electric: { name: "Electric Class", seats: 3, bags: bagRoom(LUGGAGE_FITS.electric) },
@@ -23,6 +25,7 @@ export const VEHICLES = {
   "suv-denali": { cls: "suv", model: "GMC Denali", hourly: 10000 },
   "suv-navigator": { cls: "suv", model: "Lincoln Navigator", hourly: 10000 },
   premium: { cls: "premium", model: "Cadillac Escalade ESV", hourly: 10500 },
+  vip: { cls: "vip", model: "2026 or 2027 Cadillac Escalade ESV", hourly: 15000 },
   sedan: { cls: "sedan", model: "Mercedes-Benz E-Class or similar", hourly: 8500 },
   electric: { cls: "electric", model: "Cadillac Lyriq or similar", hourly: 12500 },
   first: { cls: "first", model: "", hourly: 16071 },
@@ -35,7 +38,7 @@ export const VEHICLES = {
 };
 for (const [key, van] of Object.entries(VEHICLES)) if (van.cls === "sprinter") LUGGAGE_FITS[key] = [...LUGGAGE_FITS.sprinter, { large: 0, medium: 0, small: van.seats }];
 export const RETIRED_VEHICLES = { "sprinter-shuttle": { cls: "sprinter", name: "Shuttle Sprinter" }, "sprinter-jet": { cls: "sprinter", name: "Jet Sprinter" } };
-export const CLASS_DEFAULT_VEHICLE = { suv: "suv-suburban", premium: "premium", first: "first", sedan: "sedan", electric: "electric", sprinter: "sprinter-executive" };
+export const CLASS_DEFAULT_VEHICLE = { suv: "suv-suburban", premium: "premium", vip: "vip", first: "first", sedan: "sedan", electric: "electric", sprinter: "sprinter-executive" };
 export const PLACES = {
   manhattan: "Manhattan",
   brooklyn: "Brooklyn",
@@ -54,9 +57,11 @@ export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb", "hpn"];
 export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ", hpn: "NY" };
 export const FLOOR_AIRPORTS = ["jfk", "lga", "ewr", "teb"];
 export const OWNER_PLACES = { jfk: ["manhattan"], lga: ["manhattan"], ewr: ["manhattan"], teb: ["manhattan"], hpn: ["manhattan", "brooklyn", "queens", "bronx", "staten-island"] };
+export const FLAT_ONLY = { vip: ["manhattan"] };
 export const AIRPORT_FARES = {
   suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450, hpn: 20352 },
   premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396, hpn: 23743 },
+  vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 30111 },
   first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021, hpn: 31767 },
   sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218, hpn: 17254 },
   electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182, hpn: 30111 },
@@ -70,6 +75,7 @@ export const AIRPORT_FARES = {
 export const AIRPORT_TOTALS = {
   suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
   premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
+  vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 },
   first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
   sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
   electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
@@ -336,7 +342,7 @@ export const LARGE_DOG_CENTS = 4500;
 export const STOP_FEE_CENTS = 2000;
 export const CHILD_SEATS = ["toddler", "infant", "booster"];
 export const SEATS_BY_PASSENGERS = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 0 };
-export const CHILD_SEAT_LIMITS = { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, first: { seats: 1, adults: 1 }, sedan: { seats: 1, adults: 1 }, electric: { seats: 1, adults: 1 }, sprinter: { seats: 14, adults: 1 } };
+export const CHILD_SEAT_LIMITS = { suv: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, premium: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, vip: { seats: 3, adults: 1, oneAdult: 2, byPassengers: SEATS_BY_PASSENGERS }, first: { seats: 1, adults: 1 }, sedan: { seats: 1, adults: 1 }, electric: { seats: 1, adults: 1 }, sprinter: { seats: 14, adults: 1 } };
 export const DOG_SIZES = ["small", "large"];
 export const MAX_DOGS = 3;
 export const BAG_SIZES = ["large", "medium", "small"];
@@ -364,11 +370,11 @@ export const BOROUGH_EXAMPLES = Object.keys(BOROUGH_FROM).flatMap((zone) => AIRP
 export const HPN_EXAMPLE = { id: "ardsley-hpn", from: "Ardsley, NY 10502", to: "hpn-atlantic", miles: 15.7, minutes: 25 };
 export const PASSENGERS = { min: 1, max: 14 };
 export const FREE_WAIT_MINUTES = { local: 15, domestic: 45, international: 60 };
-export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, first: 280, sprinter: 400 };
+export const WAIT_CENTS_PER_MINUTE = { sedan: 120, electric: 120, suv: 150, premium: 180, vip: 180, first: 280, sprinter: 400 };
 export const CANCEL_TIERS = [{ hours: 24, percent: 0 }, { hours: 12, percent: 25 }, { hours: 2, percent: 50 }, { hours: 0, percent: 100 }];
 export const SPRINTER_NOTICE_HOURS = 3;
 export const SPRINTER_SWAP_SUVS = [{ seats: 10, suvs: 2 }, { seats: 14, suvs: 3 }];
-export const NOTICE_MINUTES = { suv: 30, premium: 30, first: 90, sedan: 30, electric: 30, sprinter: SPRINTER_NOTICE_HOURS * 60 };
+export const NOTICE_MINUTES = { suv: 30, premium: 30, vip: 30, first: 90, sedan: 30, electric: 30, sprinter: SPRINTER_NOTICE_HOURS * 60 };
 export const MIN_NOTICE_MINUTES = Math.min(...Object.values(NOTICE_MINUTES));
 export const PAID_NOTICE_MINUTES = 60;
 export const FIRST_BUSY_HOURS = 2;
@@ -376,7 +382,7 @@ export const AUTO_LEAD_MINUTES = 5;
 export const AUTO_GUARD_MINUTES = 2;
 export const MAX_ADVANCE_DAYS = 365;
 export const DESCRIPTOR_CODES = { jfk: "JFK", lga: "LGA", ewr: "EWR", teb: "TEB", hpn: "HPN", hourly: "HOUR", distance: "RIDE" };
-export const TOLL_CLASS = { suv: "1", premium: "1", first: "1", sedan: "1", electric: "1", sprinter: "1" };
+export const TOLL_CLASS = { suv: "1", premium: "1", vip: "1", first: "1", sedan: "1", electric: "1", sprinter: "1" };
 export const PA_TOLLS = { 1: { offPeak: 1479, peak: 1679 }, 2: { offPeak: 4334, peak: 4534 }, "8A": { offPeak: 1680, peak: 2100 } };
 export const PA_PEAK = { weekday: [[360, 600], [960, 1200]], weekend: [[660, 1260]] };
 export const NJTP_TOLLS = {
