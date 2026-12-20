@@ -3480,6 +3480,25 @@ await test("builder: child seats are one line item, charged once per ride on a r
   }
 });
 
+await test("builder: a round trip with child seats rebuilds its receipt at the seat price it was booked at, once per ride, whatever book is in use when the receipt is read, and a booking from before the per ride rule keeps its single charge", async () => {
+  setEnv();
+  const { withTables } = await import("../api/_book.mjs");
+  const P = await import("../api/_prices.mjs");
+  const saved = JSON.parse(readFileSync(join(ROOT, "test", "fixtures", "live-book-113.json"), "utf8")).book;
+  const table = P.tablesOf(P.fillBook({ ...saved, "extra.seat": 2299 }));
+  let built;
+  await withTables(table, async () => {
+    built = await build({ ...ROUND, toddler_seats: "1", booster_seats: "1" }, ON, "nonce-seat-receipt-000001");
+  });
+  assert.equal(built.price.seats, 9196);
+  const meta = metadataOf(built.params);
+  const seatLines = (r) => r.lines.filter((l) => l.label.startsWith("Child seats")).map((l) => [l.label, l.cents]);
+  assert.deepEqual(seatLines(receipt(meta, ON, undefined, Math.floor(Date.parse("2026-12-20T16:00:00Z") / 1000))), [["Child seats (2 x $22.99, both rides)", 9196]]);
+  assert.deepEqual(seatLines(receipt(meta, ON)), [["Child seats (2 x $22.99, both rides)", 9196]]);
+  const old = { ...meta, seats_cents: "4000" };
+  assert.deepEqual(seatLines(receipt(old, ON, undefined, Math.floor(Date.parse("2026-12-18T12:00:00Z") / 1000))), [["Child seats (2 x $20.00)", 4000]]);
+});
+
 await test("builder: the largest booking, two stops, a return, both flights, meet and greet, someone else riding, notes, short notice and 12 child seats of all three types, writes at most 48 metadata keys, so the send-once marker of the booking emails still fits in Stripe's 50", async () => {
   setEnv();
   const fields = { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", stop1_text: MANHATTAN, stop2_text: "LaGuardia (LGA)", stop2_id: "lga", to_text: "1 Main Street, Brooklyn, NY 11201", date: "2026-10-01", time: "13:20", return: "1", return_date: "2026-10-18", return_time: "18:00", flight: "DL 401", return_flight: "B6 1234", passengers: "12", class: "sprinter", meet: "1", tip: "custom", tip_amount: "40", rider: "other", ...ME, reach: "whatsapp", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", sign: "Ortiz family", notes: "Kids aged 1, 3 and 6", infant_seats: "4", toddler_seats: "4", booster_seats: "4" };

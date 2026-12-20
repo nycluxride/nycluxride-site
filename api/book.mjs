@@ -282,7 +282,7 @@ function sessionBody(session) {
   if (payment_status !== "paid") return { kind: "session", status, payment_status };
   const metadata = session.metadata || {};
   const stripeTax = session.total_details && Number.isInteger(session.total_details.amount_tax) ? session.total_details.amount_tax : undefined;
-  const { summary, lines, value, notes } = receipt(metadata, readSettings(process.env), stripeTax);
+  const { summary, lines, value, notes } = receipt(metadata, readSettings(process.env), stripeTax, session.created);
   if (lines.length && lines.reduce((sum, item) => sum + item.cents, 0) !== session.amount_total) console.error("receipt-mismatch", metadata.ref || "");
   const busy = sessionNote(session, metadata.class, metadata.pickup_at);
   const swap = busy ? "" : sprinterNote(metadata.class, metadata.vehicle);

@@ -121,7 +121,7 @@ function bookingOf(session) {
     phone: field("phone") || text(who.phone),
     total: Number.isInteger(session.amount_total) ? session.amount_total : null,
     intent: intentOf(session),
-    receipt: receipt(data, readSettings(process.env), tax),
+    receipt: receipt(data, readSettings(process.env), tax, session.created),
     busy: sessionNote(session, field("class"), field("pickup_at")),
   };
 }

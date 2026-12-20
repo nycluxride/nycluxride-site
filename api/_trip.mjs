@@ -1497,7 +1497,9 @@ export function contactLinks(trip, ref, totalCents) {
   };
 }
 
-export function receipt(metadata, settings, taxCents) {
+const SEAT_RIDES_FROM = 1797698100;
+
+export function receipt(metadata, settings, taxCents, created) {
   const data = bookingData(metadata);
   const cents = (key) => (INTEGER.test(data[key] || "") ? Number(data[key]) : 0);
   const hourly = data.service === "hourly";
@@ -1536,7 +1538,7 @@ export function receipt(metadata, settings, taxCents) {
     if (cents("tolls_cents")) lines.push(line(LABELS.tolls, cents("tolls_cents")));
     if (cents("meet_cents")) lines.push(line(LABELS.meet, cents("meet_cents")));
     if (cents("stops_cents")) lines.push(line(stopLabel(["stop1_text", "stop2_text"].filter((key) => data[key]).length, cents("stops_cents")), cents("stops_cents")));
-    if (cents("seats_cents")) lines.push(line(seatLabel(seated, cents("seats_cents"), seated > 0 && validDate(data.return_date || "") && cents("seats_cents") === seated * 2 * extraCents("seat") ? 2 : 1), cents("seats_cents")));
+    if (cents("seats_cents")) lines.push(line(seatLabel(seated, cents("seats_cents"), seated > 0 && validDate(data.return_date || "") && !(Number(created) < SEAT_RIDES_FROM) ? 2 : 1), cents("seats_cents")));
     for (const part of dogs) lines.push(line(dogLabel(part.size, part.count, part.cents), part.cents));
     if (cents("tip_cents")) lines.push(line(cents("tip_percent") > 0 ? tipLabel(cents("tip_percent")) : LABELS.gratuityAmount, cents("tip_cents")));
   }
