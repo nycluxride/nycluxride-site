@@ -13,7 +13,7 @@ const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.
 const RATES = "rates.html";
 
 const ALLOWED = {
-  "blog/best-black-car-service-brooklyn-queens-march-20.html": ["$8.75", "$4 billion"],
+  "blog/best-black-car-service-brooklyn-queens-march-20.html": ["$8.75"],
   "blog/chauffeur-service-nyc-booking-guide-april-30.html": ["$2.75", "$0.75"],
   "blog/corporate-black-car-nyc-april-3.html": ["$2.75", "$0.75", "$14"],
   "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html": ["$45", "$8.75"],

@@ -129,6 +129,7 @@ const total = async (page) => cents(await page.evaluate(() => (document.getEleme
 const settled = (page) => page.waitForFunction(() => !document.getElementById("bk-wait").textContent.startsWith("Finding") && document.getElementById("bk-code-m").textContent !== "Checking the code…");
 
 async function stepTwo(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
   await page.fill("#bk-from", "");
   await page.click("#bk-from");
   await page.keyboard.type("jfk t4");

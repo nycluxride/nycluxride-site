@@ -194,10 +194,10 @@ async function legibility(p) {
       return r.bottom > innerHeight ? null : { x: Math.max(0, Math.round(r.left)), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
     };
     const rgb = (e) => getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number);
-    const h1 = document.querySelector(".banner h1"), gold = h1 && h1.querySelector(".h-gold"), eb = document.querySelector(".banner__body > p:first-child"), add = document.querySelector(".banner #bk-adds .bk-link");
+    const h1 = document.querySelector(".banner h1"), gold = h1 && h1.querySelector(".h-gold"), eb = document.querySelector(".banner__body > p:first-child"), add = document.querySelector(".banner #bk-addstop");
     return [["H1", h1, 3], ["H1 key words", gold, 3], ["eyebrow", eb, 4.5], ["Add stop", add, 4.5]].filter(([, e]) => e && box(e)).map(([n, e, need]) => [n, box(e), rgb(e), need]);
   });
-  await p.addStyleTag({ content: ".banner h1,.banner h1 *,.banner__body>p:first-child,.banner #bk-adds .bk-link,.banner #bk-adds .bk-link *{color:#0000!important;-webkit-text-stroke-color:#0000!important;text-decoration-color:#0000!important}" });
+  await p.addStyleTag({ content: ".banner h1,.banner h1 *,.banner__body>p:first-child,.banner #bk-addstop,.banner #bk-addstop *{color:#0000!important;-webkit-text-stroke-color:#0000!important;text-decoration-color:#0000!important}.banner #bk-addstop::before{opacity:0!important}" });
   const out = [];
   for (const [name, clip, color, need] of parts) {
     const png = await p.screenshot({ clip, type: "png" });
@@ -239,6 +239,7 @@ async function readable(engine, browser, pages, viewports) {
     await ctx.close();
     await check(`${engine} ${width}x${height}: the H1 and its gold key words keep 3:1, and the eyebrow and Add stop links 4.5:1, against the 1% of pixels behind them that sit closest to their own colour`, () => {
       assert.ok(rows.every(([, r]) => r.some(([n]) => n === "H1")), "an H1 was not measured");
+      assert.ok(rows.some(([, r]) => r.some(([n]) => n === "Add stop")), "Add stop was measured on no page");
       assert.deepEqual(rows.flatMap(([f, r]) => r.filter(([, ratio, need]) => ratio < need).map((x) => [f, ...x])), []);
     });
   }

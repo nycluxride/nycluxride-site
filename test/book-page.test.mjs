@@ -156,7 +156,8 @@ check("booking-confirmed.html static copy works without javascript: seal, H1, th
   assert.deepEqual([norm(h.textContent), h.dataset.missing, h.dataset.none], ["Your ride is booked", "We couldn't find this payment", "We can't show a booking in this tab"]);
   const col = cf.querySelector("main > section.section.bk-conf#cf > .frame.bk-conf__col");
   assert.ok(col, "the one centered column");
-  assert.deepEqual([...col.children].map((e) => e.id || e.className), ["bk-seal", "cf-h", "cf-test", "cf-refrow", "cf-noref", "cf-missing", "cf-none", "cf-trip", "cf-other", "cf-other-nojs", "cf-next", "cf-policy", "cf-acts", "cf-quiet", "cf-receipt", "cf-help", "", "cf-status"]);
+  assert.deepEqual([...col.children].map((e) => e.id || e.className), ["bk-seal", "cf-h", "cf-test", "cf-refrow", "cf-noref", "cf-missing", "cf-none", "cf-trip", "cf-other", "cf-other-nojs", "cf-next", "cf-policy", "cf-acts", "cf-quiet", "cf-receipt", "cf-help", "", "cf-track", "cf-status"]);
+  assert.ok($("cf-track", cf).matches('section.bk-track[hidden][aria-labelledby="cf-track-h"]') && $("cf-track-h", cf).textContent === "Car location" && $("cf-track-t", cf).textContent === "" && $("cf-track-b", cf).matches("button[type=button][hidden]") && $("cf-track-s", cf).matches('p.sr-only[role="status"]'), "the tracking block waits hidden for the paid booking or the email link");
   assert.deepEqual([...$("cf-receipt", cf).children].map((e) => e.id || e.tagName.toLowerCase()), ["cf-receipt-h", "cf-fail", "table", "cf-tip", "cf-notes", "cf-summary"]);
   assert.equal($("cf-tip", cf).textContent, MAIL.tip, "the receipt says 100% of any tip goes to the driver, as the email does");
   assert.deepEqual(["cf-gcal", "cf-share"].map((id) => $(id, cf).getAttribute("aria-disabled")), ["true", "true"]);
@@ -451,7 +452,7 @@ check("a Sprinter link with no pickup fills in the first slot 3 hours plus AUTO_
 
 check("pay.js, done.js and lux.js store only the booking state in sessionStorage and never use localStorage or cookies", () => {
   for (const s of [SRC, DONE, LUX]) assert.doesNotMatch(s, /localStorage|document\.cookie/);
-  assert.deepEqual([...new Set([SRC, DONE, LUX].join("\n").match(/"nlr-[a-z-]+"/g))].sort(), ['"nlr-book"', '"nlr-cf"', '"nlr-purchase-"']);
+  assert.deepEqual([...new Set([SRC, DONE, LUX].join("\n").match(/"nlr-[a-z-]+"/g))].sort(), ['"nlr-book"', '"nlr-cf"', '"nlr-purchase-"', '"nlr-track"']);
 });
 
 check("restored and autofilled fields keep the filled look (owner request 3): no wash box anywhere, the restore cue is a colour-only tint under 1 s with motion only, and the autofill rule only holds the browser's autofill colours back", () => {

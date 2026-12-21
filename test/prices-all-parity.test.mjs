@@ -73,6 +73,12 @@ async function ask(M, fields, action) {
 const described = (call) => (call ? [...call.form].filter(([k]) => /description/.test(k)).map(([k, v]) => `${k}=${v.replace(/\b[1-9]\d{7}\b/g, "REF")}`) : null);
 const params = (call) => (call ? [...call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`) : null);
 const { percentCents: PC } = await import("../api/_rates.mjs");
+const L = await import("./release31-lib.mjs");
+const rides = (answer, row, label) => {
+  const checked = L.answerLater(answer, Boolean(row.return));
+  assert.equal(checked.release31, undefined, `${label} ${JSON.stringify(checked.release31)}`);
+  return checked;
+};
 const WORDS = [["Gratuity for your chauffeur", "Tip for your driver"], ["Paid in full to your chauffeur.", "Paid in full to your driver."]];
 const worded = (value) => (typeof value === "string" ? WORDS.reduce((text, [was, now]) => text.split(was).join(now), value) : Array.isArray(value) ? value.map(worded) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, worded(item)])) : value);
 const tipless = (price) => {
@@ -150,10 +156,10 @@ await test("for every trip type on Dec 9, Dec 23 and 2027-06-01, every class pri
       for (const date of DATES) {
         for (const row of ROWS.map((r) => onDate(r, date))) {
           const [was, now] = [await ask(OLD, row, "options"), await ask(NEW, row, "options")];
-          assert.deepEqual(priced(apart(now.answer, row, `${state} ${date} options ${JSON.stringify(row)}`)), worded(priced(was.answer)), `${state} ${date} options ${JSON.stringify(row)}`);
+          assert.deepEqual(priced(apart(rides(now.answer, row, `${state} ${date} options ${JSON.stringify(row)}`), row, `${state} ${date} options ${JSON.stringify(row)}`)), worded(priced(was.answer)), `${state} ${date} options ${JSON.stringify(row)}`);
           const [paidWas, paidNow] = [await ask(OLD, row, "pay"), await ask(NEW, row, "pay")];
           assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} ${date} pay ${JSON.stringify(row)}`);
-          assert.deepEqual(params(paidNow.call), worded(params(paidWas.call)), `${state} ${date} stripe ${JSON.stringify(row)}`);
+          assert.deepEqual(params(paidNow.call), L.textsLater(worded(params(paidWas.call)), params(paidNow.call)), `${state} ${date} stripe ${JSON.stringify(row)}`);
           assert.equal(JSON.stringify(params(paidWas.call)).includes(WORDS[0][0]), Boolean(paidWas.call) && (Number(row.tip) > 0 || row.tip === "custom"), `${state} ${date} the tip line ${JSON.stringify(row)}`);
           assert.doesNotMatch(JSON.stringify([priced(now.answer), params(paidNow.call)]), /chauffeur|gratuity/i, `${state} ${date} plain words ${JSON.stringify(row)}`);
           compared += 1;
@@ -233,10 +239,10 @@ await test("with every borough price, lowest fare, New York and New Jersey amoun
       shift += 31000;
       for (const row of NEW_ROWS.map((r) => onDate(r, DATES[1]))) {
         const [was, now] = [await ask(LIVE_B, row, "options"), await ask(NEW, row, "options")];
-        assert.deepEqual(priced(apart(now.answer, row, `${state} options ${JSON.stringify(row)}`)), priced(was.answer), `${state} options ${JSON.stringify(row)}`);
+        assert.deepEqual(priced(apart(rides(now.answer, row, `${state} options ${JSON.stringify(row)}`), row, `${state} options ${JSON.stringify(row)}`)), priced(was.answer), `${state} options ${JSON.stringify(row)}`);
         const [paidWas, paidNow] = [await ask(LIVE_B, row, "pay"), await ask(NEW, row, "pay")];
         assert.equal(paidNow.answer.kind, paidWas.answer.kind, `${state} pay ${JSON.stringify(row)}`);
-        assert.deepEqual(params(paidNow.call), params(paidWas.call), `${state} stripe ${JSON.stringify(row)}`);
+        assert.deepEqual(params(paidNow.call), L.textsLater(params(paidWas.call), params(paidNow.call)), `${state} stripe ${JSON.stringify(row)}`);
         assert.deepEqual(described(paidNow.call), described(paidWas.call), `${state} description ${JSON.stringify(row)}`);
         compared += 1;
       }

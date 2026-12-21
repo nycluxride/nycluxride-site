@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { CONTACT, SITE_ORIGIN, CHILD_SEATS, BAG_SIZES, CANCEL_TIERS } from "./_rates.mjs";
-import { MAIL, CALENDAR, LABELS, POLICY, SEATS } from "./_copy.mjs";
-import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, sprinterNote, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, pickupDay, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote } from "./_trip.mjs";
+import { MAIL, CALENDAR, LABELS, POLICY, SEATS, TRACKING } from "./_copy.mjs";
+import { receipt, shownLines, readSettings, formatDate, formatTime, money, vehicleLabel, vehicleName, knownVehicle, sprinterNote, fill, validDate, nycToUtc, seatText, dogText, dogParts, bagText, bookingData, placeText, pickupWhen, pickupDay, shortPlace, routeSummary, ownerSubject, subjectParts, sessionNote, pickupAt, returnEnds, returnRide } from "./_trip.mjs";
 import { instanceBudget } from "./_http.mjs";
 import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { smsSettings, sendText, fitText } from "./_sms.mjs";
 import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
 import { localById } from "./_places.mjs";
+import { trackLink } from "./_tracking.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
 export const REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY";
@@ -111,6 +112,7 @@ function bookingOf(session) {
   const hourly = field("service") === "hourly";
   return {
     field,
+    data,
     hourly,
     back: !hourly && validDate(field("return_date")) && TIME.test(field("return_time")),
     other: field("rider") === "other",
@@ -122,7 +124,8 @@ function bookingOf(session) {
     total: Number.isInteger(session.amount_total) ? session.amount_total : null,
     intent: intentOf(session),
     receipt: receipt(data, readSettings(process.env), tax, session.created),
-    busy: sessionNote(session, field("class"), field("pickup_at")),
+    busy: sessionNote(session, field("class"), pickupAt(data)),
+    ends: hourly ? null : returnEnds(data),
   };
 }
 
@@ -162,7 +165,8 @@ function tripRows(b) {
     ...(b.hourly ? [] : [[L.stop1, placeText(f("stop1_text"))], [L.stop2, placeText(f("stop2_text"))], [L.to, placeText(f("to_text"))]]),
     [L.date, dated ? formatDate(f("date")) : ""],
     [L.time, dated ? fill(L.clock, { time: formatTime(f("time")) }) : ""],
-    [L.back, b.back ? fill(placeText(f("to_text")) ? L.backFrom : L.clock, { time: `${formatDate(f("return_date"))}, ${formatTime(f("return_time"))}`, place: placeText(f("to_text")) }) : ""],
+    [L.back, b.back ? fill(placeText(backFrom(b).text) ? L.backFrom : L.clock, { time: `${formatDate(f("return_date"))}, ${formatTime(f("return_time"))}`, place: placeText(backFrom(b).text) }) : ""],
+    [L.backTo, b.back && b.ends && b.ends.own ? placeText(b.ends.to.text) : ""],
     [L.backFlight, b.back ? f("return_flight") : ""],
     [L.passengers, f("passengers")],
     [L.bags, bagsOf(b)],
@@ -178,6 +182,8 @@ function tripRows(b) {
   return rows.filter(([, value]) => value);
 }
 
+const backFrom = (b) => (b.ends ? b.ends.from : { text: b.field("to_text"), zone: b.field("to_zone"), place: b.field("to_place") });
+
 function airportOf(spot, zone) {
   const code = (AIRPORT_PLACE.exec(spot) || AIRPORT_ZONE.exec(zone) || [])[1] || "";
   return code === "airport-other" ? "other" : code;
@@ -188,9 +194,9 @@ function whereText(b, leg) {
   const D = MAIL.day;
   const f = b.field;
   const back = leg === "b";
-  const end = back ? "to" : "from";
-  const spot = f(`${end}_place`);
-  const zone = f(`${end}_zone`);
+  const start = back ? backFrom(b) : { text: f("from_text"), zone: f("from_zone"), place: f("from_place") };
+  const spot = start.place;
+  const zone = start.zone;
   const airport = airportOf(spot, zone);
   const flight = back ? f("return_flight") : f("flight");
   const o = b.other;
@@ -199,15 +205,15 @@ function whereText(b, leg) {
   if (fbo) parts.push(!back && f("meet") === "1" ? (o ? W.lobbySignOther : W.lobbySign) : o ? W.lobbyOther : W.lobby);
   else if (airport && !back && f("meet") === "1") parts.push(o ? W.insideOther : W.inside);
   else if (airport) parts.push(...(LANDING_AIRPORTS.includes(airport) ? [o ? W.curbOther : W.curb] : []), o ? D.bagsOther : D.bags, ...(SIGN_AIRPORTS.includes(airport) ? [W.signs] : []));
-  else parts.push(back && placeText(f("to_text")) ? fill(W.returnAddress, { place: placeText(f("to_text")) }) : back || b.hourly ? W.address : D.pickup);
+  else parts.push(back && placeText(start.text) ? fill(W.returnAddress, { place: placeText(start.text) }) : back || b.hourly ? W.address : D.pickup);
   if (airport && flight) parts.push(D.tracked, ...(b.hourly || !LANDING_AIRPORTS.includes(airport) ? [] : [W.landing]));
   if (b.hourly) parts.push(fill(D.hourly, { who: o ? D.them : D.you }), D.long);
   return parts.join(" ");
 }
 
 function flightMissing(b, leg) {
-  const end = leg === "b" ? "to" : "from";
-  return Boolean(airportOf(b.field(`${end}_place`), b.field(`${end}_zone`))) && !b.field(leg === "b" ? "return_flight" : "flight");
+  const start = leg === "b" ? backFrom(b) : { zone: b.field("from_zone"), place: b.field("from_place") };
+  return Boolean(airportOf(start.place, start.zone)) && !b.field(leg === "b" ? "return_flight" : "flight");
 }
 
 function whereBlocks(b, legs, ask) {
@@ -312,7 +318,8 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
     const again = switchOn(process.env.RIDE_BACK_LINK) ? rideBackLink(session) : "";
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...nights.map((night) => ({ p: night })), { h2: MAIL.trip }, { rows: trip }, ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
+    const tracking = trackLink(b.ref, text(session.id));
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...nights.map((night) => ({ p: night })), { h2: MAIL.trip }, { rows: trip }, ...(tracking ? [{ p: TRACKING.mail }, { links: [[TRACKING.mailLink, tracking]] }] : []), ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {
@@ -359,6 +366,7 @@ export function rideBackLink(session) {
     ...(people && Number(people[0]) > 0 ? [["passengers", people[0]]] : []),
     ...(BOOK_CLASS.test(f("class")) ? [["class", f("class")]] : []),
     ...(f("class") === "sprinter" && SPRINTER_ID.test(f("vehicle")) ? [["sprinter", f("vehicle")]] : []),
+    ["trip-type", "one"],
   ];
   return `${BOOK_URL}?${params.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&")}`;
 }
@@ -391,7 +399,7 @@ function reminderRows(b, legs) {
   const f = b.field;
   const back = legs[0] === "b";
   const both = legs.length > 1;
-  const [date, time, from, to, flight] = back ? [f("return_date"), f("return_time"), f("to_text"), f("from_text"), f("return_flight")] : [f("date"), f("time"), f("from_text"), f("to_text"), f("flight")];
+  const [date, time, from, to, flight] = back ? [f("return_date"), f("return_time"), backFrom(b).text, b.ends ? b.ends.to.text : f("from_text"), f("return_flight")] : [f("date"), f("time"), f("from_text"), f("to_text"), f("flight")];
   const rows = [
     [L.ref, b.ref],
     [L.trip, b.hourly ? (/^\d+$/.test(f("hours")) ? fill(L.hourly, { hours: f("hours") }) : "") : back ? MAIL.reminder.returnLeg : ""],
@@ -419,7 +427,7 @@ export function reminderLetter(session, legs) {
   const night = overnight(date, time);
   const subject = `${b.test ? MAIL.test : ""}${fill(night ? R.subjectNight : R.subject, { when: pickupWhen(date, time), ref: b.ref })}`;
   const { from, to } = subjectParts(metadataOf(session));
-  const start = legs[0] === "b" ? to : from;
+  const start = legs[0] === "b" ? (b.ends && b.ends.own ? shortPlace(b.ends.from.text, b.ends.from.zone) : to) : from;
   const blocks = [
     ...(start && TIME.test(time) ? [{ preheader: fill(night ? R.preheaderNight : R.preheader, { time: formatTime(time), from: start }) }] : []),
     ...(b.test ? [{ notice: MAIL.testNote }] : []),
@@ -512,7 +520,7 @@ export function bookingText(session) {
     `${b.test ? MAIL.test : ""}${MAIL.textHeading}`,
     [clipName(b.name), b.phone].filter(Boolean).join(", "),
     pickupWhen(f("date"), f("time")),
-    routeSummary(metadataOf(session), clipPlace(shortPlace(f("from_text"), f("from_zone"))), clipPlace(shortPlace(f("to_text"), f("to_zone")))),
+    routeSummary(metadataOf(session), clipPlace(shortPlace(f("from_text"), f("from_zone"))), clipPlace(shortPlace(f("to_text"), f("to_zone"))), clipPlace),
     vehicleOf(b, eventOf(b)),
     bags ? `${L.bags}: ${bags}` : "",
     seats ? `${L.seats}: ${seats}` : "",
@@ -529,6 +537,12 @@ function legMinutes(b) {
   const drive = f("service") === "distance" ? whole(f("minutes")) : 0;
   if (!b.back) return [drive || EVENT_MINUTES];
   if (!drive) return [EVENT_MINUTES, EVENT_MINUTES];
+  const second = b.ends && b.ends.own ? returnRide(b.data) : null;
+  if (second) {
+    const [out, back] = second.states.map((state) => state === "f");
+    const left = Math.max(0, drive - second.minutes);
+    return [out || !left ? EVENT_MINUTES : left, back || !second.minutes ? EVENT_MINUTES : second.minutes];
+  }
   const legs = whole(f("legs")) || 2;
   const flat = whole(f("tolls_cents")) > whole(f("tolls_est_cents")) ? (legs === 2 ? "return" : "out") : "";
   if (flat === "return") return [drive, EVENT_MINUTES];
@@ -552,7 +566,8 @@ export function bookingEvents(session) {
   const minutes = legMinutes(b);
   const route = b.hourly ? routeSummary(data, from, to) : from && to ? fill(MAIL.route, { from, to }) : from || to;
   const legs = [{ leg: "a", date: f("date"), time: f("time"), place: f("from_text"), route, title: "" }];
-  if (b.back) legs.push({ leg: "b", date: f("return_date"), time: f("return_time"), place: f("to_text"), route: from && to ? fill(MAIL.route, { from: to, to: from }) : "", title: CALENDAR.back });
+  const own = b.ends && b.ends.own ? [shortPlace(b.ends.from.text, b.ends.from.zone), shortPlace(b.ends.to.text, b.ends.to.zone)] : null;
+  if (b.back) legs.push({ leg: "b", date: f("return_date"), time: f("return_time"), place: backFrom(b).text, route: own ? (own[0] && own[1] ? fill(MAIL.route, { from: own[0], to: own[1] }) : own[0] || own[1]) : from && to ? fill(MAIL.route, { from: to, to: from }) : "", title: CALENDAR.back });
   return legs.map((leg, i) => {
     const start = nycToUtc(leg.date, leg.time);
     const end = new Date(start.getTime() + minutes[i] * 60000);

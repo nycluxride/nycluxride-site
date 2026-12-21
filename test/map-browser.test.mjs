@@ -127,7 +127,20 @@ async function open(ctx, server, path) {
   return page;
 }
 
+async function oneWay(page) {
+  if (!page.keepReturn && (await page.isChecked("#bk-return").catch(() => false))) await page.click('label[for="bk-one"]');
+}
+async function addReturn(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
+  page.keepReturn = true;
+}
+async function removeReturn(page) {
+  await page.click('label[for="bk-one"]');
+  page.keepReturn = false;
+}
 async function type(page, end, text) {
+  if (end === "from") await oneWay(page);
   await page.fill(`#bk-${end}`, "");
   await page.click(`#bk-${end}`);
   await page.keyboard.type(text);
@@ -139,6 +152,7 @@ async function place(page, end, text, label) {
 const ticket = (page, end) => page.waitForFunction((e) => /^v1\./.test(document.getElementById(`bk-${e}-ticket`).value), end);
 const live = (page) => page.waitForFunction(() => document.getElementById("book-form").classList.contains("bk--live"), null, { timeout: 8000 });
 async function start(page) {
+  await oneWay(page);
   await page.click("#bk-from");
   await live(page);
 }
@@ -1096,7 +1110,7 @@ await check("M34 a round trip: the search map caption gives both legs in the veh
   await start(p);
   await routeOf(p, EDITION_ROW, BEDFORD_ROW);
   await drawn(p);
-  await p.click("#bk-addret");
+  await addReturn(p);
   await setTrip(p, ["return_date", "return_time"], [RDATE, "18:00"]);
   await p.waitForFunction(() => __gmock.lines().some((l) => l.color === "#6E6E73" && l.points > 1));
   await settle(p);
@@ -1109,7 +1123,7 @@ await check("M34 a round trip: the search map caption gives both legs in the veh
   await start(q);
   await routeOf(q, EDITION_ROW, BEDFORD_ROW);
   await drawn(q);
-  await q.click("#bk-addret");
+  await addReturn(q);
   await setTrip(q, ["return_date", "return_time"], [RDATE, "18:00"]);
   await q.waitForFunction(() => /Return/.test(document.querySelector(".bk-mp__c").textContent));
   const k = routes(narrow).length;
@@ -1126,7 +1140,7 @@ await check("M34 a round trip: the search map caption gives both legs in the veh
     await r.continue();
   });
   const c0 = await q.evaluate(() => window.__cls);
-  await q.click("#bk-rmret");
+  await removeReturn(q);
   await q.waitForFunction(() => !/Return/.test(document.querySelector(".bk-mp__c").textContent), null, { timeout: 8000 });
   await settle(q);
   assert.deepEqual([await h(), await q.evaluate((c) => +(window.__cls - c).toFixed(4), c0)], [68, 0]);
@@ -1656,7 +1670,7 @@ await check("M50 a picked neighborhood or borough as the pickup also asks to con
   await ticket(p, "to");
   await settle(p, 300);
   assert.equal((await chooser(p, false)).open, false, "a city drop-off on a one way trip needs no exact spot");
-  await p.click("#bk-addret");
+  await addReturn(p);
   await type(p, "to", "hoboken");
   await p.waitForSelector("#bk-to-list [data-kind=google]");
   await p.locator("#bk-to-list [data-kind=google]").first().click();
@@ -1913,7 +1927,8 @@ for (const phone of [false, true]) {
     await type(p, "to", "williamsburg");
     await p.waitForSelector("#bk-to-list [data-kind=google]");
     await p.keyboard.press("Escape");
-    await tap("#bk-addret");
+    await tap('label[for="bk-return"]');
+    p.keepReturn = true;
     await setTrip(p, ["return_date", "return_time"], [RDATE, "18:00"]);
     await tap("#bk-view");
     await chooserOpen(p, phone);
@@ -1928,7 +1943,7 @@ for (const phone of [false, true]) {
     await tap(phone ? ".bk-mapd .bk-mc__u" : ".bk-mc .bk-mc__u");
     await priceShown(p);
     assert.deepEqual([await p.isVisible("#q-return-address"), await p.isVisible("#q-pickup-address"), (await chooser(p, phone)).open], [false, false, false]);
-    assert.deepEqual(options().map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3), x.return]), [[GARDEN_LABEL, BEDFORD_LABEL, "v1.", "v1.", "1"]], "one options request after the second tap");
+    assert.deepEqual(options().map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3), x.trip_type]), [[GARDEN_LABEL, BEDFORD_LABEL, "v1.", "v1.", "return"]], "one options request after the second tap");
     const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
     assert.ok(cards.slice(0, 5).every((c, i) => (i === 2 ? c === "Price on request" : /^\$\d/.test(c))), cards.join(" | "));
     const [value, shifts] = await cls(p);
@@ -1953,7 +1968,7 @@ await check("M57 an end that turns into one that must be exact after its pick: a
   await place(p, "from", ...EDITION_ROW);
   await ticket(p, "from");
   await city(p);
-  await p.click("#bk-addret");
+  await addReturn(p);
   await setTrip(p, ["return_date", "return_time"], [RDATE, "18:00"]);
   await p.click("#bk-view");
   await chooserOpen(p, false);

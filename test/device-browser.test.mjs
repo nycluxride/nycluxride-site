@@ -99,7 +99,20 @@ async function open(ctx, server, path) {
   await p.goto(server.base + path, { waitUntil: "load" });
   return p;
 }
+async function oneWay(page) {
+  if (!page.keepReturn && (await page.isChecked("#bk-return").catch(() => false))) await page.click('label[for="bk-one"]');
+}
+async function addReturn(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
+  page.keepReturn = true;
+}
+async function removeReturn(page) {
+  await page.click('label[for="bk-one"]');
+  page.keepReturn = false;
+}
 async function type(p, end, text) {
+  if (end === "from") await oneWay(p);
   await p.fill(`#bk-${end}`, "");
   await p.click(`#bk-${end}`);
   await p.keyboard.type(text, { delay: 15 });
@@ -159,7 +172,7 @@ async function book(p, round) {
   await pickDate(p, "#bk-date-btn", DATE);
   await setTime(p, "09:00");
   if (round) {
-    await p.click("#bk-addret");
+    await addReturn(p);
     await p.waitForTimeout(300);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
@@ -217,7 +230,7 @@ for (const name of want(["chromium", "webkit"])) for (const width of [390, 1440]
     await p.locator("#bk-to-list [role=option]").first().click();
     await pickDate(p, "#bk-date-btn", DATE);
     await setTime(p, "09:00");
-    await p.click("#bk-addret");
+    await addReturn(p);
     await p.waitForTimeout(300);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
@@ -370,11 +383,11 @@ for (const [name, opts] of [["webkit", devices["iPhone 15"]], ["chromium", devic
     assert.ok(one.at.next - one.at.bottom >= 2, `its tap ends ${one.at.next - one.at.bottom}px above Continue`);
     await one.p.touchscreen.tap(one.at.x, one.at.next + 1);
     await one.p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
-    assert.equal(await one.p.evaluate(() => document.getElementById("bk-ret").checked), false);
+    assert.equal(await one.p.evaluate(() => document.getElementById("bk-return").checked), false);
     await one.ctx.close();
     const two = await options();
     await two.p.touchscreen.tap(two.at.x, two.at.top + 2);
-    await two.p.waitForFunction(() => document.getElementById("bk-ret").checked && document.getElementById("book-form").dataset.step === "search");
+    await two.p.waitForFunction(() => document.getElementById("bk-return").checked && document.getElementById("book-form").dataset.step === "search");
     await two.ctx.close();
   });
 }
@@ -413,7 +426,7 @@ for (const name of want(["chromium", "webkit"])) for (const width of [390, 1440]
     await p.locator("#bk-to-list [role=option]").first().click();
     await pickDate(p, "#bk-date-btn", DATE);
     await setTime(p, "09:00");
-    await p.click("#bk-addret");
+    await addReturn(p);
     await p.waitForTimeout(300);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");

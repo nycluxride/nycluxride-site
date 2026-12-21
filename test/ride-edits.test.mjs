@@ -5,14 +5,14 @@ import { join } from "node:path";
 import { createServer, getCACertificates, setDefaultCACertificates } from "node:tls";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { MAIL, CALENDAR } from "../api/_copy.mjs";
+import { MAIL, CALENDAR, CHECKOUT } from "../api/_copy.mjs";
 import { sendReminders, MARK } from "../api/_remind.mjs";
 import { changeLetter, reminderLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
 import { moveEvents, updateEvents } from "../api/_calendar.mjs";
 import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf, websitePrice } from "../api/_edits.mjs";
 import { signTicket, signRoute, routeRide, routeKey, freeKey } from "../api/_ticket.mjs";
 import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
-import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc, placeMeta } from "../api/_trip.mjs";
+import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc, placeMeta, pickupAt } from "../api/_trip.mjs";
 import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView, newWarnings } from "../api/_manual.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
 import { withTables, FACTORY } from "../api/_book.mjs";
@@ -403,7 +403,7 @@ await test("the pay letter and the refund letter say the new price, what was pai
   assert.doesNotMatch(back.text, new RegExp(MAIL.testNote[0]));
 });
 
-await test("a difference Checkout Session pays only the difference by card, with no saved card, the booking's descriptor, the payment id in its metadata and a success page under the portal", () => {
+await test("a difference Checkout Session pays only the difference by card, saves the card for later charges with the terms box of the main Checkout, and carries the booking's descriptor, the payment id in its metadata and a success page under the portal", () => {
   const params = differenceParams({ ref: "36000001", cents: 4000, price: 29000, paid: 25000, email: "ana.lopez@example.com", suffix: descriptorOf({ service: "airport", airport: "jfk", pickup_at: "2026-12-09T20:00:00Z" }), booking: "cs_live_original0001", step: 5, payment: 17, origin: "https://www.nycluxride.com", now: Date.parse("2026-12-08T12:00:00Z") });
   const get = (name) => params.get(name);
   assert.deepEqual([get("mode"), get("ui_mode"), get("submit_type"), get("allowed_payment_method_types[0]"), get("adaptive_pricing[enabled]")], ["payment", "hosted_page", "pay", "card", "false"]);
@@ -413,8 +413,9 @@ await test("a difference Checkout Session pays only the difference by card, with
   assert.equal(get("payment_intent_data[metadata][payment]"), "17");
   assert.equal(get("success_url"), "https://www.nycluxride.com/portal/paid");
   assert.equal(get("cancel_url"), null);
-  assert.equal(get("customer_creation"), null);
-  assert.equal(get("payment_intent_data[setup_future_usage]"), null);
+  assert.equal(get("customer_creation"), "always");
+  assert.equal(get("payment_intent_data[setup_future_usage]"), "off_session");
+  assert.deepEqual([get("consent_collection[terms_of_service]"), get("consent_collection[payment_method_reuse_agreement][position]"), get("custom_text[terms_of_service_acceptance][message]")], ["required", "auto", CHECKOUT.terms]);
   assert.ok(Number(get("expires_at")) - Date.parse("2026-12-08T12:00:00Z") / 1000 <= 86400);
   const kept = new URLSearchParams([...params].filter(([name]) => !/email/.test(name)));
   assert.doesNotMatch(kept.toString(), /Ana|Lopez|5th|phone|example/i);
@@ -810,7 +811,7 @@ await test("a mobile is read with the website's own rules into E.164, a number o
   assert.throws(() => phone("12", "passenger_phone"), (error) => error.code === "phone-bad" && error.extra.field === "passenger_phone");
 });
 
-await test("a manual booking's pay link names the trip and its price, says what was paid before only when something was, sends no rider email and keeps the difference metadata the webhook routes", () => {
+await test("a manual booking's pay link names the trip and its price, says what was paid before only when something was, sends no rider email, keeps the difference metadata the webhook routes, and saves the card with the terms box of the main Checkout", () => {
   const base = { ref: "61234567", cents: 13000, price: 18000, paid: 5000, email: "", suffix: "JFK DEC14", booking: null, step: 7, payment: 21, origin: "https://www.nycluxride.com", manual: true, now: Date.parse("2026-12-13T12:00:00Z") };
   const part = differenceParams(base);
   const get = (params, name) => params.get(name);
@@ -820,6 +821,28 @@ await test("a manual booking's pay link names the trip and its price, says what 
   assert.deepEqual(["kind", "ref", "step", "payment", "price_cents", "before_cents"].map((k) => get(part, `metadata[${k}]`)), ["difference", "61234567", "7", "21", "18000", "5000"]);
   assert.deepEqual([get(part, "metadata[booking]"), get(part, "customer_email"), get(part, "success_url")], [null, null, "https://www.nycluxride.com/portal/paid"]);
   assert.equal(get(differenceParams({ ...base, manual: false }), "line_items[0][price_data][product_data][name]"), "Ride change for trip 61234567");
+  assert.deepEqual(["customer_creation", "consent_collection[terms_of_service]", "consent_collection[payment_method_reuse_agreement][position]", "custom_text[terms_of_service_acceptance][message]", "payment_intent_data[setup_future_usage]"].map((name) => get(part, name)),
+    ["always", "required", "auto", CHECKOUT.terms, "off_session"]);
+});
+
+await test("the price change link and the manual booking's pay link send exactly these Checkout parameters, the card saving and terms of the main Checkout among them, and nothing else", () => {
+  const now = Date.parse("2026-12-20T15:00:00Z");
+  const expires = String(Math.floor(now / 1000) + 86400 - 600);
+  const meta = (prefix, booking) => [["kind", "difference"], ["ref", "36000002"], ...(booking ? [["booking", booking]] : []), ["step", "9"], ["payment", "31"], ["price_cents", "31000"], ["before_cents", booking ? "25000" : "0"]]
+    .map(([name, value]) => [`${prefix}[${name}]`, value]);
+  const expected = ({ name, description, email, booking }) => [
+    ["mode", "payment"], ["ui_mode", "hosted_page"], ["submit_type", "pay"], ["customer_creation", "always"], ["allowed_payment_method_types[0]", "card"], ["adaptive_pricing[enabled]", "false"],
+    ["line_items[0][quantity]", "1"], ["line_items[0][price_data][currency]", "usd"], ["line_items[0][price_data][unit_amount]", booking ? "6000" : "31000"],
+    ["line_items[0][price_data][product_data][name]", name], ["line_items[0][price_data][product_data][description]", description], ...(email ? [["customer_email", email]] : []),
+    ["consent_collection[terms_of_service]", "required"], ["consent_collection[payment_method_reuse_agreement][position]", "auto"], ["custom_text[terms_of_service_acceptance][message]", CHECKOUT.terms],
+    ["payment_intent_data[setup_future_usage]", "off_session"], ...(email ? [["payment_intent_data[receipt_email]", email]] : []), ["payment_intent_data[description]", name],
+    ["payment_intent_data[statement_descriptor_suffix]", "JFK DEC21"], ...meta("payment_intent_data[metadata]", booking), ...meta("metadata", booking),
+    ["client_reference_id", "36000002"], ["expires_at", expires], ["success_url", "https://www.nycluxride.com/portal/paid"],
+  ];
+  const change = differenceParams({ ref: "36000002", cents: 6000, price: 31000, paid: 25000, email: "ana.lopez@example.com", suffix: "JFK DEC21", booking: "cs_live_original0002", step: 9, payment: 31, origin: "https://www.nycluxride.com", now });
+  assert.deepEqual([...change], expected({ name: "Ride change for trip 36000002", description: "New price $310.00. Paid before $250.00.", email: "ana.lopez@example.com", booking: "cs_live_original0002" }));
+  const pay = differenceParams({ ref: "36000002", cents: 31000, price: 31000, paid: 0, email: "", suffix: "JFK DEC21", booking: null, step: 9, payment: 31, origin: "https://www.nycluxride.com", manual: true, now });
+  assert.deepEqual([...pay], expected({ name: "Ride for trip 36000002", description: "Price $310.00.", email: "", booking: null }));
 });
 
 await test("a manual booking's WhatsApp confirmation reads the trip, the New York time, the places, the car and, for the owner, the price and what is paid, the pay message has the link and its end, a wa.me link opens only for an E.164 mobile, and a website booking gets none", () => {
@@ -931,7 +954,7 @@ const bookPrice = (from, to, route, now, zip) => withTables(FACTORY, async () =>
 });
 const unzipped = (places) => places.split(", ").filter((part) => !/ zip /.test(part)).join(", ");
 const rowFor = (metadata, extra = {}) => ({
-  id: "00000000-0000-4000-8000-00000000zip1", session: "cs_test_zipped0001", ref: metadata.ref, v: 0, livemode: false, pickup_at: metadata.pickup_at, return_at: null, from_text: metadata.from_text, to_text: metadata.to_text,
+  id: "00000000-0000-4000-8000-00000000zip1", session: "cs_test_zipped0001", ref: metadata.ref, v: 0, livemode: false, pickup_at: pickupAt(metadata), return_at: null, from_text: metadata.from_text, to_text: metadata.to_text,
   stop1_text: null, stop2_text: null, flight: null, return_flight: null, service: metadata.service, direction: metadata.direction || null, airport: metadata.airport || null, car_class: "suv", vehicle: null, hours: null,
   passengers: 2, bags: null, child_seats: null, dogs: null, meet_greet: false, sign_name: null, rider_name: "Test Rider", rider_phone: "+12125550100", rider_email: "t@example.com", passenger_name: null,
   passenger_phone: null, contact_by: null, notes: null, ends: null, ...extra,

@@ -4,7 +4,7 @@ import { rpc } from "./_portal.mjs";
 import { keyProblem, secretKey, retrieveSession } from "./_stripe.mjs";
 import { bookingData } from "./_trip.mjs";
 
-const ENDS = ["from", "stop1", "stop2", "to"];
+const ENDS = ["from", "stop1", "stop2", "to", "return_from", "return_to"];
 const PLACE_ID = /^[A-Za-z0-9_-]{2,300}$/;
 const BUSINESS = ["establishment", "point_of_interest", "lodging", "airport"];
 const STRIPE_MS = 5000;
@@ -13,7 +13,7 @@ const MAX_TEXT = 300;
 const clip = (value, max = MAX_TEXT) => Array.from(String(value ?? "").replace(/\s+/g, " ").trim()).slice(0, max).join("").trim();
 const shown = (value) => clip(value).replace(/,\s*(?:USA|United States)$/, "");
 const kept = (entry) => Object.fromEntries(Object.entries(entry).filter(([, value]) => value !== "" && value !== null && value !== undefined));
-const asksStripe = (end) => !end.place && !end.edited && (end.end === "from" || end.end === "to");
+const asksStripe = (end) => !end.place && !end.edited && ["from", "to", "return_from", "return_to"].includes(end.end);
 const AIRPORT_KINDS = ["airport", "terminal"];
 const terminalAirport = (text) => {
   if (!terminalOf(text)) return "";
@@ -25,7 +25,7 @@ const transient = (found) => !found.ok && (!found.status || found.status === 403
 
 export function placesOf(metadata) {
   const data = bookingData(metadata);
-  return Object.fromEntries(["from", "to"].map((end) => [end, PLACE_ID.test(String(data[`${end}_place`] || "")) ? data[`${end}_place`] : ""]));
+  return Object.fromEntries(["from", "to", "return_from", "return_to"].map((end) => [end, PLACE_ID.test(String(data[`${end}_place`] || "")) ? data[`${end}_place`] : ""]));
 }
 
 export function listAddress(id) {

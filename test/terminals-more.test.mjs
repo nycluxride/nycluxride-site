@@ -71,7 +71,13 @@ const tipless = (price) => {
   return rest;
 };
 const priced = (answer) => ({ kind: answer.kind, reason: answer.reason || "", classes: (answer.classes || []).map((c) => [c.class, c.total_cents, c.reason || ""]), vehicles: (answer.vehicles || []).map((v) => [v.vehicle, v.total_cents]), price: tipless(answer.price), extras: [answer.seat_cents, answer.small_dog_cents, answer.large_dog_cents, answer.stop_cents, answer.meet_cents] });
-const apart = (answer) => { const p = priced(answer); return [{ ...p, classes: p.classes.filter(([c]) => c !== "vip") }, [p.classes.findIndex(([c]) => c === "vip"), p.classes.find(([c]) => c === "vip")]]; };
+const R31 = await import("./release31-lib.mjs");
+const later = (answer) => {
+  const checked = R31.answerLater(answer);
+  assert.equal(checked.release31, undefined, JSON.stringify(checked.release31));
+  return checked;
+};
+const apart = (answer) => { const p = priced(later(answer)); return [{ ...p, classes: p.classes.filter(([c]) => c !== "vip") }, [p.classes.findIndex(([c]) => c === "vip"), p.classes.find(([c]) => c === "vip")]]; };
 const vipHour = (hours) => { const { fare, fee } = HOURLY("vip", hours); return fare + fee; };
 const vip = (shape, zone) => [2, /Secaucus/.test(shape) ? ["vip", null, "no-airport"] : shape === "by the hour" ? ["vip", vipHour(4), ""] : ["vip", AIRPORT_TOTALS.vip[zone] * (/return/.test(shape) ? 2 : 1), ""]];
 const TEXTS = /^(?:payment_intent_data\[metadata\]|metadata)\[(?:from_text|to_text)\]$/;
@@ -140,8 +146,8 @@ async function same(list, shapes, field) {
         assert.deepEqual(own, vip(shape, zone), `${shape} ${text}: the VIP First Class SUV third, on its own`);
         const paid = await ask(NEW, fields, "pay");
         assert.equal(paid.answer.kind, "pay", `${shape} ${text}`);
-        assert.deepEqual(params(paid.form), params(paidWas.form), `${shape} ${end.text} as ${text}`);
-        assert.deepEqual(keys(paid.form), keys(paidWas.form), `${shape} ${text} writes no new Stripe key`);
+        assert.deepEqual(params(paid.form), R31.textsLater(params(paidWas.form), params(paid.form)), `${shape} ${end.text} as ${text}`);
+        assert.deepEqual(keys(paid.form), R31.keysLater(keys(paidWas.form)), `${shape} ${text} writes no new Stripe key but return_ride in place of pickup_at and return_at`);
         assert.deepEqual(lines(paid.form), lines(paidWas.form), `${shape} ${text} has the same line items`);
         for (const key of [`metadata[${field}]`, `payment_intent_data[metadata][${field}]`]) assert.equal(paid.form.get(key), text, `${shape} keeps the terminal in ${key}`);
         compared += 1;
@@ -249,7 +255,7 @@ await test("TM6 a drop-off terminal chosen on a ride with a stop to LaGuardia ne
     assert.deepEqual(priced(now.answer), priced(was.answer), text);
     const paid = await ask(NEW, ride(text), "pay");
     assert.equal(paid.answer.kind, "pay", text);
-    assert.deepEqual([params(paid.form), keys(paid.form), lines(paid.form)], [params(paidWas.form), keys(paidWas.form), lines(paidWas.form)], text);
+    assert.deepEqual([params(paid.form), keys(paid.form), lines(paid.form)], [R31.textsLater(params(paidWas.form), params(paid.form)), R31.keysLater(keys(paidWas.form)), lines(paidWas.form)], text);
   }
 });
 

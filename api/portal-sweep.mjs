@@ -128,16 +128,19 @@ export async function GET(request) {
     const purged = purge.ok && purge.body && Array.isArray(purge.body.revoke) ? purge.body : null;
     if (purged) await endGuests(settings, purged.revoke, "expired");
     else console.error("portal-purge", purge.status);
+    const swept = await rpc(settings, "position_sweep", {});
+    const positions = swept.ok && Number.isInteger(swept.body) ? swept.body : "failed";
+    if (positions === "failed") console.error("portal-positions", swept.status);
     const problem = keyProblem();
     const imported = problem ? { skipped: problem } : await reconcile(settings, secretKey());
     const holds = await releaseHolds(settings, imported);
     const edits = await syncEdits(settings, request.headers.get("x-vercel-oidc-token") || "");
     const prices = pricesOn() ? await priceSweep(settings) : { off: true };
     const addresses = await addressesFor(settings, { stripe: false });
-    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", JSON.stringify(imported), "released", holds, "edits", JSON.stringify(edits), "prices", JSON.stringify(prices), "addresses", addresses);
+    console.log("portal-sweep", "ended", ended, "of", expired.body.length, "purged", purged ? purged.bookings : "failed", "positions", positions, JSON.stringify(imported), "released", holds, "edits", JSON.stringify(edits), "prices", JSON.stringify(prices), "addresses", addresses);
     await snapshotCheck(settings);
     if (!purged) return json(500, { kind: "error" });
-    return json(200, { kind: "done", ended, purged: { bookings: purged.bookings, events: purged.events }, imported });
+    return json(200, { kind: "done", ended, purged: { bookings: purged.bookings, events: purged.events }, positions, imported });
   } catch {
     console.error("portal-sweep", "handler");
     return json(500, { kind: "error" });

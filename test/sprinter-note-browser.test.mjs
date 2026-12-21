@@ -15,8 +15,8 @@ const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "s
 const OTHERS = Object.keys(CLASSES).filter((cls) => cls !== "sprinter");
 const OWN = (v) => (v === "vip" ? VIP_NOTE : null);
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
-const ONE_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
-const CANADA_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9")}&date=${DATE}&time=10:00`;
+const ONE_URL = `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const CANADA_URL = `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("CN Tower, 290 Bremner Blvd, Toronto, ON M5V 3L9")}&date=${DATE}&time=10:00`;
 const HOURLY_URL = `/book?trip-type=hour&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&hours=4&date=${DATE}&time=12:40`;
 
 function freePort() {

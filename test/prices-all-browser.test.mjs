@@ -10,7 +10,7 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const P = await import(pathToFileURL(join(ROOT, "api", "_prices.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "PRICES_LIVE", "DISCOUNT_CODES", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
-const ONE_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const ONE_URL = `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
 const hourUrl = (hours) => `/book?trip-type=hour&pickup=JFK&hours=${hours}&date=${DATE}&time=12:40`;
 const BOOK = { ...P.factoryBook(), "extra.seat": 2500, "extra.dog-small": 2200, "extra.dog-large": 5000, "extra.stop": 2500, "extra.meet": 3000, "extra.meet-sprinter": 9000, "hours.car": 4, "hours.sprinter": 5 };
 assert.deepEqual(P.checkBook(BOOK), []);

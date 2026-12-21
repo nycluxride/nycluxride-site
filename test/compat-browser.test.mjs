@@ -145,9 +145,15 @@ await check("Chrome 119: the breadcrumb arrow keeps its shape through -webkit-ma
   await ctx.close();
 });
 
-await check("Firefox 115: One way carries the selected look through its is-ck class, Hourly does not", async () => {
+await check("Firefox 115: Return carries the selected look through its is-ck class, then One way once chosen through is-ck and the sliding mark, Hourly does not", async () => {
   const { ctx, page } = await look("Firefox 115", "/book", DESK);
-  assert.deepEqual(await page.evaluate(() => { const one = document.querySelector('label[for="bk-one"]'), hour = document.querySelector('label[for="bk-hour"]'), s = (l) => [getComputedStyle(l).borderColor, getComputedStyle(l).backgroundColor, getComputedStyle(l).boxShadow].join(); return [one.classList.contains("is-ck"), hour.classList.contains("is-ck"), s(one) !== s(hour)]; }), [true, false, true]);
+  const state = () => page.evaluate(() => { const [ret, one, hour] = ["bk-return", "bk-one", "bk-hour"].map((i) => document.querySelector(`label[for="${i}"]`)), s = (l) => [getComputedStyle(l).borderColor, getComputedStyle(l).backgroundColor, getComputedStyle(l).boxShadow].join(); return [ret.classList.contains("is-ck"), one.classList.contains("is-ck"), hour.classList.contains("is-ck"), s(ret) !== s(hour), s(one) !== s(hour)]; });
+  const under = () => { const g = document.getElementById("bk-mode"), f = g.querySelector("label"), s = getComputedStyle(f, "::before"), m = new DOMMatrixReadOnly(s.transform === "none" ? undefined : s.transform), a = f.getBoundingClientRect(), b = document.querySelector('label[for="bk-one"]').getBoundingClientRect(); return g.classList.contains("bk-ix") && Math.abs(a.left + f.clientLeft + parseFloat(s.left) + m.m41 - b.left) <= 1 && Math.abs(parseFloat(s.width) - b.width) <= 1; };
+  assert.deepEqual(await state(), [true, false, false, true, false]);
+  await page.click('label[for="bk-one"]');
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(under, null, { timeout: 3000 });
+  assert.deepEqual((await state()).slice(0, 3), [false, true, false]);
   await ctx.close();
 });
 

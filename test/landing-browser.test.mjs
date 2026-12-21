@@ -82,9 +82,9 @@ const CARD = () => {
 };
 
 const TAB = () => {
-  const [one, hour] = document.querySelectorAll(".hero__book .bk-mode label");
-  const ix = getComputedStyle(one, "::before");
-  return { ix: ix.backgroundColor, at: new DOMMatrix(ix.transform).m41, to: hour.getBoundingClientRect().left - one.getBoundingClientRect().left, labels: [getComputedStyle(one).backgroundColor, getComputedStyle(hour).backgroundColor] };
+  const [ret, one, hour] = document.querySelectorAll(".hero__book .bk-mode label");
+  const ix = getComputedStyle(ret, "::before");
+  return { ix: ix.backgroundColor, at: new DOMMatrix(ix.transform).m41, to: hour.getBoundingClientRect().left - ret.getBoundingClientRect().left, labels: [getComputedStyle(ret).backgroundColor, getComputedStyle(one).backgroundColor, getComputedStyle(hour).backgroundColor] };
 };
 
 const SHAPE = () => {
@@ -394,8 +394,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       if (width >= 1024) assert.deepEqual(c.tab, ["absolute", INK, "14px 14px 0px 0px", `${GOLD_500} 1px 1px 0px 0px inset, ${GOLD_500} -1px 0px 0px 0px inset`, 1, 0]);
       assert.deepEqual(c.labels, [WHITE, WHITE]);
       assert.deepEqual(c.pins, Array(2).fill(['""', "16px", "16px", GOLD_300, true]));
-      assert.deepEqual(c.icons, Array(4).fill(GOLD_300));
-      assert.deepEqual(c.pills, [[GOLD_300, INK], [CLEAR, WHITE]]);
+      assert.deepEqual(c.icons, Array(3).fill(GOLD_300));
+      assert.deepEqual(c.pills, [[GOLD_300, INK], [CLEAR, WHITE], [CLEAR, WHITE]]);
     });
     await ctx.close();
   }
@@ -412,8 +412,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
     await p.waitForTimeout(500);
     const end = await p.evaluate(TAB);
     await check(`${engine} 390x844: 60 ms after a tap on By the hour the gold pill is the sliding indicator and no label turns gold, then it rests under By the hour`, () => {
-      assert.deepEqual([mid.ix, ...mid.labels], [GOLD_300, CLEAR, CLEAR]);
-      assert.deepEqual([end.ix, ...end.labels], [GOLD_300, CLEAR, CLEAR]);
+      assert.deepEqual([mid.ix, ...mid.labels], [GOLD_300, CLEAR, CLEAR, CLEAR]);
+      assert.deepEqual([end.ix, ...end.labels], [GOLD_300, CLEAR, CLEAR, CLEAR]);
       assert.ok(Math.abs(end.at - end.to) <= 1.5, `the indicator rests at ${end.at}px, By the hour starts at ${end.to}px`);
     });
     await ctx.close();
@@ -444,8 +444,8 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
         assert.equal(c.padding, width < 1024 ? "16px" : "12px 24px 24px");
         assert.deepEqual(c.labels, [WHITE, WHITE]);
         assert.deepEqual(c.pins, Array(2).fill(['""', "16px", "16px", GOLD_300, true]));
-        assert.deepEqual(c.icons, Array(4).fill(GOLD_300));
-        assert.deepEqual(c.pills, [[GOLD_300, INK], [CLEAR, WHITE]]);
+        assert.deepEqual(c.icons, Array(3).fill(GOLD_300));
+        assert.deepEqual(c.pills, [[GOLD_300, INK], [CLEAR, WHITE], [CLEAR, WHITE]]);
       });
       await p.close();
     }
@@ -533,7 +533,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
       };
       return {
         card: getComputedStyle(document.getElementById("bk-search"), "::before").display,
-        pill: getComputedStyle(document.querySelector("label[for=bk-one]")).backgroundColor,
+        pill: getComputedStyle(document.querySelector("label[for=bk-return]")).backgroundColor,
         pins: ["#bk-from-f", "#bk-to-f"].map((s) => getComputedStyle(document.querySelector(`${s} > label`), "::before").backgroundColor),
         highlight: sys("Highlight"),
         text: sys("CanvasText"),

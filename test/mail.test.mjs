@@ -8,20 +8,23 @@ import { createServer as createNetServer } from "node:net";
 import { createHash, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
-import { readInput, resolveTrip, priceTrip, readSettings, receipt, shownLines, money, fill, nycToUtc, bookingData } from "../api/_trip.mjs";
+import { readInput, resolveTrip, priceTrip, readSettings, receipt, shownLines, money, fill, nycToUtc, bookingData, pickupAt } from "../api/_trip.mjs";
 import { routeKey, signRoute, signTicket } from "../api/_ticket.mjs";
 import { metadataFor } from "../api/_stripe.mjs";
 import { MAIL, CHECKOUT, NOTES, POLICY, SEATS as SEAT_COPY, SPRINTER_NOTES, FIRST_BUSY } from "../api/_copy.mjs";
 const OLD_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
 import { smtpSend, buildMessage, header, mailbox } from "../api/_smtp.mjs";
 import { bookingLetters as lettersAt, mailSettings, bookingText, bookingEvents, refundChanges, reminderLetter } from "../api/_mail.mjs";
+import * as MAILER from "../api/_mail.mjs";
+import { trackToken } from "../api/_tracking.mjs";
+import { letterBefore } from "./release31-lib.mjs";
 import { dueLegs } from "../api/_remind.mjs";
 import { GET } from "../api/book.mjs";
 import { POST } from "../api/stripe-webhook.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const NOW = new Date("2026-11-01T15:00:00.000Z");
-const bookingLetters = (session, settings, now = NOW.getTime()) => lettersAt(session, settings, now);
+const bookingLetters = (session, settings, now = NOW.getTime()) => lettersAt(session, settings, now).map((letter) => letterBefore(MAILER, letter, session.metadata.ref || session.client_reference_id, session.id));
 const REF = "83558982";
 const KEY = ["rk", "test", "51NlrMailTestKeyOnly"].join("_");
 const LIVE_KEY = ["rk", "live", "51NlrMailTestKeyOnly"].join("_");
@@ -341,7 +344,8 @@ const sessionBodyOf = (session) => {
   const hourlyModel = { "suv-suburban": "Chevrolet Suburban or similar", "suv-denali": "GMC Denali", "suv-navigator": "Lincoln Navigator" }[d.vehicle];
   const cn = d.class === "sprinter" ? [van || "Luxury Sprinter", van ? "Luxury Sprinter" : ""] : [name, hourlyModel || model[d.class]];
   const trip = { fields, stops: ["stop1_text", "stop2_text"].filter((k) => d[k]).length, fl: [d.flight || "", d.return_flight || ""], cn, zf: d.from_zone || "", zt: d.to_zone || "", ...(d.legs === "1" && /^\d{1,4}$/.test(d.minutes || "") && { dm: Number(d.minutes) }) };
-  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }), ...(d.class === "sprinter" && { sprinter_note: SPRINTER_NOTES[["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-white-limo"].includes(d.vehicle) ? 2 : 3] }) };
+  const tracking = trackToken(session.metadata.ref, session.id);
+  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }), ...(d.class === "sprinter" && { sprinter_note: SPRINTER_NOTES[["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-white-limo"].includes(d.vehicle) ? 2 : 3] }), ...(tracking && { tracking }) };
 };
 
 function signature(body, { secret = SECRET, at = Math.floor(Date.now() / 1000) } = {}) {
@@ -623,8 +627,8 @@ await test("a Sprinter booked at any time before its pickup, 5, 23.9, 24 or 30 h
   setEnv();
   const van = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "8", class: "sprinter", sprinter: "sprinter-executive", tip: "0", rider: "me", ...ME, reach: "phone" });
   const suv = await booked({ trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "2", class: "suv", tip: "0", rider: "me", ...ME, reach: "phone" });
-  const pickup = Date.parse(van.metadata.pickup_at);
-  assert.equal(van.metadata.pickup_at, "2026-11-12T12:30:00.000Z");
+  const pickup = Date.parse(pickupAt(van.metadata));
+  assert.deepEqual([van.metadata.pickup_at, pickupAt(van.metadata)], [undefined, "2026-11-12T12:30:00.000Z"]);
   const at = (fix, hours) => ({ ...paid(fix), created: Math.floor((pickup - hours * 3600000) / 1000) });
   for (const [session, sprinter, name] of [[at(van, 5), true, "a Sprinter booked 5 hours ahead"], [at(van, 23.9), true, "23.9 hours ahead"], [at(van, 24), true, "exactly 24 hours ahead"], [at(van, 30), true, "30 hours ahead"], [paid(van), true, "no booking time"], [at(suv, 5), false, "an SUV booked 5 hours ahead"]]) {
     const [customer, owner] = bookingLetters(session, SETTINGS);
@@ -686,7 +690,7 @@ await test("First Class booked under FIRST_BUSY_HOURS before its pickup tells th
   const trip = { trip_type: "one", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: "2026-11-12", time: "07:30", passengers: "2", tip: "0", rider: "me", ...ME, reach: "phone" };
   const first = await booked({ ...trip, class: "first" });
   const suv = await booked({ ...trip, class: "suv" });
-  const pickup = Date.parse(first.metadata.pickup_at);
+  const pickup = Date.parse(pickupAt(first.metadata));
   const at = (fix, hours) => Object.assign(paid(fix), { created: Math.floor((pickup - hours * 3600000) / 1000) });
   const steps = MAIL.steps.map(([label, value]) => `${label}: ${value}`).join("\n");
   assert.equal((await import("../api/_rates.mjs")).FIRST_BUSY_HOURS, 2);
@@ -1312,10 +1316,15 @@ const rebuilt = (session) => ({
 
 await test("a booking paid before the metadata was packed, with from_zone, from_place, to_zone, to_place, stop1_zone, stop2_zone, child_seats and the seat counts per type, rebuilds exactly the emails, the owner text, the calendar events, the refund note, the receipt and the confirmation page of the same booking written with zones, places and seats", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY });
-  assert.deepEqual([Object.keys(LEGACY_WORST).length, Object.keys(WORST.metadata).length, LEGACY_KEYS.filter((k) => k in WORST.metadata), WORST.total], [50, 43, [], 151448]);
+  assert.deepEqual([Object.keys(LEGACY_WORST).length, Object.keys(WORST.metadata).length, LEGACY_KEYS.filter((k) => k in WORST.metadata), WORST.total], [50, 42, [], 151448]);
   assert.deepEqual([WORST.metadata.zones, WORST.metadata.places, WORST.metadata.seats], ["from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8, stop1 ChIJb8Jg9pZYwokR-qHGtvSkLzs, stop2 ChIJ-b2RmVlZwokRpb1pwEQjss0", "4 toddler, 4 infant, 4 booster"]);
-  assert.deepEqual(legacyOf(WORST.metadata), LEGACY_WORST);
-  assert.deepEqual(bookingData(WORST.metadata), { ...LEGACY_WORST, stop1_place: "ChIJb8Jg9pZYwokR-qHGtvSkLzs", stop2_place: "ChIJ-b2RmVlZwokRpb1pwEQjss0", zones: WORST.metadata.zones, places: WORST.metadata.places, seats: WORST.metadata.seats });
+  const { pickup_at: _pickup, return_at: _return, ...unpacked } = LEGACY_WORST;
+  const ride = WORST.metadata.return_ride.split(" ").map((part, i) => (i < 6 ? Number(part) : part));
+  assert.deepEqual([ride.length, ride[3], ride[4], ride[6]], [7, Math.round((4000 * ride[0]) / 78078), 0, "xx"], WORST.metadata.return_ride);
+  assert.ok(ride[0] + ride[1] + ride[2] < 78078 + 9370 && ride[5] > 0 && ride[5] < 86, WORST.metadata.return_ride);
+  assert.deepEqual([pickupAt(WORST.metadata), pickupAt({ ...WORST.metadata, return_date: "" })], [LEGACY_WORST.pickup_at, LEGACY_WORST.pickup_at]);
+  assert.deepEqual(legacyOf(WORST.metadata), { ...unpacked, return_ride: WORST.metadata.return_ride });
+  assert.deepEqual(bookingData(WORST.metadata), { ...unpacked, return_ride: WORST.metadata.return_ride, stop1_place: "ChIJb8Jg9pZYwokR-qHGtvSkLzs", stop2_place: "ChIJ-b2RmVlZwokRpb1pwEQjss0", zones: WORST.metadata.zones, places: WORST.metadata.places, seats: WORST.metadata.seats });
   const packed = paid(WORST);
   const legacy = { ...packed, metadata: LEGACY_WORST };
   const now = rebuilt(packed);

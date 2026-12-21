@@ -131,7 +131,7 @@ async function view(page) {
   await allVans(page);
 }
 const HOURLY_URL = `/book?trip-type=hour&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&hours=3&date=${DATE}&time=12:40`;
-const ONE_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const ONE_URL = `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
 
 const page = await open(HOURLY_URL);
 
@@ -316,7 +316,7 @@ await check("S7 one way every Sprinter card shows its own JFK total, the Limo an
 });
 
 await check("S14 the White Limo Sprinter to LaGuardia shows $707.14 on its card like the other Sprinter cards show their LaGuardia totals, the price box has the same total with Continue, and another Sprinter card moves the price", async () => {
-  const p = await open(`/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter&sprinter=sprinter-white-limo`);
+  const p = await open(`/book?trip-type=one&pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter&sprinter=sprinter-white-limo`);
   await view(p);
   await priceShown(p);
   await totalIs(p, AIRPORT_TOTALS["sprinter-white-limo"].lga);
@@ -332,7 +332,7 @@ await check("S14 the White Limo Sprinter to LaGuardia shows $707.14 on its card 
 });
 
 await check("S15 a one way trip priced by distance prices every Sprinter card, the Executive Luxury Sprinter at today's Sprinter rate and the other four at the Executive Luxury Sprinter's cards scaled by their hourly rates, and picking one shows its total with Continue", async () => {
-  const p = await open(`/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&date=${DATE}&time=12:40&class=sprinter`);
+  const p = await open(`/book?trip-type=one&pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}&date=${DATE}&time=12:40&class=sprinter`);
   await view(p);
   await p.waitForFunction(() => /\$/.test(document.getElementById("bk-p-sprinter-white-limo").textContent));
   assert.deepEqual([await picked(p), await vans(p)], [["sprinter", "sprinter-executive"], ["$481.60", "$481.60", "$548.80", "$392.00", "$593.60", "$616.00"]]);
@@ -407,7 +407,7 @@ await check("S13 a saved trip keeps its Sprinter card: a reload on Check your tr
 await check("S16 at 320 each Sprinter card shows the whole Sprinter name and, clear of it, its price inside the card with no sideways scroll, by the hour at 4 hours, to LaGuardia where every Sprinter has its price, and above a Sprinter's seats", async () => {
   const runs = [
     [`${HOURLY_URL.replace("hours=3", "hours=4")}&class=sprinter`, null],
-    [`/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter`, null],
+    [`/book?trip-type=one&pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter`, null],
     [`${HOURLY_URL.replace("hours=3", "hours=4")}&class=sprinter`, 9],
   ];
   for (const [url, n] of runs) {
@@ -612,7 +612,7 @@ const paidNotes = async (p, count = 3) => {
   await p.waitForFunction((n) => /\d/.test(document.getElementById("cf-total").textContent) && document.querySelectorAll("#cf-notes li").length >= n, count, { timeout: 15000 });
   return p.$$eval("#cf-notes li", (l) => l.map((x) => [x.querySelector("use").getAttribute("href"), x.textContent]));
 };
-const soonUrl = (at, extra = "&class=sprinter&sprinter=sprinter-limo") => `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${at.date}&time=${at.time}${extra}`;
+const soonUrl = (at, extra = "&class=sprinter&sprinter=sprinter-limo") => `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${at.date}&time=${at.time}${extra}`;
 const notice = (p) => p.evaluate(() => ({
   cards: [...document.querySelectorAll(".bk-card")].map((l) => [l.firstChild.dataset.v || l.firstChild.value, l.classList.contains("is-small"), (l.querySelector(".bk-card__price .bk-fig") || {}).textContent]),
   ahead: [...document.querySelectorAll(".bk-card")].map((l) => (l.querySelector(".bk-card__price .bk-scope") || {}).textContent || ""),
@@ -660,7 +660,7 @@ for (const width of [390, 1440]) {
     const { distanceFare, feeOf, rateKey } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
     const hamptons = (key) => { if (Object.hasOwn(ALL_IN_RATES, key)) return cash(allInTotal(key, 987, ["NY"], ALL_IN_HAMPTONS_FACTOR)); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
     const at = slotAt(Date.now() + SOON_MS);
-    const p = await open(`/book?pickup=${encodeURIComponent("The Plaza Hotel, 768 5th Ave, New York, NY 10019")}&dropoff=${encodeURIComponent("14 Wainscott Main St, Wainscott, NY 11975")}&date=${at.date}&time=${at.time}`, { width, height: 900 });
+    const p = await open(`/book?trip-type=one&pickup=${encodeURIComponent("The Plaza Hotel, 768 5th Ave, New York, NY 10019")}&dropoff=${encodeURIComponent("14 Wainscott Main St, Wainscott, NY 11975")}&date=${at.date}&time=${at.time}`, { width, height: 900 });
     await view(p);
     await settled(p);
     await p.waitForFunction(() => /\$/.test(document.getElementById("bk-p-sprinter-white-limo").textContent));
@@ -876,7 +876,7 @@ await check("S29 with the server clock at 9:30 PM the first Sprinter minute is 1
 });
 
 await check("S26 a Sprinter Book link with no pickup time fills in a pickup at least 3 hours ahead by the server clock, so the Sprinter it names is priced with no notice, one way and by the hour", async () => {
-  for (const [path, key, cents] of [[`/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&class=sprinter&sprinter=sprinter-limo`, "sprinter-limo", AIRPORT_TOTALS["sprinter-limo"].jfk], [`/book?trip-type=hour&hours=4&class=sprinter&sprinter=sprinter-luxury-jet&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}`, "sprinter-luxury-jet", total("sprinter-luxury-jet", 4)]]) {
+  for (const [path, key, cents] of [[`/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&class=sprinter&sprinter=sprinter-limo`, "sprinter-limo", AIRPORT_TOTALS["sprinter-limo"].jfk], [`/book?trip-type=hour&hours=4&class=sprinter&sprinter=sprinter-luxury-jet&pickup=${encodeURIComponent("277 Bedford Ave, Brooklyn, NY 11211")}`, "sprinter-luxury-jet", total("sprinter-luxury-jet", 4)]]) {
     const p = await open(path);
     const when = await p.evaluate(() => [document.getElementById("bk-date").value, document.getElementById("bk-time").value]);
     await view(p);
@@ -994,6 +994,7 @@ await check("S24 without javascript a Sprinter under 3 hours away posts to the s
     const p = await ctx.newPage();
     p.setDefaultTimeout(8000);
     await p.goto(`${G.base}/book`, { waitUntil: "load" });
+    await p.click('label[for="bk-one"]');
     await p.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", at.date);
@@ -1017,7 +1018,7 @@ await page.context().close();
 for (const width of [390, 1440]) {
   await check(`S41 at ${width} on a Canada trip the short-notice line wins: First Class from JFK to Place Ville Marie in Montreal under 2 hours away shows only the Escalade line in the price box and first on the confirmation, Electric Class shows the Canada line, and 2 hours or more away First Class shows the Canada line instead`, async () => {
     const line = (p) => p.evaluate(() => { const e = document.getElementById("price-busy"); return [e.checkVisibility(), e.textContent]; });
-    const url = (at) => `/book?pickup=JFK&dropoff=${encodeURIComponent("1 Place Ville Marie, Montreal, QC H3B 2B6")}&date=${at.date}&time=${at.time}&class=first`;
+    const url = (at) => `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("1 Place Ville Marie, Montreal, QC H3B 2B6")}&date=${at.date}&time=${at.time}&class=first`;
     const p = await open(url(slotAt(Date.now() + 110 * 60000)), { width, height: 900 });
     await view(p);
     await settled(p);
@@ -1080,7 +1081,7 @@ for (const width of [390, 1440]) {
 
 for (const width of [390, 1440]) {
   await check(`S43 at ${width} the earliest pickup 35 to 45 minutes away fills in by itself, the Business SUV pays online there and the confirmation says the car is confirmed shortly, while First Class at that time keeps its price with Book 90 minutes ahead`, async () => {
-    const p = await open(`/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&class=suv`, { width, height: 900 });
+    const p = await open(`/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&class=suv`, { width, height: 900 });
     await p.waitForFunction(() => document.getElementById("bk-date").value && document.getElementById("bk-time").value);
     const [date, time] = await p.evaluate(() => [document.getElementById("bk-date").value, document.getElementById("bk-time").value]);
     const ahead = await p.evaluate(([d, t]) => wi(d, t) - Date.now(), [date, time]);

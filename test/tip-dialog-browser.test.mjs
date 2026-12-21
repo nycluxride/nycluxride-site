@@ -112,13 +112,11 @@ async function when(page, date = DATE, time = "12:40", dateSel = "#bk-date", tim
 }
 const priced = (page) => page.waitForFunction(() => !document.getElementById("price").hidden && /\d/.test((document.getElementById("price-total").firstChild || {}).textContent) && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding"));
 async function toDetails(page, { back = false } = {}) {
+  if (!back) await page.click('label[for="bk-one"]');
   await place(page, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
   await place(page, "to", "350 5th Ave, New York, NY 10118");
   await when(page);
-  if (back) {
-    await page.click("#bk-addret");
-    await when(page, RDATE, "18:00", "#bk-rdate", "#bk-rtime");
-  }
+  if (back) await when(page, RDATE, "18:00", "#bk-rdate", "#bk-rtime");
   await page.click("#bk-view");
   await priced(page);
   await page.click("#bk-next");
@@ -154,6 +152,7 @@ const untouched = (t) => t.every(([, checked, ring, outline, rest, badge]) => !c
 const muted = (page, sel) => page.evaluate((s) => { const t = document.createElement("i"); t.style.color = "var(--muted)"; document.getElementById("bk-tipd").append(t); const m = getComputedStyle(t).color; t.remove(); return getComputedStyle(document.querySelector(s)).color === m; }, sel);
 const tipCount = (page) => page.evaluate(() => (window.nlrDataLayer || []).filter((a) => a[0] === "event" && a[1] === "add_payment_info").length);
 async function toOptions(page) {
+  await page.click('label[for="bk-one"]');
   await place(page, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
   await place(page, "to", "350 5th Ave, New York, NY 10118");
   await when(page);
@@ -400,6 +399,7 @@ for (const [engine, browser] of ENGINES) {
     await p.route(/\/assets\/pay2\.[A-Za-z0-9_-]+\.js$/, (r) => r.abort());
     await p.reload({ waitUntil: "load" });
     await p.waitForFunction(() => P2 === -1, null, { timeout: 8000 });
+    await p.click('label[for="bk-one"]');
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(p, "to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", DATE);
@@ -462,6 +462,7 @@ for (const [engine, browser] of ENGINES) {
 
   await check(`TD9 ${engine}: with WINTER10, 20% shows the note that the tip is on the fare before the code, no figure on the choice and the coded total plus 20% of that fare, and No tip takes the note away`, async () => {
     const p = await open(browser, C, "/book");
+    await p.click('label[for="bk-one"]');
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(p, "to", "350 5th Ave, New York, NY 10118");
     await when(p);
@@ -769,6 +770,7 @@ for (const [engine, browser] of ENGINES) {
     await p.route(/\/assets\/pay2\.[A-Za-z0-9_-]+\.js$/, (r) => r.abort());
     await p.reload({ waitUntil: "load" });
     await p.waitForFunction(() => P2 === -1, null, { timeout: 8000 });
+    await p.click('label[for="bk-one"]');
     await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
     await place(p, "to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", DATE);
@@ -826,6 +828,7 @@ for (const [engine, browser] of ENGINES) {
 
   await check(`TD13 ${engine}: without JavaScript the six tip choices show in place in the details, the form holds the post until one is chosen, on Book and pay online and on Enter in a field, No tip reaches the payment page with no tip, and Enter in a field with 15% chosen pays with the tip`, async () => {
     const p = await open(browser, P, "/book", { js: false });
+    await p.click('label[for="bk-one"]');
     await p.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", DATE);
@@ -841,6 +844,7 @@ for (const [engine, browser] of ENGINES) {
     assert.equal(new URLSearchParams(post.postData()).get("tip"), "0");
     await close(p);
     const q = await open(browser, P, "/book", { js: false });
+    await q.click('label[for="bk-one"]');
     await q.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await q.press("#bk-from", "Enter");
     await q.waitForTimeout(500);
@@ -865,6 +869,7 @@ for (const [engine, browser] of ENGINES) {
     await p.route(/\/assets\/pay\.[A-Za-z0-9_-]+\.js$/, (r) => (block ? r.abort() : r.continue()));
     await p.reload({ waitUntil: "load" });
     assert.equal(await p.evaluate(() => document.getElementById("book-form").classList.contains("is-js")), false);
+    await p.click('label[for="bk-one"]');
     await p.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", DATE);

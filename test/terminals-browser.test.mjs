@@ -13,7 +13,7 @@ const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).
 const MAN = "350 5th Ave, New York, NY 10118";
 const SHOTS = process.env.SHOTS_DIR || "";
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
-const url = (from, to, extra = "") => `/book?pickup=${encodeURIComponent(from)}${to ? `&dropoff=${encodeURIComponent(to)}` : ""}&date=${DATE}&time=12:40${extra}`;
+const url = (from, to, extra = "") => `/book?${/trip-type=/.test(extra) ? "" : "trip-type=one&"}pickup=${encodeURIComponent(from)}${to ? `&dropoff=${encodeURIComponent(to)}` : ""}&date=${DATE}&time=12:40${extra}`;
 const options = (zone, also = []) => ["Not sure yet", ...[...TERMINALS[zone], ...also].map((t) => `Terminal ${t}`)];
 
 function freePort() {
@@ -141,7 +141,8 @@ async function setTime(page, v, sel) {
   await page.waitForFunction(([s, x]) => document.querySelector(s).value === x && document.getElementById("bk-tm").hidden, [sel, v]);
 }
 async function addReturn(page) {
-  await page.click("#bk-addret");
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
   await pickDate(page, "#bk-rdate-btn", RDATE);
   await setTime(page, "18:00", "#bk-rtime");
 }

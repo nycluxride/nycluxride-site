@@ -520,10 +520,10 @@ for (const [width, height] of [[844, 390], [667, 375]]) {
     const page = await options(ctx, { large_bags: "1", medium_bags: "2", small_bags: "1" });
     assert.deepEqual(await counts(page), [["1", "1"], ["2", "2"], ["1", "1"]]);
     await waFor(page, "\nPassengers: 2\nLarge suitcase: 1\nMedium suitcase: 2\nSmall suitcase or hand carry: 1\n");
-    await page.goto(`${P.base}/book?pickup=JFK&dropoff=Brooklyn&passengers=2&large-bags=2&medium-bags=4&small-bags=5`, { waitUntil: "load" });
+    await page.goto(`${P.base}/book?trip-type=one&pickup=JFK&dropoff=Brooklyn&passengers=2&large-bags=2&medium-bags=4&small-bags=5`, { waitUntil: "load" });
     assert.equal(new URL(page.url()).search, "");
     assert.deepEqual([await page.inputValue("#bk-bags-large"), await page.inputValue("#bk-bags-medium"), await page.inputValue("#bk-bags-small")], ["2", "4", "5"]);
-    await page.goto(`${P.base}/book?pickup=JFK&large-bags=99&medium-bags=15&small-bags=x`, { waitUntil: "load" });
+    await page.goto(`${P.base}/book?trip-type=one&pickup=JFK&large-bags=99&medium-bags=15&small-bags=x`, { waitUntil: "load" });
     assert.deepEqual([await page.inputValue("#bk-bags-large"), await page.inputValue("#bk-bags-medium"), await page.inputValue("#bk-bags-small")], ["0", "0", "0"]);
     const over = await options(ctx, { large_bags: "15", medium_bags: "15" });
     assert.deepEqual([await over.inputValue("#bk-bags-large"), await over.inputValue("#bk-bags-medium")], ["0", "0"]);

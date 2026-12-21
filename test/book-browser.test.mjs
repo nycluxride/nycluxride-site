@@ -175,13 +175,31 @@ async function open(ctx, server, path) {
     if (typeof sel === "string" && /bk-c-sprinter-(luxury-jet|presidential|limo|white-limo)\b/.test(sel) && (await page.isVisible("#bk-sx").catch(() => false))) await click("#bk-sx");
     return click(sel, o);
   };
+  const fill = page.fill.bind(page);
+  page.fill = async (sel, value, o) => {
+    if ((sel === "#bk-from" || sel === "#bk-to") && value) await oneWay(page);
+    return fill(sel, value, o);
+  };
   await page.goto(`${server.base}${path}`, { waitUntil: "load" });
   return page;
 }
 
 const rows = (page, end) => page.$$eval(`#bk-${end}-list [role=option]`, (o) => o.map((x) => [x.dataset.kind, x.getAttribute("aria-label") || x.querySelector(".bk-opt__main").textContent, (x.querySelector(".bk-opt__area") || {}).textContent || ""]));
 const mains = async (page, end) => (await rows(page, end)).filter((r) => r[0] === "local").map((r) => r[1]);
+async function oneWay(page) {
+  if (!page.keepReturn && (await page.isChecked("#bk-return").catch(() => false))) await page.click('label[for="bk-one"]');
+}
+async function addReturn(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
+  page.keepReturn = true;
+}
+async function removeReturn(page) {
+  await page.click('label[for="bk-one"]');
+  page.keepReturn = false;
+}
 async function type(page, end, text) {
+  if (end === "from" || end === "to") await oneWay(page);
   await page.fill(`#bk-${end}`, "");
   await page.click(`#bk-${end}`);
   await page.keyboard.type(text);
@@ -698,7 +716,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       lines: [["Fare", "..."], ["Service fee", "..."], ["Tolls", "..."]],
       hints: [],
       total: "...",
-      sum: `Change JFK Terminal 4 to 350 5th Ave, New YorkChange ${shortDate(DATE)}, 12:40 PMEdit tripAdd stopAdd return trip`,
+      sum: `Change JFK Terminal 4 to 350 5th Ave, New YorkChange ${shortDate(DATE)}, 12:40 PMEdit tripAdd stop`,
       search: "contents",
     });
     assert.deepEqual(await page.evaluate(() => [...document.getElementById("bk-search").children].filter((e) => getComputedStyle(e).display !== "none").map((e) => e.id)), ["bk-status"], "only the status line of step 1 stays in the page in step 2");
@@ -897,10 +915,10 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([await page.isVisible("#bk-stop1"), await page.isVisible("#bk-addstop")], [false, true]);
   });
   await check("B10 a return trip shows the summary, the two leg total and the summed lines", async () => {
-    await page.click("#bk-addret");
-    assert.equal(await page.textContent("#bk-ret-sum"), "Return: 350 5th Ave, New York, NY 10118 to JFK Terminal 4");
-    assert.equal(await page.evaluate(() => document.activeElement.id), "bk-rdate-btn");
-    assert.equal(await page.isVisible("#bk-addret"), false);
+    await addReturn(page);
+    assert.equal(await page.textContent("#bk-ret-line"), "Return ride: 350 5th Ave, New York, NY 10118 to JFK Terminal 4");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "bk-return");
+    assert.equal(await page.$("#bk-addret"), null);
     await page.click("#bk-view");
     assert.equal(await page.isVisible("#e-return-date"), true);
     await pickDate(page, "#bk-rdate-btn", RDATE);
@@ -923,12 +941,15 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([box.lines.at(-1), box.total], [["Tip (15%)", "$46.14"], "$416.14"], "while 15% is chosen the price box adds its line and the total of both rides with it");
     assert.equal(await page.$eval("#price-total", (x) => (x.firstChild || {}).textContent || ""), "$370.00", "Back in the dialog takes the tip out of the price box");
   });
-  await check("B10 Remove return trip clears the return fields", async () => {
+  await check("B10 One way closes the return fields and prices the ride out alone", async () => {
     assert.equal(await page.isVisible("#bk-edit"), false, "on step 3 Edit trip sits in Check your trip");
     await page.click("#bk-check-edit");
-    await page.click("#bk-rmret");
-    assert.deepEqual([await page.inputValue("#bk-rdate"), await page.inputValue("#bk-rtime"), await page.isVisible("#bk-ret-f"), await page.isVisible("#bk-addret"), await page.isChecked("#bk-ret")], ["", "", false, true, false]);
-    assert.equal(await page.evaluate(() => document.activeElement.id), "bk-addret");
+    await removeReturn(page);
+    assert.deepEqual([await page.isVisible("#bk-ret-f"), await page.isChecked("#bk-one"), await page.isChecked("#bk-return"), await page.$("#bk-addret")], [false, true, false, null]);
+    assert.equal(await page.evaluate(() => document.activeElement.id), "bk-one");
+    await view(page);
+    await priced(page);
+    assert.deepEqual([await page.evaluate(() => document.getElementById("price-total").previousElementSibling.textContent), await page.isVisible("#price-rides")], ["Total", false]);
   });
   await page.close();
   await ctx.close();
@@ -1164,11 +1185,12 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   for (const path of ["/book", "/"]) {
     await check(`B15 without javascript on ${path} every control of steps 1 to 3 is visible with its qualifier and the script-only parts are hidden`, async () => {
       const p = await open(nojs, P, path);
-      const ids = ["bk-one", "bk-hour", "bk-from", "bk-stop1", "bk-to", "bk-hours", "bk-date", "bk-flight", "bk-time", "bk-ret", "bk-rdate", "bk-rtime", "bk-rflight", "bk-pax", "bk-vehicle", "bk-meet", "bk-r-other", "bk-name", "bk-email", "bk-phone", "bk-reach-phone", "bk-reach-wa", "bk-pname", "bk-pphone", "bk-sign", "bk-notes", "bk-tip", "bk-t-0", "bk-t-25", "bk-t-custom", "bk-tipamt", "bk-consent", "bk-submit"];
+      await p.check("#bk-one");
+      const ids = ["bk-one", "bk-hour", "bk-from", "bk-stop1", "bk-to", "bk-hours", "bk-date", "bk-flight", "bk-time", "bk-return", "bk-rdate", "bk-rtime", "bk-rflight", "bk-pax", "bk-vehicle", "bk-meet", "bk-r-other", "bk-name", "bk-email", "bk-phone", "bk-reach-phone", "bk-reach-wa", "bk-pname", "bk-pphone", "bk-sign", "bk-notes", "bk-tip", "bk-t-0", "bk-t-25", "bk-t-custom", "bk-tipamt", "bk-consent", "bk-submit"];
       const hidden = [];
       for (const id of ids) if (!(await p.isVisible(`#${id}`)) && !(await p.isVisible(`label[for="${id}"]`))) hidden.push(id);
-      assert.deepEqual(hidden, ["bk-rdate", "bk-rtime", "bk-rflight", "bk-pname", "bk-pphone"], "the return and passenger fields wait for their box");
-      await p.check("#bk-ret");
+      assert.deepEqual(hidden, ["bk-rdate", "bk-rtime", "bk-rflight", "bk-pname", "bk-pphone"], "on One way the return and passenger fields wait for the Return tab and their box");
+      await p.check("#bk-return");
       await p.check("#bk-r-other");
       hidden.length = 0;
       for (const id of ids) if (!(await p.isVisible(`#${id}`)) && !(await p.isVisible(`label[for="${id}"]`))) hidden.push(id);
@@ -1180,7 +1202,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       assert.deepEqual(await p.$$eval("#bk-pname-f .bk-nojs, #bk-sign-f .bk-nojs", (e) => e.map((x) => x.textContent)), ["(meet and greet)", "(if someone else is riding)"]);
       assert.deepEqual(await p.$$eval(".bk-stepno", (e) => e.map((x) => x.getClientRects().length)), [0, 0], "no step count without the steps");
       assert.deepEqual([await p.getAttribute("#bk-r-other", "type"), await p.textContent('label[for="bk-r-other"]')], ["checkbox", "Someone else is riding"]);
-      assert.equal(await p.textContent('label[for="bk-to"] .bk-nojs'), "(one way)");
+      assert.equal(await p.textContent('label[for="bk-to"] .bk-nojs'), "(return or one way)");
       assert.ok(await p.evaluate(() => document.getElementById("bk-hp").getBoundingClientRect().right <= 0), "the honeypot is on screen");
       assert.equal(await p.getAttribute("#bk-from", "list"), "bk-places");
       await p.close();
@@ -1230,6 +1252,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   });
   await check("B15 without javascript an unplaced address lands on its request block and an empty pickup on its message", async () => {
     const p = await open(nojs, P, "/locations/jfk-airport");
+    await oneWay(p);
     await p.fill("#bk-to", "350 5th Ave");
     await p.fill("#bk-date", DATE);
     await setTime(p, "12:40");
@@ -1258,6 +1281,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.goto(`${P.base}/`, { waitUntil: "load" });
     assert.equal(await p.evaluate(() => document.getElementById("book-form").classList.contains("is-js")), false);
     assert.deepEqual([await p.isVisible("#bk-view"), await p.isVisible("#bk-date"), await p.isVisible("#bk-date-btn"), await p.isVisible("#bk-opts")], [true, true, false, false]);
+    await oneWay(p);
     await p.fill("#bk-from", "LaGuardia (LGA), Terminal C");
     await p.fill("#bk-to", "277 Bedford Ave, Brooklyn, NY 11211");
     await p.fill("#bk-date", DATE);
@@ -1269,6 +1293,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const handed = new URL(p.url()).searchParams;
     assert.deepEqual([handed.get("from_text"), handed.get("to_text"), handed.get("date"), handed.get("time"), handed.get("passengers"), handed.has("class"), handed.has("tip"), handed.has("name")], ["LaGuardia (LGA), Terminal C", "277 Bedford Ave, Brooklyn, NY 11211", DATE, "07:30", "1", false, false, false], "only the trip travels, never a car, a tip or the rider's details");
     await p.goto(`${P.base}/`, { waitUntil: "load" });
+    await oneWay(p);
     await p.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await p.fill("#bk-to", "12 Washington St, Hoboken, NJ 07030");
     await p.fill("#bk-date", DATE);
@@ -1855,6 +1880,7 @@ for (const [path, width] of [["/", 1440], ["/locations/manhattan", 390]]) {
     await p.route(/\/assets\/pay\./, (r) => (/\/locations\/manhattan$/.test(r.request().headers().referer || "") ? r.fulfill({ status: 404, body: "" }) : r.continue()));
     await p.goto(`${P.base}/locations/manhattan`, { waitUntil: "load" });
     assert.equal(await p.evaluate(() => document.getElementById("book-form").classList.contains("is-js")), false);
+    await oneWay(p);
     await p.fill("#bk-from", "John F. Kennedy (JFK), Terminal 4");
     await p.fill("#bk-from-id", "jfk-t4").catch(() => p.evaluate(() => (document.getElementById("bk-from-id").value = "jfk-t4")));
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
@@ -2113,7 +2139,7 @@ for (const [width, kind] of [[390, "one"], [1440, "one"], [390, "hour"], [1440, 
   await check("B32 a paid round trip: the confirmation lists the return ride after the outbound one and hides the summary line that repeats the trip", async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
     await view(p);
@@ -2156,7 +2182,7 @@ for (const [width, height] of [[1440, 900], [1280, 720]]) {
       await q.waitForTimeout(300);
       assert.deepEqual(await whole(q), [true, true, 4], `${path} date`);
       await q.keyboard.press("Escape");
-      await q.click("#bk-addret");
+      await addReturn(q);
       await q.click("#bk-rdate-btn");
       await q.waitForSelector("#bk-cal:not([hidden])");
       await q.waitForTimeout(300);
@@ -2272,7 +2298,7 @@ async function routeTrip(p, { from = ["edition", "The New York EDITION"], to = [
   await pickDate(p, "#bk-date-btn", DATE);
   await setTime(p, "12:40");
   if (ret) {
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
   }
@@ -2504,7 +2530,7 @@ const typedTrip = async (p, { from = "350 5th Ave, New York, NY 10118", to = "27
   await pickDate(p, "#bk-date-btn", DATE);
   await setTime(p, "14:00");
   if (ret) {
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
   }
@@ -2841,6 +2867,7 @@ for (const [width, height] of [[1440, 800], [390, 844]]) {
   const ctx = await context(P);
   await check("B38 all errors at once: an empty search marks pickup, drop-off, date and pickup time together with focus on the pickup and one count sentence, a valid pickup clears only its own message, and step 3 lists two failures as links", async () => {
     const p = await open(ctx, P, "/book");
+    await oneWay(p);
     await blank(p);
     await p.click("#bk-view");
     assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#bk-search .bk-e.is-on")].map((e) => e.id)), ["e-from", "e-to", "e-date", "e-time"]);
@@ -3639,6 +3666,7 @@ for (const path of ["/book", "/booking-confirmed"]) {
     for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
       const p = await open(ctx, P, "/locations/manhattan");
       await p.setViewportSize(vp);
+      await oneWay(p);
       await p.focus("#bk-from");
       await p.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
       await p.evaluate(() => document.getElementById("bk-view").focus());
@@ -3704,7 +3732,7 @@ for (const path of ["/book", "/booking-confirmed"]) {
     assert.doesNotMatch(await p.textContent("#bk-status"), /suggestion/);
     await p.close();
   });
-  await check("B60 when pay.js fails, Add stop and Add return trip are hidden on /book, on a full host and on a search host (UXA-16)", async () => {
+  await check("B60 when pay.js fails, Add stop is hidden and the removed Add return trip is gone on /book, on a full host and on a search host (UXA-16)", async () => {
     for (const path of ["/book", "/locations/jfk-airport", "/locations/manhattan"]) {
       const p = await ctx.newPage();
       await p.route(/\/assets\/pay\.[A-Za-z0-9]+\.js$/, (r) => r.abort());
@@ -3713,7 +3741,7 @@ for (const path of ["/book", "/booking-confirmed"]) {
         await p.focus("#bk-from");
         await p.waitForFunction(() => document.getElementById("book-form").classList.contains("bk-off"));
       }
-      assert.deepEqual([await p.isVisible("#bk-addstop"), await p.isVisible("#bk-addret"), await p.isVisible("#bk-view")], [false, false, true], path);
+      assert.deepEqual([await p.isVisible("#bk-addstop"), await p.$("#bk-addret"), await p.isVisible("#bk-view")], [false, null, true], path);
       await p.close();
     }
   });
@@ -4005,16 +4033,16 @@ async function engineContext(b, server, options) {
 for (const [name, b] of ENGINES) {
   for (const [path, width] of [["/services", 1440], ["/", 1440], ["/book", 1440], ["/services", 390]]) {
     const ctx = await engineContext(b, G, { viewport: { width, height: width < 1024 ? 844 : 900 }, reducedMotion: "no-preference" });
-    await check(`B71 ${name} ${path} at ${width}: the checked label marks the choice until the first press, then one gold indicator slides from One way to By the hour and back, the radios and the keyboard work as before`, async () => {
+    await check(`B71 ${name} ${path} at ${width}: the checked label marks the choice until the first press, then one gold indicator slides from Return to By the hour and back to One way, the radios and the keyboard work as before`, async () => {
       const p = await open(ctx, G, path);
       await p.waitForTimeout(300);
       const idle = await p.evaluate(IND, "bk-mode");
-      assert.ok(idle && !idle.on && !/^rgba\(0, 0, 0, 0\)$/.test(idle.label) && idle.text === "One way", JSON.stringify(idle));
+      assert.ok(idle && !idle.on && !/^rgba\(0, 0, 0, 0\)$/.test(idle.label) && idle.text === "Return", JSON.stringify(idle));
       await p.evaluate(`window.__ind = ${IND}`);
-      await p.dispatchEvent('label[for="bk-one"]', "pointerdown");
+      await p.dispatchEvent('label[for="bk-return"]', "pointerdown");
       await p.waitForTimeout(50);
       const a = await p.evaluate(IND, "bk-mode");
-      assert.ok(a && a.on && near(a) && /^rgba\(0, 0, 0, 0\)$/.test(a.label) && a.text === "One way", JSON.stringify(a));
+      assert.ok(a && a.on && near(a) && /^rgba\(0, 0, 0, 0\)$/.test(a.label) && a.text === "Return", JSON.stringify(a));
       await p.click('label[for="bk-hour"]');
       const mid = await (await p.waitForFunction((x) => { const r = window.__ind("bk-mode"); return r && r.x > x + 2 && r; }, a.x, { polling: "raf", timeout: 2000 })).jsonValue();
       await p.waitForTimeout(400);
@@ -4025,7 +4053,7 @@ for (const [name, b] of ENGINES) {
       await p.waitForTimeout(400);
       const back = await p.evaluate(IND, "bk-mode");
       assert.ok(near(back) && back.text === "One way" && (await p.isChecked("#bk-one")), JSON.stringify(back));
-      assert.deepEqual(await p.$$eval("#bk-mode input", (i) => i.map((x) => [x.type, x.name, x.value, x.labels[0].textContent])), [["radio", "trip_type", "one", "One way"], ["radio", "trip_type", "hour", "By the hour"]]);
+      assert.deepEqual(await p.$$eval("#bk-mode input", (i) => i.map((x) => [x.type, x.name, x.value, x.labels[0].textContent])), [["radio", "trip_type", "return", "Return"], ["radio", "trip_type", "one", "One way"], ["radio", "trip_type", "hour", "By the hour"]]);
       assert.deepEqual(p.errors, []);
       await p.close();
     });
@@ -4159,7 +4187,7 @@ const STATES = {
   missing: async (p) => { await STATES.airport(p); await p.fill("#bk-flight", "DL1234"); await p.waitForTimeout(1500); },
   cleared: async (p) => { await STATES.found(p); await p.fill("#bk-flight", ""); await p.waitForTimeout(700); },
   hourly: async (p) => { await p.click('label[for="bk-hour"]'); await STATES.airport(p); },
-  "return flight": async (p) => { await p.fill("#bk-from", ""); await place(p, "from", "350 5th Ave, New York, NY 10118"); await place(p, "to", "jfk t4", "John F. Kennedy (JFK), Terminal 4"); await p.keyboard.press("Escape"); await p.click("#bk-addret"); await p.fill("#bk-rflight", "EK201"); await p.waitForTimeout(1500); },
+  "return flight": async (p) => { await p.fill("#bk-from", ""); await place(p, "from", "350 5th Ave, New York, NY 10118"); await place(p, "to", "jfk t4", "John F. Kennedy (JFK), Terminal 4"); await p.keyboard.press("Escape"); await addReturn(p); await p.fill("#bk-rflight", "EK201"); await p.waitForTimeout(1500); },
   "inside the hour": async (p) => { await STATES.found(p); await pickDate(p, "#bk-date-btn", inWindow().date); const v = await p.$$eval("#bk-time option:not([disabled])", (o) => o.map((x) => x.value).filter(Boolean)); await setTime(p, v[0]); },
   "inside the hour, no airport": async (p) => { await p.fill("#bk-from", ""); await place(p, "from", "350 5th Ave, New York, NY 10118"); await pickDate(p, "#bk-date-btn", inWindow().date); const v = await p.$$eval("#bk-time option:not([disabled])", (o) => o.map((x) => x.value).filter(Boolean)); await setTime(p, v[0]); },
   "missing fields": async (p) => { await STATES.airport(p); await p.keyboard.press("Escape"); await p.click("#bk-view"); await p.waitForTimeout(400); },
@@ -4663,7 +4691,7 @@ for (const [name, b] of ENGINES) {
       const p = await open(ctx, P, "/book");
       await trip(p, { time: "12:40" });
       assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById("bk-tm")).transitionDuration.split(",")[0].trim()), motion === "reduce" ? "0s" : "0.15s");
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await p.waitForFunction(() => document.activeElement.id === "bk-rtime-btn", null, { timeout: 3000 });
       await p.keyboard.press("Enter");
@@ -4673,7 +4701,7 @@ for (const [name, b] of ENGINES) {
       await p.keyboard.press("Enter");
       await p.waitForFunction(() => document.getElementById("bk-tm").hidden);
       assert.deepEqual([await p.inputValue("#bk-rtime"), await p.textContent("#bk-rtime-btn"), await p.evaluate(() => document.activeElement.id)], ["18:00", "6:00 PM", "bk-rtime-btn"]);
-      await p.click("#bk-rmret");
+      await removeReturn(p);
       await p.click('label[for="bk-hour"]');
       await p.click("#bk-time-btn");
       await p.waitForFunction(() => document.activeElement.getAttribute("role") === "option");
@@ -5332,7 +5360,7 @@ for (const [name, b] of ENGINES) {
       await place(p, "to", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
       await pickDate(p, "#bk-date-btn", DATE);
       await p.keyboard.press("Escape");
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RD);
       await p.keyboard.press("Escape");
       const bar = () => p.evaluate(() => Math.round(document.getElementById("bk-search").getBoundingClientRect().height));
@@ -6390,7 +6418,7 @@ for (const width of [390, 1440]) {
   await check(`B120 at ${width} a round trip: Your trip shows When without Change, Return, Passengers, Car and Pickup, with no Tip row since the tip is chosen in its dialog, and Change return date and time opens the return calendar on the return day`, async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
     await view(p);
@@ -6414,7 +6442,7 @@ for (const [name, b] of ENGINES) {
       const p = await open(ctx, P, "/book");
       await trip(p, { to: ["The New York EDITION, 701 7th Ave, New York, NY 10036"] });
       if (kind === "round") {
-        await p.click("#bk-addret");
+        await addReturn(p);
         await pickDate(p, "#bk-rdate-btn", RDATE);
         await setTime(p, "18:00", "#bk-rtime");
       }
@@ -6763,18 +6791,18 @@ for (const [name, b] of ENGINES) {
 for (const [name, b] of ENGINES) {
   for (const [width, height] of [[320, 640], [1024, 768], [1440, 900]]) {
     const ctx = await engineContext(b, P, { viewport: { width, height }, reducedMotion: "reduce" });
-    await check(`B129 ${name} at ${width}: when Add return trip is used it keeps its place, so Add stop, the link row and Date stay where they are, and Remove return trip brings it back there`, async () => {
+    await check(`B129 ${name} at ${width}: when the Return tab opens the return block, Add stop, the link row and Date stay where they are, and One way closes it with them still there`, async () => {
       const p = await open(ctx, P, "/locations/jfk-airport");
       await place(p, "to", "350 5th Ave, New York, NY 10118");
       await p.waitForTimeout(200);
       const at = () => p.evaluate(() => ["bk-addstop", "bk-adds", "bk-date-f"].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top + scrollY), Math.round(r.height)]; }));
       const a = await at();
-      await p.click("#bk-addret");
-      await p.waitForFunction(() => document.getElementById("bk-ret").checked);
-      assert.deepEqual([await at(), await p.isVisible("#bk-addret")], [a, false], "Add stop, the link row or Date moved");
-      await p.click("#bk-rmret");
-      await p.waitForFunction(() => !document.getElementById("bk-ret").checked);
-      assert.deepEqual([await at(), await p.isVisible("#bk-addret")], [a, true]);
+      await addReturn(p);
+      await p.waitForFunction(() => document.getElementById("bk-return").checked);
+      assert.deepEqual([await at(), await p.isVisible("#bk-ret-f")], [a, true], "Add stop, the link row or Date moved");
+      await removeReturn(p);
+      await p.waitForFunction(() => !document.getElementById("bk-return").checked);
+      assert.deepEqual([await at(), await p.isVisible("#bk-ret-f")], [a, false]);
       assert.deepEqual(p.errors, []);
       await p.close();
     });
@@ -7413,6 +7441,109 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await ctx.close();
 }
 
+for (const [width, height] of [[390, 844], [393, 852]]) {
+  const ctx = await context(G, { viewport: { width, height } });
+  for (const [name, from] of [["a New Jersey address", "Secaucus, NJ 07094"], ["a Brooklyn address", "100 Court St, Brooklyn, NY 11201"]]) {
+    await check(`B153 at ${width} by ${height} with a price that takes over 500 ms, ${name} to JFK keeps the VIP card as tall as it loaded when Price on request replaces its loading bar, so the vehicle step has CLS 0`, async () => {
+      const p = await open(ctx, G, "/book");
+      await type(p, "from", from);
+      await p.waitForTimeout(400);
+      await p.keyboard.press("Escape");
+      await place(p, "to", "jfk", "John F. Kennedy (JFK)");
+      await pickDate(p, "#bk-date-btn", DATE);
+      await setTime(p, "14:00");
+      await p.route("**/api/book", async (route) => { if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 900)); await route.continue().catch(() => {}); });
+      await p.click("#bk-view");
+      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+      await p.waitForFunction(() => document.querySelector("#bk-p-vip .bk-sk"));
+      const loading = await p.evaluate(() => Math.round(document.querySelector('label[for="bk-c-vip"]').getBoundingClientRect().height));
+      await priced(p);
+      await settle(p, 600);
+      assert.equal(await p.textContent("#bk-p-vip .bk-fig"), "Price on request");
+      assert.equal(await p.evaluate(() => Math.round(document.querySelector('label[for="bk-c-vip"]').getBoundingClientRect().height)), loading, "the VIP card keeps its height");
+      const [value, shifts] = await cls(p);
+      assert.equal(value, 0, shifts.join(" | "));
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+    });
+  }
+  await ctx.close();
+}
+
+{
+  const ctx = await context(G, { viewport: { width: 1440, height: 900 } });
+  await check("B333 at 1440 by 900 on the default Return search from Manhattan to JFK, the VIP First Class SUV card shows both rides right under its price, as the Business Premium SUV does, with the New tag above its name", async () => {
+    const p = await open(ctx, G, "/book");
+    p.keepReturn = true;
+    assert.equal(await p.isChecked("#bk-return"), true, "Return is chosen at load");
+    await place(p, "from", "350 5th Ave, New York, NY 10118");
+    await place(p, "to", "jfk", "John F. Kennedy (JFK)");
+    await pickDate(p, "#bk-date-btn", DATE);
+    await setTime(p, "14:00");
+    await p.evaluate((d) => { const a = document.getElementById("bk-rdate"), b = document.getElementById("bk-rtime"); a.value = d; a.dispatchEvent(new Event("change", { bubbles: true })); b.value = "18:00"; b.dispatchEvent(new Event("change", { bubbles: true })); }, nyDate(6));
+    await view(p);
+    await priced(p);
+    await settle(p, 400);
+    const look = await p.evaluate(() => ["vip", "premium"].map((k) => {
+      const f = document.querySelector(`#bk-p-${k} .bk-fig`), s = document.querySelector(`#bk-p-${k} .bk-scope`), r = document.createRange();
+      r.selectNodeContents(f);
+      const t = [...r.getClientRects()].at(-1), b = s.getBoundingClientRect(), n = document.getElementById(`bk-n-${k}`).getBoundingClientRect();
+      return { k, scope: s.textContent, gap: Math.round(b.top - t.bottom), right: Math.round(Math.abs(b.right - t.right)), underName: Math.round(b.top - n.top) };
+    }));
+    for (const x of look) {
+      assert.equal(x.scope, "both rides", x.k);
+      assert.ok(x.gap >= 0 && x.gap <= 8 && x.right <= 1, `${x.k}: both rides sits ${x.gap} px under its price, ${JSON.stringify(x)}`);
+    }
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('label[for="bk-c-vip"] .bk-card__tag')).gridRowStart), "1", "the New tag stays in the name row");
+    assert.deepEqual([p.errors, p.failed], [[], []]);
+    await p.close();
+  });
+  await ctx.close();
+}
+
+for (const [width, height] of [[1440, 900], [1280, 720], [1280, 600], [1536, 730]]) {
+  const ctx = await context(G, { viewport: { width, height } });
+  await check(`B334 at ${width} by ${height} a round trip with three passengers, Inside pickup, a child seat, an infant seat and two dogs, with Price details open, keeps Continue in view at the bottom of the side card while the price lines scroll under it`, async () => {
+    const p = await open(ctx, G, "/book");
+    p.keepReturn = true;
+    await place(p, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
+    await place(p, "to", "350 5th Ave, New York, NY 10118");
+    await pickDate(p, "#bk-date-btn", DATE);
+    await setTime(p, "19:10");
+    await p.evaluate((d) => { const a = document.getElementById("bk-rdate"), b = document.getElementById("bk-rtime"); a.value = d; a.dispatchEvent(new Event("change", { bubbles: true })); b.value = "10:00"; b.dispatchEvent(new Event("change", { bubbles: true })); }, nyDate(5));
+    await view(p);
+    await priced(p);
+    for (let i = 0; i < 2; i++) await p.click('#bk-pax-f [aria-label="More passengers"]');
+    await p.waitForFunction(() => document.getElementById("bk-pax").value === "3");
+    await priced(p);
+    await p.check("#bk-meet");
+    await p.evaluate(() => [["bk-k-toddler", "1"], ["bk-k-infant", "1"], ["bk-d-small", "1"], ["bk-d-large", "1"]].forEach(([id, v]) => { const x = document.getElementById(id); x.value = v; x.dispatchEvent(new Event("change", { bubbles: true })); }));
+    await p.waitForFunction(() => /Child seats/.test(document.getElementById("price-lines").textContent) && /dog/i.test(document.getElementById("price-lines").textContent));
+    await priced(p);
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.click("#price-more");
+    await settle(p, 500);
+    const at = await p.evaluate(() => {
+      const n = document.getElementById("bk-next").getBoundingClientRect(), s = document.getElementById("bk-side"), c = s.getBoundingClientRect();
+      return { next: [Math.round(n.top), Math.round(n.bottom)], card: [Math.round(c.top), Math.round(c.bottom)], over: s.scrollHeight - s.clientHeight, sticky: getComputedStyle(document.getElementById("bk-go")).position, open: document.getElementById("price-more").getAttribute("aria-expanded") };
+    });
+    assert.equal(at.open, "true");
+    assert.equal(at.sticky, "sticky");
+    assert.ok(at.next[0] >= at.card[0] && at.next[1] <= at.card[1] && at.next[1] <= height, `Continue in view in the side card: ${JSON.stringify(at)}`);
+    if (at.over > 0) {
+      await p.evaluate(() => { document.getElementById("bk-side").scrollTop = 0; });
+      await settle(p, 200);
+      const top = await p.evaluate(() => { const n = document.getElementById("bk-next").getBoundingClientRect(), c = document.getElementById("bk-side").getBoundingClientRect(); return n.top >= c.top && n.bottom <= c.bottom; });
+      assert.equal(top, true, "with the card scrolled to the top Continue still shows");
+    }
+    await p.click("#bk-next");
+    await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+    assert.deepEqual([p.errors, p.failed], [[], []]);
+    await p.close();
+  });
+  await ctx.close();
+}
+
 {
   const ctx = await context(G, { viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
   await check("B153 without javascript a New Jersey address to JFK pays True North minus $10 in the Business SUV and the distance and time fare over the airport fare in the Luxury Sprinter, where the picker under the rows names the Sprinter", async () => {
@@ -7510,7 +7641,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(await asked(r), ASKED());
     await r.click("#bk-edit");
     await r.waitForFunction(() => document.getElementById("book-form").dataset.step === "search");
-    await r.click("#bk-addret");
+    await addReturn(r);
     await pickDate(r, "#bk-rdate-btn", RDATE);
     await setTime(r, "18:00", "#bk-rtime");
     await r.click("#bk-view");
@@ -7560,6 +7691,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   const ctx = await context(G, { viewport: { width: 390, height: 844 }, javaScriptEnabled: false });
   await check("B154 without javascript a pickup that names only an area lands on the pickup street address request, a drop-off area on the street-address request and a round trip to it on the return pickup request, each with its static text, and B155 a JFK terminal typed after the airport name pays the flat fare with meet and greet", async () => {
     const p = await open(ctx, G, "/book");
+    await p.check("#bk-one");
     await p.fill("#bk-from", "Manhattan");
     await p.fill("#bk-to", "Brooklyn");
     await p.fill("#bk-date", DATE);
@@ -7569,12 +7701,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([await p.isVisible("#q-pickup-address"), await p.textContent("#q-pickup-address p"), await p.isVisible("#q-wa"), await p.isVisible("#q-street-address")], [true, REASONS["pickup-address"].text, true, false]);
     for (const [back, reason] of [[false, "street-address"], [true, "return-address"]]) {
       await p.goto(`${G.base}/book`, { waitUntil: "load" });
+      await p.check("#bk-one");
       await p.fill("#bk-from", "350 5th Ave, New York, NY 10118");
       await p.fill("#bk-to", "Brooklyn");
       await p.fill("#bk-date", DATE);
       await setTime(p, "14:00");
       if (back) {
-        await p.check("#bk-ret");
+        await p.check("#bk-return");
         await p.fill("#bk-rdate", RDATE);
         await setTime(p, "18:00", "#bk-rtime");
       }
@@ -7583,6 +7716,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       assert.deepEqual([await p.isVisible(`#q-${reason}`), await p.textContent(`#q-${reason} p`), await p.isVisible("#q-wa")], [true, REASONS[reason].text, true], reason);
     }
     await p.goto(`${G.base}/book`, { waitUntil: "load" });
+    await p.check("#bk-one");
     await p.fill("#bk-from", "Terminal 4, JFK Airport, Queens, NY");
     await p.fill("#bk-to", "350 5th Ave, New York, NY 10118");
     await p.fill("#bk-date", DATE);
@@ -7608,7 +7742,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await check(`B198 at ${width} the pickup street address request and the return pickup request show alone in the quote with their text and heading, no price and the request bar line, on an airport trip at the flat rate, with CLS 0`, async () => {
     for (const [reason, fill] of [
       ["pickup-address", async (p) => { await typedEnd(p, "from", "Brooklyn", "Brooklyn"); await place(p, "to", "jfk", "John F. Kennedy (JFK)"); }],
-      ["return-address", async (p) => { await place(p, "from", "jfk", "John F. Kennedy (JFK)"); await typedEnd(p, "to", "Brooklyn", "Brooklyn"); await p.click("#bk-addret"); await pickDate(p, "#bk-rdate-btn", RDATE); await setTime(p, "18:00", "#bk-rtime"); }],
+      ["return-address", async (p) => { await place(p, "from", "jfk", "John F. Kennedy (JFK)"); await typedEnd(p, "to", "Brooklyn", "Brooklyn"); await addReturn(p); await pickDate(p, "#bk-rdate-btn", RDATE); await setTime(p, "18:00", "#bk-rtime"); }],
     ]) {
       const p = await open(ctx, G, "/book");
       await fill(p);
@@ -7632,12 +7766,13 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await check(`B198 at ${width} without javascript the pickup street address request and the return pickup request land on their own static blocks with the static text and WhatsApp to reserve, alone in the quote, with nothing moving after load and no sideways scroll`, async () => {
     for (const [reason, fields] of [["pickup-address", { from: "Brooklyn", to: "John F. Kennedy (JFK)" }], ["return-address", { from: "John F. Kennedy (JFK)", to: "Brooklyn", back: true }]]) {
       const p = await open(off, G, "/book");
+      await p.check("#bk-one");
       await p.fill("#bk-from", fields.from);
       await p.fill("#bk-to", fields.to);
       await p.fill("#bk-date", DATE);
       await setTime(p, "14:00");
       if (fields.back) {
-        await p.check("#bk-ret");
+        await p.check("#bk-return");
         await p.fill("#bk-rdate", RDATE);
         await setTime(p, "18:00", "#bk-rtime");
       }
@@ -7955,7 +8090,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await place(p, "stop1", ANN);
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "09:00");
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       let release;
@@ -8015,7 +8150,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await place(p, "stop1", "edition", "The New York EDITION");
     await p.waitForFunction(() => /^v1\./.test(document.getElementById("bk-stop1-ticket").value));
     assert.equal((await hint())[0], false);
-    await p.click("#bk-addret");
+    await addReturn(p);
     assert.equal((await hint())[0], false, "a return between two airports is priced by distance");
     assert.deepEqual([p.errors, p.failed], [[], []]);
     await p.close();
@@ -8099,7 +8234,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
       await place(p, "stop1", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
       await pickDate(p, "#bk-date-btn", DATE);
       await setTime(p, "09:00");
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       let release;
@@ -8141,7 +8276,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     const books = (p) => p.evaluate(() => performance.getEntriesByType("resource").filter((e) => e.name.endsWith("/api/book")).length);
     const p = await open(ctx, P, "/book");
     await trip(p, { date: near(-1), time: "22:00" });
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", near(1));
     await setTime(p, `${hour}:30`, "#bk-rtime");
     await pickDate(p, "#bk-rdate-btn", day);
@@ -8150,7 +8285,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     await p.click("#bk-view");
     await p.waitForSelector("#e-return-date", { state: "visible" });
     assert.deepEqual([await p.isVisible("#e-time"), await p.evaluate(() => document.activeElement.id), await books(p)], [false, "bk-rtime-btn", sent]);
-    await p.click("#bk-rmret");
+    await removeReturn(p);
     await setTime(p, `${hour}:30`);
     await pickDate(p, "#bk-date-btn", day);
     assert.deepEqual([await p.inputValue("#bk-date"), await p.inputValue("#bk-time"), (await p.textContent("#bk-time-btn")).trim()], [day, "", "Select a time"]);
@@ -8391,7 +8526,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await check("B145 step 2 of a round trip: the return chip opens the return calendar on the return day, a day picked there moves only the return, and the date chip still opens the pickup calendar on the pickup day", async () => {
     const p = await open(ctx, G, "/book");
     await trip(p, { from: ["edition", "The New York EDITION"], to: ["bedford", "277 Bedford Avenue"], time: "14:00" });
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
     await view(p);
@@ -8839,14 +8974,15 @@ for (const width of [1440, 390]) {
     assert.deepEqual([await p.isVisible("#bk-meet-n"), await p.isVisible("#bk-sign-n"), await p.isVisible("#bk-sign")], [false, false, true]);
     await p.close();
   });
-  await check("B164 without javascript unticking Add a return trip hides the return fields again, and the passenger fields wait for Someone else is riding", async () => {
+  await check("B164 without javascript One way hides the return fields again after Return, and the passenger fields wait for Someone else is riding", async () => {
     const p = await open(nojs, P, "/book");
+    await p.check("#bk-one");
     const seen = () => p.evaluate(() => ["bk-rdate", "bk-rtime", "bk-rflight", "bk-pname", "bk-pphone", "bk-other-h"].map((i) => document.getElementById(i).getClientRects().length > 0));
     assert.deepEqual(await seen(), [false, false, false, false, false, false]);
-    await p.check("#bk-ret");
+    await p.check("#bk-return");
     await p.check("#bk-r-other");
     assert.deepEqual(await seen(), [true, true, true, true, true, true]);
-    await p.uncheck("#bk-ret");
+    await p.check("#bk-one");
     assert.deepEqual(await seen(), [false, false, false, true, true, true]);
     await p.close();
     const q = await open(nojs, P, "/book#e-return-date");
@@ -9103,7 +9239,7 @@ for (const width of [1440, 390]) {
     await p.close();
     const q = await openAt(ctx, P, "/book", at);
     await trip(q, { date: "2026-10-31", time: "22:00" });
-    await q.click("#bk-addret");
+    await addReturn(q);
     await pickDate(q, "#bk-rdate-btn", "2026-11-02");
     await setTime(q, "01:30", "#bk-rtime");
     await pickDate(q, "#bk-rdate-btn", "2026-11-01");
@@ -9464,7 +9600,7 @@ for (const width of [1440, 390]) {
     await p.keyboard.press("Escape");
     await pickDate(p, "#bk-date-btn", nyDate(4));
     await setTime(p, "09:00");
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", nyDate(7));
     await setTime(p, "15:00", "#bk-rtime");
     await view(p);
@@ -10169,7 +10305,7 @@ for (const width of [1440, 390]) {
     await check("B194 at 390 child seats are charged once per ride on a round trip and once on an hourly booking with the most seats its car takes, and a restored step 1 keeps its seat counts, their line and the Child seats row", async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       await view(p);
@@ -10482,7 +10618,7 @@ for (const width of [1440, 390]) {
     await check("B212 at 390 dogs are charged once on a round trip and once on an hourly booking, with child seats beside them, and a restored step 1 keeps the dog counts, their lines and the Dogs row", async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       await view(p);
@@ -11507,26 +11643,28 @@ for (const width of [390, 1440]) {
   });
   await ctx.close();
 }
-const SUMX = (p) => p.evaluate(() => ["bk-edit", "bk-sstop", "bk-sret"].map((id) => {
+const SUMX = (p) => p.evaluate(() => ["bk-edit", "bk-sstop"].map((id) => {
   const e = document.getElementById(id), r = e.getBoundingClientRect(), a = getComputedStyle(e, "::after"), v = !!e.getClientRects().length;
   return { id, v, in: e.closest("#bk-sum") ? "sum" : "", tag: e.tagName, cls: e.className, text: e.textContent, top: Math.round(r.top), h: v ? Math.round(r.height - (parseFloat(a.top) || 0) - (parseFloat(a.bottom) || 0)) : 0 };
 }));
+const LANDED = (f) => document.getElementById("book-form").dataset.step === "search" && (f === "bk-rdate-btn" ? ((k) => !k.hidden && k.previousElementSibling.id === f && !!document.activeElement.dataset.day && k.contains(document.activeElement))(document.getElementById("bk-cal")) : document.activeElement.id === f);
 for (const [name, b] of ENGINES) {
   for (const width of [390, 1440]) {
     const touch = width < 1024;
     const ctx = await engineContext(b, P, { viewport: { width, height: touch ? 844 : 900 }, reducedMotion: "reduce", ...(touch && { hasTouch: true, isMobile: name !== "firefox" }) });
-    await check(`B241 ${name} at ${width}: on the vehicle step of a one way trip Add stop and Add return trip sit beside Edit trip in the trip line, as link buttons that do not move`, async () => {
+    await check(`B241 ${name} at ${width}: on the vehicle step of a one way trip Add stop sits beside Edit trip in the trip line, as a link button that does not move, and the removed Add return trip is gone`, async () => {
       for (const path of ["/", "/book", "/locations/jfk-airport", "/locations/laguardia-airport", "/locations/newark-airport", "/locations/teterboro-airport"]) {
         const p = await open(ctx, P, path);
         await stepTwo(p);
         assert.equal(new URL(p.url()).pathname, "/book", path);
         const s = await SUMX(p);
-        assert.deepEqual(s.map((x) => [x.id, x.v, x.in, x.tag, x.cls, x.text]), [["bk-edit", true, "sum", "BUTTON", "lnk-btn bk-js-only is-shown", "Edit trip"], ["bk-sstop", true, "sum", "BUTTON", "lnk-btn", "Add stop"], ["bk-sret", true, "sum", "BUTTON", "lnk-btn", "Add return trip"]], path);
-        assert.equal(new Set(s.map((x) => x.top)).size, 1, `${path}: the three links share one row`);
+        assert.deepEqual(s.map((x) => [x.id, x.v, x.in, x.tag, x.cls, x.text]), [["bk-edit", true, "sum", "BUTTON", "lnk-btn bk-js-only is-shown", "Edit trip"], ["bk-sstop", true, "sum", "BUTTON", "lnk-btn", "Add stop"]], path);
+        assert.equal(await p.$("#bk-sret"), null, path);
+        assert.equal(new Set(s.map((x) => x.top)).size, 1, `${path}: the two links share one row`);
         if (touch) assert.ok(s.every((x) => x.h >= 44), `${path}: touch targets ${s.map((x) => x.h)}`);
         assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#bk-sum>.bk-chip")].flatMap((c) => { const r = c.getBoundingClientRect(), o = []; for (let y = r.bottom - 8; y < r.bottom; y++) for (let x = r.left + 2; x < r.right - 2; x += 4) { const e = document.elementFromPoint(x, y); e && e.closest(".bk-chip") != c && o.push(e.id || e.className); } return o; })), [], `${path}: a tap on the bottom of the route or date button opens that button, not a link`);
-        assert.deepEqual([await p.getByRole("button", { name: "Add stop", exact: true }).count(), await p.isVisible("#bk-addstop"), await p.isVisible("#bk-addret")], [1, false, false], path);
-        const at = () => p.evaluate(() => ["bk-sstop", "bk-sret", "bk-opt-h"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top + scrollY)));
+        assert.deepEqual([await p.getByRole("button", { name: "Add stop", exact: true }).count(), await p.isVisible("#bk-addstop"), await p.$("#bk-addret")], [1, false, null], path);
+        const at = () => p.evaluate(() => ["bk-sstop", "bk-opt-h"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top + scrollY)));
         const a = await at();
         await p.waitForTimeout(800);
         assert.deepEqual(await at(), a, `${path}: the links and the heading stay put`);
@@ -11544,7 +11682,7 @@ for (const [name, b] of ENGINES) {
       await p.click("#bk-view");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
       assert.match(await p.textContent("#bk-sum"), /Terminal 4 to 277 Bedford Ave, Brooklyn to 350 5th Ave/);
-      assert.deepEqual([await p.isVisible("#bk-sstop"), await p.isVisible("#bk-sret")], [true, true], "one stop still leaves room for a second");
+      assert.deepEqual([await p.isVisible("#bk-sstop"), await p.$("#bk-sret")], [true, null], "one stop still leaves room for a second, and the removed Add return trip stays gone");
       await p.focus("#bk-sstop");
       await p.keyboard.press("Enter");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && document.activeElement.id === "bk-stop2");
@@ -11553,40 +11691,40 @@ for (const [name, b] of ENGINES) {
       await place(p, "to", "277 Bedford Ave, Brooklyn, NY 11211");
       await p.click("#bk-view");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
-      assert.deepEqual([await p.isVisible("#bk-edit"), await p.isVisible("#bk-sstop"), await p.isVisible("#bk-sret")], [true, false, true], "two stops hide Add stop, as in the trip form");
+      assert.deepEqual([await p.isVisible("#bk-edit"), await p.isVisible("#bk-sstop"), await p.$("#bk-sret")], [true, false, null], "two stops hide Add stop, as in the trip form");
       assert.deepEqual(p.errors, []);
       await p.close();
     });
-    await check(`B241 ${name} at ${width}: Add return trip on the vehicle step reopens the trip form with the return date focused, then the trip line shows the return and the link hides`, async () => {
+    await check(`B241 ${name} at ${width}: Add the return trip in the price box on the vehicle step reopens the trip form on Return with the return block open and focus in the return date's calendar, then the trip line shows the return and the link hides`, async () => {
       const p = await open(ctx, P, "/book");
       await stepTwo(p);
-      await p.focus("#bk-sret");
+      await p.focus("#bk-ar");
       await p.keyboard.press(name === "webkit" ? "Enter" : "Space");
-      await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search" && document.activeElement.id === "bk-rdate-btn");
-      assert.deepEqual([await p.isVisible("#bk-ret-f"), await p.isVisible("#bk-addret"), await p.isChecked("#bk-ret"), await p.isVisible("#bk-cal")], [true, false, true, false], "the return fields open like Add return trip, the calendar stays shut");
+      await p.waitForFunction(LANDED, "bk-rdate-btn");
+      assert.deepEqual([await p.isVisible("#bk-ret-f"), await p.$("#bk-addret"), await p.isChecked("#bk-return")], [true, null, true], "the return block opens on the Return tab");
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       await p.click("#bk-view");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
       assert.match(await p.textContent("#bk-sum"), new RegExp(`Return: ${shortDate(RDATE)}, 6:00 PM`));
-      assert.deepEqual([await p.isVisible("#bk-edit"), await p.isVisible("#bk-sstop"), await p.isVisible("#bk-sret")], [true, true, false]);
+      assert.deepEqual([await p.isVisible("#bk-edit"), await p.isVisible("#bk-sstop"), await p.isVisible("#bk-ar")], [true, true, false]);
       assert.deepEqual(p.errors, []);
       await p.close();
     });
-    await check(`B241 ${name} at ${width}: Back after Add stop or Add return trip with nothing typed brings the vehicles back with the same price, no new price request`, async () => {
+    await check(`B241 ${name} at ${width}: Back after Add stop or Add the return trip with nothing typed brings the one way vehicles back with the same price, no new price request`, async () => {
       const p = await open(ctx, P, "/book");
       await stepTwo(p);
       await priced(p);
       const price = await p.textContent("#price-total"), sum = await p.textContent("#bk-sum");
       let posts = 0;
       p.on("request", (r) => r.method() === "POST" && new URL(r.url()).pathname.startsWith("/api/") && posts++);
-      for (const [link, focus] of [["#bk-sstop", "bk-stop1"], ["#bk-sret", "bk-rdate-btn"], ["#bk-sstop", "bk-stop1"]]) {
+      for (const [link, focus] of [["#bk-sstop", "bk-stop1"], ["#bk-ar", "bk-rdate-btn"], ["#bk-sstop", "bk-stop1"]]) {
         await p.click(link);
-        await p.waitForFunction((f) => document.getElementById("book-form").dataset.step === "search" && document.activeElement.id === f, focus);
+        await p.waitForFunction(LANDED, focus);
         await p.goBack();
         await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && location.hash === "#options");
         await priced(p);
-        assert.deepEqual([await p.textContent("#price-total"), await p.textContent("#bk-sum"), await p.isVisible("#bk-sstop"), await p.isVisible("#bk-sret"), await p.isChecked("#bk-ret"), await p.evaluate(() => document.getElementById("bk-stop1").value), posts], [price, sum, true, true, false, "", 0], link);
+        assert.deepEqual([await p.textContent("#price-total"), await p.textContent("#bk-sum"), await p.isVisible("#bk-sstop"), await p.isVisible("#bk-ar"), await p.isChecked("#bk-return"), await p.evaluate(() => document.getElementById("bk-stop1").value), posts], [price, sum, true, true, false, "", 0], link);
       }
       await p.click("#bk-sstop");
       await p.waitForFunction(() => document.activeElement.id === "bk-stop1");
@@ -11600,14 +11738,14 @@ for (const [name, b] of ENGINES) {
     await check(`B241 ${name} at ${width}: by the hour the vehicle step keeps only Edit trip`, async () => {
       const p = await open(ctx, P, "/book");
       await stepTwo(p, { hour: true, from: ["350 5th Ave, New York, NY 10118"] });
-      assert.deepEqual((await SUMX(p)).map((x) => x.v), [true, false, false]);
+      assert.deepEqual((await SUMX(p)).map((x) => x.v), [true, false]);
       await p.click("#bk-edit");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "search");
       await p.click('label[for="bk-one"]');
       await place(p, "to", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
       await p.click("#bk-view");
       await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
-      assert.deepEqual((await SUMX(p)).map((x) => x.v), [true, true, true], "switching to one way brings both links back");
+      assert.deepEqual((await SUMX(p)).map((x) => x.v), [true, true], "switching to one way brings Add stop back");
       assert.deepEqual(p.errors, []);
       await p.close();
     });
@@ -11965,7 +12103,7 @@ for (const [name, b] of ENGINES) {
     await trip(p);
     await p.waitForTimeout(400);
     assert.ok((await waText(p, CHROME_WA)).includes("\nTrip: One way\n"));
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
     await p.waitForFunction((s) => decodeURIComponent(document.querySelector(s).getAttribute("href")).includes("Trip: Round trip"), CHROME_WA);
@@ -12077,7 +12215,7 @@ for (const [name, b] of ENGINES) {
       const c = await context(P);
       const p = await open(c, P, "/book");
       await trip(p, { from: ["350 5th Ave, New York, NY 10118"], to: ["jfk t4", "John F. Kennedy (JFK), Terminal 4"] });
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", RDATE);
       await setTime(p, "18:00", "#bk-rtime");
       if (flight) await p.fill("#bk-rflight", flight);
@@ -12096,7 +12234,7 @@ for (const [name, b] of ENGINES) {
     const c = await context(P);
     const p = await open(c, P, "/book");
     await trip(p, { from: ["350 5th Ave, New York, NY 10118"], to: ["jfk t4", "John F. Kennedy (JFK), Terminal 4"] });
-    await p.click("#bk-addret");
+    await addReturn(p);
     await pickDate(p, "#bk-rdate-btn", RDATE);
     await setTime(p, "18:00", "#bk-rtime");
     await p.fill("#bk-rflight", "B6 1234");
@@ -12176,7 +12314,7 @@ for (const [name, b] of ENGINES) {
     await priced(q);
     assert.deepEqual(await shown(q), CARD_KEYS);
     assert.equal(await q.$("#bk-sx"), null);
-    const r = await open(c2, P, `/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter&sprinter=sprinter-white-limo`);
+    const r = await open(c2, P, `/book?trip-type=one&pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=LGA&date=${DATE}&time=12:40&class=sprinter&sprinter=sprinter-white-limo`);
     await view(r);
     await priced(r);
     assert.equal(await r.evaluate(() => document.getElementById("bk-c-sprinter-white-limo").checked), true);
@@ -12248,7 +12386,7 @@ for (const [name, b] of ENGINES) {
       const KEEP = `${WARN} Press Continue again to keep it.`;
       const p = await open(ctx, G, "/book");
       await trip(p, { time: "10:00" });
-      await p.click("#bk-addret");
+      await addReturn(p);
       await pickDate(p, "#bk-rdate-btn", DATE);
       await setTime(p, "10:20", "#bk-rtime");
       await view(p);
@@ -12331,7 +12469,7 @@ for (const [name, b] of ENGINES) {
           await p.selectOption("#bk-hours", "4");
         } else {
           await trip(p);
-          await p.click("#bk-addret");
+          await addReturn(p);
           await pickDate(p, "#bk-rdate-btn", RDATE);
           await setTime(p, "18:00", "#bk-rtime");
         }

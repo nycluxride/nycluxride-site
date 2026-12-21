@@ -52,6 +52,7 @@ const OLD_C = await import(`${BASE}/_copy.mjs`);
 const OLD_B = await import(`${BASE}/_book.mjs`);
 const OLD = await import(`${BASE}/book.mjs`);
 const OLD_MAIL = await import(`${BASE}/_mail.mjs`);
+const L = await import("./release31-lib.mjs");
 
 let failures = 0;
 async function test(name, fn) {
@@ -96,7 +97,7 @@ const description = (call) => call.form.get("line_items[0][price_data][product_d
 const MAIL_SETTINGS = { owners: ["owner@example.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } };
 const sessionOf = (call) => {
   const metadata = metadataOf(call);
-  return { id: "cs_test_vipsuvSessionCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: call.total, currency: "usd", livemode: false, created: 1796000000, payment_intent: "pi_test_vipsuvcompare0001", client_reference_id: metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata };
+  return { id: "cs_test_vipsuvSessionCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: call.total, currency: "usd", livemode: false, created: 1797800000, payment_intent: "pi_test_vipsuvcompare0001", client_reference_id: metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata };
 };
 
 const MAN = "1535 Broadway, New York, NY 10036";
@@ -183,7 +184,7 @@ await test("the start-up checks load the VIP as it is and stop every API functio
   assert.equal(await loadWith((text) => text.replace('"ewr-jfk": { sedan: 22400,', '"ewr-jfk": { vip: 40000, sedan: 22400,')), "pair-config");
 });
 
-await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the eleven tables, each equal to the base once its vip entry is gone and in the same order, FLAT_ONLY is the one new export, _copy.mjs gains only VIP_NOTE, the factory tables gain only the VIP's fares, totals, vehicle and waiting rate, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
+await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the eleven tables, each equal to the base once its vip entry is gone and in the same order, FLAT_ONLY is the one new export, _copy.mjs gains only VIP_NOTE and, from release 31, TRACKING and the return ride lines of release31-lib, the factory tables gain only the VIP's fares, totals, vehicle and waiting rate, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
   assert.deepEqual(Object.keys(R).filter((name) => !Object.hasOwn(OLD_R, name)), ["FLAT_ONLY"]);
   assert.deepEqual(Object.keys(OLD_R).filter((name) => !Object.hasOwn(R, name)), []);
   for (const name of Object.keys(OLD_R)) {
@@ -194,11 +195,13 @@ await test("Nothing else moved: every _rates.mjs export deep equals the frozen b
     } else assert.deepEqual(R[name], OLD_R[name], name);
   }
   assert.deepEqual(drop(R.FLAT_ONLY), {});
-  assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["VIP_NOTE"]);
+  assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TRACKING", "VIP_NOTE"]);
   assert.deepEqual(Object.keys(OLD_C).filter((name) => !Object.hasOwn(C, name)), []);
+  const before = L.copyBefore(C);
+  assert.equal(before.release31, undefined, JSON.stringify(before.release31));
   for (const name of Object.keys(OLD_C)) {
     if (typeof OLD_C[name] === "function") assert.equal(String(C[name]), String(OLD_C[name]), name);
-    else assert.deepEqual(C[name], OLD_C[name], name);
+    else assert.deepEqual(before[name], OLD_C[name], name);
   }
   const factory = structuredClone(B.FACTORY);
   for (const name of ["AIRPORT_TOTALS", "AIRPORT_FARES", "VEHICLES", "WAIT"]) {
@@ -250,8 +253,8 @@ await test("Online prices: on 2026-12-23 through POST of api/book.mjs with the G
     const submit = call.form.get("custom_text[submit][message]");
     for (const note of [C.FIRST_BUSY, C.CANADA_SWAP, ...Object.values(C.SPRINTER_NOTES)]) assert.ok(!submit.includes(note) && !description(call).includes(note), note);
     const link = MAIL.rideBackLink(sessionOf(call));
-    assert.ok(link.startsWith(`${MAIL.BOOK_URL}?pickup=`) && link.endsWith("&passengers=2&class=vip"), link);
-    assert.equal(OLD_MAIL.rideBackLink(sessionOf(call)), link.replace("&class=vip", ""));
+    assert.ok(link.startsWith(`${MAIL.BOOK_URL}?pickup=`) && link.endsWith("&passengers=2&class=vip&trip-type=one"), link);
+    assert.equal(L.linkLater(OLD_MAIL.rideBackLink(sessionOf(call))), link.replace("&class=vip", ""));
   }
 });
 
@@ -364,6 +367,12 @@ const strip = (answer) => {
 const stripeOf = (call) => (call ? [...call.form].filter(([key]) => key !== "expires_at") : null);
 const refOf = (result) => (result.answer.kind === "pay" ? result.answer.ref : "");
 const mask = (value, ref) => (ref ? JSON.parse(JSON.stringify(value).replace(new RegExp(`(?<!\\d)${ref}(?!\\d)`, "g"), "REF")) : value);
+const cash = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+const seatsBooked = (letter, meta) => {
+  if (!meta.return_date) return letter;
+  const fix = (body) => body.replace(/Child seats \((\d+) x \$([\d,]+\.\d{2})\)/g, (all, n, price) => `Child seats (${n} x ${cash(Math.round(Number(price.replace(/,/g, "")) * 100) / 2)}, both rides)`);
+  return { ...letter, text: fix(letter.text), html: fix(letter.html) };
+};
 const mails = (M, session) => [M.bookingLetters(session, MAIL_SETTINGS, 1796000000000).map(({ kind, subject, text, html, to }) => ({ kind, subject, text, html, to })), M.bookingText(session), M.bookingEvents(session), M.rideBackLink(session)];
 const vipWanted = (row, book, answer) => {
   if (answer.kind === "quote") return [null, answer.reason];
@@ -388,7 +397,7 @@ await test("Every existing total stays the same: on 2026-12-23, 2027-01-15 and 2
           const label = `${state} ${date} ${JSON.stringify(base)}`;
           const [was, now] = await twice({ ...row, ...PICKS[i % PICKS.length] }, "options");
           assert.equal(now.status, was.status, label);
-          assert.deepEqual(strip(now.answer), strip(was.answer), label);
+          assert.deepEqual(strip(L.answerLater(now.answer, Boolean(row.return))), strip(was.answer), label);
           if (now.answer.classes) {
             const vip = vipOf(now.answer);
             assert.deepEqual([vip.total_cents, vip.reason, now.answer.classes.indexOf(vip)], [...vipWanted(row, book, now.answer), 2], `${label} vip`);
@@ -396,12 +405,14 @@ await test("Every existing total stays the same: on 2026-12-23, 2027-01-15 and 2
           for (const pick of full ? PICKS : [PICKS[(i + compared) % PICKS.length]]) {
             const [paidWas, paidNow] = await twice({ ...row, ...pick }, "pay");
             const [was, now] = [refOf(paidWas), refOf(paidNow)];
-            assert.deepEqual(mask([paidNow.status, strip(paidNow.answer)], now), mask([paidWas.status, strip(paidWas.answer)], was), `${label} pay ${JSON.stringify(pick)}`);
-            assert.deepEqual(mask(stripeOf(paidNow.call), now), mask(stripeOf(paidWas.call), was), `${label} stripe ${JSON.stringify(pick)}`);
+            assert.deepEqual(mask([paidNow.status, strip(L.answerLater(paidNow.answer, Boolean(row.return)))], now), mask([paidWas.status, strip(paidWas.answer)], was), `${label} pay ${JSON.stringify(pick)}`);
+            assert.deepEqual(mask(stripeOf(paidNow.call), now), paidWas.call ? L.paramsLater(mask(stripeOf(paidWas.call), was), mask(stripeOf(paidNow.call), now)) : null, `${label} stripe ${JSON.stringify(pick)}`);
             if (paidNow.call) {
               paid += 1;
               assert.equal(paidNow.call.total, paidWas.call.total, label);
-              assert.deepEqual(mask(mails(MAIL, sessionOf(paidNow.call)), now), mask(mails(OLD_MAIL, sessionOf(paidWas.call)), was), `${label} emails ${JSON.stringify(pick)}`);
+              const [letters, text, events, link] = mails(OLD_MAIL, sessionOf(paidWas.call));
+              const later = [letters.map((letter) => seatsBooked(L.letterLater(OLD_MAIL, letter, refOf(paidNow), "cs_test_vipsuvSessionCompare0001"), metadataOf(paidWas.call))), text, events, L.linkLater(link)];
+              assert.deepEqual(mask(mask(mails(MAIL, sessionOf(paidNow.call)), now), was), mask(mask(later, was), now), `${label} emails ${JSON.stringify(pick)}`);
             }
           }
           compared += 1;

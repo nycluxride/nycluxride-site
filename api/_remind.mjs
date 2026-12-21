@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { MAIL, CALENDAR } from "./_copy.mjs";
 import { CONTACT } from "./_rates.mjs";
-import { bookingData, nycToUtc, validDate } from "./_trip.mjs";
+import { bookingData, nycToUtc, validDate, returnRide } from "./_trip.mjs";
 import { listSessions, retrieveSession, updateMetadata, listRefunds } from "./_stripe.mjs";
 import { reminderLetter, reviewLetter, bookingEvents, switchOn } from "./_mail.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
@@ -57,6 +57,8 @@ function agreedOf(session, row) {
   const data = session.metadata || {};
   const booked = text(data.return_date) && text(data.service) !== "hourly" ? 2 : 1;
   const kept = row.return_at ? 2 : 1;
+  const back = kept < booked ? returnRide(data) : null;
+  if (back) return Math.max(0, total - back.fare - back.fee - back.tolls - back.tip);
   return kept < booked ? Math.round((total * kept) / booked) : total;
 }
 const unexplained = (session, agreed, cents, change = 0) => cents - Math.max(change, session.amount_total - agreed, 0);

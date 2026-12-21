@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DESCRIPTOR_CODES, TLC_BASE_LICENSE, STRIPE_VERSION, PAID_NOTICE_MINUTES } from "./_rates.mjs";
 import { CHECKOUT, LABELS, POLICY, CODE_COPY, waitPrice } from "./_copy.mjs";
-import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, placeMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote } from "./_trip.mjs";
+import { fill, money, formatDate, formatTime, nycToUtc, legsOf, serviceLabel, serviceOf, airportDistance, flatPart, tollsIn, fixedTrip, rideTotals, emailOk, seatText, seatMeta, dogText, dogMeta, bagText, paxMeta, endMeta, bookingData, shownLines, chargedTrip, ownerSubject, shortPlace, placeText, busyNote, canadaNote, sprinterNote, ownRoute, ownTolls, ownSubmit, returnLine, tripZones, tripPlaces } from "./_trip.mjs";
 import { production, clean } from "./_http.mjs";
 import { localById } from "./_places.mjs";
 
@@ -17,7 +17,7 @@ const MAX_DESCRIPTION = 1000;
 export const MAX_LINE_DESCRIPTION = 40000;
 const MAX_VALUE = 500;
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const PLACE_LABELS = [["from", "Pickup"], ["stop1", "Stop 1"], ["stop2", "Stop 2"], ["to", "Drop-off"]];
+const PLACE_LABELS = [["from", "Pickup"], ["stop1", "Stop 1"], ["stop2", "Stop 2"], ["to", "Drop-off"], ["return_from", "Return pickup"], ["return_to", "Return drop-off"]];
 const PLACE_LIMITS = [160, 80, 40];
 const NOTE_LEAD = " Note: ";
 const NOTE_ROOM = 40;
@@ -68,8 +68,15 @@ const sentence = (part) => {
   return /[!?]$/.test(text) ? text : `${text}.`;
 };
 
-function fareDescription(trip, ref) {
-  const back = trip.trip_type === "one" && trip.return ? ` Return ${formatDate(trip.return_date)}, ${formatTime(trip.return_time)}.` : "";
+function ownDescription(trip, price) {
+  if (!ownRoute(trip) || price.legs.length !== 2) return "";
+  const [out, back] = price.legs.map((item) => money(item.fare + item.fee + item.tolls));
+  const place = (end) => shortPlace(end.text, end.zone);
+  return ` ${fill(LABELS.returnRoute, { from: place(trip.ends.return_from), to: place(trip.ends.return_to) })} ${fill(LABELS.rides, { out, back })}`;
+}
+
+function fareDescription(trip, ref, price) {
+  const back = trip.trip_type === "one" && trip.return ? ` Return ${formatDate(trip.return_date)}, ${formatTime(trip.return_time)}.${ownDescription(trip, price)}` : "";
   const wait = trip.trip_type === "hour" ? "" : ` ${fill(POLICY.waitRate, { price: waitPrice(trip.class) })}`;
   return `${serviceLabel(trip)}. Reference ${ref}. ${formatDate(trip.date)}, ${formatTime(trip.time)}.${back} ${passengerText(trip.passengers)}.${bagText(trip) ? ` ${bagText(trip)}.` : ""}${wait}`;
 }
@@ -126,14 +133,13 @@ export function metadataFor(input, price, ref) {
     to_text: trip.to_text,
     stop1_text: trip.stop1_text,
     stop2_text: trip.stop2_text,
-    zones: endMeta(trip.ends, ["from", "stop1", "stop2", "to"], "zone"),
-    places: hourly ? endMeta(trip.ends, ["from", "to"], "place", MAX_VALUE) : placeMeta(trip.ends, MAX_VALUE),
+    zones: tripZones(input),
+    places: hourly ? endMeta(trip.ends, ["from", "to"], "place", MAX_VALUE) : tripPlaces(input, MAX_VALUE),
     date: trip.date,
     time: trip.time,
-    pickup_at: nycToUtc(trip.date, trip.time).toISOString(),
     return_date: trip.return ? trip.return_date : "",
     return_time: trip.return ? trip.return_time : "",
-    return_at: trip.return ? nycToUtc(trip.return_date, trip.return_time).toISOString() : "",
+    return_ride: trip.return ? returnLine(input, price) : "",
     passengers: paxMeta(trip),
     flight: trip.flight,
     return_flight: trip.return ? trip.return_flight : "",
@@ -175,7 +181,7 @@ export function metadataFor(input, price, ref) {
 export const withCodeNote = (text, note) => `${cut(text, MAX_LINE_DESCRIPTION - note.length - 1)} ${note}`;
 
 function lineDescription(entry, i, trip, price, ref) {
-  if (i === 0) return price.discount ? withCodeNote(fareDescription(trip, ref), fill(CODE_COPY.fare, { code: price.discount.code, saving: money(price.discount.cents) })) : fareDescription(trip, ref);
+  if (i === 0) return price.discount ? withCodeNote(fareDescription(trip, ref, price), fill(CODE_COPY.fare, { code: price.discount.code, saving: money(price.discount.cents) })) : fareDescription(trip, ref, price);
   if (entry.label === LABELS.meet) return trip.ends && trip.ends.from && (trip.ends.from.zone === "teb" || (localById(trip.ends.from.place) || {}).kind === "fbo") ? LABELS.meetFbo : LABELS.meetDescription;
   if (price.seats && entry.label === price.seatLabel) return `${seatText(trip)}.`;
   if (price.dogs && price.dogLabels.includes(entry.label)) return LABELS.dogDescription;
@@ -184,7 +190,9 @@ function lineDescription(entry, i, trip, price, ref) {
   return undefined;
 }
 
-function submitText(trip, hourly) {
+function submitText(trip, hourly, input) {
+  const own = ownTolls(input);
+  if (own) return CHECKOUT[ownSubmit(own)];
   const flat = flatPart(trip);
   if (hourly) return CHECKOUT.submitHourly;
   if (tollsIn(trip)) return fixedTrip(trip) && airportDistance(trip) ? CHECKOUT.submitAirportTolled : flat || fixedTrip(trip) ? CHECKOUT.submitFlatTolled : airportDistance(trip) ? CHECKOUT.submitOutsideTolled : CHECKOUT.submitDistanceTolled;
@@ -218,14 +226,14 @@ export function sessionParams(input, price, ref, settings, now, origin) {
     consent_collection: { terms_of_service: "required", payment_method_reuse_agreement: { position: "auto" } },
     custom_text: {
       terms_of_service_acceptance: { message: CHECKOUT.terms },
-      submit: { message: [submitText(trip, hourly), busyNote(trip.class, pickup, now) || canadaNote(trip, trip.class) || sprinterNote(trip.class, trip.vehicle)].filter(Boolean).join(" ") },
+      submit: { message: [submitText(trip, hourly, input), busyNote(trip.class, pickup, now) || canadaNote(trip, trip.class) || sprinterNote(trip.class, trip.vehicle)].filter(Boolean).join(" ") },
       after_submit: { message: afterSubmit },
     },
     line_items: lineItems,
     payment_intent_data: {
       setup_future_usage: "off_session",
       receipt_email: d.email && emailOk(d.email) ? d.email : undefined,
-      description: intentDescription(trip, bookingData(metadata), ref),
+      description: intentDescription(trip, { ...bookingData(metadata), ...(ownRoute(input) && { return_from_text: input.ends.return_from.text, return_to_text: input.ends.return_to.text }) }, ref),
       statement_descriptor_suffix: descriptorSuffix(trip),
       metadata,
     },

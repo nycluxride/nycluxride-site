@@ -246,7 +246,7 @@ for (const [engine, b] of ENGINES) {
 
     await check(`N8 ${at}: a Sprinter under 3 hours away cannot be booked online, so the step line reads Send us the trip and Email us shows, then another car brings back Step 1 of 2 and hides it`, async () => {
       const soon = slotAt(Date.now() + 2 * 36e5);
-      const page = await open(b, width, `/book?pickup=JFK&dropoff=${encodeURIComponent(TRIP.to_text)}&date=${soon.date}&time=${soon.time}&class=sprinter&sprinter=sprinter-limo`);
+      const page = await open(b, width, `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent(TRIP.to_text)}&date=${soon.date}&time=${soon.time}&class=sprinter&sprinter=sprinter-limo`);
       await options(page);
       await page.waitForFunction(() => !document.getElementById("q-mail").classList.contains("btn--ghost"));
       assert.deepEqual((await stepLine(page)).spans.map((s) => s[0]), ["Send us the trip"]);

@@ -1,4 +1,4 @@
-import { bookingData, dogParts, vehicleName, nycToUtc, validDate, seatMeta, REF, DISCOUNT } from "./_trip.mjs";
+import { bookingData, dogParts, vehicleName, nycToUtc, validDate, seatMeta, REF, DISCOUNT, returnRide, returnEnds } from "./_trip.mjs";
 import { CHILD_SEATS } from "./_rates.mjs";
 import { emailHash, phoneHash } from "./_codes.mjs";
 import { portalSettings, rpc, endGuests } from "./_portal.mjs";
@@ -67,6 +67,9 @@ export function bookingRecord(session, refundedCents = 0, changeCents = null) {
   const bags = typeof raw.passengers === "string" ? raw.passengers.split(", ").slice(1).join(", ") : "";
   const dogs = dogParts(raw.dogs);
   const hours = count(data.hours);
+  const ride = returnRide(data);
+  const route = ride && ride.from && ride.to ? returnEnds(data) : null;
+  const own = Boolean(route && route.own && back && Date.parse(back) > Date.parse(pickup) && text(ride.from) && text(ride.to));
   const booking = {
     ref,
     stripe_session_id: session.id,
@@ -101,6 +104,7 @@ export function bookingRecord(session, refundedCents = 0, changeCents = null) {
     short_notice: data.short_notice === "1",
     livemode: session.livemode === true,
     booked_at: Number.isInteger(session.created) && session.created > 0 ? new Date(session.created * 1000).toISOString() : new Date().toISOString(),
+    ...(own && { return_from_text: text(ride.from), return_to_text: text(ride.to), return_direction: text(route.direction, 40), return_airport: text(route.airport, 40) }),
   };
   const money = { currency: text(session.currency, 3) || "usd", payment_intent: intentOf(session) };
   for (const name of CENTS) money[`${name}_cents`] = cents(data[`${name}_cents`]);
@@ -112,6 +116,7 @@ export function bookingRecord(session, refundedCents = 0, changeCents = null) {
   money.total_cents = cents(session.amount_total) ?? cents(data.total_cents) ?? 0;
   money.refunded_cents = Math.max(cents(refundedCents) || 0, refundedOf(session));
   if (cents(changeCents) !== null) money.change_refunded_cents = cents(changeCents);
+  if (ride && booking.return_at) Object.assign(money, { return_fare_cents: ride.fare, return_fee_cents: ride.fee, return_tolls_cents: ride.tolls, return_tip_cents: ride.tip });
   if (raw.discount !== undefined) {
     const coded = DISCOUNT.exec(typeof raw.discount === "string" ? raw.discount : "");
     if (!coded) console.error("discount-bad", ref);

@@ -1,12 +1,13 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, percentCents } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY, SPRINTER_HOURS_TEXT } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, classTotal, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf, pickupAt, returnEnds, legSides } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
+import { trackToken } from "./_tracking.mjs";
 import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE, KEPT_CODE_MS, KEPT_CODE_LIMIT } from "./_codes.mjs";
 
 const MAX_BODY = 12288;
@@ -21,7 +22,7 @@ const CENTS = /^\d{1,9}$/;
 const MOCK_ID = /^cs_mock_[1-9]\d{7}$/;
 const TYPES = ["application/json", "application/x-www-form-urlencoded"];
 const TIP_RANGE = { min_cents: TIP_CUSTOM.min, max_cents: TIP_CUSTOM.max };
-const HANDOFF = /^(trip_type|(from|stop[12]|to)_(text|id|ticket)|hours|date|time|flight|return(_date|_time|_flight)?|passengers|(large|medium|small)_bags)$/;
+const HANDOFF = /^(trip_type|(from|stop[12]|to|return_from|return_to)_(text|id|ticket)|hours|date|time|flight|return(_date|_time|_flight)?|passengers|(large|medium|small)_bags)$/;
 const mockSessions = new Map();
 const SPRINTER_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls === "sprinter");
 const CAR_VEHICLE = Object.keys(VEHICLES).find((key) => VEHICLES[key].cls !== "sprinter");
@@ -70,9 +71,23 @@ function rideBody(trip, size, draw) {
 const rideOnly = (trip) => ({ ...trip, tip: 0, tip_amount: "", meet: false });
 const tipsOf = (price) => Object.fromEntries(TIP_PERCENTS.filter(Boolean).map((rate) => [rate, percentCents(price.fare, String(rate))]));
 
+const ridesOf = (trip, price) => {
+  const sides = price ? legSides(trip, price) : null;
+  if (!sides) return null;
+  const ride = (back) => {
+    const [fare, fee, tolls] = ["fare", "fee", "tolls"].map((part) => price.legs.reduce((sum, item, i) => sum + (sides[i] === back ? item[part] : 0), 0));
+    return { cents: fare + fee + tolls, fare, fee, tolls };
+  };
+  return [ride(false), ride(true)];
+};
+const rideCents = (trip, price) => {
+  const rides = ridesOf(trip, price);
+  return rides ? { rides_cents: rides.map((item) => item.cents) } : {};
+};
+
 const withCode = (price, trip, rule) => {
   const done = price && rule ? applyCode(price, trip, rule) : null;
-  return done && done.price ? { total_cents: done.price.total, code: rule.code, regular_cents: price.total } : null;
+  return done && done.price ? { total_cents: done.price.total, code: rule.code, regular_cents: price.total, ...rideCents(trip, done.price) } : null;
 };
 
 function classList(trip, tripReason, now, rule = null) {
@@ -80,8 +95,9 @@ function classList(trip, tripReason, now, rule = null) {
   return Object.keys(CLASSES).map((cls) => {
     const reason = tripReason || noticeReason(trip, cls, now) || classReason(trip, cls);
     const busy = reason ? "" : busyNote(cls, pickup, now) ? BUSY_NOTES[cls] : canadaNote(trip, cls);
-    const coded = rule && (!reason || reason === "first-notice") ? withCode(classPrice(rideOnly(trip), cls), { ...trip, class: cls }, rule) : null;
-    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: !reason || reason === "first-notice" ? classTotal(rideOnly(trip), cls) : null, reason, ...(busy && { busy }), ...coded };
+    const priced = !reason || reason === "first-notice" ? classPrice(rideOnly(trip), cls) : null;
+    const coded = rule && (!reason || reason === "first-notice") ? withCode(priced, { ...trip, class: cls }, rule) : null;
+    return { class: cls, name: CLASSES[cls].name, seats: CLASSES[cls].seats, total_cents: priced ? priced.total : null, reason, ...(busy && { busy }), ...rideCents(trip, priced), ...coded };
   });
 }
 
@@ -150,7 +166,7 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
     meet_cents: trip.meetOffered ? meetFor(trip.class) : null,
     ...extrasBody(),
     selected: { class: trip.class, vehicle: hourly || trip.class === "sprinter" ? trip.vehicle : "", tip: trip.tip, tip_amount: trip.tip === "custom" ? Number(trip.tip_amount) : 0, meet: trip.meet },
-    price: price ? { lines: shownLines(price.lines), total_cents: price.total, untipped_cents: price.total - price.tip, tips_cents: tipsOf(plain), currency: "usd", notes: price.notes } : null,
+    price: price ? { lines: shownLines(price.lines), total_cents: price.total, untipped_cents: price.total - price.tip, tips_cents: tipsOf(plain), currency: "usd", notes: price.notes, ...(ridesOf(trip, price) && { rides: ridesOf(trip, price) }) } : null,
     reason: check.reason,
     pay: Boolean(price) && !check.hold && !check.reason,
     hold: check.hold,
@@ -253,6 +269,13 @@ function rememberMock(params) {
 
 const TRIP_FIELDS = ["from_text", "to_text", "stop1_text", "stop2_text", "date", "time", "return_date", "return_time", "hours", "meet", "large_bags", "medium_bags", "small_bags"];
 
+function ownView(data) {
+  const ends = returnEnds(data);
+  if (!ends || !ends.own) return {};
+  const id = (end) => (end.place && /^[a-z0-9-]{2,24}$/.test(end.place) ? end.place : "");
+  return { rt: { from_text: ends.from.text, from_id: id(ends.from), to_text: ends.to.text, to_id: id(ends.to), zf: ends.from.zone, zt: ends.to.zone } };
+}
+
 function tripView(metadata) {
   const data = bookingData(metadata);
   const text = (key) => (typeof data[key] === "string" ? data[key] : "");
@@ -273,6 +296,7 @@ function tripView(metadata) {
     cn: [vehicleName(cls, text("vehicle"), text("event") === "1"), model],
     zf: text("from_zone"),
     zt: text("to_zone"),
+    ...ownView(data),
     ...(text("legs") === "1" && /^\d{1,4}$/.test(text("minutes")) && { dm: Number(text("minutes")) }),
   };
 }
@@ -284,8 +308,9 @@ function sessionBody(session) {
   const stripeTax = session.total_details && Number.isInteger(session.total_details.amount_tax) ? session.total_details.amount_tax : undefined;
   const { summary, lines, value, notes } = receipt(metadata, readSettings(process.env), stripeTax, session.created);
   if (lines.length && lines.reduce((sum, item) => sum + item.cents, 0) !== session.amount_total) console.error("receipt-mismatch", metadata.ref || "");
-  const busy = sessionNote(session, metadata.class, metadata.pickup_at);
+  const busy = sessionNote(session, metadata.class, pickupAt(metadata));
   const swap = busy ? "" : sprinterNote(metadata.class, metadata.vehicle);
+  const tracking = trackToken(metadata.ref || session.client_reference_id || "", typeof session.id === "string" ? session.id : "");
   return {
     kind: "session",
     status,
@@ -301,6 +326,7 @@ function sessionBody(session) {
     ...(swap && { sprinter_note: swap }),
     ...(metadata.short_notice === "1" && { short_notice: true }),
     ...(tripView(metadata) && { trip: tripView(metadata) }),
+    ...(tracking && { tracking }),
   };
 }
 

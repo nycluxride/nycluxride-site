@@ -30,7 +30,7 @@ const A = [
 ];
 const RATES_LEDE = "Airport transfers to or from anywhere in New York City are one flat price, with tolls, airport fees and the service fee included. Hourly bookings have a 3-hour minimum. There's no meter and no surge pricing.";
 const OWNER_LUGGAGE = "We accommodate and help with extra luggage";
-const EXEMPT = [...A, COPY.POLICY.cancel, RATES_LEDE, OWNER_LUGGAGE, ...Object.values(COPY.CHECKOUT)].sort((a, b) => b.length - a.length);
+const EXEMPT = [...A, COPY.POLICY.cancel, RATES_LEDE, OWNER_LUGGAGE, ...Object.values(COPY.CHECKOUT), COPY.TRACKING.closed].sort((a, b) => b.length - a.length);
 const LEGAL = new Set(["privacy-policy.html", "terms-of-service.html"]);
 const MAP_CAPTION = "Lines mark destinations, not road routes.";
 

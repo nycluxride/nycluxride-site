@@ -28,17 +28,19 @@ const CUT_TO = '<input type="hidden" id="bk-nonce" name="nonce">';
 const PH = "Airport, hotel or address";
 const WA_DEFAULT = "https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20ride.";
 const DETAILS = ["rider", "name", "email", "phone", "phone_cc", "reach", "pname", "pphone", "pphone_cc", "sign", "notes"];
-const FIELDS = ["trip_type", "from_text", "from_id", "from_ticket", "stop1_text", "stop1_id", "stop1_ticket", "stop2_text", "stop2_id", "stop2_ticket", "to_text", "to_id", "to_ticket", "date", "time", "flight", "return", "return_date", "return_time", "return_flight", "passengers", "child_seats", "infant_seats", "toddler_seats", "booster_seats", "dogs", "small_dogs", "large_dogs", "bags", "large_bags", "medium_bags", "small_bags", "hours", "class", "vehicle", "sprinter", "event", "meet", "tip", "tip_amount", "code", "action", "nonce", "nlr_hp", ...DETAILS];
-const SHOW = ["one", "hour", "stop1", "stop2", "return", "from-airport", "from-airline", "from-priced", "to-airport", "hour-suv", "options", "details", "side", "other", "meet", "from-term", "to-term"];
+const FIELDS = ["trip_type", "from_text", "from_id", "from_ticket", "stop1_text", "stop1_id", "stop1_ticket", "stop2_text", "stop2_id", "stop2_ticket", "to_text", "to_id", "to_ticket", "return_from_text", "return_from_id", "return_from_ticket", "return_to_text", "return_to_id", "return_to_ticket", "date", "time", "flight", "return", "return_date", "return_time", "return_flight", "passengers", "child_seats", "infant_seats", "toddler_seats", "booster_seats", "dogs", "small_dogs", "large_dogs", "bags", "large_bags", "medium_bags", "small_bags", "hours", "class", "vehicle", "sprinter", "event", "meet", "tip", "tip_amount", "code", "action", "nonce", "nlr_hp", ...DETAILS];
+const SHOW = ["one", "hour", "stop1", "stop2", "return", "from-airport", "from-airline", "from-priced", "ret-airport", "hour-suv", "options", "details", "side", "other", "meet", "from-term", "to-term"];
 const ENDS = { from: "Pickup location", stop1: "Stop 1", stop2: "Stop 2", to: "Drop-off location" };
-const NOJS = ["(one way)", "(by the hour)", " for airport pickups", " (airport pickups)", "(return trip)", "(return trip, optional)", "(by the hour, Business SUV)", "(Luxury Sprinter)", "(Executive or Limo Sprinter by the hour)", "(airport pickups)", "(one way, optional)", "(if someone else is riding)", "(meet and greet)", "(custom amount)", "By email or WhatsApp. Put the pickup, drop-off, date, time and any child seats or pets in the message.", "If someone else is riding, your driver contacts them on the day of the ride."];
-const STEP1_IDS = ["bk-search", "bk-mode", "bk-one", "bk-hour", "e-trip_type", "bk-adds", "bk-addstop", "bk-addret", "bk-hours-f", "bk-hours", "bk-date-f", "bk-date-l", "bk-date", "bk-date-btn", "bk-cal", "bk-flight-f", "bk-flight", "bk-flight-status", "bk-time-f", "bk-time-l", "bk-time", "bk-time-btn", "bk-tm", "bk-time-h", "bk-ret-c", "bk-ret", "bk-ret-f", "bk-ret-sum", "bk-rdate-f", "bk-rdate-l", "bk-rdate", "bk-rdate-btn", "bk-rtime-f", "bk-rtime", "bk-rflight-f", "bk-rflight", "bk-rflight-status", "bk-rmret", "bk-view", "bk-status", "bk-assure", "bk-stop1-h", "bk-stop2-h"];
+const NOJS = ["(one way)", "(return or one way)", "(leave blank to go back the same way)", "(by the hour)", " for airport pickups", " (airport pickups)", "(return trip)", " for the return trip", "(by the hour, Business SUV)", "(Luxury Sprinter)", "(Executive or Limo Sprinter by the hour)", "(airport pickups)", "(one way, optional)", "(if someone else is riding)", "(meet and greet)", "(custom amount)", "By email or WhatsApp. Put the pickup, drop-off, date, time and any child seats or pets in the message.", "If someone else is riding, your driver contacts them on the day of the ride."];
+const STEP1_IDS = ["bk-search", "bk-mode", "bk-return", "bk-one", "bk-hour", "e-trip_type", "bk-adds", "bk-addstop", "bk-hours-f", "bk-hours", "bk-date-f", "bk-date-l", "bk-date", "bk-date-btn", "bk-cal", "bk-flight-f", "bk-flight", "bk-flight-status", "bk-time-f", "bk-time-l", "bk-time", "bk-time-btn", "bk-tm", "bk-time-h", "bk-ret-f", "bk-ret-top", "bk-ret-h", "bk-ret-sum", "bk-ret-line", "bk-ret-edit", "bk-rdate-f", "bk-rdate-l", "bk-rdate", "bk-rdate-btn", "bk-rtime-f", "bk-rtime", "bk-ret-ends", "bk-ret-rev", "bk-rflight-f", "bk-rflight", "bk-rflight-status", "bk-view", "bk-status", "bk-assure", "bk-stop1-h", "bk-stop2-h"];
 const END_IDS = Object.keys(ENDS).flatMap((e) => ["-f", "", "-id", "-ticket", "-area", "-x", "-pop", "-list"].map((s) => `bk-${e}${s}`)).concat(["bk-stop1-rm", "bk-stop2-rm"]);
+const RETURN_ENDS = { rfrom: ["return_from", "Return pickup"], rto: ["return_to", "Return drop-off"] };
+const RETURN_IDS = Object.keys(RETURN_ENDS).flatMap((e) => ["-f", "", "-id", "-ticket", "-area", "-x", "-pop", "-list"].map((s) => `bk-${e}${s}`).concat(`e-${e}-zip`));
 const CARD_CLASSES = Object.keys(CLASSES).filter((c) => c !== "sprinter");
 const STEP2_IDS = ["bk-opts", "bk-sum", "bk-edit", "bk-opt-h", "bk-wait", "bk-map", "bk-drive", "bk-pax-f", "bk-pax", "bk-pax-h", "bk-party", "bk-xr-bags", "bk-xr-bags-b", "bk-xr-bags-d", "bk-xr-bags-v", "bk-xr-bags-h", "bk-xr-kids", "bk-xr-kids-b", "bk-xr-kids-d", "bk-xr-kids-v", "bk-xr-kids-h", "bk-xr-pets", "bk-xr-pets-b", "bk-xr-pets-d", "bk-xr-pets-v", "bk-xr-pets-h", "bk-bags", "bk-bags-large", "bk-bags-medium", "bk-bags-small", "bk-bags-h", "e-bags", "bk-bagfit", "bk-cards", ...CARD_CLASSES.flatMap((c) => [`bk-c-${c}`, `bk-p-${c}`]), ...VANS.flatMap((v) => ["c", "p", "n", "m", "s", "b"].map((x) => `bk-${x}-${v}`)), ...CARD_CLASSES.flatMap((c) => [`bk-n-${c}`, `bk-m-${c}`, `bk-s-${c}`]), "bk-coach-mini", "bk-n-coach-mini", "bk-m-coach-mini", "bk-coach-mini-mail", "bk-coach-mini-wa", "bk-coach-standard", "bk-n-coach-standard", "bk-m-coach-standard", "bk-coach-standard-mail", "bk-coach-standard-wa", "bk-coach-large", "bk-n-coach-large", "bk-m-coach-large", "bk-coach-large-mail", "bk-coach-large-wa", "bk-qline", "bk-arrive", "bk-vehicle-f", "bk-vehicle", "bk-sprinter-f", "bk-sprinter", "bk-kids", "bk-kids-p", "bk-k-toddler", "bk-k-infant", "bk-k-booster", "bk-kids-h", "bk-kids-n", "e-child_seats", "bk-pets", "bk-pets-p", "bk-d-small", "bk-d-large", "bk-pets-h", "bk-pets-n", "e-dogs", "bk-meet-f", "bk-meet-no", "bk-meet", "bk-meet-p", "bk-meet-h", "bk-tip-f", "bk-tip-opts", "bk-tip-amt-f", "bk-tip-amt", "bk-tip-amt-h", "e-tip-amt", "bk-tip-h", "bk-code", "bk-code-add", "bk-code-in", "bk-code-t", "bk-code-go", "bk-code-m", "bk-code-x", "e-code", "bk-result", "price", "price-h", "price-lines", "price-total", "price-save", "price-chg", "price-notes", "bk-act", "bk-tot", "bk-tot-l", "bk-tot-v", "quote", "bk-qnotes-f", "bk-qnotes", "bk-qnotes-h", "q-body", "q-wa", "q-mail", "q-fix", "q-retry", "q-sent", "bk-route", "bk-route-n", "bk-policy", "bk-go", "bk-nopay", "bk-terms", "bk-submit", "e-form", "bk-hp", "bk-nonce", "bk-places", "bk-more", "bk-incl-h", "bk-incl", "bk-pills", ...Object.keys(CLASSES).map((c) => `bk-pp-${c}`), "bk-side", "bk-choice", "bk-consent", "bk-next", "bk-bar", "bk-bar-name", "bk-bar-total", "bk-bar-q", "bk-bar-go", "bk-bar-mail"];
 const STEP3_IDS = ["bk-det", "bk-back", "bk-det-h", "bk-who", "bk-r-other", "e-rider", "bk-name-f", "bk-name", "e-name", "bk-email-f", "bk-email", "e-email", "bk-phone-f", "bk-phone-cc", "bk-phone-face", "bk-phone", "bk-phone-h", "e-phone", "bk-reach", "bk-reach-opts", "bk-reach-phone", "bk-reach-wa", "e-reach", "bk-pname-f", "bk-pname", "e-pname", "bk-pphone-f", "bk-pphone-cc", "bk-pphone-face", "bk-pphone", "e-pphone", "bk-dflight-f", "bk-dflight", "bk-from-term-f", "bk-from-term", "bk-to-term-f", "bk-to-term", "bk-sign-f", "bk-sign", "bk-sign-h", "bk-notes-f", "bk-notes", "bk-notes-h", "bk-check", "bk-check-h", "bk-check-edit", "bk-check-route", "bk-check-rows", "bk-errs", "bk-email-s", "bk-phone-s", "bk-pphone-s", "bk-signcard", "bk-signname", "bk-notes-add", "bk-tipd", "bk-tipd-h", "bk-tipd-p", "bk-tip", "bk-t-0", "bk-t-25", "bk-t-20", "bk-t-15", "bk-t-10", "bk-t-custom", "bk-tipamt-f", "bk-tipamt", "bk-tipamt-h", "e-tip_amount", "e-tip", "bk-tipd-s", "bk-tipd-t", "bk-tipd-n", "bk-tipd-go", "bk-tipd-x"];
 const OWNER_TIPS = [25, 20, 15, 10];
-const REMOVED_IDS = ["bk-tc-10", "bk-tc-15", "bk-tc-20", "bk-tc-25", "bk-c-sprinter", "bk-p-sprinter", "bk-n-sprinter", "bk-m-sprinter", "bk-s-sprinter", "bk-b-sprinter", "bk-event-f", "bk-event", "e-event", "e-sprinter", "bk-help", "bk-wa", "bk-helpline", "bk-hl-wa", "bk-hl-h", "bk-noflight", "bk-addflight", "bk-from-address", "bk-to-address", "e-from_address", "e-to_address", "bk-class", "bk-estimate", "q-switch", "q-switch-fare", "q-class-airport", "q-first-lga", "q-call", "bk-bar-wa", "bk-bar-tel", "bk-msg", "bk-steps", "bk-r-me", "bk-email-h", "bk-notes-add-h", "bk-under", "bk-next3", "bk-meet-t57"];
+const REMOVED_IDS = ["bk-addret", "bk-ret-c", "bk-ret", "bk-rmret", "bk-sret", "bk-tc-10", "bk-tc-15", "bk-tc-20", "bk-tc-25", "bk-c-sprinter", "bk-p-sprinter", "bk-n-sprinter", "bk-m-sprinter", "bk-s-sprinter", "bk-b-sprinter", "bk-event-f", "bk-event", "e-event", "e-sprinter", "bk-help", "bk-wa", "bk-helpline", "bk-hl-wa", "bk-hl-h", "bk-noflight", "bk-addflight", "bk-from-address", "bk-to-address", "e-from_address", "e-to_address", "bk-class", "bk-estimate", "q-switch", "q-switch-fare", "q-class-airport", "q-first-lga", "q-call", "bk-bar-wa", "bk-bar-tel", "bk-msg", "bk-steps", "bk-r-me", "bk-email-h", "bk-notes-add-h", "bk-under", "bk-next3", "bk-meet-t57"];
 const ICON = (id) => `<svg class="icon" aria-hidden="true" focusable="false"><use href="#${id}"></use></svg>`;
 const MEET = ['<fieldset class="bk-meet" id="bk-meet-f" data-show="from-priced">', '<legend>Where we meet<span class="bk-nojs"> (airport pickups)</span></legend>', '<label class="bk-mrow" for="bk-meet"><input type="radio" id="bk-meet" name="meet" value="1"><span class="bk-mrow__t">Inside pickup</span><span class="bk-mrow__p" id="bk-meet-p"></span><span class="bk-mrow__s" id="bk-meet-h">Meet and greet. <span id="bk-meet-bc">Your driver waits inside near baggage claim with a name sign. </span>Airport parking is charged after the ride.</span></label>', '<label class="bk-mrow" for="bk-meet-no"><input type="radio" id="bk-meet-no" name="meet" value="" checked><span class="bk-mrow__t">Curbside pickup</span><span class="bk-mrow__p">Included</span><span class="bk-mrow__s">Your driver confirms the exact spot by phone or WhatsApp once you have your bags.</span></label>', "</fieldset>"].join("\n");
 const INCL = `<ul class="incl" id="bk-incl" role="list" aria-labelledby="bk-incl-h"><li data-show="from-airline">${ICON("i-plane-arrive")}<span>Free waiting</span> <small>after you land</small></li><li>${ICON("i-clock")}<span>15 minutes of free waiting</span> <small>at other pickups</small></li><li data-show="from-airline">${ICON("i-shield")}<span>Live flight tracking</span></li><li>${ICON("i-wifi")}<span>Free Wi-Fi</span> <small>in every class</small></li><li>${ICON("i-phone")}<span>We answer</span> <small>24 hours a&nbsp;day, every day</small></li></ul>`;
@@ -75,7 +77,7 @@ const revert = (f, part) => {
     .replace('class="bk-meet is-shown" id="bk-meet-f"', 'class="bk-meet" id="bk-meet-f"');
 };
 const HOURLY = [
-  ['<input type="radio" id="bk-one" name="trip_type" value="one">', '<input type="radio" id="bk-one" name="trip_type" value="one" checked>'],
+  ['<input type="radio" id="bk-return" name="trip_type" value="return">', '<input type="radio" id="bk-return" name="trip_type" value="return" checked>'],
   ['<input type="radio" id="bk-hour" name="trip_type" value="hour" checked>', '<input type="radio" id="bk-hour" name="trip_type" value="hour">'],
   ['class="field bk-place" id="bk-to-f"', 'class="field bk-place is-shown" id="bk-to-f"'],
   ['class="bk-adds bk-js-only" id="bk-adds"', 'class="bk-adds bk-js-only is-shown" id="bk-adds"'],
@@ -195,7 +197,7 @@ const doc = new JSDOM(read("book.html")).window.document;
 const $ = (id) => doc.getElementById(id);
 const form = $("book-form");
 check("every id of the contract is present, the removed ids are gone, the notes sit outside the form", () => {
-  assert.deepEqual([...STEP1_IDS, ...END_IDS, ...STEP2_IDS, ...STEP3_IDS].filter((id) => !$(id)), []);
+  assert.deepEqual([...STEP1_IDS, ...END_IDS, ...RETURN_IDS, ...STEP2_IDS, ...STEP3_IDS].filter((id) => !$(id)), []);
   assert.deepEqual(REMOVED_IDS.filter((id) => $(id)), []);
   for (const id of ["resume", "restored", "retnote"]) assert.ok($(id) && !form.contains($(id)) && $(id).matches("div.notice.bk-note[role=status]"), id);
   assert.ok($("from-search") && !form.contains($("from-search")) && $("from-search").matches("p.bk-note"));
@@ -207,7 +209,10 @@ check("document order of the form, step 1 with the passengers and luggage card, 
   const ids = (el) => [...el.children].map((e) => e.id || e.className);
   assert.deepEqual(ids(form), ["bk-search", "bk-assure", "bk-sum", "bk-edit", "bk-opts", "bk-det", "bk-act", "bk-side", "bk-drive", "bk-more", "bk-hp", "bk-nonce", "bk-places"]);
   assert.ok(!!($("bk-side").compareDocumentPosition($("bk-more")) & 4), "the information follows the total and the three ways to finish (owner changes 2 and 3)");
-  assert.deepEqual(ids($("bk-search")), ["bk-mode", "e-trip_type", "bk-from-f", "bk-stop1-f", "bk-stop2-f", "bk-to-f", "bk-adds", "bk-hours-f", "bk-date-f", "bk-time-f", "bk-flight-f", "bk-ret-c", "bk-ret-f", "bk-view", "bk-status"]);
+  assert.deepEqual(ids($("bk-search")), ["bk-mode", "e-trip_type", "bk-from-f", "bk-stop1-f", "bk-stop2-f", "bk-to-f", "bk-adds", "bk-hours-f", "bk-date-f", "bk-time-f", "bk-flight-f", "bk-ret-f", "bk-view", "bk-status"]);
+  assert.deepEqual(ids($("bk-ret-f")), ["bk-ret-top", "bk-rdate-f", "bk-rtime-f", "bk-ret-ends", "bk-rflight-f"]);
+  assert.deepEqual(ids($("bk-ret-top")), ["bk-ret-h", "bk-ret-sum"]);
+  assert.deepEqual(ids($("bk-ret-ends")), ["bk-rfrom-f", "bk-rto-f", "bk-ret-rev"]);
   assert.deepEqual(ids($("bk-opts")), ["bk-opt-h", "bk-party", "bk-cards", "bk-sprinter-f", "bk-tip-f", "bk-meet-f", "bk-sign-f", "bk-pills", "bk-code"]);
   assert.deepEqual(ids($("bk-party")), ["bk-party__h", "bk-pax-f", "bk-pax-h", "bk-pax-x", "bk-xr-bags", "bk-xr-kids", "bk-xr-pets"]);
   for (const [k, f] of [["bags", "bk-bags"], ["kids", "bk-kids"], ["pets", "bk-pets"]]) {
@@ -270,22 +275,41 @@ check("each place box has its label, input, hidden fields, badge, clear button a
   assert.ok($("bk-to-f").matches('.is-shown[data-show="one"]'));
   assert.equal(nt($("bk-stop1-rm").textContent), "Remove stop 1");
   assert.equal(nt($("bk-stop2-rm").textContent), "Remove stop 2");
-  for (const id of ["bk-stop1-rm", "bk-stop2-rm", "bk-rmret"]) assert.ok($(id).firstElementChild.matches('svg.icon[aria-hidden="true"]') && $(id).querySelector('use[href="#i-close"]'), id);
+  for (const [end, [name, label]] of Object.entries(RETURN_ENDS)) {
+    const box = $(`bk-${end}-f`), input = $(`bk-${end}`);
+    assert.ok(box.matches(`div.field.bk-place[data-end="${end}"]`) && box.parentElement === $("bk-ret-ends"), end);
+    assert.equal(nt(box.querySelector(`label[for="bk-${end}"]`).textContent), `${label} (leave blank to go back the same way)`, end);
+    assert.deepEqual(["type", "maxlength", "autocomplete", "list", "placeholder", "name"].map((a) => input.getAttribute(a)), ["text", "200", null, "bk-places", PH, `${name}_text`], end);
+    assert.equal(input.hasAttribute("required"), false, end);
+    for (const s of ["id", "ticket"]) assert.ok($(`bk-${end}-${s}`).matches(`input[type=hidden][name="${name}_${s}"][value=""]`), `${end} ${s}`);
+    assert.ok($(`bk-${end}-area`).matches("span.bk-badge.bk-js-only:not([aria-hidden])") && $(`bk-${end}-area`).textContent === "");
+    assert.ok($(`bk-${end}-x`).matches("button.bk-x[type=button][hidden]") && $(`bk-${end}-x`).querySelector('use[href="#i-close"]'));
+    assert.equal(nt($(`bk-${end}-x`).querySelector(".sr-only").textContent), `Clear ${label}`);
+    assert.ok($(`bk-${end}-pop`).matches("div.bk-pop[hidden]") && $(`bk-${end}-list`).parentElement === $(`bk-${end}-pop`));
+    assert.deepEqual([$(`bk-${end}-list`).getAttribute("role"), $(`bk-${end}-list`).getAttribute("aria-label")], ["listbox", `${label} suggestions`]);
+    assert.equal(box.lastElementChild.id, `e-${end}-zip`);
+    assert.ok($(`e-${end}-zip`).matches("p.bk-e.field__hint") && nt($(`e-${end}-zip`).textContent) === "Add the ZIP code after the name, like this: The New York EDITION, 10010.", end);
+  }
+  assert.ok($("bk-ret-rev").matches("button.bk-link.bk-js-only[type=button]") && nt($("bk-ret-rev").textContent) === "Same route back");
+  for (const id of ["bk-stop1-rm", "bk-stop2-rm"]) assert.ok($(id).firstElementChild.matches('svg.icon[aria-hidden="true"]') && $(id).querySelector('use[href="#i-close"]'), id);
 });
 
 check("labels, qualifiers and texts of step 1 are exact", () => {
   const label = (id) => nt(form.querySelector(`label[for="${id}"]`).textContent);
-  assert.deepEqual(["bk-stop1", "bk-to", "bk-hours", "bk-date", "bk-flight", "bk-time", "bk-ret", "bk-rdate", "bk-rtime", "bk-rflight"].map(label), ["Stop 1 (one way, optional)", "Drop-off location (one way)", "Duration (by the hour)", "Date", "Flight number (optional) for airport pickups", "Pickup time", "Add a return trip (one way)", "Return date (return trip)", "Return pickup time (return trip)", "Return flight number (return trip, optional)"]);
+  assert.deepEqual(["bk-stop1", "bk-to", "bk-hours", "bk-date", "bk-flight", "bk-time", "bk-rdate", "bk-rtime", "bk-rfrom", "bk-rto", "bk-rflight"].map(label), ["Stop 1 (one way, optional)", "Drop-off location (return or one way)", "Duration (by the hour)", "Date", "Flight number (optional) for airport pickups", "Pickup time", "Return date (return trip)", "Return pickup time (return trip)", "Return pickup (leave blank to go back the same way)", "Return drop-off (leave blank to go back the same way)", "Return flight number (optional) for the return trip"]);
   assert.equal($("bk-flight").labels[0].innerHTML, 'Flight number <span class="bk-opt">(optional)</span><span class="bk-nojs"> for airport pickups</span>');
+  assert.equal($("bk-rflight").labels[0].innerHTML, 'Return flight number <span class="bk-opt">(optional)</span><span class="bk-nojs"> for the return trip</span>');
   assert.deepEqual([...form.querySelectorAll(".bk-nojs")].filter((e) => e.tagName === "SPAN").map((e) => e.textContent).filter((t) => !NOJS.includes(t.replace(/^ \(/, "(").replace(/^\((.*)\)$/, "($1)")) && !NOJS.includes(t)), []);
-  assert.equal(nt($("bk-one").parentElement.textContent), "One way");
-  assert.equal(nt($("bk-hour").parentElement.textContent), "By the hour");
-  assert.ok($("bk-one").checked && !$("bk-hour").checked);
+  assert.deepEqual([...$("bk-mode").querySelectorAll("input")].map((i) => [i.id, i.value, nt(i.parentElement.textContent)]), [["bk-return", "return", "Return"], ["bk-one", "one", "One way"], ["bk-hour", "hour", "By the hour"]]);
+  assert.ok($("bk-return").checked && !$("bk-one").checked && !$("bk-hour").checked);
   assert.equal(nt($("bk-mode").querySelector("legend.sr-only").textContent), "Trip type");
   assert.equal($("e-trip_type").previousElementSibling, $("bk-mode"));
-  assert.deepEqual([nt($("bk-addstop").textContent), nt($("bk-addret").textContent)], ["Add stop", "Add return trip"]);
-  assert.ok($("bk-addstop").querySelector('use[href="#i-plus"]') && $("bk-addret").querySelector('use[href="#i-plus"]'));
-  assert.deepEqual(["aria-expanded", "aria-controls"].map((a) => $("bk-addret").getAttribute(a)), ["false", "bk-ret-f"]);
+  assert.deepEqual([...$("bk-adds").children].map((b) => [b.id, nt(b.textContent)]), [["bk-addstop", "Add stop"]]);
+  assert.ok($("bk-addstop").querySelector('use[href="#i-plus"]'));
+  assert.ok($("bk-ret-f").matches('div.bk-ret[data-show="return"][role="group"][aria-labelledby="bk-ret-h"]') && $("bk-ret-h").matches("p.bk-ret__h") && nt($("bk-ret-h").textContent) === "Return ride");
+  assert.ok($("bk-ret-sum").matches("p.bk-note.bk-js-only") && $("bk-ret-line").textContent === "" && $("bk-ret-line").nextElementSibling === $("bk-ret-edit"));
+  assert.deepEqual(["type", "aria-expanded", "aria-controls"].map((a) => $("bk-ret-edit").getAttribute(a)).concat(nt($("bk-ret-edit").textContent), nt($("bk-ret-edit").querySelector(".sr-only").textContent)), ["button", "false", "bk-ret-ends", "Change the return pickup and drop-off", "the return pickup and drop-off"]);
+  assert.ok($("bk-ret-ends").matches("div.bk-ret__ends:not([hidden]):not([data-show])"));
   assert.ok($("bk-adds").matches('.bk-js-only.is-shown[data-show="one"]'));
   assert.equal($("bk-hours-f").dataset.show, "hour");
   assert.equal(nt($("bk-date-btn").textContent), "Select a date");
@@ -303,16 +327,16 @@ check("labels, qualifiers and texts of step 1 are exact", () => {
   assert.ok($("bk-time").matches("select[name=time][required]") && !$("bk-rtime").required);
   assert.ok($("bk-date").matches("input[type=date][name=date][required]") && $("bk-rdate").matches("input[type=date][name=return_date]"));
   assert.equal($("bk-flight-f").dataset.show, "from-airport");
-  assert.equal($("bk-rflight-f").dataset.show, "to-airport");
+  assert.equal($("bk-rflight-f").dataset.show, "ret-airport");
   for (const id of ["bk-flight", "bk-rflight", "bk-dflight"]) assert.deepEqual(["type", "maxlength", "autocomplete", "autocapitalize", "spellcheck", "placeholder", "enterkeyhint"].map((a) => $(id).getAttribute(a)), ["text", "20", null, "characters", "false", "For example DL 1234", "next"], id);
   for (const id of ["bk-flight-status", "bk-rflight-status"]) assert.ok($(id).matches('p.bk-fl[aria-live="polite"]'), id);
   assert.deepEqual([nt($("bk-flight-status").textContent), $("bk-rflight-status").textContent], [MONITOR, ""]);
   for (const e of Object.keys(ENDS)) assert.deepEqual(["spellcheck", "autocorrect", "enterkeyhint"].map((a) => $(`bk-${e}`).getAttribute(a)), ["false", "off", "next"], e);
   assert.ok($("bk-time-h").matches("p.field__hint.bk-js-only[hidden]") && $("bk-time-h").previousElementSibling === $("bk-tm") && $("bk-time-h").nextElementSibling === $("e-time") && $("bk-time-h").textContent === "");
   for (const n of [1, 2]) assert.ok($(`bk-stop${n}-rm`).matches("button.bk-rm.bk-js-only[type=button]") && $(`bk-stop${n}-rm`).previousElementSibling === $(`bk-stop${n}`) && $(`bk-stop${n}-h`).matches("p.field__hint[hidden]") && $(`bk-stop${n}-h`).previousElementSibling === $(`bk-stop${n}-pop`), `stop ${n}`);
-  assert.ok($("bk-ret-c").matches("div.field.bk-nojs") && $("bk-ret").matches('input[type=checkbox][name=return][value="1"]'));
+  assert.ok(!$("bk-ret-c") && !$("bk-ret") && !form.querySelector('input[type=checkbox][name=return]'), "the Return tab sends the return, so the old checkbox is gone");
   assert.ok($("bk-ret-f").matches('div.bk-ret[data-show="return"]') && $("bk-ret-sum").matches("p.bk-note"));
-  assert.equal(nt($("bk-rmret").textContent), "Remove return trip");
+  assert.equal($("bk-rmret"), null);
   assert.ok($("bk-view").matches("button.btn.bk-js-only[type=submit]") && nt($("bk-view").textContent) === "View prices");
   assert.ok($("bk-status").matches('p.bk-status.sr-only[role="status"]'));
   assert.ok(parts["book.html"].includes(`${VIEW}\n<p class="bk-status sr-only" id="bk-status" role="status"></p>`));
@@ -625,7 +649,8 @@ check("the VIP First Class SUV card follows the Business Premium SUV card with i
   for (const h of HOSTS) assert.deepEqual([parts[h].split(src).length - 1, parts[h].split('data-c="vip"').length - 1], [1, 1], h);
   const css = read(`assets/${readdirSync(join(ROOT, "assets")).find((n) => /^book\.[A-Za-z0-9_-]+\.css$/.test(n))}`);
   assert.ok(css.includes(".bk-card__tag{grid-area:1/2/2/-2;place-self:start;padding:2px 8px;border-radius:999px;background:var(--gold-100);font:var(--c5);color:var(--ink-2);pointer-events:none}\n.bk-card__tag+.bk-card__name{padding-top:26px}"), "the tag sits above the name in the name's own columns at every width");
-  assert.ok(css.includes("@media (min-width:1024px) and (max-height:800px){.bk-cards{gap:6px}.bk[data-step$=s]{row-gap:12px}.bk-card__tag{grid-area:1/1/4/2;place-self:end start;z-index:1;margin:0 0 6px 10px}.bk-card__tag+.bk-card__name{padding-top:0}.bk-card>.bk-card__note{margin-top:0}}"), "in a desktop window 800 px tall or less the tag sits on the photo and the card lines close up, so the first four class prices stay in the first screen");
+  assert.ok(css.includes("@media (min-width:1024px) and (max-height:800px){.bk-cards{gap:6px}.bk[data-step$=s]{row-gap:12px}.bk-card__tag{grid-area:1/1/4/2;place-self:end start;z-index:1;margin:0 0 6px 10px}.bk-card__tag+.bk-card__name{padding-top:0}.bk-card__tag~.bk-card__price>*{grid-area:auto;align-self:auto}.bk-card>.bk-card__note{margin-top:0}}"), "in a desktop window 800 px tall or less the tag sits on the photo, the price and its scope take their own rows again and the card lines close up, so the first four class prices stay in the first screen");
+  assert.ok(css.includes("@media (min-width:1024px){.bk-card__tag~.bk-card__price>*{grid-area:1/1}.bk-card__tag~.bk-card__price>.bk-scope{align-self:end}}"), "on desktop the price and its scope share the name row of a card with a tag, the scope at its foot, so both rides sits right under the price");
   assert.deepEqual([...css.matchAll(/\.bk\[data-step=options\] \.bk-pills\{position:fixed;[^}]*\}/g)].map((m) => [/;display:flex;gap:12px;/.test(m[0]), /grid-template/.test(m[0])]), [[true, false], [true, false]], "both pill bar rules hold the seven pills on one flex row, with no grid columns to outgrow");
   assert.equal(css.split(".bk-pill{display:flex;flex:1 1 auto;align-items:center;justify-content:center;min-width:0;min-height:40px;padding:2px 8px;").length - 1, 2, "each pill takes its share of the bar by the length of its name");
   assert.ok(css.includes("@media (min-width:1366px){.bk[data-step=options] .bk-pills{gap:6px}.bk-pill{flex-direction:column;padding-inline:3px;font-size:12px}"), "from 1366 px the seven names and prices fit one line each");
@@ -799,7 +824,8 @@ check("every ERRORS code has its message with the exact text in the place of its
   assert.ok($("bk-cards").contains($("e-sprinter-notice")) && $("e-sprinter-notice").nextElementSibling === $("e-first-notice") && $("e-first-notice").nextElementSibling === null, "the Sprinter and First Class notice messages close the vehicle cards");
   assert.ok($("e-dflight").matches("p.bk-e.field__hint") && $("e-dflight").previousElementSibling === $("bk-dflight") && nt($("e-dflight").textContent) === ERRORS.flight.text, "the step 3 flight number has its own message");
   assert.ok($("e-tip-amt").matches("p.bk-e.field__hint") && $("bk-tip-amt-f").contains($("e-tip-amt")) && nt($("e-tip-amt").textContent) === ERRORS.tip_amount.text, "the form's own amount has its own message, the text of the dialog's");
-  assert.equal(form.querySelectorAll(".bk-e").length, Object.keys(ERRORS).length + 9);
+  for (const end of Object.keys(RETURN_ENDS)) assert.ok($(`bk-${end}-f`).contains($(`e-${end}-zip`)), end);
+  assert.equal(form.querySelectorAll(".bk-e").length, Object.keys(ERRORS).length + 11);
 });
 
 check("without javascript the sign field opens with a link to the meet and greet price and ends with the name it needs, and the request blocks end with how to change the trip", () => {

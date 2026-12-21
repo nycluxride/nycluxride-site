@@ -36,6 +36,7 @@ const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-
 const OLD_MAIL = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_mail.mjs");
 const OLD_TRIP = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_trip.mjs");
 const NEW_MAIL = await import("../api/_mail.mjs");
+const L = await import("./release31-lib.mjs");
 const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
@@ -154,7 +155,7 @@ function useBook(book) {
   shift += 31000;
 }
 
-const ALLOWED = new Set(["ref", "service", "direction", "airport", "class", "vehicle", "hours", "from_text", "to_text", "stop1_text", "stop2_text", "zones", "places", "date", "time", "pickup_at", "return_date", "return_time", "return_at", "passengers", "flight", "return_flight", "meet", "tip_percent", "legs", "miles", "minutes", "fare_cents", "tax_cents", "tolls_cents", "tolls_est_cents", "stops_cents", "meet_cents", "seats", "seats_cents", "dogs", "tip_cents", "total_cents", "rider", "name", "email", "phone", "reach", "passenger_name", "passenger_phone", "sign_name", "notes"]);
+const ALLOWED = new Set(["ref", "service", "direction", "airport", "class", "vehicle", "hours", "from_text", "to_text", "stop1_text", "stop2_text", "zones", "places", "date", "time", "return_date", "return_time", "return_ride", "passengers", "flight", "return_flight", "meet", "tip_percent", "legs", "miles", "minutes", "fare_cents", "tax_cents", "tolls_cents", "tolls_est_cents", "stops_cents", "meet_cents", "seats", "seats_cents", "dogs", "tip_cents", "total_cents", "rider", "name", "email", "phone", "reach", "passenger_name", "passenger_phone", "sign_name", "notes"]);
 
 function checkSession(result, label) {
   const { call, metadata, intent } = result;
@@ -168,7 +169,7 @@ function checkSession(result, label) {
   for (let i = 0; call.form.has(`line_items[${i}][quantity]`); i++) assert.ok(Number(call.form.get(`line_items[${i}][price_data][unit_amount]`)) >= 0, label);
 }
 
-await test("T1: for the factory book, the edge books and 200 random valid books, on the pay grid on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, the line items add up to metadata[total_cents], which equals the total Stripe returns, the receipt rebuilt from the metadata equals it, every key is one of the 47 booking keys, and each book's total for a trip is the same on every date", async () => {
+await test("T1: for the factory book, the edge books and 200 random valid books, on the pay grid on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, the line items add up to metadata[total_cents], which equals the total Stripe returns, the receipt rebuilt from the metadata equals it, every key is one of the 46 booking keys, return_ride in place of pickup_at and return_at, and each book's total for a trip is the same on every date", async () => {
   const books = [P.factoryBook(), ...EDGE, ...Array.from({ length: 200 }, (_, i) => randomBook(9000 + i))];
   let sessions = 0;
   for (const [i, book] of books.entries()) {
@@ -214,7 +215,7 @@ const STATES = {
   },
 };
 
-await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, the child seats charged on both rides of a round trip and the words tip and driver in place of gratuity and chauffeur, and the worst booking writes the same keys as today, at most 46, and at most 49 with the three markers", async () => {
+await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, the child seats charged on both rides of a round trip, the words tip and driver in place of gratuity and chauffeur, return_ride in place of pickup_at and return_at and the tracking paragraph and link in the rider email, and the worst booking writes one key fewer than today, at most 46, and at most 49 with the three markers", async () => {
   let compared = 0;
   for (const [state, enter] of Object.entries(STATES)) {
     enter();
@@ -223,7 +224,9 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       const after = await pay(NEW, row);
       assert.equal(after.answer.kind, before.answer.kind, `${state} ${JSON.stringify(row)}`);
       assert.equal(before.answer.kind, "pay", `${state} ${JSON.stringify(row)}`);
-      const params = (r) => [...r.call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k)).map(([k, v]) => `${k}=${v}`);
+      const pairs = (r) => [...r.call.form].filter(([k]) => !/ref|reference|description|client_reference_id|idempotency|expires_at|custom_text/.test(k));
+      const params = (r) => pairs(r).map(([k, v]) => `${k}=${v}`);
+      const later = (list) => L.paramsLater(list.map((p) => [p.slice(0, p.indexOf("=")), p.slice(p.indexOf("=") + 1)]), pairs(after)).map(([k, v]) => `${k}=${v}`);
       const lift = row.class === "sprinter" && row.meet === "1" && before.metadata.meet_cents === String(MEET_AND_GREET);
       if (lift) assert.deepEqual([before.metadata.meet_cents, after.metadata.meet_cents, Number(after.metadata.total_cents) - Number(before.metadata.total_cents)], [String(MEET_AND_GREET), String(MEET_AND_GREET_SPRINTER), UP], `${state} Sprinter inside pickup`);
       const seated = seatCount(row);
@@ -233,17 +236,18 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       const was = both ? seatMeta(lifted, seated) : lifted;
       const wasTotal = before.call.total + (lift ? UP : 0) + (both ? seated * SEAT : 0);
       const wasParams = lift ? liftParams(params(before)) : params(before);
-      assert.deepEqual(params(after), worded(both ? seatParams(wasParams, seated) : wasParams), `${state} ${row.class}`);
+      assert.deepEqual(params(after), later(worded(both ? seatParams(wasParams, seated) : wasParams)), `${state} ${row.class}`);
       assert.equal(params(before).some((p) => p.includes("Gratuity for your chauffeur")), Number(row.tip) > 0 || row.tip === "custom", `${state} ${row.class} the tip line`);
-      assert.deepEqual(strip(after.metadata), strip(was), `${state} ${row.class}`);
-      assert.deepEqual(Object.keys(after.metadata).sort(), Object.keys(before.metadata).sort());
+      assert.deepEqual(strip(after.metadata), strip(L.metaLater(was, after.metadata)), `${state} ${row.class}`);
+      assert.deepEqual(Object.keys(after.metadata).sort(), Object.keys(L.metaLater(before.metadata, after.metadata)).sort());
+      assert.equal(Boolean(after.metadata.return_ride), row.return === "1", `${state} ${row.class} return_ride`);
       checkSession(after, `${state} ${row.class}`);
-      const session = (metadata) => ({ id: "cs_test_g6SessionForCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: wasTotal, currency: "usd", livemode: false, created: 1796000000, payment_intent: "pi_test_g6compare0001", client_reference_id: before.metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata });
+      const session = (metadata) => ({ id: "cs_test_g6SessionForCompare0001", object: "checkout.session", status: "complete", payment_status: "paid", amount_total: wasTotal, currency: "usd", livemode: false, created: 1797800000, payment_intent: "pi_test_g6compare0001", client_reference_id: before.metadata.ref, customer_details: { email: metadata.email, name: metadata.name, phone: null }, metadata });
       const old = session(was);
       const mine = session({ ...after.metadata, ref: before.metadata.ref });
       const settings = { owners: ["owner@example.com"], from: { name: "NYC LUX RIDE", address: "info@nycluxride.com" } };
       const letters = (M, s) => M.bookingLetters(s, settings, 1796000000000).map(({ kind, subject, text, html, to }) => ({ kind, subject, text, html, to }));
-      const fresh = letters(NEW_MAIL, mine);
+      const fresh = letters(NEW_MAIL, mine).map((letter) => L.letterBefore(NEW_MAIL, letter, mine.metadata.ref, mine.id));
       const van = row.class === "sprinter";
       const note = T.sprinterNote(row.class, after.metadata.vehicle);
       assert.equal(Boolean(note), van, `${state} ${row.class}`);
@@ -264,7 +268,8 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
     const worst = await pay(NEW, WORST);
     const keys = Object.keys(worst.metadata);
     assert.ok(keys.length <= 46 && keys.length + MARKERS.length <= 50, `${state} ${keys.length}`);
-    assert.equal(keys.length, Object.keys((await pay(OLD, WORST)).metadata).length, state);
+    assert.equal(keys.length, Object.keys((await pay(OLD, WORST)).metadata).length - 1, state);
+    assert.ok(keys.includes("return_ride") && !keys.includes("pickup_at") && !keys.includes("return_at"), state);
     delete process.env.DISCOUNT_CODES;
   }
   assert.equal(compared, 5 * DATES.length * (GRID.length + 1));

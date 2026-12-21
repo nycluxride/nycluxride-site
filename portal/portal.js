@@ -64,6 +64,10 @@ const EVENT_TEXT = {
   details_sent: sentText,
   sheet_unlocked: (e) => `Trip sheet unlocked for ${e.driver || "the driver"} until ${time(e.detail.until)}`,
   sheet_locked: (e) => `Trip sheet locked again for ${e.driver || "the driver"}`,
+  tracking_off: (e) => (e.actor_role === "system" ? "Rider turned tracking off" : "Tracking turned off for the rider"),
+  tracking_on: () => "Rider turned tracking on",
+  location_agreed: (e) => `${e.driver || "The driver"} agreed to share location`,
+  location_declined: (e) => `${e.driver || "The driver"} chose not to share location`,
 };
 const ERRORS = {
   network: "No connection. Check the internet and try again.",
@@ -680,9 +684,99 @@ const span = (ms) => {
 const stamp = (value) => (dayKey(value) === todayKey() ? time(value) : `${shortWhen(value)} ${time(value)}`);
 const hasLink = (leg) => Boolean(leg.link_issued_at) && leg.link_live !== false;
 
+const STALE_MS = 3 * 60000;
+const KEPT = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
+const feetOf = (meters) => (meters * 3.28084 <= 1000 ? `${Math.round(meters * 3.28084)} ft` : `${(meters / 1609.344).toFixed(1)} mi`);
+const agoOf = (ms) => (ms < 60000 ? "just now" : `${span(ms)} ago`);
+const mapsAt = (point) => `https://www.google.com/maps/search/?api=1&query=${point.lat},${point.lng}`;
+const mapsTo = (point, text) => `https://www.google.com/maps/dir/?api=1&origin=${point.lat},${point.lng}&destination=${encodeURIComponent(text)}`;
+const locationOf = (leg) => (session.locations && leg.assignment_id && session.locations[leg.assignment_id]) || null;
+
+function boardWhere(loc, now = Date.now()) {
+  if (!loc) return null;
+  if (loc.rider_off) return { text: "Tracking off" };
+  if (loc.notice !== "agreed") return { text: "Location not shared", alert: true };
+  if (loc.mark && loc.mark.kind === "denied") return { text: "Location blocked", alert: true };
+  if (loc.mark && loc.mark.kind === "paused") return { text: "Location paused" };
+  if (!loc.last) return null;
+  const age = now - Date.parse(loc.last.taken_at);
+  return { text: age > STALE_MS ? `No location for ${span(age)}` : `Location ${agoOf(age)}` };
+}
+
+function whereText(loc, leg, now = Date.now()) {
+  const first = firstName(leg.driver) || "The driver";
+  if (loc.rider_off) return { text: "Rider turned tracking off. No location is shared on this ride." };
+  if (loc.notice === "declined") return { text: `${first} chose not to share location on this ride.`, warn: true };
+  if (loc.notice !== "agreed") return { text: `${first} has not agreed to share location yet.`, warn: true };
+  if (leg.status === "assigned") return { text: `Sharing starts when ${first} taps On the Way.` };
+  if (loc.mark && loc.mark.kind === "denied" && loc.mark.code === 1) return { text: `Location is blocked on ${first}'s phone since ${time(loc.mark.at)}.`, warn: true };
+  if (loc.mark && loc.mark.kind === "denied") return { text: `${first}'s phone could not find its location at ${time(loc.mark.at)}.` };
+  if (loc.mark && loc.mark.kind === "paused") return { text: `Paused since ${time(loc.mark.at)}. The ride page is in the background on ${first}'s phone or waits for his tap.` };
+  if (!loc.last) return { text: "Waiting for the first position." };
+  const age = now - Date.parse(loc.last.taken_at);
+  if (age > STALE_MS) return { text: `No position since ${time(loc.last.taken_at)}. The ride page may be closed, or the phone has no signal.` };
+  const rough = loc.last.accuracy > 1000 ? ` Approximate only. Precise location is off on ${first}'s phone.` : "";
+  return { text: `Sharing. Last position ${time(loc.last.taken_at)}, ${agoOf(age)}, within ${feetOf(loc.last.accuracy)}.${rough}` };
+}
+
+const mapOpen = new Map();
+const mapNow = new Map();
+
+function whereBlock(b, leg) {
+  const loc = leg.location;
+  if (!loc || typeof loc !== "object") return null;
+  const box = h("div", { class: "leg__where", "data-where": "", "data-key": `where-${leg.leg}` });
+  if (loc.rider_off) {
+    box.append(h("p", { class: "link-state", "data-where-line": "" }, icon("pin"), h("span", {}, whereText(loc, leg).text)));
+    return box;
+  }
+  const steps = Array.isArray(loc.steps) ? loc.steps : [];
+  const links = (point, ...rest) => h("div", { class: "leg__where-links" },
+    point ? h("a", { class: "btn btn--ghost btn--sm", href: mapsAt(point), target: "_blank", rel: "noopener noreferrer", "data-maps": "" }, icon("pin"), "Open in Maps") : null, ...rest,
+    steps.map((step) => h("a", { class: "btn btn--quiet btn--sm", href: mapsAt(step), target: "_blank", rel: "noopener noreferrer", "data-step-place": step.status }, icon("pin"), STATUS[step.status] || "Step")));
+  const mapButton = () => {
+    if (!loc.route_map) return null;
+    mapNow.set(leg.assignment_id, loc.route_map);
+    const button = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-route-map": "" }, icon("pin"), "Route map");
+    button.addEventListener("click", () => {
+      const map = mapNow.get(leg.assignment_id);
+      mapOpen.set(leg.assignment_id, map);
+      const shown = box.querySelector("img.leg__map");
+      const img = mapImage(map, leg.leg);
+      if (shown) shown.replaceWith(img);
+      else box.append(img);
+    });
+    return button;
+  };
+  const kept = mapOpen.get(leg.assignment_id);
+  if (leg.status === "completed") {
+    const any = loc.last || steps.length || loc.points > 0;
+    box.append(any ? h("p", { class: "small", "data-where-line": "" }, h("b", {}, "Route driven")) : h("p", { class: "small muted", "data-where-line": "" }, "No location was shared on this ride."));
+    if (any) {
+      box.append(links(null, mapButton()), h("p", { class: "small muted", "data-kept": "" }, loc.kept_until ? `Route kept until ${KEPT.format(at(loc.kept_until))}.` : "Route deleted after 90 days."));
+      if (kept && loc.route_map) box.append(mapImage(kept, leg.leg));
+    }
+    return box;
+  }
+  const line = whereText(loc, leg);
+  box.append(h("p", { class: `link-state${line.warn ? " link-state--warn" : ""}`, "data-where-line": "", role: "status" }, icon(line.warn ? "alert" : "pin"), h("span", {}, line.text)));
+  if (loc.last) {
+    const target = ["on_the_way", "arrived"].includes(leg.status) ? ["Car to pickup", leg.from] : leg.status === "onboard" && leg.to ? ["Car to drop-off", leg.to] : null;
+    box.append(links(loc.last, target && target[1] ? h("a", { class: "btn btn--ghost btn--sm", href: mapsTo(loc.last, target[1]), target: "_blank", rel: "noopener noreferrer", "data-car-to": "" }, icon("arrow"), target[0]) : null, mapButton()));
+    if (kept && loc.route_map) box.append(mapImage(kept, leg.leg));
+  }
+  return box;
+}
+
+const mapImage = (map, n) => h("img", { class: "leg__map", "data-keep": `map-${n}`, loading: "lazy", src: map.src, width: String(map.width), height: String(map.height), referrerpolicy: "strict-origin-when-cross-origin", alt: "Route driven so far, from the first position (A) to the last (B)" });
+
 function alertFor(leg) {
   const state = legState(leg);
   const now = Date.now();
+  if (LIVE.includes(state)) {
+    const where = boardWhere(locationOf(leg), now);
+    if (where && where.alert) return where.text;
+  }
   if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `${offWord(leg)}. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
   if (state === "unclosed") return "Not marked completed";
   if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
@@ -1439,6 +1533,8 @@ function failure(main, error, retry) {
 const twinRefs = (twins) => (Array.isArray(twins) ? twins.map((t) => `#${t.ref}`).join(", ") : "");
 const twinText = (twins) => (twinRefs(twins) ? `Possible duplicate of ${twinRefs(twins)}` : "");
 
+const trackingNote = (b) => (b.tracking === false ? h("p", { class: "notice notice--info", "data-key": "tracking", "data-tracking": "" }, icon("pin"), h("span", {}, "Rider turned tracking off.")) : null);
+
 function twinNote(b) {
   if (!Array.isArray(b.twins) || !b.twins.length) return null;
   const links = b.twins.map((t, i) => [i ? ", " : "", h("a", { class: "link", href: `#/booking/${t.booking_id}` }, `#${t.ref}`)]);
@@ -1450,6 +1546,7 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
   const state = legState(leg);
   const warning = alert ? alertFor(leg) : "";
   const linked = linkText(leg);
+  const where = LIVE.includes(state) ? boardWhere(locationOf(leg)) : null;
   const cls = ["ride", state === "open" || state === "driver-off" ? "ride--open" : "", LIVE.includes(state) ? "ride--live" : "", state === "completed" ? "ride--done" : "", state === "refunded" ? "ride--refunded" : "", warning ? "ride--alert" : ""].filter(Boolean).join(" ");
   const who = leg.passenger || leg.rider || "Rider";
   const meta = [
@@ -1460,6 +1557,7 @@ function rideCard(leg, { showDay = false, alert = true, key = "" } = {}) {
     leg.service === "hourly" && leg.hours ? h("span", {}, icon("clock"), plural(leg.hours, "hour")) : null,
     h("span", { class: "num" }, `#${leg.ref}${leg.leg === 2 ? " return" : ""}`),
     leg.source === "manual" ? h("span", { "data-manual": "" }, icon("tag"), "Manual") : null,
+    where && !(alert && where.alert) ? h("span", { "data-where": "" }, icon("pin"), where.text) : null,
   ];
   const side = leg.driver
     ? h("span", { class: "ride__driver" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(leg.driver)), leg.driver)
@@ -1565,6 +1663,7 @@ async function dashboardView(ctx) {
   const board = await api("dashboard");
   if (ctx.mine !== renderToken) return;
   session.open = board.counts.unassigned;
+  session.locations = board.locations || null;
   fill(main, ...dashboardBody(board));
   await commit(ctx, () => {
     paintBadge();
@@ -1578,6 +1677,7 @@ async function dashboardView(ctx) {
       const fresh = await api("dashboard");
       if (ctx.mine !== renderToken) return;
       session.open = fresh.counts.unassigned;
+      session.locations = fresh.locations || null;
       patch(main, dashboardBody(fresh), {
         known: hrefs(main),
         after: () => {
@@ -3650,7 +3750,7 @@ function legPanel(b, leg, drivers, refresh) {
     h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(leg.driver)),
       h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"),
         h("span", { class: "num", "data-plate": "" }, leg.plate ? `Plate ${leg.plate}` : "No plate saved"))),
-    stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`));
+    stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`), ...[whereBlock(b, leg)].filter(Boolean));
   const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh, b.events) }, "Reset ride");
   const tripLink = h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}/trip/${leg.leg}`, "data-trip": "" }, icon("doc"), "Trip sheet");
   const until = Date.parse(leg.sheet_unlocked_until) > Date.now() ? leg.sheet_unlocked_until : "";
@@ -3799,9 +3899,18 @@ function paymentCard(m, b, refresh) {
       lines.map(([label, cents]) => h("div", {}, h("span", {}, label), h("span", { class: "num" }, money(cents)))),
       m.discount_code ? h("div", { class: "discount" }, h("span", {}, `Code ${m.discount_code}, ${money(m.discount_cents)} off`)) : null,
       h("div", { class: "total" }, h("span", {}, "Total paid"), h("span", { class: "num" }, money(m.total_cents))),
-      m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null),
+      m.refunded_cents ? h("div", { class: "refund" }, h("span", {}, "Refunded"), h("span", { class: "num" }, `-${money(m.refunded_cents)}`)) : null,
+      rideSplit(m, b)),
     b ? priceBlock(b, refresh) : null,
     b && b.state === "confirmed" ? cancelBlock(b, refresh) : null);
+}
+
+function rideSplit(m, b) {
+  if (!b || b.source === "manual" || !b.return_at || !Number.isInteger(m.return_fare_cents)) return null;
+  const back = m.return_fare_cents + (m.return_fee_cents || 0) + (m.return_tolls_cents || 0);
+  const out = (m.fare_cents || 0) + (m.tax_cents || 0) + (m.tolls_cents || 0) - back;
+  const tip = m.tip_cents > 0 && Number.isInteger(m.return_tip_cents) ? h("p", { class: "small muted", "data-tip-split": "" }, `Tip ${money(m.tip_cents)}: ride out ${money(m.tip_cents - m.return_tip_cents)}, return ride ${money(m.return_tip_cents)}`) : null;
+  return [h("div", { "data-split": "out" }, h("span", {}, "Ride out"), h("span", { class: "num" }, money(out))), h("div", { "data-split": "back" }, h("span", {}, "Return ride"), h("span", { class: "num" }, money(back))), tip];
 }
 
 function cancelBlock(b, refresh) {
@@ -3833,7 +3942,7 @@ const BAG_SIZES = [["large", "Large bags"], ["medium", "Medium bags"], ["small",
 const SEAT_KINDS = [["infant", "Infant seats"], ["toddler", "Child seats"], ["booster", "Booster seats"]];
 const DOG_SIZES = [["small", "Small dogs"], ["large", "Large dogs"]];
 const EDIT_LABELS = {
-  pickup_at: "Pickup time", return_at: "Return time", from_text: "Pickup", stop1_text: "Stop 1", stop2_text: "Stop 2", to_text: "Drop-off", flight: "Flight",
+  pickup_at: "Pickup time", return_at: "Return time", from_text: "Pickup", stop1_text: "Stop 1", stop2_text: "Stop 2", to_text: "Drop-off", return_from_text: "Return pickup", return_to_text: "Return drop-off", flight: "Flight",
   return_flight: "Return flight", hours: "Hours", vehicle_name: "Car", passengers: "Passengers", bags: "Bags", child_seats: "Child seats", dogs: "Pets",
   meet_greet: "Meet and greet", sign_name: "Name on the sign", passenger_name: "Passenger name", passenger_phone: "Passenger mobile", rider_name: "Rider name",
   rider_phone: "Rider mobile", rider_email: "Rider email", contact_by: "Contact by", notes: "Notes",
@@ -3856,7 +3965,7 @@ const nightTime = (value) => Number(formats.hour.format(at(value))) < 6;
 const farApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) >= 12 * 3600000;
 
 function fieldText(key, value, other) {
-  if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : "None";
+  if (value === null || value === undefined || value === "") return key === "return_at" ? "No return" : key === "to_text" ? "As directed" : key === "return_from_text" || key === "return_to_text" ? "Same route back" : "None";
   if (key === "pickup_at" || key === "return_at") return other && dayKey(other) === dayKey(value) && !nightTime(value) && !nightTime(other) && !farApart(value, other) ? time(value) : when(value);
   if (key === "meet_greet") return value ? "Yes" : "No";
   if (key === "contact_by") return CONTACT[value] || String(value);
@@ -4133,7 +4242,19 @@ async function editView(ctx, { id }) {
   const shiftRow = h("label", { class: "check wide", hidden: true }, shift, "Move the return by the same days");
   const toggleReturn = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-return": "" }, hadReturn ? "Remove the return ride" : "Add a return ride");
   const returnNote = h("p", { class: "small muted wide", "data-return-note": "" });
-  const returnFields = h("div", { class: "form-grid wide", hidden: !hadReturn }, editField("Return date", backDate), h("div", { class: "field", "data-field": "e-rtime" }, h("label", { class: "field__label", for: "e-rtime" }, "Return time"), backTime, backHint), editField("Return flight", backFlight, { hint: "Optional" }), shiftRow);
+  const ownRoute = Boolean(b.return_from_text);
+  let sameRoute = false;
+  const rfrom = hourly ? null : placeField({ id: "e-rfrom", label: "Return pickup", value: b.return_from_text || b.to_text, onChange: () => { sameRoute = false; changed(); } });
+  const rto = hourly ? null : placeField({ id: "e-rto", label: "Return drop-off", value: b.return_to_text || b.from_text, onChange: () => { sameRoute = false; changed(); } });
+  const sameBack = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-same-route": "" }, "Same route back");
+  sameBack.addEventListener("click", () => {
+    rfrom.restore({ text: (to.value() || {}).text || b.to_text });
+    rto.restore({ text: (from.value() || {}).text || b.from_text });
+    sameRoute = ownRoute;
+    sync();
+  });
+  const returnFields = h("div", { class: "form-grid wide", hidden: !hadReturn }, editField("Return date", backDate), h("div", { class: "field", "data-field": "e-rtime" }, h("label", { class: "field__label", for: "e-rtime" }, "Return time"), backTime, backHint), editField("Return flight", backFlight, { hint: "Optional" }), shiftRow,
+    rfrom ? rfrom.el : null, rto ? rto.el : null, rfrom ? h("div", { class: "btn-row wide" }, sameBack) : null);
   const cls = selectOf("e-class", CARS, b.car_class || "suv");
   const vehicle = h("select", { class: "select", id: "e-vehicle" });
   const vehicleField = editField("Vehicle", vehicle);
@@ -4178,6 +4299,8 @@ async function editView(ctx, { id }) {
         if (backDate.value !== wallDay(b.return_at)) f.return_date = backDate.value;
         if (backTime.value !== wallTime(b.return_at)) f.return_time = backTime.value;
         if (backFlight.value.trim() !== (b.return_flight || "").trim()) f.return_flight = backFlight.value.trim();
+        if (sameRoute) f.same_route = true;
+        else for (const [key, field] of [["return_from", rfrom], ["return_to", rto]]) if (field && field.changed()) f[key] = field.value();
       }
     }
     if (hours && Number(hours.value) !== b.hours) f.hours = Number(hours.value);
@@ -4200,7 +4323,7 @@ async function editView(ctx, { id }) {
     if (!phoneSame(paxPhone, b.passenger_phone)) f.passenger_phone = paxPhone.value;
     return f;
   };
-  const MARKS = { date: "e-date", time: "e-time", flight: "e-flight", from: "e-from", stop1: "e-stop1", stop2: "e-stop2", to: "e-to", return_date: "e-rdate", return_time: "e-rtime", return_flight: "e-rflight", hours: "e-hours", class: "e-class", vehicle: "e-vehicle", passengers: "e-pax", meet: "e-meet", sign_name: "e-sign", notes: "e-notes", rider_name: "e-rname", rider_phone: "e-rphone", rider_email: "e-remail", contact_by: "e-contact", passenger_name: "e-pname", passenger_phone: "e-pphone" };
+  const MARKS = { date: "e-date", time: "e-time", flight: "e-flight", from: "e-from", stop1: "e-stop1", stop2: "e-stop2", to: "e-to", return_date: "e-rdate", return_time: "e-rtime", return_flight: "e-rflight", return_from: "e-rfrom", return_to: "e-rto", hours: "e-hours", class: "e-class", vehicle: "e-vehicle", passengers: "e-pax", meet: "e-meet", sign_name: "e-sign", notes: "e-notes", rider_name: "e-rname", rider_phone: "e-rphone", rider_email: "e-remail", contact_by: "e-contact", passenger_name: "e-pname", passenger_phone: "e-pphone" };
   function sync() {
     for (const pick of terminalPicks) if (pick) pick.show();
     const f = collect();
@@ -4212,7 +4335,7 @@ async function editView(ctx, { id }) {
     review.disabled = !Object.keys(f).length;
     const first = firstName(leg2.driver);
     returnNote.textContent = hadReturn && !returning ? (leg2.driver && !["completed", "cancelled"].includes(leg2.status) ? (driverLinks() && hasLink(leg2) ? `${first} comes off the return ride and his link stops.` : `${first} comes off the return ride.`) : "The return ride comes off this booking.")
-      : returning ? `The return goes from ${place((to.value() || {}).text || b.to_text)} to ${place((from.value() || {}).text || b.from_text)}.` : "";
+      : returning ? `The return goes from ${place(rfrom && rfrom.changed() && !sameRoute ? (rfrom.value() || {}).text : (!sameRoute && b.return_from_text) || (to.value() || {}).text || b.to_text)} to ${place(rto && rto.changed() && !sameRoute ? (rto.value() || {}).text : (!sameRoute && b.return_to_text) || (from.value() || {}).text || b.from_text)}.` : "";
     shiftRow.hidden = !(returning && hadReturn && date.value !== wallDay(b.pickup_at));
     draftWrite(b.id, version, f);
     return f;
@@ -4233,6 +4356,8 @@ async function editView(ctx, { id }) {
       put(backDate, "return_date");
       put(backTime, "return_time");
       put(backFlight, "return_flight");
+      for (const [key, field] of [["return_from", rfrom], ["return_to", rto]]) if (field && Object.hasOwn(f, key)) field.restore(f[key]);
+      if (f.same_route === true) sameRoute = ownRoute;
     }
     if (hours) put(hours, "hours");
     if (Object.hasOwn(f, "class") && CARS.some(([key]) => key === f.class)) {
@@ -4307,7 +4432,7 @@ async function editView(ctx, { id }) {
         closedText(error, err, back);
         toast(errorText(err), { warn: true, quiet: true, top: true });
         const field = (err.body && err.body.field) || { "return-before": "return_time", flight: Object.hasOwn(fields, "flight") ? "flight" : "return_flight" }[err.code];
-        const target = { from, stop1, stop2, to }[field];
+        const target = { from, stop1, stop2, to, return_from: rfrom, return_to: rto }[field];
         if (err.code === "place-pick" && target) return target.invalid();
         const input = { time: clockIn, return_time: backTime, flight, return_flight: backFlight, rider_phone: riderPhone, passenger_phone: paxPhone }[field];
         if (input && !input.closest("[hidden]")) {
@@ -4348,7 +4473,7 @@ const PHONE_HINT = "Optional. Outside the US, start with + and the country code,
 const TRIP_KINDS = [["one", "One way"], ["round", "Round trip"], ["hour", "By the hour"]];
 const NEW_TICKS = { past: "The time is right.", twins: "This is a different ride.", price: "The price is right." };
 const TWIN_WHY = { mobile: "same mobile", name: "same rider name", place: "same pickup place" };
-const NEW_FIELDS = { date: "n-date", time: "n-time", from: "n-from", stop1: "n-stop1", stop2: "n-stop2", to: "n-to", return_date: "n-rdate", return_time: "n-rtime", hours: "n-hours", class: "n-class",
+const NEW_FIELDS = { date: "n-date", time: "n-time", from: "n-from", stop1: "n-stop1", stop2: "n-stop2", to: "n-to", return_date: "n-rdate", return_time: "n-rtime", return_from: "n-rfrom", return_to: "n-rto", hours: "n-hours", class: "n-class",
   rider_name: "n-rname", rider_phone: "n-rphone", passenger_phone: "n-pphone", method: "n-method", price: "n-price", paid: "n-paid", note: "n-paynote" };
 const wordsClock = (time) => {
   const [hh, mm] = time.split(":").map(Number);
@@ -4367,6 +4492,19 @@ function confirmRow(b) {
   return h("div", { class: "btn-row", "data-confirm": "" },
     texts.confirm_whatsapp ? h("a", { class: "btn btn--sm wa", href: texts.confirm_whatsapp, target: "_blank", rel: "noopener noreferrer" }, icon("whatsapp", "icon--fill"), "Send confirmation on WhatsApp") : null,
     copyButton("Copy confirmation", texts.confirm, "Confirmation copied", { cls: "btn btn--ghost btn--sm" }));
+}
+
+function trackingOff(b, refresh) {
+  if (b.tracking !== true) return null;
+  const button = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-tracking-off": "" }, icon("pin"), "Turn off tracking");
+  button.addEventListener("click", () => confirmSheet("Turn off tracking?", "Do this when the rider asks. Dispatch then sees no car location on this booking, and the driver page tells the driver not to share his location.", async () => {
+    await api("tracking-off", { id: b.id });
+    return () => {
+      toast("Tracking turned off");
+      refresh({ focus: ".hero__when" });
+    };
+  }, "Turn off tracking", false, () => document.querySelector(".hero__when")));
+  return h("div", { class: "btn-row" }, button);
 }
 
 function activityOf(b) {
@@ -4488,6 +4626,8 @@ async function newBookingView(ctx) {
   const backDate = h("input", { class: "input", id: "n-rdate", type: "date" });
   const backTime = h("input", { class: "input", id: "n-rtime", type: "time" });
   const backFlight = h("input", { class: "input num", id: "n-rflight", autocomplete: "off", autocapitalize: "characters", maxlength: "12", placeholder: "DL 402" });
+  const backFrom = placeField({ id: "n-rfrom", label: "Return pickup", value: "", optional: true, onChange: changed });
+  const backTo = placeField({ id: "n-rto", label: "Return drop-off", value: "", optional: true, onChange: changed });
   const hours = numberInput("n-hours", 3, 1, 24);
   const hoursField = editField("Hours", hours);
   const cls = selectOf("n-class", CARS, "suv");
@@ -4516,7 +4656,7 @@ async function newBookingView(ctx) {
   const noteField = owner ? editField("Payment note", payNote, { hint: "Optional. Like Square receipt 4821." }) : null;
   const review = h("button", { class: "btn", type: "submit" }, "Review booking");
   const error = h("p", { class: "error-text wide", role: "alert" });
-  const places = { from, stop1, stop2, to };
+  const places = { from, stop1, stop2, to, return_from: backFrom, return_to: backTo };
   const blank = {};
   let auto = null;
   const fieldsOf = () => {
@@ -4529,7 +4669,7 @@ async function newBookingView(ctx) {
     if (kind !== "hour") Object.assign(f, { stop1: stop1.value(), stop2: stop2.value(), to: to.value() });
     else if (to.value()) f.to = to.value();
     if (kind === "hour") f.hours = Number(hours.value || 0);
-    if (kind === "round") Object.assign(f, { return_date: backDate.value, return_time: backTime.value, return_flight: backFlight.value.trim() });
+    if (kind === "round") Object.assign(f, { return_date: backDate.value, return_time: backTime.value, return_flight: backFlight.value.trim(), ...(backFrom.value() && { return_from: backFrom.value() }), ...(backTo.value() && { return_to: backTo.value() }) });
     if (!vehicleField.hidden) f.vehicle = vehicle.value;
     return f;
   };
@@ -4540,7 +4680,8 @@ async function newBookingView(ctx) {
     return { method: method.value, ...(cents && { cents }), ...(paidCents && { paid_cents: paidCents }), ...(paidCents && payNote.value.trim() && { note: payNote.value.trim() }) };
   };
   const tripKey = () => JSON.stringify([tripKind(), fieldsOf()]);
-  const returnCard = editCard("Return", editField("Return date", backDate), editField("Return time", backTime), editField("Return flight", backFlight, { hint: "Optional" }));
+  const returnCard = editCard("Return", editField("Return date", backDate), editField("Return time", backTime), editField("Return flight", backFlight, { hint: "Optional" }), backFrom.el, backTo.el,
+    h("p", { class: "small muted wide" }, "Leave the return pickup and drop-off empty for the same route back."));
   function sync() {
     const kind = tripKind();
     returnCard.hidden = kind !== "round";
@@ -5165,6 +5306,48 @@ function autoCard(state) {
     h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Automatic"), text, notes, error));
 }
 
+const GPS_TEXT = {
+  on: "Every ride's driver page asks the driver to share location, except rides where the rider turned tracking off.",
+  off: "Driver pages do not share location, and nothing is saved. They still remind the driver to share his WhatsApp live location.",
+};
+
+function gpsCard(state) {
+  if (!state) return null;
+  const toggle = h("input", { type: "checkbox", class: "switch", role: "switch", id: "gps-switch", checked: state.on, "aria-describedby": "gps-text" });
+  const text = h("p", { class: "muted", id: "gps-text", "data-gps-text": "" }, state.on ? GPS_TEXT.on : GPS_TEXT.off);
+  const error = h("p", { class: "error-text", role: "alert" });
+  const paint = () => {
+    toggle.checked = state.on;
+    text.textContent = state.on ? GPS_TEXT.on : GPS_TEXT.off;
+  };
+  toggle.addEventListener("change", async () => {
+    error.textContent = "";
+    const want = toggle.checked;
+    toggle.disabled = true;
+    try {
+      Object.assign(state, await api("gps-setting-save", { on: want, version: state.version }));
+      paint();
+      toast(state.on ? "Live GPS is on" : "Live GPS is off");
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      if (["settings-changed", "no-change"].includes(err.code)) {
+        try {
+          Object.assign(state, await api("gps-setting"));
+        } catch (again) {
+          if (again instanceof SignedOut) return expired(again);
+        }
+      }
+      paint();
+      error.textContent = errorText(err);
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+  return h("section", { class: "card section", "aria-labelledby": "h-gps", "data-key": "gps-card" },
+    h("div", { class: "card__head" }, h("h2", { id: "h-gps" }, "Driver location")),
+    h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Live GPS for all rides"), text, error));
+}
+
 const legOfFocus = (key) => (/data-focus="leg(\d)-/.exec(key || "") || [])[1] || "";
 
 function patchDetail(root, kids, { focus = "", key = "" } = {}) {
@@ -5270,8 +5453,7 @@ function tripSheet(t) {
   const box = (title, ...rows) => (rows.some(Boolean) ? h("section", { class: "trip-sheet__box" }, h("h2", {}, title), h("dl", {}, rows)) : null);
   return h("article", { class: "trip-sheet", "aria-labelledby": "trip-title" },
     h("header", { class: "trip-sheet__head" },
-      h("span", { class: "eyebrow" }, "Trip sheet"),
-      h("h1", { class: "title", id: "trip-title", tabindex: "-1" }, t.base || "Trip sheet"),
+      h("h1", { class: "title", id: "trip-title", tabindex: "-1" }, "Trip sheet"),
       h("p", { class: "trip-sheet__line" }, "Prearranged ride"),
       ["refunded", "cancelled"].includes(t.state) ? h("p", { class: "trip-sheet__line" }, offWord(t)) : null,
       t.livemode === false ? h("p", { class: "trip-sheet__line" }, "Test booking") : null),
@@ -5282,7 +5464,6 @@ function tripSheet(t) {
       row("Picked up", tripTime(tripStamp(t.timeline, "onboard"))),
       row("Dropped off", tripTime(tripStamp(t.timeline, "completed"))),
       row("Passenger name", t.passenger || t.rider),
-      row("Via", t.base),
       row("From", tripPlace(t, "from"), { end: "from", wide: true }),
       row("Stop 1", tripPlace(t, "stop1"), { wide: true }),
       row("Stop 2", tripPlace(t, "stop2"), { wide: true }),
@@ -5325,7 +5506,7 @@ async function tripView(ctx, { id }) {
       h("p", { class: "small muted" }, "Print it or save it as a PDF to send to the TLC or the police.")),
     tripSheet(t));
   await commit(ctx, () => {
-    document.title = `Trip sheet ${t.ref}${t.leg === 2 ? " return" : ""}${t.base ? ` | ${t.base}` : ""}`;
+    document.title = `Trip sheet ${t.ref}${t.leg === 2 ? " return" : ""}`;
   });
 }
 
@@ -5339,6 +5520,9 @@ function detailBody(b, drivers, refresh) {
     h("li", {}, h("small", {}, b.service === "hourly" ? "Start" : "Pickup"), place(b.from_text) || "To be confirmed", terminalLine(b, "from")),
     stops.map((stop, i) => h("li", { class: "route__stop" }, h("small", {}, `Stop ${i + 1}`), place(stop))),
     b.service === "hourly" && !b.to_text ? null : h("li", {}, h("small", {}, "Drop-off"), place(b.to_text) || "As directed", terminalLine(b, "to")));
+  const ownBack = b.return_at && b.return_from_text && b.return_to_text;
+  const backList = ownBack ? h("ol", { class: "route route--back", "data-return-route": "" },
+    h("li", {}, h("small", {}, "Return pickup"), place(b.return_from_text)), h("li", {}, h("small", {}, "Return drop-off"), place(b.return_to_text))) : null;
   const track = (label, flight) => h("a", { class: "btn btn--quiet btn--sm", href: flightLink(flight), target: "_blank", rel: "noopener noreferrer" }, icon("plane-arrive"), label);
   const tracks = [b.flight ? track("Track flight", b.flight) : null, b.return_at && b.return_flight ? track("Track return flight", b.return_flight) : null].filter(Boolean);
   const contactBy = CONTACT[b.contact_by] || b.contact_by;
@@ -5358,6 +5542,7 @@ function detailBody(b, drivers, refresh) {
             b.short_notice ? h("span", { class: "chip" }, icon("clock"), "Short notice") : null,
             b.twins && b.twins.length ? h("span", { class: "chip chip--open" }, icon("alert"), "Possible duplicate") : null,
             b.livemode ? null : h("span", { class: "chip" }, "Test booking"))),
+        trackingNote(b),
         twinNote(b),
         canEdit() && b.edit_version && mailOwed(b) ? mailAgain(b, refresh) : null,
         h("section", { class: "card", "aria-labelledby": "h-driver", "data-key": "driver" },
@@ -5365,7 +5550,7 @@ function detailBody(b, drivers, refresh) {
           h("div", { class: "card__pad" }, b.legs.map((leg) => legPanel(b, leg, drivers, refresh)))),
         h("section", { class: "card", "aria-labelledby": "h-route", "data-key": "route" },
           h("div", { class: "card__head" }, h("h2", { id: "h-route" }, "Route"), h("a", { class: "btn btn--quiet btn--sm", href: mapsUrl(b.from_text, b.to_text || b.from_text, stops), target: "_blank", rel: "noopener noreferrer" }, icon("pin"), "Map")),
-          h("div", { class: "card__pad" }, routeList)),
+          h("div", { class: "card__pad" }, routeList, backList)),
         h("section", { class: "card", "aria-labelledby": "h-rider", "data-key": "rider" },
           h("div", { class: "card__head" }, h("h2", { id: "h-rider" }, "Rider"), contactBy ? h("span", { class: "small muted" }, `Prefers ${contactBy}`) : null),
           h("div", { class: "card__pad stack stack--tight" },
@@ -5374,13 +5559,14 @@ function detailBody(b, drivers, refresh) {
                 b.passenger_name && b.passenger_name !== b.rider_name ? h("span", {}, `Booked by ${b.rider_name}`) : null)),
             h("div", { class: "contact" }, contactButtons(riderPhone, riderPhone),
               b.rider_email ? h("a", { class: "btn btn--ghost btn--sm", href: `mailto:${b.rider_email}` }, icon("mail"), "Email") : null),
-            confirmRow(b))),
+            confirmRow(b),
+            trackingOff(b, refresh))),
         h("section", { class: "card", "aria-labelledby": "h-trip", "data-key": "trip" },
           h("div", { class: "card__head" }, h("h2", { id: "h-trip" }, "Trip details"), tracks.length ? h("div", { class: "card__links" }, tracks) : null),
           h("div", { class: "card__pad stack stack--tight" },
             facts([
               ["Passengers", b.passengers], ["Bags", b.bags], ["Child seats", b.child_seats], ["Pets", b.dogs], ["Flight", b.flight],
-              ["Return flight", b.return_flight], ["Return pickup", b.return_at ? when(b.return_at) : ""], ["Booked hours", b.service === "hourly" && b.hours ? plural(b.hours, "hour") : ""],
+              ["Return flight", b.return_flight], ["Return pickup", b.return_at ? when(b.return_at) : ""], ["Return route", ownBack ? `${place(b.return_from_text)} to ${place(b.return_to_text)}` : ""], ["Booked hours", b.service === "hourly" && b.hours ? plural(b.hours, "hour") : ""],
               ["Meet and greet sign", b.meet_greet ? b.sign_name || "Yes" : ""], ["Booked", when(b.booked_at)],
             ]),
             b.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, b.notes)) : null))),
@@ -5744,7 +5930,7 @@ function addStaffSheet(main, reload) {
 
 async function teamView(ctx) {
   const main = ctx.view;
-  const staff = await api("staff");
+  const [staff, gps] = await Promise.all([api("staff"), api("gps-setting").catch((err) => (err instanceof SignedOut ? Promise.reject(err) : null))]);
   if (ctx.mine !== renderToken) return;
   const reload = async () => {
     const fresh = await api("staff");
@@ -5814,6 +6000,7 @@ async function teamView(ctx) {
       h("tbody", {}, list.map(row)))),
     h("p", { class: "small muted section" }, "New staff get a temporary password and choose their own when they first sign in."),
     canAdd() ? h("p", { class: "small muted" }, "Can add bookings shows New booking to that dispatcher. It is off for new staff and goes off when you turn off their access. Their bookings take the website price.") : null,
+    gpsCard(gps),
   ];
   fill(main, ...body(staff));
   await commit(ctx);

@@ -3,7 +3,7 @@ export const DRIVER_HOSTS = [DRIVER_HOST, `www.${DRIVER_HOST}`];
 export const DRIVER_NAMES = DRIVER_HOSTS.flatMap((host) => [host, `${host}.`]);
 export const DRIVER_ORIGIN = `https://${DRIVER_HOST}`;
 export const DRIVER_GUEST = `guest.${DRIVER_HOST}`;
-export const DRIVER_OPS = ["link-state", "driver-signin", "ride", "ride-status"];
+export const DRIVER_OPS = ["link-state", "driver-signin", "ride", "ride-status", "ride-notice", "ride-location"];
 export const DRIVER_API = "/api/portal";
 export const DRIVER_FILES = [
   "/portal/ride",

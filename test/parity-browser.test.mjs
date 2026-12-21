@@ -131,7 +131,20 @@ async function open(ctx, path) {
   await page.goto(`${base}${path}`, { waitUntil: "load" });
   return page;
 }
+async function oneWay(page) {
+  if (!page.keepReturn && (await page.isChecked("#bk-return").catch(() => false))) await page.click('label[for="bk-one"]');
+}
+async function addReturn(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
+  page.keepReturn = true;
+}
+async function removeReturn(page) {
+  await page.click('label[for="bk-one"]');
+  page.keepReturn = false;
+}
 async function place(page, end, text, label) {
+  if (end === "from") await oneWay(page);
   await page.fill(`#bk-${end}`, "");
   await page.click(`#bk-${end}`);
   await page.keyboard.type(text);

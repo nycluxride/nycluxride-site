@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { CONTACT, DESCRIPTOR_CODES } from "./_rates.mjs";
-import { MAIL } from "./_copy.mjs";
+import { MAIL, CHECKOUT } from "./_copy.mjs";
 import { fill, money } from "./_trip.mjs";
 import { keyProblem, stripeKey, liveKey, encodeForm, createSession, createRefund, listRefunds, readList, retrieveSession, expireSession } from "./_stripe.mjs";
 import { mailLetter, mailOwners, textOf, htmlOf } from "./_mail.mjs";
@@ -53,11 +53,14 @@ export function differenceParams({ ref, cents, price, paid, email, suffix, booki
     mode: "payment",
     ui_mode: "hosted_page",
     submit_type: "pay",
+    customer_creation: "always",
     allowed_payment_method_types: ["card"],
     adaptive_pricing: { enabled: false },
     line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: cents, product_data: { name, description } } }],
     customer_email: email || undefined,
-    payment_intent_data: { receipt_email: email || undefined, description: name, statement_descriptor_suffix: suffix, metadata },
+    consent_collection: { terms_of_service: "required", payment_method_reuse_agreement: { position: "auto" } },
+    custom_text: { terms_of_service_acceptance: { message: CHECKOUT.terms } },
+    payment_intent_data: { setup_future_usage: "off_session", receipt_email: email || undefined, description: name, statement_descriptor_suffix: suffix, metadata },
     metadata,
     client_reference_id: ref,
     expires_at: Math.floor(now / 1000) + LINK_S,

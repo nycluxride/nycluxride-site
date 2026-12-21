@@ -22,9 +22,9 @@ const NOTE_MAX = 200;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const E164 = /^\+[1-9]\d{7,14}$/;
 const TRIPS = { one: "distance", round: "distance", hour: "hourly" };
-const FIELDS = ["date", "time", "flight", "from", "stop1", "stop2", "to", "return_date", "return_time", "return_flight", "hours", "class", "vehicle", "passengers", "bags", "seats", "dogs",
+const FIELDS = ["date", "time", "flight", "from", "stop1", "stop2", "to", "return_date", "return_time", "return_flight", "return_from", "return_to", "same_route", "hours", "class", "vehicle", "passengers", "bags", "seats", "dogs",
   "meet", "sign_name", "notes", "rider_name", "rider_phone", "rider_email", "contact_by", "passenger_name", "passenger_phone"];
-const RETURN_FIELDS = ["return_date", "return_time", "return_flight"];
+const RETURN_FIELDS = ["return_date", "return_time", "return_flight", "return_from", "return_to", "same_route"];
 const KEYS = ["pickup_at", "return_at", "from_text", "to_text", "stop1_text", "stop2_text", "flight", "return_flight", "service", "direction", "airport", "car_class", "vehicle",
   "vehicle_name", "hours", "passengers", "bags", "child_seats", "dogs", "meet_greet", "sign_name", "rider_name", "rider_phone", "rider_email", "passenger_name", "passenger_phone", "contact_by", "notes"];
 const PAY_NAMES = { cash: "Cash", square: "Square", zelle: "Zelle", link: "Card pay link", other: "Other" };
@@ -53,6 +53,7 @@ function blank(trip, now) {
     pickup_at: null, return_at: null, from_text: "", to_text: "", stop1_text: null, stop2_text: null, flight: null, return_flight: null, direction: null, airport: null,
     car_class: null, vehicle: null, vehicle_name: "", hours: null, passengers: null, bags: null, child_seats: null, dogs: null, meet_greet: false, sign_name: null,
     rider_name: "", rider_phone: null, rider_email: null, passenger_name: null, passenger_phone: null, contact_by: null, notes: null,
+    return_from_text: null, return_to_text: null, return_direction: null, return_airport: null,
   };
 }
 
@@ -76,6 +77,7 @@ export function planNew(input, now = Date.now()) {
   if (!hourly && !n.to_text) throw bad("place-pick", { field: "to" });
   if (Array.from(String(n.rider_name || "").trim()).length < 2) throw bad("edit-invalid", { field: "rider_name" });
   const booking = Object.fromEntries(KEYS.map((key) => [key, n[key] ?? null]));
+  if (n.return_at && n.return_from_text) Object.assign(booking, { return_from_text: n.return_from_text, return_to_text: n.return_to_text, return_direction: n.return_direction, return_airport: n.return_airport });
   booking.short_notice = Date.parse(n.pickup_at) < now + PAID_NOTICE_MINUTES * MINUTE_MS;
   return { trip, base, plan, booking, ends: plan.ends, legs: n.return_at ? [1, 2] : [1] };
 }
@@ -184,6 +186,8 @@ export function confirmMessage(b) {
     b.service === "hourly" && b.hours ? `Hours: ${b.hours}` : "",
     b.return_at ? `Return: ${nyTime(b.return_at)}` : "",
     night(b.return_at, MAIL.changed.overnightReturn),
+    b.return_at && b.return_from_text ? `Return from: ${place(b.return_from_text)}` : "",
+    b.return_at && b.return_to_text ? `Return to: ${place(b.return_to_text)}` : "",
     `Car: ${b.vehicle_name}`,
     priced ? `Price: ${money(p.agreed_cents)}` : "",
     priced ? `Payment: ${paidLine(p)}` : "",

@@ -169,6 +169,12 @@ test("on the confirmation page the Google tag reads the address without the sess
   assert.equal(window.location.href, "https://www.nycluxride.com/booking-confirmed?session_id=cs_live_a1");
 });
 
+test("on the confirmation page the Google tag never reads a tracking token, also when done.js has not taken it out of the address", () => {
+  const window = boot("https://www.nycluxride.com/booking-confirmed?tracking=t1.12345678.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg&gclid=TESTGCLID");
+  assert.deepEqual(configs(window).map((a) => a[2].page_location), ["https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID", "https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID"]);
+  assert.ok(!JSON.stringify([...window.nlrDataLayer].map((a) => [...a])).includes("t1.12345678"));
+});
+
 test("on the confirmation page other parameters stay in the address the Google tag reads", () => {
   const window = boot("https://www.nycluxride.com/booking-confirmed?session_id=cs_live_a1&gclid=TESTGCLID");
   assert.deepEqual(configs(window).map((a) => a[2].page_location), ["https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID", "https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID"]);

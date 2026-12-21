@@ -80,6 +80,7 @@ import { readPhone } from "./_phone.mjs";
 import { headerText } from "./_smtp.mjs";
 
 const ENDS = ["from", "stop1", "stop2", "to"];
+const RETURN_ENDS = ["return_from", "return_to"];
 const FIELDS = ["trip_type", "date", "time", "flight", "return", "return_date", "return_time", "return_flight", "passengers", ...CHILD_SEATS.map((k) => `${k}_seats`), ...DOG_SIZES.map((k) => `${k}_dogs`), ...BAG_SIZES.map((k) => `${k}_bags`), "hours", "class", "vehicle", "sprinter", "meet", "tip", "tip_amount", "action", "nonce", "nlr_hp"];
 const ACTIONS = ["options", "quote", "pay"];
 const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
@@ -107,9 +108,11 @@ export const minHoursOf = (vehicle) => tables().VEHICLES[vehicle].minHours || HO
 const DOG_PART = /^([1-9]\d*) (small|large) (\d+)$/;
 const BAG_PART = new RegExp(`^([1-9]\\d*) (${BAG_SIZES.join("|")}) bags?$`);
 const SEAT_PART = new RegExp(`^([1-9]\\d*) (${CHILD_SEATS.join("|")})$`);
-const ZONE_PART = /^(from|stop1|stop2|to) ([a-z0-9-]+)$/;
-const PLACE_PART = /^(from|stop1|stop2|to) (\S+)$/;
-const ZIP_PART = /^(from|stop1|stop2|to) zip (\d{5}|none)$/;
+const ZONE_PART = /^(from|stop1|stop2|to|return_from|return_to) ([a-z0-9-]+)$/;
+const PLACE_PART = /^(from|stop1|stop2|to|return_from|return_to) (\S+)$/;
+const ZIP_PART = /^(from|stop1|stop2|to|return_from|return_to) zip (\d{5}|none)$/;
+const ISO_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
+const RIDE_LINE = /^(\d{1,9}) (\d{1,9}) (\d{1,9}) (\d{1,9}) (\d{1,9}) (\d{1,5}) ([ftx])([ftx])$/;
 const PICK_IP = 15;
 const PICK_INSTANCE = 100;
 const ROUTE_IP = 30;
@@ -192,19 +195,20 @@ export function readInput(fields) {
   const value = (name, max) => clean(fields && has(fields, name) ? fields[name] : "", max);
   const raw = {};
   for (const name of FIELDS) raw[name] = value(name, MAX_TEXT);
-  const one = raw.trip_type === "one";
+  const both = raw.trip_type === "return";
+  const one = raw.trip_type === "one" || both;
   const hour = raw.trip_type === "hour";
   const action = ACTIONS.includes(raw.action) ? raw.action : "pay";
-  const trip = { trip_type: raw.trip_type };
-  for (const end of ENDS) {
-    const keep = end === "from" || one;
+  const trip = { trip_type: both ? "one" : raw.trip_type };
+  const back = one && (both || raw.return === "1");
+  for (const end of [...ENDS, ...RETURN_ENDS]) {
+    const keep = RETURN_ENDS.includes(end) ? back : end === "from" || one;
     const id = keep ? value(`${end}_id`, 64) : "";
     const ticket = keep ? value(`${end}_ticket`, MAX_TICKET + 1) : "";
     trip[`${end}_text`] = keep ? value(`${end}_text`, MAX_TEXT) : "";
     trip[`${end}_id`] = LOCAL_ID.test(id) ? id : "";
     trip[`${end}_ticket`] = ticket.length <= MAX_TICKET && TICKET.test(ticket) ? ticket : "";
   }
-  const back = one && raw.return === "1";
   const route = value("route", MAX_TICKET + 1);
   const code = value("code", MAX_CODE).toUpperCase().replace(/[\s-]+/g, "");
   const pick = (key, kind) => (has(VEHICLES, key) && VEHICLES[key].cls === kind ? key : "");
@@ -378,8 +382,46 @@ export const flatPair = (from, to) => !leg(from, to, false, null).reason;
 const flatForAll = (item) => !item.reason && RATE_KEYS.every((key) => has(AIRPORT_TOTALS[key], item.airport));
 export const flatRoute = (from, to) => flatForAll(leg(from, to, false, null));
 
+const ownTrip = (trip) => Boolean(trip) && trip.trip_type === "one" && Boolean(trip.return) && Boolean(trip.return_own) && Boolean(trip.ends && trip.ends.return_from && trip.ends.return_to);
+const NO_RETURN = { return: false, return_date: "", return_time: "", return_flight: "", return_own: false, ...Object.fromEntries(RETURN_ENDS.flatMap((name) => ["text", "id", "ticket"].map((part) => [`${name}_${part}`, ""]))) };
+
+function outOf(trip) {
+  const { return_from, return_to, ...ends } = trip.ends || {};
+  return { ...trip, ...NO_RETURN, ends, legs: Array.isArray(trip.legs) ? trip.legs.filter((item) => !item.back) : trip.legs };
+}
+
+function backOf(trip) {
+  const { return_from: from, return_to: to } = trip.ends || {};
+  const side = (name, end) => ({ [`${name}_text`]: end ? end.text : "", [`${name}_id`]: (end && end.id) || "", [`${name}_ticket`]: "" });
+  const back = {
+    ...trip,
+    ...NO_RETURN,
+    ...side("from", from),
+    ...side("stop1", null),
+    ...side("stop2", null),
+    ...side("to", to),
+    date: trip.return_date,
+    time: trip.return_time,
+    flight: "",
+    meet: false,
+    meetOffered: false,
+    ends: { from: from || null, stop1: null, stop2: null, to: to || null },
+    from: from ? from.zone : "",
+    to: to ? to.zone : "",
+    route: "",
+  };
+  back.legs = Array.isArray(trip.legs) ? trip.legs.filter((item) => item.back).map((item) => ({ ...item, back: false })) : legsOf(back);
+  return back;
+}
+
+const backAgain = (legs) => legs.map((item) => ({ ...item, back: true }));
+export const ownRoute = (trip) => ownTrip(trip);
+export const rideOut = (trip) => outOf(trip);
+export const rideBack = (trip) => backOf(trip);
+
 export function legsOf(trip) {
   if (trip.trip_type !== "one") return [];
+  if (ownTrip(trip)) return [...legsOf(outOf(trip)), ...backAgain(legsOf(backOf(trip)))];
   const ends = endsOf(trip);
   const points = ENDS.map((name) => ends[name]).filter(Boolean);
   const legs = [];
@@ -452,17 +494,37 @@ export async function resolveEnd(end, trip, context = {}) {
 
 export async function resolveTrip(trip, context = {}) {
   const resolved = await placeTrip(trip, context);
+  if (!resolved.busy && ownTrip(resolved)) return joinRides(resolved, await Promise.all([driveTrip(outOf(resolved), trip.route, context), driveTrip(backOf(resolved), trip.route, context)]), context);
   return resolved.busy ? resolved : driveTrip(resolved, trip.route, context);
 }
 
+function joinRides(trip, [out, back], context) {
+  if (out.busy || back.busy) return { ...trip, busy: true };
+  const now = context.now === undefined ? Date.now() : Number(context.now);
+  const rides = [out.route, back.route].flatMap((token) => [...readRoute(token, now)]);
+  const route = rides.length ? signRoute(rides.map(([key, ride]) => routeRide(key, ride.tenths, ride.minutes, ride.tolls)), Math.min(...rides.map(([, ride]) => ride.at))) : "";
+  const paths = Array.isArray(out.paths) && Array.isArray(back.paths) ? [...out.paths, ...back.paths] : null;
+  return { ...trip, route, legs: [...out.legs, ...backAgain(back.legs)], ...(paths && { paths }) };
+}
+
+const sameEnd = (a, b) => Boolean(a) && Boolean(b) && norm(a.text) === norm(b.text) && (a.place || "") === (b.place || "") && (a.id || "") === (b.id || "");
+
 export async function placeTrip(trip, context = {}) {
   const names = trip.trip_type === "one" ? ENDS : ["from"];
-  const found = await Promise.all(names.map((name) => resolveEnd(name, trip, context)));
+  const round = trip.trip_type === "one" && Boolean(trip.return);
+  const typed = round ? RETURN_ENDS.filter((name) => trip[`${name}_text`]) : [];
+  const found = await Promise.all([...names, ...typed].map((name) => resolveEnd(name, trip, context)));
   const ends = { from: null, stop1: null, stop2: null, to: null };
   names.forEach((name, i) => {
     ends[name] = found[i];
   });
   if (found.some((end) => end && end.busy)) return { ...trip, ends, busy: true };
+  const given = Object.fromEntries(typed.map((name, i) => [name, found[names.length + i]]));
+  if (round) {
+    ends.return_from = given.return_from && !sameEnd(given.return_from, ends.to) ? given.return_from : ends.to;
+    ends.return_to = given.return_to && !sameEnd(given.return_to, ends.from) ? given.return_to : ends.from;
+  }
+  const own = round && Boolean(ends.from && ends.to) && (ends.return_from !== ends.to || ends.return_to !== ends.from);
   if (trip.trip_type === "hour" && spotWanted(ends.from)) {
     const at = await locateEnd(ends.from, context, context.now === undefined ? Date.now() : Number(context.now));
     if (at) ends.from = { ...ends.from, at };
@@ -470,16 +532,18 @@ export async function placeTrip(trip, context = {}) {
   const from = ends.from ? ends.from.zone : "";
   const to = ends.to ? ends.to.zone : "";
   const meetOffered = AIRPORT_PLACES.includes(from);
+  const backAirport = own ? [ends.return_from, ends.return_to].some((end) => AIRPORT_ZONES.includes(end.zone)) : AIRPORT_ZONES.includes(to);
   const resolved = {
     ...trip,
     ends,
     from,
     to,
     flight: AIRPORT_ZONES.includes(from) ? trip.flight : "",
-    return_flight: trip.return && AIRPORT_ZONES.includes(to) ? trip.return_flight : "",
+    return_flight: trip.return && backAirport ? trip.return_flight : "",
     meet: Boolean(trip.meet) && meetOffered,
     meetOffered,
     route: "",
+    return_own: own,
   };
   resolved.legs = legsOf(resolved);
   return resolved;
@@ -610,10 +674,11 @@ export function childReason(trip, cls) {
   return "";
 }
 
-const canadaTrip = (trip) => trip.trip_type === "one" && ENDS.some((name) => endsOf(trip)[name] && canadaRoad(endsOf(trip)[name].region));
+const canadaTrip = (trip) => trip.trip_type === "one" && [...ENDS, ...RETURN_ENDS].some((name) => endsOf(trip)[name] && canadaRoad(endsOf(trip)[name].region));
 
 export function classReason(trip, cls) {
   if (!has(CLASSES, cls)) return "";
+  if (ownTrip(trip)) return classReason(outOf(trip), cls) || classReason(backOf(trip), cls);
   const key = vehicleFor(trip, cls);
   const vehicle = VEHICLES[key];
   if (trip.trip_type === "hour" && Number(trip.hours) < minHoursOf(key)) return "min-hours";
@@ -638,7 +703,19 @@ export function bagsFit(trip, cls) {
   return !rows || rows.some((row) => large <= row.large && large + medium <= row.large + row.medium && large + medium + small <= row.large + row.medium + row.small);
 }
 
+const RETURN_QUOTES = ["no-airport", "outside-city", "outside-area", "outside-us", "airport-to-airport", "stop-leg", "outside-hourly"];
+
+function ownSpatial(trip) {
+  const out = spatialReason(outOf(trip));
+  if (out) return out;
+  const back = spatialReason(backOf(trip));
+  if (!back) return null;
+  if (back.field) return { reason: back.reason, field: `return_${back.field}` };
+  return { reason: back.reason === "pickup-address" ? "return-pickup" : back.reason === "street-address" ? "return-dropoff" : RETURN_QUOTES.includes(back.reason) ? "return-quote" : back.reason, field: "" };
+}
+
 function spatialReason(trip) {
+  if (ownTrip(trip)) return ownSpatial(trip);
   if (trip.trip_type === "hour") {
     if (trip.from === "unknown") return { reason: unplaced(trip.from_text), field: "from_text" };
     const start = endsOf(trip).from;
@@ -733,11 +810,45 @@ const wholeParts = (parts, max) => parts.reduce((text, part) => {
   return next.length <= max ? next : text;
 }, "");
 export const endMeta = (ends, names, key, max = Infinity) => wholeParts(names.filter((name) => ends && ends[name] && ends[name][key]).map((name) => `${name} ${ends[name][key]}`), max);
+const zipsOf = (ends, text) => metaParts(text, PLACE_PART).map(([, name]) => [name, /^\d{5}$/.test(ends[name].zip || "") ? ends[name].zip : localById(ends[name].place) || typedZip(ends[name].text || "") ? "" : "none"]).filter(([, zip]) => zip).map(([name, zip]) => `${name} zip ${zip}`);
+const endParts = (ends, names, max) => names.map((name) => endMeta(ends, [name], "place", max)).filter(Boolean).map((part) => [part, ...zipsOf(ends, part)].join(", "));
+
 export function placeMeta(ends, max = Infinity) {
-  const zips = (text) => metaParts(text, PLACE_PART).map(([, name]) => [name, /^\d{5}$/.test(ends[name].zip || "") ? ends[name].zip : localById(ends[name].place) || typedZip(ends[name].text || "") ? "" : "none"]).filter(([, zip]) => zip).map(([name, zip]) => `${name} zip ${zip}`);
   const places = endMeta(ends, ["from", "to"], "place", max);
-  const stops = ["stop1", "stop2"].map((name) => endMeta(ends, [name], "place", max)).filter(Boolean).map((part) => [part, ...zips(part)].join(", "));
-  return wholeParts([places, ...zips(places), ...stops].filter(Boolean), max);
+  const stops = endParts(ends, ["stop1", "stop2"], max);
+  return wholeParts([places, ...zipsOf(ends, places), ...stops].filter(Boolean), max);
+}
+
+export const tripZones = (input, max = Infinity) => (ownTrip(input) ? wholeParts([endMeta(input.ends, ENDS, "zone"), endMeta(input.ends, RETURN_ENDS, "zone")].filter(Boolean), max) : endMeta(input.ends, ENDS, "zone"));
+export const tripPlaces = (input, max = Infinity) => (ownTrip(input) ? wholeParts([placeMeta(input.ends, max), ...endParts(input.ends, RETURN_ENDS, max)].filter(Boolean), max) : placeMeta(input.ends, max));
+
+const metaObject = (metadata) => (metadata && typeof metadata === "object" ? metadata : {});
+const atOf = (data, at, date, time) => (ISO_AT.test(String(data[at] || "")) ? data[at] : validDate(data[date]) && TIME.test(data[time] || "") ? nycToUtc(data[date], data[time]).toISOString() : "");
+export const pickupAt = (metadata) => atOf(metaObject(metadata), "pickup_at", "date", "time");
+export const returnAt = (metadata) => atOf(metaObject(metadata), "return_at", "return_date", "return_time");
+
+export function returnRide(metadata) {
+  const value = metaObject(metadata).return_ride;
+  if (typeof value !== "string") return null;
+  const lines = value.split("\n");
+  const found = RIDE_LINE.exec(lines[0]);
+  if (!found || ![1, 3].includes(lines.length) || lines.slice(1).some((part) => !part.trim())) return null;
+  const [fare, fee, tolls, tip, saving, minutes] = found.slice(1, 7).map(Number);
+  return { fare, fee, tolls, tip, saving, minutes, states: [found[7], found[8]], from: lines.length === 3 ? lines[1] : null, to: lines.length === 3 ? lines[2] : null };
+}
+
+const SWAPPED = { "from-airport": "to-airport", "to-airport": "from-airport" };
+
+export function returnEnds(metadata) {
+  const data = bookingData(metadata);
+  const text = (key) => (typeof data[key] === "string" ? data[key] : "");
+  if (text("service") === "hourly" || !validDate(text("return_date")) || !TIME.test(text("return_time"))) return null;
+  const end = (name, words) => ({ text: words, zone: text(`${name}_zone`), place: text(`${name}_place`), zip: text(`${name}_zip`) });
+  const ride = returnRide(data);
+  if (!ride || ride.from === null) return { own: false, from: end("to", text("to_text")), to: end("from", text("from_text")), direction: SWAPPED[text("direction")] || "", airport: text("airport") };
+  const [from, to] = [end("return_from", ride.from), end("return_to", ride.to)];
+  const { direction, airport } = leg(from.zone, to.zone, true, null);
+  return { own: true, from, to, direction, airport };
 }
 
 export function bookingData(metadata) {
@@ -1173,6 +1284,7 @@ function basisOf(trip, item, key, factor) {
 }
 
 export function legBasis(input, key = rateKey(input.class, input.vehicle)) {
+  if (ownTrip(input)) return [...legBasis(outOf(input), key), ...backAgain(legBasis(backOf(input), key))];
   const trip = chargedTrip(input);
   if (trip.trip_type !== "hour") return trip.legs.map((item) => basisOf(trip, item, key, tripFactor(trip, key)));
   const book = tables();
@@ -1197,7 +1309,17 @@ function flatLegs(legs, key, trip) {
 
 const plainOf = (key, item) => (keepFlat(key, item.plain) ? (({ ride, ...rest }) => rest)(item.plain) : item.plain);
 
+const bareLegs = (legs) => legs.length > 0 && legs.every((item) => !item.ride && !item.flat && !item.reason);
+
+function ownLegs(trip, cls) {
+  const out = chargedLegs(outOf(trip), cls);
+  const back = backAgain(chargedLegs(backOf(trip), cls));
+  const mark = (legs) => (bareLegs(legs) && !(bareLegs(out) && bareLegs(back)) ? legs.map((item) => ({ ...item, flat: true })) : legs);
+  return [...mark(out), ...mark(back)];
+}
+
 export function chargedLegs(trip, cls = trip.class) {
+  if (ownTrip(trip) && has(CLASSES, cls)) return ownLegs(trip, cls);
   const given = trip.legs || legsOf(trip);
   if (!has(CLASSES, cls)) return given;
   const key = rateKey(cls, vehicleFor(trip, cls));
@@ -1217,7 +1339,104 @@ export function chargedLegs(trip, cls = trip.class) {
 
 export const chargedTrip = (trip) => (trip.trip_type === "one" ? { ...trip, legs: chargedLegs(trip) } : trip);
 
+const BARE = { tip: 0, tip_amount: "", meet: false, seats: {}, dogs: {} };
+const rideState = (sub) => {
+  const trip = chargedTrip(sub);
+  return serviceOf(trip) !== "distance" || flatPart(trip) ? "f" : tollsIn(trip) ? "t" : "x";
+};
+
+export function rideStates(input) {
+  if (input.trip_type !== "one" || !input.return) return null;
+  if (ownTrip(input)) return [rideState(outOf(input)), rideState(backOf(input))];
+  const trip = chargedTrip(input);
+  const tolled = tollsIn(trip);
+  return [false, true].map((back) => (trip.legs.filter((item) => Boolean(item.back) === back).every((item) => !item.ride || item.flat) ? "f" : tolled ? "t" : "x"));
+}
+
+export function ownTolls(input) {
+  if (!ownTrip(input)) return null;
+  const trip = chargedTrip(input);
+  const key = rateKey(trip.class, trip.vehicle);
+  const service = serviceOf(trip);
+  const states = rideStates(input);
+  const fixed = service === "distance" && (allIn(key) || [outOf(input), backOf(input)].every((sub) => fixedTrip(chargedTrip(sub))));
+  return { service, states, fixed, airport: airportDistance(trip), flat: states[1] === "f" ? "return" : states[0] === "f" ? "out" : "" };
+}
+
+export function ownNotes(own) {
+  const [out, back] = own.states;
+  if (own.service !== "distance") return laterNotes(own.service, "", false, false);
+  if (out !== "x" && back !== "x") return laterNotes("distance", own.flat, own.airport, true, own.fixed);
+  if (out === "x" && back === "x") return laterNotes("distance", "", own.airport, false);
+  if (out === "f" || (out === "t" && own.airport)) return [NOTES.outFlat, POLICY.later.outFlat];
+  if (back === "f" || (back === "t" && own.airport)) return [NOTES.returnFlat, POLICY.later.returnFlat];
+  return out === "t" ? [NOTES.outTolled, POLICY.later.outTolled] : [NOTES.returnTolled, POLICY.later.returnTolled];
+}
+
+export function ownSubmit(own) {
+  const [out, back] = own.states;
+  if (own.service !== "distance") return "submit";
+  if (out !== "x" && back !== "x") return own.fixed && own.airport ? "submitAirportTolled" : own.flat || own.fixed ? "submitFlatTolled" : own.airport ? "submitOutsideTolled" : "submitDistanceTolled";
+  if (out === "x" && back === "x") return own.airport ? "submitOutside" : "submitDistance";
+  if (out === "f" || (out === "t" && own.airport)) return "submitOutFlat";
+  if (back === "f" || (back === "t" && own.airport)) return "submitReturnFlat";
+  return out === "t" ? "submitOutTolled" : "submitReturnTolled";
+}
+
+function ownPrice(trip, settings) {
+  const out = priceTrip({ ...outOf(trip), ...BARE }, settings);
+  const back = priceTrip({ ...backOf(trip), ...BARE }, settings);
+  const own = ownTolls(trip);
+  const custom = trip.tip === "custom";
+  const tipPercent = Number(trip.tip) || 0;
+  const fare = out.fare + back.fare;
+  const fee = out.fee + back.fee;
+  const tolls = out.tolls + back.tolls;
+  const meet = trip.meet ? meetFor(trip.class) : 0;
+  const seatCount = seatTotal(trip);
+  const seats = seatCount * extraCents("seat") * 2;
+  const dogCount = dogCounts(trip);
+  const dogCents = Object.fromEntries(DOG_SIZES.map((k) => [k, dogCount[k] * dogCentsOf(k)]));
+  const dogs = DOG_SIZES.reduce((sum, k) => sum + dogCents[k], 0);
+  const { stops, stopCount } = out;
+  const tip = custom ? Number(trip.tip_amount) * 100 || 0 : tipPercent ? percentCents(fare, String(tipPercent)) : 0;
+  const lines = [line(LABELS.fare, fare), ...feeLines(fee)];
+  if (own.service === "airport" || tolls) lines.push(line(LABELS.tolls, tolls));
+  if (meet) lines.push(line(LABELS.meet, meet));
+  if (stops) lines.push(line(stopLabel(stopCount, stops), stops));
+  if (seats) lines.push(line(seatLabel(seatCount, seats, 2), seats));
+  for (const k of DOG_SIZES) if (dogCents[k]) lines.push(line(dogLabel(k, dogCount[k], dogCents[k]), dogCents[k]));
+  if (tip) lines.push(line(custom ? LABELS.gratuityAmount : tipLabel(tipPercent), tip));
+  return {
+    legs: [...out.legs, ...back.legs],
+    fare,
+    fee,
+    tolls,
+    estimate: own.service === "distance" && !own.states.includes("x") ? (out.estimate || 0) + (back.estimate || 0) : null,
+    meet,
+    seats,
+    seatCount,
+    seatLabel: seats ? seatLabel(seatCount, seats, 2) : "",
+    dogs,
+    dogCounts: dogCount,
+    dogCents,
+    dogLabels: DOG_SIZES.filter((k) => dogCents[k]).map((k) => dogLabel(k, dogCount[k], dogCents[k])),
+    stops,
+    stopCount,
+    stopLabel: out.stopLabel,
+    tip,
+    tipPercent,
+    tipBack: tip ? Math.round((tip * back.fare) / fare) : 0,
+    total: fare + fee + tolls + stops + meet + seats + dogs + tip,
+    value: fare + stops + meet + seats + dogs,
+    lines,
+    notes: ownNotes(own),
+    service: own.service,
+  };
+}
+
 export function priceTrip(input, settings) {
+  if (ownTrip(input)) return ownPrice(input, settings);
   const trip = chargedTrip(input);
   const hourly = trip.trip_type === "hour";
   const custom = trip.tip === "custom";
@@ -1250,11 +1469,13 @@ export function priceTrip(input, settings) {
   if (seats) lines.push(line(seatLabel(seatCount, seats, seatRides), seats));
   for (const k of DOG_SIZES) if (dogCents[k]) lines.push(line(dogLabel(k, dogCount[k], dogCents[k]), dogCents[k]));
   if (tip) lines.push(line(custom ? LABELS.gratuityAmount : tipLabel(tipPercent), tip));
+  const backFare = hourly ? 0 : legs.reduce((sum, item, i) => sum + (trip.legs[i].back ? item.fare : 0), 0);
   return {
     legs,
     fare,
     fee,
     tolls,
+    ...(seatRides === 2 && { tipBack: tip && fare ? Math.round((tip * backFare) / fare) : 0 }),
     estimate,
     meet,
     seats,
@@ -1282,19 +1503,26 @@ export const codeTrip = (trip) => (trip.trip_type === "hour" ? "hourly" : (trip.
 
 export function applyCode(price, trip, rule) {
   if (!rule.classes.includes(trip.class)) return { reason: "car" };
-  if (!rule.trips.includes(codeTrip(trip))) return { reason: "trip" };
+  const sides = legSides(trip, price);
+  const kinds = ownTrip(trip) && sides ? sides.map((back) => codeTrip(back ? backOf(trip) : outOf(trip))) : null;
+  if (kinds ? !kinds.some((kind) => rule.trips.includes(kind)) : !rule.trips.includes(codeTrip(trip))) return { reason: "trip" };
   if (Number.isInteger(rule.min_cents) && price.total - price.tip < rule.min_cents) return { reason: "minimum" };
-  const ride = price.fare + price.fee + price.tolls;
-  const cents = Math.min(rule.kind === "percent" ? percentCents(ride, String(rule.percent)) : rule.amount_cents, Math.floor(ride / 2), price.fare + price.fee - CODE_FLOOR_CENTS);
-  if (!(cents > 0)) return { reason: "minimum" };
   const parts = price.legs.length ? price.legs : [{ fare: price.fare, fee: price.fee, tolls: price.tolls }];
-  const base = parts.reduce((sum, item) => sum + item.fare + item.fee, 0);
+  const used = parts.map((item, i) => !kinds || rule.trips.includes(kinds[i]));
+  const taken = parts.filter((item, i) => used[i]);
+  const ride = taken.reduce((sum, item) => sum + item.fare + item.fee + item.tolls, 0);
+  const base = taken.reduce((sum, item) => sum + item.fare + item.fee, 0);
+  const cents = Math.min(rule.kind === "percent" ? percentCents(ride, String(rule.percent)) : rule.amount_cents, Math.floor(ride / 2), base - CODE_FLOOR_CENTS);
+  if (!(cents > 0)) return { reason: "minimum" };
+  const last = used.lastIndexOf(true);
   let left = cents;
-  const legs = parts.map((item, i) => {
-    const take = i === parts.length - 1 ? left : Math.floor((cents * (item.fare + item.fee)) / base);
+  const takes = parts.map((item, i) => {
+    if (!used[i]) return 0;
+    const take = i === last ? left : Math.floor((cents * (item.fare + item.fee)) / base);
     left -= take;
-    return fixPrice({ tolls: item.tolls }, item.fare + item.fee + item.tolls - take);
+    return take;
   });
+  const legs = parts.map((item, i) => (used[i] ? fixPrice({ tolls: item.tolls }, item.fare + item.fee + item.tolls - takes[i]) : item));
   const fare = legs.reduce((sum, item) => sum + item.fare, 0);
   const fee = legs.reduce((sum, item) => sum + item.fee, 0);
   const lines = price.lines.map((item, i) => (i === 0 ? line(item.label, fare) : i === 1 ? line(item.label, fee) : item));
@@ -1308,9 +1536,30 @@ export function applyCode(price, trip, rule) {
       total: lines.reduce((sum, item) => sum + item.cents, 0),
       value: price.value - price.fare + fare,
       lines,
+      ...(Object.hasOwn(price, "tipBack") && sides && { savingBack: takes.reduce((sum, take, i) => sum + (sides[i] ? take : 0), 0) }),
       discount: { code: rule.code, cents, regular: price.total, version: rule.version },
     },
   };
+}
+
+export function legSides(trip, price) {
+  const legs = Array.isArray(trip.legs) ? trip.legs : [];
+  return trip.trip_type === "one" && trip.return && legs.length > 1 && legs.length === price.legs.length && legs.some((item) => item.back) && legs.some((item) => !item.back) ? legs.map((item) => Boolean(item.back)) : null;
+}
+
+export function returnLine(input, price) {
+  const trip = chargedTrip(input);
+  const sides = legSides(input, price);
+  if (!sides) return "";
+  const states = rideStates(input);
+  const sum = (part) => price.legs.reduce((total, item, i) => total + (sides[i] ? item[part] : 0), 0);
+  const item = trip.legs.find((leg) => leg.back);
+  const ride = item.driven || item.ride;
+  const minutes = states[1] === "f" || !ride ? 0 : ride.minutes;
+  const head = `${sum("fare")} ${sum("fee")} ${sum("tolls")} ${price.tipBack || 0} ${price.savingBack || 0} ${minutes} ${states.join("")}`;
+  if (!ownTrip(input)) return head;
+  const text = (end) => Array.from(String(end.text || "").replace(/\s+/g, " ").trim()).slice(0, MAX_TEXT).join("");
+  return [head, text(input.ends.return_from), text(input.ends.return_to)].join("\n");
 }
 
 export function shownLines(lines) {
@@ -1389,7 +1638,8 @@ const refKey = () => {
 
 export function requestRef(input) {
   if (input.action === "pay" || !input.nonce) return bookingRef(randomUUID());
-  return bookingRef([input.nonce, input.trip_type, input.date, input.time, input.hours, input.return ? `${input.return_date} ${input.return_time}` : "", input.from_text, input.stop1_text, input.stop2_text, input.to_text].join("\n"));
+  const back = input.return && (input.return_from_text || input.return_to_text) ? [input.return_from_text || "", input.return_to_text || ""] : [];
+  return bookingRef([input.nonce, input.trip_type, input.date, input.time, input.hours, input.return ? `${input.return_date} ${input.return_time}` : "", input.from_text, input.stop1_text, input.stop2_text, input.to_text, ...back].join("\n"));
 }
 
 export function bookingRef(nonce) {
@@ -1426,10 +1676,12 @@ export function shortPlace(words, zone) {
   return Array.from(headerText(placeText(words)).split(",")[0].trim()).slice(0, 60).join("");
 }
 
-export function routeSummary(metadata, from, to) {
+export function routeSummary(metadata, from, to, clip = (place) => place) {
   const f = (name) => metaText(metadata[name]);
   if (f("service") === "hourly") return from && /^\d+$/.test(f("hours")) ? fill(MAIL.routeHourly, { hours: f("hours"), from }) : from;
   const back = validDate(f("return_date")) && TIME.test(f("return_time"));
+  const ends = back ? returnEnds(metadata) : null;
+  if (ends && ends.own && from && to) return fill(MAIL.routeReturnOwn, { from, to, rfrom: clip(shortPlace(ends.from.text, ends.from.zone)), rto: clip(shortPlace(ends.to.text, ends.to.zone)), when: pickupWhen(f("return_date"), f("return_time")) });
   return from && to ? fill(back ? MAIL.routeReturn : MAIL.route, { from, to, when: pickupWhen(f("return_date"), f("return_time")) }) : "";
 }
 
@@ -1471,6 +1723,7 @@ export function composeMessage(trip, ref, totalCents) {
   if (TIME.test(trip.time || "")) lines.push(`Time: ${formatTime(trip.time)}`);
   if (trip.flight) lines.push(`Flight: ${trip.flight}`);
   if (round) lines.push(`Return: ${formatDate(trip.return_date)}, ${formatTime(trip.return_time)}`);
+  if (round && ownTrip(trip)) lines.push(`Return pickup: ${trip.ends.return_from.text}`, `Return drop-off: ${trip.ends.return_to.text}`);
   if (one && trip.return && trip.return_flight) lines.push(`Return flight: ${trip.return_flight}`);
   if (trip.passengers) lines.push(`Passengers: ${trip.passengers}`);
   for (const [k, n] of Object.entries(bagCounts(trip))) if (n) lines.push(`${LABELS.bagTypes[k]}: ${n}`);
@@ -1509,7 +1762,14 @@ export function receipt(metadata, settings, taxCents, created) {
   const tolled = distance && INTEGER.test(data.tolls_est_cents || "");
   const pair = [data.from_zone, data.to_zone].sort().join("-");
   const paired = distance && !data.stop1_text && !data.stop2_text && PAIRED.has(`${pair} ${rateKey(data.class, data.vehicle)}`);
-  const flat = distance && cents("tolls_cents") > cents("tolls_est_cents") ? (count === 2 ? "return" : "out") : "";
+  const second = returnRide(data);
+  const own = second && second.from !== null && !hourly ? { states: second.states, ends: returnEnds(data) } : null;
+  const flat = own ? (distance && own.states[1] === "f" ? "return" : distance && own.states[0] === "f" ? "out" : "") : distance && cents("tolls_cents") > cents("tolls_est_cents") ? (count === 2 ? "return" : "out") : "";
+  const ownFixed = () => {
+    const key = rateKey(data.class, data.vehicle);
+    const back = PAIRED.has(`${[own.ends.from.zone, own.ends.to.zone].sort().join("-")} ${key}`);
+    return distance && !own.states.includes("x") && (allIn(key) || (paired && back));
+  };
   const dogs = dogParts(data.dogs);
   const seated = cents("child_seats") || (dogs.length ? CHILD_SEATS.reduce((sum, k) => sum + cents(`${k}_seats`), 0) : 0);
   const dogCents = dogs.reduce((sum, part) => sum + part.cents, 0);
@@ -1547,7 +1807,7 @@ export function receipt(metadata, settings, taxCents, created) {
     summary: !known ? "" : validDate(data.return_date || "") && TIME.test(data.return_time || "") ? fill(LABELS.summaryReturn, { date: formatDate(data.date), time: formatTime(data.time), rdate: formatDate(data.return_date), rtime: formatTime(data.return_time), service }) : fill(LABELS.summary, { date: formatDate(data.date), time: formatTime(data.time), service }),
     lines,
     value: cents("fare_cents") + cents("stops_cents") + cents("meet_cents") + cents("seats_cents") + dogCents,
-    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, (tolled && allIn(data.class)) || paired)],
+    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...(own ? ownNotes({ service: distance ? "distance" : "airport", states: own.states, fixed: ownFixed(), airport: AIRPORT_ZONES.includes(data.airport) || Boolean(own.ends.airport), flat }) : laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, (tolled && allIn(data.class)) || paired))],
     ...(coded && known && { discount: { code: coded[1], cents: Number(coded[2]) } }),
   };
 }

@@ -30,8 +30,6 @@ export const DRIVER_HOURS = 168;
 export const CODE_HOURS = 24;
 export const SHEET_HOURS = 48;
 export const DEVICE_DAYS = 90;
-export const TRIP_BASE_NAME = "Mayfair-NY LLC";
-export const TRIP_BASE_LICENSE = "B03730";
 export const STAFF = ["owner", "dispatcher"];
 export const GUEST_DOMAIN = "guest.nycluxride.com";
 export const guestEmail = (id, domain = GUEST_DOMAIN) => `ride-${id}@${domain}`;

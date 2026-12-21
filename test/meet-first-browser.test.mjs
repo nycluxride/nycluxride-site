@@ -9,8 +9,8 @@ import { chromium } from "playwright";
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SMTP_HOST", "SMTP_USER", "SMTP_PASS"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
-const JFK_URL = `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
-const CITY_URL = `/book?pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=JFK&date=${DATE}&time=12:40`;
+const JFK_URL = `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&date=${DATE}&time=12:40`;
+const CITY_URL = `/book?trip-type=one&pickup=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&dropoff=JFK&date=${DATE}&time=12:40`;
 const SHOTS = process.env.MEET_SHOTS;
 const CSS = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((f) => /^book\.[A-Za-z0-9_-]+\.css$/.test(f))), "utf8");
 
@@ -169,7 +169,20 @@ await acheck("the booking flow on the page sends view_item_list when prices show
   await p.context().close();
 });
 
+async function oneWay(page) {
+  if (!page.keepReturn && (await page.isChecked("#bk-return").catch(() => false))) await page.click('label[for="bk-one"]');
+}
+async function addReturn(page) {
+  if (await page.isChecked("#bk-return")) await page.click('label[for="bk-one"]');
+  await page.click('label[for="bk-return"]');
+  page.keepReturn = true;
+}
+async function removeReturn(page) {
+  await page.click('label[for="bk-one"]');
+  page.keepReturn = false;
+}
 async function type(page, end, text) {
+  if (end === "from") await oneWay(page);
   await page.fill(`#bk-${end}`, "");
   await page.click(`#bk-${end}`);
   await page.keyboard.type(text);

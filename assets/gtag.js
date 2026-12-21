@@ -22,6 +22,7 @@
     if (confirmed) {
       clean = new URL(location.href);
       clean.searchParams.delete("session_id");
+      clean.searchParams.delete("tracking");
     }
 
     window.nlrGtag("js", new Date());

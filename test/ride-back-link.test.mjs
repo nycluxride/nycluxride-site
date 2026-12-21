@@ -71,7 +71,7 @@ await test("with the switch off the confirmation email is exactly what it was: u
 await test("with the switch on a one-way JFK arrival gets one line, Book your ride back to the airport, linking to /book with the trip reversed, the same passengers and car class", () => {
   const on = customer("on", JFK);
   const off = customer(undefined, JFK);
-  const link = "https://www.nycluxride.com/book?pickup=350%205th%20Ave%2C%20New%20York%2C%20NY%2010118&dropoff=John%20F.%20Kennedy%20(JFK)&passengers=3&class=suv";
+  const link = "https://www.nycluxride.com/book?pickup=350%205th%20Ave%2C%20New%20York%2C%20NY%2010118&dropoff=John%20F.%20Kennedy%20(JFK)&passengers=3&class=suv&trip-type=one";
   assert.equal(rideBackLink(JFK), link);
   assert.equal(LATER.rideBack, LINE);
   const extra = `${LINE}: ${link}\n\n`;
@@ -93,15 +93,15 @@ await test("with the switch on a one-way JFK arrival gets one line, Book your ri
 
 await test("the airport is named without the arrival terminal, a private terminal keeps its name, stops are dropped and a Sprinter keeps its vehicle", () => {
   const params = (s) => Object.fromEntries(new URL(rideBackLink(s)).searchParams);
-  assert.deepEqual(params(LGA), { pickup: "277 Bedford Ave, Brooklyn, NY 11211", dropoff: "LaGuardia (LGA)", passengers: "1", class: "premium" });
-  assert.deepEqual(params(EWR_STOP), { pickup: MANHATTAN, dropoff: "Newark Liberty (EWR)", passengers: "2", class: "sedan" });
-  assert.deepEqual(params(TEB), { pickup: MANHATTAN, dropoff: "Teterboro (TEB), Atlantic Aviation", passengers: "2", class: "suv" });
-  assert.deepEqual(params(SPRINTER), { pickup: MANHATTAN, dropoff: "John F. Kennedy (JFK)", passengers: "10", class: "sprinter", sprinter: "sprinter-executive" });
+  assert.deepEqual(params(LGA), { pickup: "277 Bedford Ave, Brooklyn, NY 11211", dropoff: "LaGuardia (LGA)", passengers: "1", class: "premium", "trip-type": "one" });
+  assert.deepEqual(params(EWR_STOP), { pickup: MANHATTAN, dropoff: "Newark Liberty (EWR)", passengers: "2", class: "sedan", "trip-type": "one" });
+  assert.deepEqual(params(TEB), { pickup: MANHATTAN, dropoff: "Teterboro (TEB), Atlantic Aviation", passengers: "2", class: "suv", "trip-type": "one" });
+  assert.deepEqual(params(SPRINTER), { pickup: MANHATTAN, dropoff: "John F. Kennedy (JFK)", passengers: "10", class: "sprinter", sprinter: "sprinter-executive", "trip-type": "one" });
   for (const s of [LGA, EWR_STOP, TEB, SPRINTER]) assert.ok(rideBackLink(s).startsWith("https://www.nycluxride.com/book?pickup="), s.id);
 });
 
 await test("a VIP First Class SUV arrival at JFK gets the line with its own car class, the link ending in &class=vip, and with the switch off no line", () => {
-  const link = "https://www.nycluxride.com/book?pickup=350%205th%20Ave%2C%20New%20York%2C%20NY%2010118&dropoff=John%20F.%20Kennedy%20(JFK)&passengers=2&class=vip";
+  const link = "https://www.nycluxride.com/book?pickup=350%205th%20Ave%2C%20New%20York%2C%20NY%2010118&dropoff=John%20F.%20Kennedy%20(JFK)&passengers=2&class=vip&trip-type=one";
   assert.deepEqual([VIP.metadata.class, VIP.amount_total], ["vip", 35000]);
   assert.equal(rideBackLink(VIP), link);
   assert.ok(customer("on", VIP).text.includes(`${LINE}: ${link}\n\n`));
@@ -118,7 +118,7 @@ await test("only one-way airport arrivals: a departure, a round trip, an hourly 
 
 await test("odd stored values never make a broken link: no passenger count or an unknown class leave those parts out, and no drop-off leaves the line out", () => {
   const edit = (s, metadata) => ({ ...s, metadata: { ...s.metadata, ...metadata } });
-  assert.deepEqual(Object.fromEntries(new URL(rideBackLink(edit(JFK, { passengers: "", class: "rocket" }))).searchParams), { pickup: MANHATTAN, dropoff: "John F. Kennedy (JFK)" });
+  assert.deepEqual(Object.fromEntries(new URL(rideBackLink(edit(JFK, { passengers: "", class: "rocket" }))).searchParams), { pickup: MANHATTAN, dropoff: "John F. Kennedy (JFK)", "trip-type": "one" });
   assert.equal(new URL(rideBackLink(edit(JFK, { passengers: "2, 1 large bag" }))).searchParams.get("passengers"), "2");
   assert.equal(rideBackLink(edit(JFK, { to_text: "" })), "");
   assert.ok(!customer("on", edit(JFK, { to_text: "" })).text.includes(LINE));

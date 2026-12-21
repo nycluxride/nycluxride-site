@@ -31,6 +31,33 @@ const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
 const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
+const NOTICE_VERSION = 1;
+const SHARE_MS = 30000;
+const STILL_MS = 120000;
+const MOVE_M = 50;
+const FIX_MS = 60000;
+const HELD_MAX = 20;
+const HELD_MS = 900000;
+const SLOW_MS = 20000;
+const SHARE_TICK_MS = 15000;
+const ROUGH_M = 1000;
+const MAX_ACC = 10000;
+const SHARING = ["on_the_way", "arrived", "onboard"];
+const SHARE_STOP = ["not-sharing", "no-notice", "gps-off", "rider-off"];
+const REMIND_TEXT = "Before you drive, share your WhatsApp live location with dispatch for this ride.";
+const RIDER_OFF_TEXT = "The rider turned off location tracking. Do not share your live location for this ride.";
+const NOTICE_TEXT = "From On the Way until Ride Completed, this page shares your location with dispatch while it is open on your screen. It keeps the screen on, so keep the phone on a charger. Dispatch uses it to follow the ride, to check that it went as booked and to answer questions about the trip, and may open it in Google Maps. The route is deleted after 90 days. The places where you tap On location, Passenger Onboard and Ride Completed are kept 7 years, as long as the trip record. If you tap Not now, or Stop sharing later, the ride works as usual and dispatch sees that location is off.";
+const SHARE_LINES = {
+  assigned: "Location sharing starts when you tap On the Way.",
+  finding: "Finding your location.",
+  slow: "Still finding your location. If this stays, open the link in Safari or Chrome, not inside another app.",
+  failed: "No signal. Your location is sent when the signal is back.",
+  rough: "Your phone shares only an approximate location. Turn on precise location for your browser.",
+  blocked: "Location is blocked for this page. Allow location for this website in your phone's settings, then tap Try again.",
+  lost: "Your phone cannot find its location. It keeps trying.",
+  paused: "Sharing is paused. Tap Resume sharing when the car is stopped.",
+  declined: "You chose not to share location on this ride.",
+};
 
 document.documentElement.classList.add("rd-js");
 const app = document.getElementById("app");
@@ -261,7 +288,7 @@ class Failure extends Error {
   }
 }
 
-async function api(op, data = {}) {
+async function api(op, data = {}, { keepalive = false } = {}) {
   const stop = new AbortController();
   let late = false;
   let timer = 0;
@@ -282,6 +309,7 @@ async function api(op, data = {}) {
         credentials: "same-origin",
         cache: "no-store",
         signal: stop.signal,
+        ...(keepalive && { keepalive: true }),
         body: JSON.stringify({ op, ...data }),
       });
       try {
@@ -355,6 +383,7 @@ function show(view, node) {
   }
   app.replaceChildren(node);
   watchLive();
+  shareSync();
 }
 
 function dispatchLine() {
@@ -651,15 +680,15 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
   return close;
 }
 
-const awake = { want: false, lock: null };
+const awake = { view: false, share: false, lock: null };
 
 function wakeUp() {
-  if (!awake.want || awake.lock || !navigator.wakeLock || document.visibilityState !== "visible") return;
+  if (!(awake.view || awake.share) || awake.lock || !navigator.wakeLock || document.visibilityState !== "visible") return null;
   let asked;
   try {
     asked = navigator.wakeLock.request("screen");
   } catch {
-    return;
+    return null;
   }
   awake.lock = asked;
   Promise.resolve(asked).then((lock) => {
@@ -674,10 +703,12 @@ function wakeUp() {
   }, () => {
     if (awake.lock === asked) awake.lock = null;
   });
+  return asked;
 }
 
-function wakeEnd() {
-  awake.want = false;
+function wakeEnd(reason = "view") {
+  awake[reason] = false;
+  if (awake.view || awake.share) return;
   const lock = awake.lock;
   awake.lock = null;
   if (lock && typeof lock.release === "function") lock.release().catch(() => {});
@@ -694,14 +725,14 @@ function fullView({ label, className, body, opener = null, onClose = null }) {
   };
   history.pushState({ rdView: true }, "", location.href);
   window.addEventListener("popstate", back);
-  awake.want = true;
+  awake.view = true;
   wakeUp();
   const close = sheet({
     label, className, body, actions: [done],
     onClose: () => {
       viewShut = null;
       window.removeEventListener("popstate", back);
-      wakeEnd();
+      wakeEnd("view");
       if (onClose) onClose();
       if (!popped && !quiet && history.state && history.state.rdView) history.back();
       if (!quiet && opener && opener.isConnected) opener.focus();
@@ -762,7 +793,7 @@ function sheetOf(ride, timeline) {
     addresses: ride.addresses && typeof ride.addresses === "object" ? ride.addresses : {}, passenger: ride.passenger || ride.rider || "", passengers: ride.passengers,
     driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "", service: serviceText(ride),
     arrived: stampOf(timeline, "arrived"), onboard: stampOf(timeline, "onboard"), completed: stampOf(timeline, "completed"), flight: ride.flight, bags: ride.bags,
-    child_seats: ride.child_seats, dogs: ride.dogs, base: ride.base || "", changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
+    child_seats: ride.child_seats, dogs: ride.dogs, changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
     pdf_allowed: ride.pdf_allowed === true, company: until ? ride.company : null, unlocked_until: until,
   };
 }
@@ -903,7 +934,6 @@ function tripBody(trip, inline = false) {
   return h("div", { class: "rd-ts-page" },
     h("header", { class: "rd-ts-head" },
       h("h2", { class: "rd-ts-head__title", ...(inline ? {} : { tabindex: "-1", "data-autofocus": true }) }, "Trip sheet"),
-      trip.base ? h("h3", { class: "rd-ts-head__base" }, trip.base) : null,
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
       open ? h("p", { class: "rd-ts-head__line rd-ts-head__open", "data-unlocked": "" }, `Complete trip sheet, unlocked until ${open}`) : null,
       trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(toDate(trip.changed))}, ${time(trip.changed)}`) : null,
@@ -915,7 +945,6 @@ function tripBody(trip, inline = false) {
       row("Picked up", actual(trip.onboard)),
       row("Dropped off", actual(trip.completed)),
       row("Passenger name", trip.passenger),
-      row("Via", trip.base),
       row("From", placeValue(trip, "from"), { wide: true, end: "from" }),
       row("Stop 1", placeValue(trip, "stop1"), { wide: true }),
       row("Stop 2", placeValue(trip, "stop2"), { wide: true }),
@@ -1003,6 +1032,332 @@ function showSign(name, opener = null) {
   }
 }
 
+const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, fix: null, sent: null, held: [], waiting: "", sending: false, polling: false, locking: false,
+  tapped: false, resume: false, declined: false, blocked: false, busy: false, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, refused: "" };
+
+const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
+const agreedNow = (ride) => Boolean(noticeOf(ride)) && ride.location.notice === "agreed" && Number(ride.location.version) >= NOTICE_VERSION && !share.declined;
+const shareWanted = () => state.view === "ride" && agreedNow(state.ride) && SHARING.includes(state.ride.status) && document.visibilityState === "visible";
+const round6 = (value) => Math.round(value * 1e6) / 1e6;
+const shareKey = (ride) => (ride ? `${ride.status} ${noticeOf(ride) ? `${ride.location.notice} ${ride.location.version}` : ""}` : "");
+
+function meters(a, b) {
+  const rad = (value) => (value * Math.PI) / 180;
+  const lat = rad(b.lat - a.lat);
+  const lng = rad(b.lng - a.lng);
+  const x = Math.sin(lat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(lng / 2) ** 2;
+  return 12742018 * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+
+function fixOf(position) {
+  const c = position && position.coords;
+  if (!c || ![c.latitude, c.longitude, c.accuracy].every(Number.isFinite)) return null;
+  return { lat: round6(c.latitude), lng: round6(c.longitude), acc: Math.max(1, Math.ceil(c.accuracy)), got: Date.now() };
+}
+
+function askFix(options) {
+  return new Promise((resolve, reject) => {
+    try {
+      navigator.geolocation.getCurrentPosition((position) => {
+        const fix = fixOf(position);
+        if (fix) resolve(fix);
+        else reject(new Error("fix"));
+      }, reject, options);
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+function stepFix() {
+  if (!navigator.geolocation || !agreedNow(state.ride)) return null;
+  const asked = askFix({ enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
+  asked.catch(() => {});
+  return asked;
+}
+
+const pointOf = (fix, now) => ({ lat: fix.lat, lng: fix.lng, acc: fix.acc, age: Math.max(0, Math.round(now - fix.got)) });
+
+function remindLine(ride) {
+  if (ride.remind === false) return h("p", { class: "rd-remind rd-remind--off" }, icon("pin"), h("span", {}, RIDER_OFF_TEXT));
+  return ride.remind === true ? h("p", { class: "rd-remind" }, icon("whatsapp", "rd-icon--fill"), h("span", {}, REMIND_TEXT)) : null;
+}
+
+function shareLine(ride) {
+  if (share.declined || ride.location.notice === "declined") return { text: SHARE_LINES.declined, declined: true };
+  if (!SHARING.includes(ride.status)) return { text: SHARE_LINES.assigned };
+  if (share.resume) return { text: SHARE_LINES.paused, warn: true };
+  if (share.blocked) return { text: SHARE_LINES.blocked, warn: true };
+  if (share.denied === 2) return { text: SHARE_LINES.lost, warn: true };
+  if (share.fix && share.fix.acc > ROUGH_M) return { text: SHARE_LINES.rough, warn: true };
+  if (share.failed) return { text: SHARE_LINES.failed, warn: true };
+  if (share.sentAt) return { text: `Sharing location with dispatch. Last sent ${time(share.sentAt)}.` };
+  if (share.slow) return { text: SHARE_LINES.slow, warn: true };
+  return { text: SHARE_LINES.finding };
+}
+
+function shareCard(ride) {
+  const asked = noticeOf(ride);
+  if (!asked) return null;
+  const head = h("div", { class: "rd-card__head" }, h("h2", { id: "share-title" }, "Location on this ride"));
+  const button = (label, value, kind) => h("button", { class: `rd-btn ${kind} rd-btn--block rd-btn--tall`, type: "button", "data-share": value, disabled: share.busy, "aria-busy": share.busy ? "true" : null }, label);
+  if (!share.declined && asked.notice !== "declined" && !agreedNow(ride)) {
+    return h("section", { class: "rd-card rd-share", "aria-labelledby": "share-title" }, head, h("p", { class: "rd-share__text" }, NOTICE_TEXT),
+      h("div", { class: "rd-share__actions" }, button("I agree", "agree", "rd-btn--dark"), button("Not now", "decline", "rd-btn--quiet")));
+  }
+  const line = shareLine(ride);
+  const live = SHARING.includes(ride.status);
+  return h("section", { class: `rd-card rd-share${line.warn ? " rd-share--warn" : ""}`, "aria-labelledby": "share-title" }, head,
+    h("p", { class: "rd-share__line", role: "status" }, line.text),
+    h("div", { class: "rd-share__actions" }, line.declined ? button("Share location", "agree", "rd-btn--ghost") : [
+      share.blocked && live ? button("Try again", "again", "rd-btn--dark") : null,
+      share.resume && live ? button("Resume sharing", "resume", "rd-btn--dark") : null,
+      button("Stop sharing", "decline", "rd-btn--quiet")]));
+}
+
+function shareShow() {
+  const card = document.querySelector(".rd-share");
+  if (!card || state.view !== "ride" || !state.ride) return;
+  const next = shareCard(state.ride);
+  if (next) morph(card, next);
+  else card.remove();
+}
+
+function shareTimer() {
+  clearInterval(share.timer);
+  share.timer = share.watching ? setInterval(shareTick, SHARE_TICK_MS) : 0;
+}
+
+function shareStop(drop = true) {
+  if (share.watching) {
+    try {
+      navigator.geolocation.clearWatch(share.watch);
+    } catch {}
+  }
+  share.watching = false;
+  clearInterval(share.timer);
+  clearTimeout(share.slowTimer);
+  share.timer = 0;
+  share.slowTimer = 0;
+  share.fix = null;
+  share.slow = false;
+  share.denied = 0;
+  share.marked = 0;
+  share.resume = false;
+  if (drop) {
+    share.held = [];
+    share.sent = null;
+    share.failed = false;
+  }
+  wakeEnd("share");
+}
+
+function shareReset() {
+  shareStop(true);
+  Object.assign(share, { tapped: false, declined: false, blocked: false, busy: false, waiting: "", sentAt: 0, refused: "" });
+}
+
+function takeFix(fix) {
+  share.fix = fix;
+  share.lastFixAt = fix.got;
+  share.slow = false;
+  share.denied = 0;
+  share.marked = 0;
+  shareDue();
+  shareShow();
+}
+
+function fixFailed(err) {
+  if (!share.watching) return;
+  const code = err && err.code;
+  if (code === 1) {
+    shareStop(false);
+    share.blocked = true;
+    shareSend({ mark: "denied", code: 1 });
+  } else if (code === 2) {
+    share.denied = 2;
+    if (share.marked !== 2) {
+      share.marked = 2;
+      shareSend({ mark: "denied", code: 2 });
+    }
+  } else {
+    share.denied = 0;
+    share.slow = true;
+  }
+  shareShow();
+}
+
+function watchStart() {
+  if (share.watching || !navigator.geolocation) return;
+  awake.share = true;
+  wakeUp();
+  Object.assign(share, { watching: true, startedAt: Date.now(), lastFixAt: 0, fix: null, slow: false, denied: 0, marked: 0, blocked: false, resume: false });
+  if (!share.waiting) share.sent = null;
+  try {
+    share.watch = navigator.geolocation.watchPosition((position) => {
+      const fix = fixOf(position);
+      if (fix && share.watching) takeFix(fix);
+    }, fixFailed, { enableHighAccuracy: true, maximumAge: 5000 });
+  } catch {
+    share.watching = false;
+    return;
+  }
+  shareTimer();
+  clearTimeout(share.slowTimer);
+  share.slowTimer = setTimeout(() => {
+    if (!share.watching || share.fix) return;
+    share.slow = true;
+    shareShow();
+  }, SLOW_MS);
+  shareShow();
+}
+
+function shareSync() {
+  if (!shareWanted()) {
+    if (share.watching || share.resume) shareStop(true);
+    return;
+  }
+  if (share.watching || share.locking || share.resume || share.blocked || share.refused === shareKey(state.ride)) return;
+  if (share.tapped || !navigator.wakeLock) return watchStart();
+  share.locking = true;
+  awake.share = true;
+  const asked = wakeUp() || awake.lock;
+  Promise.resolve(asked).then((lock) => Boolean(lock), () => false).then((held) => {
+    share.locking = false;
+    if (!shareWanted() || share.watching) return;
+    if (held) {
+      share.tapped = true;
+      watchStart();
+      return;
+    }
+    wakeEnd("share");
+    share.resume = true;
+    shareShow();
+    shareSend({ mark: "paused" });
+  });
+}
+
+function shareHide() {
+  if (!share.watching) return;
+  shareStop(false);
+  shareSend({ mark: "paused", keepalive: true });
+}
+
+function shareTick() {
+  if (!share.watching) return;
+  const now = Date.now();
+  if (!share.polling && now - (share.lastFixAt || share.startedAt) >= FIX_MS) {
+    share.polling = true;
+    askFix({ enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }).then((fix) => {
+      share.polling = false;
+      if (share.watching) takeFix(fix);
+    }, (err) => {
+      share.polling = false;
+      fixFailed(err);
+    });
+  }
+  shareDue(now);
+}
+
+function shareDue(now = Date.now()) {
+  const fix = share.fix;
+  if (!share.watching || share.waiting || share.sending || !fix || fix.acc > MAX_ACC) return;
+  if (share.sent && (share.sent.got === fix.got || !((now - share.sent.at >= SHARE_MS && meters(share.sent, fix) >= MOVE_M) || now - share.sent.at >= STILL_MS))) return;
+  shareSend({ point: fix });
+}
+
+async function shareSend({ point = null, step = "", mark = "", code = 0, keepalive = false, guest = guestId() } = {}) {
+  const now = Date.now();
+  share.held = share.held.filter((held) => now - held.got < HELD_MS);
+  const batch = step ? [point] : [...share.held, ...(point ? [point] : [])].slice(-HELD_MAX);
+  if (!batch.length && !mark) return;
+  const body = { guest, points: batch.map((held) => pointOf(held, now)), ...(step && { step }), ...(mark && { mark }), ...(code && { code }) };
+  if (!step) share.held = [];
+  if (point) {
+    share.sent = { ...point, at: now };
+    shareTimer();
+  }
+  share.sending = true;
+  try {
+    await api("ride-location", body, { keepalive });
+    share.failed = false;
+    if (point) share.sentAt = now;
+  } catch (err) {
+    const failure = failureOf(err);
+    if (!failure.status || failure.status === 429 || failure.status >= 500) {
+      share.held = [...share.held, ...batch].sort((a, b) => a.got - b.got).slice(-HELD_MAX);
+      share.failed = true;
+    } else {
+      share.held = [];
+      if (failure.status === 401 || failure.status === 403 || SHARE_STOP.includes(failure.code)) {
+        share.refused = shareKey(state.ride);
+        shareStop(true);
+        refresh();
+      }
+    }
+  } finally {
+    share.sending = false;
+    shareShow();
+  }
+}
+
+function shareStep(status, asked, guest) {
+  if (!asked) return;
+  share.waiting = status;
+  asked.then((fix) => (fix.acc > MAX_ACC || !agreedNow(state.ride) ? null : shareSend({ point: fix, step: status, guest })), () => null).then(() => {
+    if (share.waiting === status) share.waiting = "";
+    shareDue();
+  });
+}
+
+function shareFinal(asked, guest) {
+  if (!asked) return;
+  asked.then((fix) => (fix.acc > MAX_ACC ? null : api("ride-location", { guest, points: [pointOf(fix, Date.now())], step: "completed" }))).catch(() => {});
+}
+
+async function shareTap(kind) {
+  const ride = state.ride;
+  if (!noticeOf(ride) || share.busy) return;
+  share.refused = "";
+  if (kind === "again" || kind === "resume") {
+    Object.assign(share, { blocked: false, resume: false, tapped: true });
+    awake.share = true;
+    wakeUp();
+    watchStart();
+    shareShow();
+    return;
+  }
+  const agree = kind === "agree";
+  if (agree && SHARING.includes(ride.status)) {
+    share.tapped = true;
+    awake.share = true;
+    wakeUp();
+  }
+  if (!agree) {
+    share.declined = true;
+    shareStop(true);
+  }
+  share.busy = true;
+  shareShow();
+  const guest = guestId();
+  try {
+    const result = await api("ride-notice", { guest, answer: agree ? "agree" : "decline", version: NOTICE_VERSION });
+    share.busy = false;
+    if (guest !== guestId()) return;
+    if (agree) share.declined = false;
+    if (state.ride && result && typeof result.notice === "string") state.ride.location = { notice: result.notice, version: result.version };
+    if (state.view === "ride" && state.ride) draw();
+    if (agree && state.ride && !SHARING.includes(state.ride.status) && navigator.geolocation) askFix({ enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }).catch(() => {});
+  } catch (err) {
+    share.busy = false;
+    if (!share.watching) wakeEnd("share");
+    if (closedFailure(err)) return closedNotice(true);
+    shareShow();
+    if (SHARE_STOP.includes(failureOf(err).code)) return refresh();
+    toast(`${message(err)} Dispatch did not get your answer. Error code ${codeOf(err)}.`, "rd-toast--warn");
+  }
+}
+
 function confirmFinish() {
   if (state.busy) return;
   const yes = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, icon("check"), "Yes, ride completed");
@@ -1015,6 +1370,8 @@ function confirmFinish() {
   no.addEventListener("click", () => close());
   yes.addEventListener("click", async () => {
     if (state.busy) return;
+    const asked = stepFix();
+    const guest = guestId();
     state.busy = true;
     yes.disabled = true;
     no.disabled = true;
@@ -1024,6 +1381,8 @@ function confirmFinish() {
       const result = await api("ride-status", { guest: guestId(), status: "completed" });
       state.busy = false;
       close();
+      shareStop(true);
+      shareFinal(asked, guest);
       await afterFinish(result && result.at);
     } catch (err) {
       state.busy = false;
@@ -1037,6 +1396,13 @@ function confirmFinish() {
 async function mark(action, button) {
   if (state.busy) return;
   if (action.status === "completed") return confirmFinish();
+  const asked = stepFix();
+  const guest = guestId();
+  if (action.status === "on_the_way" && agreedNow(state.ride)) {
+    share.tapped = true;
+    awake.share = true;
+    wakeUp();
+  }
   state.busy = true;
   state.gen += 1;
   const buttons = document.querySelectorAll("[data-status]");
@@ -1058,8 +1424,10 @@ async function mark(action, button) {
     if (navigator.vibrate) navigator.vibrate(12);
     draw();
     toast(`${action.label} sent to dispatch`);
+    shareStep(reached, asked, guest);
   } catch (err) {
     state.busy = false;
+    if (!share.watching) wakeEnd("share");
     if (closedFailure(err)) return closedNotice(true);
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
@@ -1395,6 +1763,8 @@ function draw() {
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${ride.ref}`)),
     changedBanner(ride),
     hero(ride),
+    remindLine(ride),
+    shareCard(ride),
     tripCard(ride),
     messageCard(ride),
     routeCard(ride),
@@ -1437,6 +1807,7 @@ function draw() {
     if (next && next.isConnected && document.activeElement === title) next.focus({ preventScroll: true });
   }, wait);
   armLock();
+  shareSync();
 }
 
 function tick() {
@@ -1519,7 +1890,8 @@ async function start() {
 }
 
 document.addEventListener("click", (event) => {
-  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip], [data-ok], [data-pdf]") : null;
+  if (awake.share && !awake.lock) wakeUp();
+  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip], [data-ok], [data-pdf], [data-share]") : null;
   if (!target || target.disabled) return;
   if (target.hasAttribute("data-pdf")) return savePdf(target);
   if (target.hasAttribute("data-ok")) {
@@ -1538,19 +1910,21 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (state.view !== "ride") return;
+  if (target.hasAttribute("data-share")) return shareTap(target.dataset.share);
   if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign, target);
   const action = ACTIONS.find((item) => item.status === target.dataset.status);
   if (action) mark(action, target);
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") return shareHide();
   if (state.view === "finished" && !(sheetLeft() > 0)) sheetEnded();
   wakeUp();
   refresh();
   recheck();
   codeCheck();
   retrySaved();
+  shareSync();
 });
 const crashed = () => {
   if (!state.view) failed(new Failure("page", 0));
@@ -1563,6 +1937,7 @@ window.addEventListener("hashchange", () => {
   state.lockTimer = 0;
   state.stale = false;
   state.ride = null;
+  shareReset();
   closeSheet();
   forgetFinished();
   start();

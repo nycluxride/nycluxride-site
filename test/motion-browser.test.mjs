@@ -104,6 +104,7 @@ async function place(page, end, text, label) {
   await page.locator(`#bk-${end}-list [role=option][aria-label="${label}"], #bk-${end}-list [role=option][aria-label="${label.replace(/^(.*? \(\w+\)), (.+)$/, "$2, $1")}"], #bk-${end}-list [role=option]:has-text("${label}")`).first().click();
 }
 async function referenceTrip(page) {
+  await page.click('label[for="bk-one"]');
   await place(page, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
   await place(page, "to", "edition", "The New York EDITION");
   const open = await page.isVisible("#bk-cal");
@@ -132,7 +133,7 @@ for (const width of [390, 1440]) {
   await referenceTrip(p);
   for (const [button, want] of [["#bk-view", "options"], [width < 1024 ? "#bk-bar-go" : "#bk-next", "details"]]) {
     await p.click(button);
-    await p.waitForFunction((s) => document.getElementById("book-form").dataset.step === s, want, { timeout: 8000 }).catch(() => {});
+    if (!(await p.waitForFunction((s) => document.getElementById("book-form").dataset.step === s, want, { timeout: 8000 }).then(() => true, () => false))) bad.push(`/book#${want}: the step was not reached`);
     await p.waitForTimeout(600);
     const d = dupes(await namedElements(p));
     if (d.length) bad.push(`/book#${want}: ${d.join(", ")}`);
@@ -153,7 +154,7 @@ for (const width of [390, 1440]) {
   }
   await referenceTrip(p);
   await p.click("#bk-view");
-  await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options", null, { timeout: 8000 }).catch(() => {});
+  if (!(await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options", null, { timeout: 8000 }).then(() => true, () => false))) busy.push("/book#options: the step was not reached");
   await p.waitForTimeout(50);
   const run = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").map((a) => a.animationName || "animation"));
   if (run.length) busy.push(`/book#options: ${run.join(", ")}`);

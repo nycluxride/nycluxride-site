@@ -690,7 +690,7 @@ await test("the WhatsApp, email and phone links: encoded message, %20 in the ema
 await test("readInput keeps the new fields, drops the old ones, and hourly drops the drop-off, the stops and the return", async () => {
   const trip = readInput({ ...BASE, from: "jfk", to: "manhattan", from_zone: "jfk", stop1_text: "s1", stop2_text: "s2", return: "1", return_date: "2026-10-18", return_time: "18:00", return_flight: "DL 402" });
   assert.deepEqual([trip.from, trip.to, trip.from_zone], ["", "", undefined]);
-  const KEYS = "trip_type from_text from_id from_ticket stop1_text stop1_id stop1_ticket stop2_text stop2_id stop2_ticket to_text to_id to_ticket date time flight return return_date return_time return_flight passengers seats dogs bags hours class vehicle suvVehicle sprinterVehicle meet tip tip_amount action nonce nlr_hp route from to ends legs meetOffered details";
+  const KEYS = "trip_type from_text from_id from_ticket stop1_text stop1_id stop1_ticket stop2_text stop2_id stop2_ticket to_text to_id to_ticket return_from_text return_from_id return_from_ticket return_to_text return_to_id return_to_ticket date time flight return return_date return_time return_flight passengers seats dogs bags hours class vehicle suvVehicle sprinterVehicle meet tip tip_amount action nonce nlr_hp route from to ends legs meetOffered details";
   assert.deepEqual(Object.keys(trip).sort(), KEYS.split(" ").sort());
   assert.deepEqual([trip.stop1_text, trip.stop2_text, trip.return, trip.return_date, trip.return_time, trip.return_flight], ["s1", "s2", true, "2026-10-18", "18:00", "DL 402"]);
   const hourly = readInput({ ...HOURLY, to_text: "JFK", to_id: "jfk", stop1_text: "s1", return: "1", return_date: "2026-10-18", return_time: "18:00" });
@@ -3814,6 +3814,20 @@ await test("service area: an hourly pickup past 120 miles of Midtown gets the ou
     const typed = await priced({ ...SUV_HOUR, from_text: "Philadelphia International Airport, Philadelphia, PA 19153" });
     assert.deepEqual([typed.fare, typed.fee], [SUV_FARE, SUV_FEE]);
   });
+});
+
+await test("an own return route asks for the street address of a return pickup or a return drop-off that is an area, a return the website can't price online gives return-quote beside a priced ride out, and an unplaced return end is named by its own field", async () => {
+  const back = { trip_type: "return", return_date: "2026-10-18", return_time: "18:00" };
+  await isQuote({ ...FROM_JFK, ...back, return_from_text: "Brooklyn" }, "return-pickup");
+  await withMock(() => isQuote({ ...FROM_JFK, ...back, return_from_text: MANHATTAN, return_to_text: "Brooklyn" }, "return-dropoff"));
+  await isQuote({ ...FROM_JFK, ...back, return_from_text: "Hoboken, NJ" }, "return-quote");
+  await isQuote({ ...FROM_JFK, ...back, return_from_text: BROOKLYN, return_to_text: "40-15 Main St, Flushing, NY 11354" }, "return-quote");
+  await isQuote({ ...FROM_JFK, ...back, return_from_text: "Nowhere Plaza Hotel" }, "unplaced", "return_from_text");
+  await isQuote({ ...FROM_JFK, ...back, return_to_text: "Nowhere Plaza Hotel" }, "unplaced", "return_to_text");
+  await isQuote({ ...FROM_JFK, to_text: "Nowhere Plaza Hotel", ...back, return_from_text: BROOKLYN }, "unplaced", "to_text");
+  const reversed = await run({ ...FROM_JFK, ...back, return_from_text: MANHATTAN, return_to_text: FROM_JFK.from_text, return_to_id: FROM_JFK.from_id });
+  assert.deepEqual([reversed.trip.return_own, reversed.result], [false, { kind: "price", reason: "", hold: "" }]);
+  assert.deepEqual(reversed.price.legs, (await run({ ...FROM_JFK, return: "1", return_date: "2026-10-18", return_time: "18:00" })).price.legs);
 });
 
 await test("every ERRORS code and every REASONS key has a case", () => {

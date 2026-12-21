@@ -4,9 +4,10 @@ import { createServer } from "node:net";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { fill, money, readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData } from "../api/_trip.mjs";
+import { fill, money, readInput, readSettings, resolveTrip, priceTrip, priceDistance, priceRide, priceLeg, fixPrice, hourlyPrice, rateKey, bookingRef, requestRef, composeMessage, contactLinks, formatDate, receipt, firstSlot, sprinterFrom, shownLines, nycToUtc, REF, ownerSubject, bookingData, pickupAt as pickupOf } from "../api/_trip.mjs";
 import { clientKey, clean, instanceBudget } from "../api/_http.mjs";
 import { sessionParams, encodeForm, metadataFor } from "../api/_stripe.mjs";
+import { trackToken } from "../api/_tracking.mjs";
 import { bookingLetters } from "../api/_mail.mjs";
 import { POST, GET } from "../api/book.mjs";
 import { CHECKOUT, ERRORS, HEADINGS, REASONS, ERROR_BLOCK, NOTES, POLICY, SPRINTER_NOTES, FIRST_BUSY, LABELS } from "../api/_copy.mjs";
@@ -147,7 +148,6 @@ const EXPECTED = {
         places: "from jfk-t4",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         passengers: "2",
         flight: "DL 401",
         meet: "1",
@@ -190,7 +190,6 @@ const EXPECTED = {
         places: "to jfk",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         passengers: "2",
         meet: "0",
         tip_percent: "0",
@@ -225,7 +224,6 @@ const EXPECTED = {
         zones: "from brooklyn",
         date: "2026-12-01",
         time: "14:00",
-        pickup_at: "2026-12-01T19:00:00.000Z",
         passengers: "1",
         meet: "0",
         tip_percent: "0",
@@ -269,10 +267,9 @@ const EXPECTED = {
         places: "to jfk-t5",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         return_date: "2026-10-18",
         return_time: "18:00",
-        return_at: "2026-10-18T22:00:00.000Z",
+        return_ride: "26539 3185 1276 2654 0 0 ff",
         passengers: "3",
         return_flight: "B6 1234",
         meet: "0",
@@ -316,7 +313,6 @@ const EXPECTED = {
         places: "to jfk",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         passengers: "2",
         meet: "0",
         tip_percent: "0",
@@ -445,8 +441,8 @@ await test("builder: NYCLUXRIDE* plus the suffix is at most 22 characters for ev
 });
 
 await test("builder: metadata has at most 50 keys, the keys of 3.8 only, empty values left out, every value at most 500 characters", async () => {
-  const ALLOWED = "ref service direction airport class vehicle event hours from_text to_text stop1_text stop2_text zones places date time pickup_at return_date return_time return_at passengers flight return_flight meet tip_percent legs fare_cents tax_cents tolls_cents meet_cents tip_cents total_cents rider name email phone reach passenger_name passenger_phone sign_name notes short_notice".split(" ");
-  assert.equal(ALLOWED.length, 42);
+  const ALLOWED = "ref service direction airport class vehicle event hours from_text to_text stop1_text stop2_text zones places date time return_date return_time return_ride passengers flight return_flight meet tip_percent legs fare_cents tax_cents tolls_cents meet_cents tip_cents total_cents rider name email phone reach passenger_name passenger_phone sign_name notes short_notice".split(" ");
+  assert.equal(ALLOWED.length, 41);
   const stops = { ...PICKUP, from_text: "John F. Kennedy (JFK)", from_id: "jfk", stop1_text: MANHATTAN, to_text: "LaGuardia (LGA)", to_id: "lga", tip: "" };
   for (const fields of [PICKUP, DROPOFF, HOURLY, ROUND, CUSTOM, stops]) {
     const { params, trip, price, ref } = await build(fields, ON, "nonce-metadata-0000000");
@@ -603,7 +599,7 @@ await test("builder: a checkout that can still be paid inside the last hour befo
   const pickup = Date.parse("2026-10-14T11:30:00.000Z");
   for (const [minutes, flag] of [[30, "1"], [35, "1"], [61, "1"], [90, "1"], [91, null], [24 * 60, null]]) {
     const { params } = await build(DROPOFF, ON, "nonce-short-notice-0000", new Date(pickup - minutes * 60000));
-    assert.equal(params.get("metadata[pickup_at]"), "2026-10-14T11:30:00.000Z");
+    assert.deepEqual([params.get("metadata[pickup_at]"), pickupOf({ date: params.get("metadata[date]"), time: params.get("metadata[time]") })], [null, "2026-10-14T11:30:00.000Z"]);
     assert.deepEqual([params.get("metadata[short_notice]"), params.get("payment_intent_data[metadata][short_notice]")], [flag, flag], `${minutes} minutes before pickup`);
     const intent = params.get("payment_intent_data[description]");
     assert.ok(intent.startsWith("New booking "), `${minutes} minutes before pickup: ${intent}`);
@@ -929,6 +925,23 @@ await test("handler: JSON Accept gets 200 pay with the URL, no JSON Accept gets 
   assertRedirect(await formPost({ ...STRIPE_JFK, tip: "15", action: "options" }), CHECKOUT_URL);
   assert.equal(calls.length, 4);
   assert.deepEqual([formOf(calls[2]).get("line_items[3][price_data][product_data][name]"), formOf(calls[3]).get("line_items[3][price_data][product_data][name]")], [null, "Tip for your driver (15%)"], "the post pays the tip it carries");
+});
+
+await test("handler: a View prices form post on the Return tab hands trip_type=return, the return date, time and flight and the six return end fields to /book with no Stripe call, and the same trip with a tip choice pays the own route with return_ride and its two route lines", async () => {
+  setEnv(LIVE);
+  calls = [];
+  const own = { ...STRIPE_JFK, trip_type: "return", return_date: STRIPE_JFK.date.replace(/\d\d$/, (d) => String(Number(d) + 1).padStart(2, "0")), return_time: "18:00", return_flight: "UA 15", return_from_text: "1 E 161st St, Bronx, NY 10451", return_from_id: "", return_from_ticket: "", return_to_text: "Newark Liberty (EWR)", return_to_id: "ewr", return_to_ticket: "" };
+  const { tip: _tip, ...view } = { ...own, action: "options" };
+  const handoff = `/book?${new URLSearchParams({ trip_type: "return", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: STRIPE_JFK.date, time: "10:00", passengers: "2", return_date: own.return_date, return_time: "18:00", return_flight: "UA 15", return_from_text: own.return_from_text, return_to_text: own.return_to_text, return_to_id: "ewr", action: "options" })}`;
+  assertRedirect(await formPost(view), handoff);
+  assert.equal(calls.length, 0);
+  assertRedirect(await formPost({ ...own, tip: "0", action: "pay" }), CHECKOUT_URL);
+  const form = formOf(calls[0]);
+  const ride = form.get("metadata[return_ride]").split("\n");
+  assert.deepEqual(ride.slice(1), [own.return_from_text, own.return_to_text]);
+  assert.match(ride[0], /^\d+ \d+ \d+ 0 0 \d+ [ftx]{2}$/);
+  assert.deepEqual([form.get("metadata[return_flight]"), form.get("metadata[pickup_at]"), form.get("metadata[return_at]")], ["UA 15", null, null]);
+  assert.match(form.get("metadata[zones]"), /, return_from bronx, return_to ewr$/);
 });
 
 await test("handler: a form post from an airport pickup charges the Inside pickup it was sent with, while a form post from View prices (action options, a script that never ran) never pays and hands only the trip to /book, so that rider never pays a pickup choice or a tip unseen", async () => {
@@ -1274,7 +1287,7 @@ await test("handler: a pay post at the earliest slot of an answer, 35 to 45 minu
   assert.equal((await readJson(await post({ ...STRIPE_JFK, ...held.earliest, nonce: "nonce-earliest-pay-0001" }), 200)).kind, "pay");
   const sent = formOf(calls.at(-1));
   assert.deepEqual([sent.get("metadata[date]"), sent.get("metadata[time]")], [held.earliest.date, held.earliest.time]);
-  const pickup = Date.parse(sent.get("metadata[pickup_at]"));
+  const pickup = Date.parse(pickupOf({ date: sent.get("metadata[date]"), time: sent.get("metadata[time]") }));
   assert.ok(pickup - Date.now() > (MIN_NOTICE_MINUTES + AUTO_LEAD_MINUTES - 1) * 60000, String(pickup - Date.now()));
   assert.ok(pickup - Number(sent.get("expires_at")) * 1000 < PAID_NOTICE_MINUTES * 60000, sent.get("expires_at"));
   assert.ok(pickup > Number(sent.get("expires_at")) * 1000, sent.get("expires_at"));
@@ -2002,7 +2015,7 @@ const PAID_SESSION = {
     chauffeur: "Sam",
   },
 };
-const SESSION_KEYS = ["kind", "status", "payment_status", "ref", "summary", "lines", "total_cents", "value_cents", "currency", "notes", "trip"];
+const SESSION_KEYS = ["kind", "status", "payment_status", "ref", "summary", "lines", "total_cents", "value_cents", "currency", "notes", "trip", "tracking"];
 
 await test("handler: GET with a paid session returns exactly the keys of 13.1.7, the checkout lines, the trip rows from the session metadata so any device shows the whole trip, and no name, email or phone", async () => {
   setEnv({ STRIPE_SECRET_KEY: KEY });
@@ -2033,6 +2046,7 @@ await test("handler: GET with a paid session returns exactly the keys of 13.1.7,
       zf: "jfk",
       zt: "manhattan",
     },
+    tracking: trackToken("69042564", PAID_SESSION.id),
   });
   assert.deepEqual(Object.keys(body), SESSION_KEYS);
   const text = JSON.stringify(body);
@@ -2095,7 +2109,7 @@ await test("handler: GET with a paid short-notice session adds short_notice for 
   setEnv({ STRIPE_SECRET_KEY: KEY });
   stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, metadata: { ...PAID_SESSION.metadata, short_notice: "1" } }), { status: 200 });
   const body = await readJson(await get(PAID_SESSION.id), 200);
-  assert.deepEqual(Object.keys(body), [...SESSION_KEYS.slice(0, -1), "short_notice", "trip"]);
+  assert.deepEqual(Object.keys(body), [...SESSION_KEYS.slice(0, -2), "short_notice", "trip", "tracking"]);
   assert.equal(body.short_notice, true);
   stripe = () => new Response(JSON.stringify({ ...PAID_SESSION, status: "open", payment_status: "unpaid", metadata: { ...PAID_SESSION.metadata, short_notice: "1" } }), { status: 200 });
   assert.deepEqual(await readJson(await get(PAID_SESSION.id), 200), { kind: "session", status: "open", payment_status: "unpaid" });
@@ -2862,10 +2876,9 @@ await test("builder: a return trip priced by distance and time equals the comple
         zones: "from manhattan, to outside",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         return_date: "2026-10-18",
         return_time: "18:00",
-        return_at: "2026-10-18T22:00:00.000Z",
+        return_ride: "17768 2132 0 2665 0 58 tt",
         passengers: "2",
         meet: "0",
         tip_percent: "15",
@@ -3235,7 +3248,6 @@ await test("builder: a JFK pickup to New Jersey with meet and greet and a 15% gr
         places: "from jfk-t4",
         date: "2026-10-14",
         time: "07:30",
-        pickup_at: "2026-10-14T11:30:00.000Z",
         passengers: "2",
         flight: "EK 201",
         meet: "1",
@@ -3508,7 +3520,7 @@ await test("builder: the largest booking, two stops, a return, both flights, mee
   assert.ok(keys.length <= 48, `${keys.length} keys`);
   assert.deepEqual(keys.filter((k) => SEAT_KEYS.includes(k)), ["seats", "seats_cents"]);
   assert.deepEqual([params.get("metadata[seats]"), params.get("metadata[zones]")], ["4 toddler, 4 infant, 4 booster", "from jfk, stop1 manhattan, stop2 lga, to brooklyn"]);
-  assert.ok(keys.includes("short_notice") && keys.includes("return_at"), keys.join(" "));
+  assert.ok(keys.includes("short_notice") && keys.includes("return_ride") && !keys.includes("return_at") && !keys.includes("pickup_at"), keys.join(" "));
   assert.equal([...params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, keys.length);
   assert.equal(price.seats, 48000);
 });
@@ -3737,12 +3749,12 @@ await test("builder: the true worst case, every optional field filled from real 
     const at = new Date("2026-10-01T16:00:00.000Z");
     const worst = worstFields(at, "2026-10-01", "13:20", "2026-10-18");
     const shapes = [
-      ["the worst case", worst, "distance", 45],
-      ["without dogs", { ...worst, small_dogs: "", large_dogs: "" }, "distance", 44],
-      ["at the flat airport rate with stop fees", { ...worst, ...picked("stop2", "ChIJmanhattanWallStreet00000", "manhattan", "40 Wall St, New York, NY 10005, USA", at), ...picked("to", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at) }, "airport", 43],
-      ["to New Jersey with the same service fee", { ...worst, ...picked("to", "ChIJhobokenGardenStreet00000", "outside", "300 Garden St, Hoboken, NJ 07030, USA", at, "NJ") }, "distance", 45],
-      ["from a picked address to LaGuardia with a return flight", { ...worst, from_id: "", ...picked("from", "ChIJb8Jg9pZYwokR-qHGtvSkLzs", "manhattan", "350 5th Ave, New York, NY 10118, USA", at), to_text: "LaGuardia (LGA)", to_id: "lga", to_ticket: "" }, "airport", 42],
-      ["by the hour", { ...worst, trip_type: "hour", hours: "4", class: "premium", passengers: "5", infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, "hourly", 35],
+      ["the worst case", worst, "distance", 44],
+      ["without dogs", { ...worst, small_dogs: "", large_dogs: "" }, "distance", 43],
+      ["at the flat airport rate with stop fees", { ...worst, ...picked("stop2", "ChIJmanhattanWallStreet00000", "manhattan", "40 Wall St, New York, NY 10005, USA", at), ...picked("to", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at) }, "airport", 42],
+      ["to New Jersey with the same service fee", { ...worst, ...picked("to", "ChIJhobokenGardenStreet00000", "outside", "300 Garden St, Hoboken, NJ 07030, USA", at, "NJ") }, "distance", 44],
+      ["from a picked address to LaGuardia with a return flight", { ...worst, from_id: "", ...picked("from", "ChIJb8Jg9pZYwokR-qHGtvSkLzs", "manhattan", "350 5th Ave, New York, NY 10118, USA", at), to_text: "LaGuardia (LGA)", to_id: "lga", to_ticket: "" }, "airport", 41],
+      ["by the hour", { ...worst, trip_type: "hour", hours: "4", class: "premium", passengers: "5", infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, "hourly", 34],
     ];
     const counts = [];
     for (const [name, fields, service, count] of shapes) {
@@ -3757,10 +3769,10 @@ await test("builder: the true worst case, every optional field filled from real 
       assert.deepEqual(shownLines(receipt(metadataOf(params), ON).lines), stripeItems(params), name);
       counts.push(keys.length);
     }
-    assert.equal(Math.max(...counts), 45);
+    assert.equal(Math.max(...counts), 44);
     const { params, price } = await build(worst, ON, "nonce-worst-case-00000001", at);
     const meta = metadataOf(params);
-    assert.deepEqual(Object.keys(meta), "ref service direction airport class vehicle from_text to_text stop1_text stop2_text zones places date time pickup_at return_date return_time return_at passengers flight meet tip_percent legs miles minutes fare_cents tax_cents tolls_cents stops_cents meet_cents seats seats_cents dogs tip_cents total_cents rider name email phone reach passenger_name passenger_phone sign_name notes short_notice".split(" "));
+    assert.deepEqual(Object.keys(meta), "ref service direction airport class vehicle from_text to_text stop1_text stop2_text zones places date time return_date return_time return_ride passengers flight meet tip_percent legs miles minutes fare_cents tax_cents tolls_cents stops_cents meet_cents seats seats_cents dogs tip_cents total_cents rider name email phone reach passenger_name passenger_phone sign_name notes short_notice".split(" "));
     assert.deepEqual([meta.zones, meta.places, meta.seats, meta.dogs, meta.stops_cents, meta.short_notice], ["from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8, stop1 ChIJb8Jg9pZYwokR-qHGtvSkLzs, stop2 ChIJ-b2RmVlZwokRpb1pwEQjss0", "4 toddler, 4 infant, 4 booster", "3 small 6000, 3 large 13500", "4000", "1"]);
     assert.deepEqual(bookingData(meta), { ...meta, from_zone: "jfk", stop1_zone: "manhattan", stop2_zone: "brooklyn", to_zone: "outside", from_place: "jfk-t4", to_place: "ChIJ7cv00DwsDogRAMDACa2m4K8", stop1_place: "ChIJb8Jg9pZYwokR-qHGtvSkLzs", stop2_place: "ChIJ-b2RmVlZwokRpb1pwEQjss0", infant_seats: "4", toddler_seats: "4", booster_seats: "4", child_seats: "12" });
     assert.deepEqual(bookingData({ ...meta, seats: "4 infant, 4 toddler, 4 booster" }), { ...bookingData(meta), seats: "4 infant, 4 toddler, 4 booster" }, "a booking paid before the child seat came first reads the same");
@@ -3786,7 +3798,7 @@ await test("builder: the true worst case with the Google toll estimate on both r
     const route = signRoute([[routeKey(from, to, nycToUtc("2026-10-01", "13:20").toISOString(), stops), 168, 43, 1679], [routeKey(to, from, nycToUtc("2026-10-18", "18:00").toISOString()), 168, 43, 571]], at.getTime());
     const { params, price, trip } = await build({ ...worst, route }, ON, "nonce-worst-case-00000001", at);
     const keys = [...params.keys()].filter((k) => k.startsWith("metadata[")).map((k) => k.slice(9, -1));
-    assert.deepEqual([price.service, price.estimate, price.tolls, keys.length], ["distance", 2250, 2250, 46], keys.join(" "));
+    assert.deepEqual([price.service, price.estimate, price.tolls, keys.length], ["distance", 2250, 2250, 45], keys.join(" "));
     assert.ok(keys.length <= 48);
     assert.deepEqual(trip.legs.map((l) => l.reason), ["", ""]);
     assert.equal(params.get("metadata[tolls_est_cents]"), "2250");
@@ -3832,12 +3844,12 @@ await test("handler: the worst case sent as the booking form posts it, without J
   const fields = { ...worstFields(Date.now(), SOON, "10:00", inDays(5)), nonce: "nonce-worst-form-00000001" };
   assertRedirect(await formPost(fields), CHECKOUT_URL);
   assert.equal(calls.length, 1, "the worst case rides in a Sprinter and pays online");
-  assert.equal([...formOf(calls[0]).keys()].filter((k) => k.startsWith("metadata[")).length, 44);
+  assert.equal([...formOf(calls[0]).keys()].filter((k) => k.startsWith("metadata[")).length, 43);
   const resolved = await resolveTrip(readInput({ ...fields, action: "pay" }), { now: new Date() });
   const form = sessionParams(resolved, priceTrip(resolved, ON), "48213590", ON, new Date(), SITE);
   const keys = [...form.keys()].filter((k) => k.startsWith("metadata[")).map((k) => k.slice(9, -1));
-  assert.deepEqual([keys.length, keys.includes("short_notice"), keys.filter((k) => OLD_KEYS.includes(k))], [44, false, []], keys.join(" "));
-  assert.equal([...form.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, 44);
+  assert.deepEqual([keys.length, keys.includes("short_notice"), keys.filter((k) => OLD_KEYS.includes(k))], [43, false, []], keys.join(" "));
+  assert.equal([...form.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, 43);
   assert.deepEqual([form.get("metadata[service]"), form.get("metadata[zones]"), form.get("metadata[places]"), form.get("metadata[seats]"), form.get("metadata[dogs]")], ["distance", "from jfk, stop1 manhattan, stop2 brooklyn, to outside", "from jfk-t4, to ChIJ7cv00DwsDogRAMDACa2m4K8, stop1 ChIJb8Jg9pZYwokR-qHGtvSkLzs, stop2 ChIJ-b2RmVlZwokRpb1pwEQjss0", "4 toddler, 4 infant, 4 booster", "3 small 6000, 3 large 13500"]);
 });
 
@@ -4154,11 +4166,11 @@ await test("builder: the true worst case with 14 large, 14 medium and 14 small b
     const keysOf = (params) => [...params.keys()].filter((k) => k.startsWith("metadata[")).map((k) => k.slice(9, -1));
     const bagged = await build({ ...worst, route }, ON, "nonce-worst-case-00000001", at);
     const bare = await build({ ...worst, route, large_bags: "", medium_bags: "", small_bags: "" }, ON, "nonce-worst-case-00000001", at);
-    assert.deepEqual([keysOf(bagged.params).length, keysOf(bagged.params)], [46, keysOf(bare.params)]);
+    assert.deepEqual([keysOf(bagged.params).length, keysOf(bagged.params)], [45, keysOf(bare.params)]);
     assert.ok(keysOf(bagged.params).length <= 48);
     assert.deepEqual(MARKERS.filter((k) => keysOf(bagged.params).includes(k)), []);
     assert.ok(keysOf(bagged.params).length + MARKERS.length <= 50, "the booking keys and every marker the site writes fit in Stripe's 50");
-    assert.equal([...bagged.params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, 46);
+    assert.equal([...bagged.params.keys()].filter((k) => k.startsWith("payment_intent_data[metadata][")).length, 45);
     assert.equal(bagged.params.get("metadata[passengers]"), "13, 14 large bags, 14 medium bags, 14 small bags");
     assert.ok(bagged.params.get("metadata[passengers]").length <= 500);
     assert.deepEqual(shownLines(receipt(metadataOf(bagged.params), ON).lines), stripeItems(bagged.params));
@@ -4166,9 +4178,9 @@ await test("builder: the true worst case with 14 large, 14 medium and 14 small b
     const description = bagged.params.get("payment_intent_data[description]");
     assert.ok(description.length <= 1000 && description.includes(". 13 passengers. 14 large suitcases, 14 medium suitcases and 14 small suitcases or hand carry. 4 child seats, 4 infant seats and 4 booster seats. 3 small dogs and 3 large dogs. Meet and greet. "), description);
     for (const [name, fields, count] of [
-      ["at the flat airport rate with stop fees", { ...worst, ...picked("stop2", "ChIJmanhattanWallStreet00000", "manhattan", "40 Wall St, New York, NY 10005, USA", at), ...picked("to", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at) }, 43],
-      ["to New Jersey", { ...worst, ...picked("to", "ChIJhobokenGardenStreet00000", "outside", "300 Garden St, Hoboken, NJ 07030, USA", at, "NJ") }, 45],
-      ["by the hour", { ...worst, trip_type: "hour", hours: "4", class: "premium", passengers: "5", infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, 35],
+      ["at the flat airport rate with stop fees", { ...worst, ...picked("stop2", "ChIJmanhattanWallStreet00000", "manhattan", "40 Wall St, New York, NY 10005, USA", at), ...picked("to", "ChIJ-b2RmVlZwokRpb1pwEQjss0", "brooklyn", "277 Bedford Ave, Brooklyn, NY 11211, USA", at) }, 42],
+      ["to New Jersey", { ...worst, ...picked("to", "ChIJhobokenGardenStreet00000", "outside", "300 Garden St, Hoboken, NJ 07030, USA", at, "NJ") }, 44],
+      ["by the hour", { ...worst, trip_type: "hour", hours: "4", class: "premium", passengers: "5", infant_seats: "1", toddler_seats: "2", booster_seats: "2" }, 34],
     ]) {
       const { params } = await build(fields, ON, "nonce-worst-case-00000001", at);
       assert.equal(keysOf(params).length, count, name);
@@ -4201,7 +4213,7 @@ await test("T2: with a code the worst booking writes 47 metadata keys and 50 wit
       const done = applyCode(plain.price, plain.trip, { id: "x", version: 1, classes: ALL, trips: ["airport", "city", "hourly"], min_cents: null, percent: null, amount_cents: null, ...rule });
       const params = sessionParams(plain.trip, done.price, plain.ref, ON, at, SITE);
       const keys = keysOf(params);
-      assert.deepEqual([keys.length, keys.length + MARKERS.length], [47, 50], rule.code);
+      assert.deepEqual([keys.length, keys.length + MARKERS.length], [46, 49], rule.code);
       assert.deepEqual(keys.filter((k) => !keysOf(plain.params).includes(k)), ["discount"]);
       assert.deepEqual(keysOf(plain.params).filter((k) => !keys.includes(k)), []);
       const value = `${rule.code} ${done.cents}`;

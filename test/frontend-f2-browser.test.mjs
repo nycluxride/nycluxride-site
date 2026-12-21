@@ -219,7 +219,7 @@ for (const [name, b] of ENGINES) {
       assert.deepEqual(page.errors, []);
       await page.context().close();
     }
-    for (const path of [url({ passengers: "30" }), `/book?pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&passengers=30`]) {
+    for (const path of [url({ passengers: "30" }), `/book?trip-type=one&pickup=JFK&dropoff=${encodeURIComponent("350 5th Ave, New York, NY 10118")}&passengers=30`]) {
       const page = await open(b, [390, 844], path);
       if (path.includes("action=options")) await options(page);
       else await page.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));

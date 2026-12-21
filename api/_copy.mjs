@@ -41,6 +41,21 @@ export const TIP_ASK = {
   both: "Total, both rides",
 };
 
+export const TRACKING = {
+  title: "Car location",
+  page: "Car location for trip {ref}",
+  on: "During your ride, dispatch can see where your car is.",
+  off: "Tracking is off for this booking.",
+  turnOff: "Turn off tracking",
+  turnOn: "Turn on tracking",
+  closed: "This booking is closed, so tracking can't change.",
+  unknown: "We can't find this booking. Call or WhatsApp us.",
+  limit: "To change tracking again, call or WhatsApp us.",
+  failed: "That didn't work. Try again.",
+  mail: "During your ride, dispatch can see where your car is. You can turn this off.",
+  mailLink: "Turn off tracking",
+};
+
 export const HEADINGS = {
   price: "Get a price for this trip",
   phone: "Ask us about this trip",
@@ -55,6 +70,9 @@ export const REASONS = {
   "street-address": { group: "price", text: "Add the street address to see the price.", google: "Add the street address, or pick it from the list, to see the price." },
   "pickup-address": { group: "price", text: "Add the pickup street address to see the price.", map: "Add the pickup street address, or choose the spot on the map, to see the price." },
   "return-address": { group: "price", text: "The drop-off is also your return pickup. Add its street address to see the price.", map: "The drop-off is also your return pickup. Add its street address, or choose the spot on the map, to see the price." },
+  "return-pickup": { group: "price", text: "Add the street address of the return pickup to see the price." },
+  "return-dropoff": { group: "price", text: "Add the street address of the return drop-off to see the price." },
+  "return-quote": { group: "price", text: "We can't price this return online. Choose One way to book the first ride now, or send us both rides." },
   "stop-address": { group: "price", text: "Add the street address of each stop to see the price.", google: "Add the street address of each stop, or pick it from the list, to see the price." },
   "airport-zip": { group: "price", text: "This address is at or near an airport. Type the airport's name, like JFK or Newark Liberty (EWR), to see the price. Otherwise, we'll send you a price." },
   "stop-leg": { group: "price", text: "We can't price this trip with stops online. Send it to us and we'll reply with a price." },
@@ -84,12 +102,12 @@ export const ERROR_BLOCK = { group: "phone", text: "Online payment isn't availab
 export const SPRINTER_HOURS_TEXT = "A Sprinter is booked for {hours} hours or more.";
 export const ERRORS = {
   form: { field: "form", text: "We couldn't read that request. Email the trip to info@nycluxride.com or send it on WhatsApp." },
-  trip_type: { field: "trip_type", text: "Choose One way or By the hour." },
+  trip_type: { field: "trip_type", text: "Choose Return, One way or By the hour." },
   from: { field: "from_text", text: "Add the pickup address, airport or hotel." },
   to: { field: "to_text", text: "Add the drop-off address, airport or hotel." },
   date: { field: "date", text: "Add a date." },
   "date-past": { field: "date", text: "Choose a date and time in the future." },
-  "return-date": { field: "return_date", text: "Choose a return date and time after the pickup." },
+  "return-date": { field: "return_date", text: "Choose a return date and time after the pickup, or choose One way." },
   passengers: { field: "passengers", text: "Choose the number of passengers." },
   child_seats: { field: "child_seats", text: "Choose at most one child seat per passenger. Children count as passengers." },
   dogs: { field: "dogs", text: "Choose up to 3 small dogs and up to 3 large dogs." },
@@ -162,6 +180,8 @@ export const POLICY = {
     outside: "Extra waiting, tolls and parking are charged to your card after the ride.",
     returnFlat: "Tolls for the ride out, extra waiting and parking are charged to your card after the ride.",
     outFlat: "Tolls for the return, extra waiting and parking are charged to your card after the ride.",
+    returnTolled: "Tolls for the ride out and parking are charged to your card after the ride.",
+    outTolled: "Tolls for the return and parking are charged to your card after the ride.",
     distance: "Parking is charged to your card after the ride.",
     waiting: "Extra waiting and parking are charged to your card after the ride.",
   },
@@ -182,6 +202,8 @@ export const NOTES = {
   hourly: POLICY.later.hourly,
   returnFlat: "Tolls and airport fees for the return are included.",
   outFlat: "Tolls and airport fees for the ride out are included.",
+  returnTolled: "Tolls for the return are included.",
+  outTolled: "Tolls for the ride out are included.",
   flatTolled: "Tolls and airport fees are included.",
 };
 export const LABELS = {
@@ -225,7 +247,9 @@ export const LABELS = {
   distance: "{class}, {miles} miles and {time}",
   distanceLegs: "{class}, {legs} rides, {miles} miles and {time}",
   returnFlat: "{class}, {miles} miles and {time}, return at the flat airport rate",
-  outFlat: "{class}, {transfers} airport transfers, return {miles} miles and {time}",
+  outFlat: "{class}, ride out at the flat airport rate, return {miles} miles and {time}",
+  rides: "Ride out {out}. Return ride {back}.",
+  returnRoute: "Return from {from} to {to}.",
   airportZip: "Airport ZIP code",
   province: "Province needed",
 };
@@ -237,6 +261,8 @@ export const CHECKOUT = {
   submitOutside: "You pay the total shown today. Extra waiting, tolls and parking are charged to this card after the ride, with a receipt.",
   submitReturnFlat: "You pay the total shown today, including tolls and airport fees for the return. Extra waiting, tolls for the ride out and parking are charged to this card after the ride, with a receipt.",
   submitOutFlat: "You pay the total shown today, including tolls and airport fees for the ride out. Extra waiting, tolls for the return and parking are charged to this card after the ride, with a receipt.",
+  submitReturnTolled: "You pay the total shown today, including tolls for the return. Tolls for the ride out and parking are charged to this card after the ride, with a receipt.",
+  submitOutTolled: "You pay the total shown today, including tolls for the ride out. Tolls for the return and parking are charged to this card after the ride, with a receipt.",
   submitDistanceTolled: "You pay the total shown today. Parking is charged to this card after the ride, with a receipt.",
   submitOutsideTolled: "You pay the total shown today. Extra waiting and parking are charged to this card after the ride, with a receipt.",
   submitFlatTolled: "You pay the total shown today, including tolls and airport fees. Extra waiting and parking are charged to this card after the ride, with a receipt.",
@@ -258,6 +284,7 @@ export const MAIL = {
   textHeading: "NYC LUX RIDE booking",
   route: "{from} to {to}",
   routeReturn: "{from} to {to}, return {when}",
+  routeReturnOwn: "{from} to {to}, return {rfrom} to {rto}, {when}",
   routeHourly: "{hours} hours from {from}",
   test: "[TEST] ",
   testNote: ["Test booking.", "No real payment was taken."],
@@ -376,6 +403,7 @@ export const MAIL = {
     back: "Return",
     backFrom: "{time}, New York time, from {place}",
     backFlight: "Return flight",
+    backTo: "Return drop-off",
     passengers: "Passengers",
     vehicle: "Vehicle",
     occasion: "Occasion",
