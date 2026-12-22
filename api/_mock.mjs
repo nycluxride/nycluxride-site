@@ -193,6 +193,24 @@ const FIXTURES = [
     kinds: ["establishment", "point_of_interest"],
     components: [state("BC", "British Columbia"), zip("V6C 3T4"), country("CA", "Canada")],
   },
+  {
+    trigger: "paramount building suite",
+    item: { id: "mock-paramount-suite", main: "1501 Broadway STE 2505", secondary: "New York, NY, USA", types: ["establishment", "point_of_interest"] },
+    address: "1501 Broadway STE 2505, New York, NY 10036, USA",
+    at: [40.757975, -73.985543],
+    reach: 25,
+    kinds: ["establishment", "point_of_interest"],
+    components: [part(["subpremise"], "2505"), part(["street_number"], "1501"), part(["route"], "Broadway"), state("NY", "New York"), county("New York County"), borough("Manhattan"), zip("10036"), US],
+  },
+  {
+    trigger: "paramount building",
+    item: { id: "mock-paramount", main: "1501 Broadway", secondary: "New York, NY, USA", types: ["street_address"] },
+    address: "1501 Broadway, New York, NY 10036, USA",
+    at: [40.757975, -73.985543],
+    reach: 25,
+    kinds: ["street_address"],
+    components: [part(["street_number"], "1501"), part(["route"], "Broadway"), state("NY", "New York"), county("New York County"), borough("Manhattan"), zip("10036"), US],
+  },
 ];
 const mapSvg = (w, h) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#e6e6e6"/><path d="M${Math.round(w / 10)} ${Math.round(h * 0.8)}L${Math.round(w * 0.9)} ${Math.round(h * 0.2)}" stroke="#111111" stroke-width="6" fill="none"/></svg>`;
@@ -276,7 +294,7 @@ const meters = ([a, b], [c, d]) => {
 };
 
 export function mockReverse(lat, lng) {
-  const near = FIXTURES.map((fixture) => [meters([lat, lng], fixture.at), fixture]).filter(([distance]) => distance <= 300).sort((a, b) => a[0] - b[0]);
+  const near = FIXTURES.map((fixture) => [meters([lat, lng], fixture.at), fixture]).filter(([distance, { reach = 300 }]) => distance <= reach).sort((a, b) => a[0] - b[0]);
   return near.flatMap(([, { item, address, components, at, kinds }]) => {
     const parts = components.map((component) => ({ ...component, types: [...component.types] }));
     const result = (placeId, formattedAddress, types) => ({ placeId, location: { latitude: at[0], longitude: at[1] }, granularity: "ROOFTOP", formattedAddress, addressComponents: parts, types });

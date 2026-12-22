@@ -44,6 +44,7 @@ const SHARE_TICK_MS = 15000;
 const STEP_MS = 20000;
 const LAST_STEP_MS = 8000;
 const STEP_OLD_MS = 45000;
+const LATE_MS = 90000;
 const FLUSH_MS = 8000;
 const FLUSH_TRY_MS = 2000;
 const ROUGH_M = 1000;
@@ -1043,7 +1044,7 @@ function showSign(name, opener = null) {
 }
 
 const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, lostTimer: 0, fix: null, sent: null, held: [], steps: [], asks: new Set(), waiting: "", sending: false, polling: false, locking: false,
-  tapped: false, resume: false, declined: false, blocked: false, busy: false, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, refused: "" };
+  tapped: false, resume: false, declined: false, blocked: false, busy: false, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, lateUntil: 0, rough: null, refused: "" };
 
 const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
 const agreedNow = (ride) => Boolean(noticeOf(ride)) && ride.location.notice === "agreed" && Number(ride.location.version) >= NOTICE_VERSION && !share.declined;
@@ -1081,8 +1082,8 @@ function askFix(options) {
 
 function stepFix(timeout = STEP_MS) {
   if (!navigator.geolocation || !agreedNow(state.ride)) return null;
-  const since = Date.now() - STEP_OLD_MS;
-  const ask = { fix: null, last: share.fix, failed: false };
+  const tapped = Date.now();
+  const ask = { fix: null, last: share.fix, failed: false, tapped, since: tapped - STEP_OLD_MS, until: tapped + LATE_MS };
   ask.asked = new Promise((resolve) => {
     const limit = setTimeout(() => ask.settle(ask.last), timeout);
     ask.settle = (fix) => {
@@ -1095,10 +1096,13 @@ function stepFix(timeout = STEP_MS) {
   share.asks.add(ask);
   askFix({ enableHighAccuracy: true, maximumAge: 10000, timeout }).then(ask.settle, (err) => {
     ask.failed = true;
-    if (!share.watching || (err && err.code === 1) || (ask.last && ask.last.got >= since)) ask.settle(ask.last);
+    if (!share.watching || (err && err.code === 1) || (ask.last && ask.last.got >= ask.since)) ask.settle(ask.last);
   });
   return ask;
 }
+
+const stepPlaced = (ask) => Boolean(ask.fix) && ask.fix.got >= ask.since;
+const stepAhead = (fix) => share.steps.some(({ ask }) => stepPlaced(ask) && fix.got >= ask.tapped && fix.got <= ask.until);
 
 const pointOf = (fix, now) => ({ lat: fix.lat, lng: fix.lng, acc: fix.acc, age: Math.max(0, Math.round(now - fix.got)) });
 
@@ -1175,6 +1179,8 @@ function shareStop(drop = true) {
     share.held = [];
     share.sent = null;
     share.failed = false;
+    share.lateUntil = 0;
+    share.rough = null;
     for (const entry of share.steps) clearTimeout(entry.timer);
     share.steps = [];
   }
@@ -1301,17 +1307,26 @@ function shareTick() {
 function shareDue(now = Date.now()) {
   const fix = share.fix;
   if (!share.watching || share.waiting || share.sending || !fix || fix.acc > MAX_ACC) return;
-  if (share.sent && (share.sent.got === fix.got || !((now - share.sent.at >= SHARE_MS && meters(share.sent, fix) >= MOVE_M) || now - share.sent.at >= STILL_MS))) return;
-  shareSend({ point: fix });
+  const late = fix.got <= share.lateUntil;
+  if (share.sent && (share.sent.got === fix.got || !(late || (now - share.sent.at >= SHARE_MS && meters(share.sent, fix) >= MOVE_M) || now - share.sent.at >= STILL_MS))) return;
+  if (late && fix.acc > ROUGH_M) {
+    if (!share.rough || fix.acc < share.rough.acc) share.rough = fix;
+    if (now < share.lateUntil - SHARE_TICK_MS) return;
+  }
+  if (share.rough && share.rough.got !== fix.got && !(late && fix.acc <= ROUGH_M)) share.held = [...share.held, share.rough].slice(-HELD_MAX);
+  Object.assign(share, { lateUntil: 0, rough: null });
+  if (!stepAhead(fix)) return shareSend({ point: fix });
+  share.held = [...share.held, fix].slice(-HELD_MAX);
+  share.sent = { ...fix, at: now };
 }
 
 async function shareSend({ point = null, step = "", mark = "", code = 0, keepalive = false, guest = guestId() } = {}) {
   const now = Date.now();
   share.held = share.held.filter((held) => now - held.got < HELD_MS);
-  const batch = step ? [point] : [...share.held, ...(point ? [point] : [])].slice(-HELD_MAX);
+  const batch = step ? [point] : [...share.held.filter((held) => !stepAhead(held)), ...(point ? [point] : [])].slice(-HELD_MAX);
   if (!batch.length && !mark) return;
   const body = { guest, points: batch.map((held) => pointOf(held, now)), ...(step && { step }), ...(mark && { mark }), ...(code && { code }) };
-  if (!step) share.held = [];
+  if (!step) share.held = share.held.filter(stepAhead);
   if (point) {
     share.sent = { ...point, at: now };
     shareTimer();
@@ -1345,7 +1360,11 @@ function shareStep(status, ask, guest) {
   const entry = { status, ask, guest, busy: null, timer: 0, tried: false };
   share.steps.push(entry);
   share.waiting = status;
-  ask.asked.then(() => (share.steps.includes(entry) ? entry.busy || stepOne(entry) : null)).then(() => {
+  ask.asked.then(() => {
+    if (!share.steps.includes(entry)) return null;
+    share.lateUntil = stepPlaced(ask) ? 0 : ask.until;
+    return entry.busy || stepOne(entry);
+  }).then(() => {
     if (share.waiting === status) share.waiting = "";
     shareDue();
   });
@@ -1389,7 +1408,9 @@ async function stepCall(entry) {
   try {
     await api("ride-location", { guest: entry.guest, points: [pointOf(fix, now)], step: entry.status });
     stepDrop(entry);
-    if (share.watching) Object.assign(share, { failed: false, sentAt: now });
+    if (!share.watching) return;
+    Object.assign(share, { failed: false, sentAt: now });
+    if (!share.sending && share.held.some((held) => !stepAhead(held))) shareSend();
   } catch (err) {
     const failure = failureOf(err);
     if (!share.steps.includes(entry)) return;

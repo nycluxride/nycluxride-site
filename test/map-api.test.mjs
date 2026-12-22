@@ -3,7 +3,7 @@ import { POST as placesPost } from "../api/places.mjs";
 import { POST as routePost } from "../api/route.mjs";
 import { POST as flightPost } from "../api/flight.mjs";
 import { POST as bookPost } from "../api/book.mjs";
-import { classifyPlace, placeLevel } from "../api/_places.mjs";
+import { classifyPlace, placeLevel, hasSuite } from "../api/_places.mjs";
 import { googleUp, reverseGeocode, mapJs } from "../api/_google.mjs";
 import { signTicket, verifyTicket, readRoute, TICKET, TICKET_TTL } from "../api/_ticket.mjs";
 import { readInput, resolveTrip, priceDistance } from "../api/_trip.mjs";
@@ -189,6 +189,79 @@ await test("U2c here: Use my current location never puts a suite in the pickup: 
   const far = await places({ action: "here", lat: 41.01182, lng: -73.69933 });
   assert.deepEqual([far.status, far.body, logs, calls.length], [200, { kind: "none" }, [], 4]);
   assert.deepEqual([placeLevel(["subpremise"], "manhattan"), placeLevel(["subpremise", "geocode"], "manhattan"), placeLevel(["subpremise", "locality"], "manhattan"), placeLevel(["premise"], "outside")], [0, 0, 0, 0], "a suite picked from the list is still an exact address");
+});
+
+await test("U2d here: the answer the release 32 run got at Times Square, 1501 Broadway STE 2505 with a pin at 40.757975, -73.985543 on a record that is also typed as an address or a place, fills the building's street address from any later record, never the suite: with every address type, with subpremise, floor or room in the type list or only in the address parts or only in the text in every way to write a unit, before a nearer neighbor, a landmark or an intersection, and with nothing but suites it gives none", async () => {
+  live();
+  logs.length = 0;
+  const spot = { lat: 40.758, lng: -73.9855 };
+  const text = "1501 Broadway STE 2505, New York, NY 10036, USA";
+  const parts = (number, road, unit = "") => [...(unit ? [part(["subpremise"], unit)] : []), part(["street_number"], number), part(["route"], road), part(["neighborhood", "political"], "Midtown Manhattan"), part(["sublocality_level_1", "sublocality", "political"], "Manhattan"), part(["locality", "political"], "New York"), county("New York County"), state("NY", "New York"), part(["country", "political"], "United States", "US"), zip("10036")];
+  const at = (types, formattedAddress, id, components) => ({ ...v4(formattedAddress, components, types, id), location: { latitude: 40.757975, longitude: -73.985543 } });
+  const building = at(["street_address"], "1501 Broadway, New York, NY 10036, USA", "ChIJstreet", parts("1501", "Broadway"));
+  const neighbor = at(["premise"], "1515 Broadway, New York, NY 10036, USA", "ChIJneighbor", parts("1515", "Broadway"));
+  const landmark = at(["establishment", "point_of_interest"], "Times Square, New York, NY 10036, USA", "ChIJsquare", parts("", "").slice(2));
+  const cross = at(["intersection"], "Broadway & W 43rd St, New York, NY 10036, USA", "ChIJcross", parts("", "").slice(2));
+  const street = at(["route"], "Broadway, New York, NY 10036, USA", "ChIJroute", parts("", "Broadway").slice(1));
+  let from = 0;
+  const ask = async (...results) => {
+    reply = answer(200, { results });
+    from += 1;
+    const r = await places({ action: "here", ...spot }, { from: `10.1.${ip}.${from}` });
+    assert.equal(r.status, 200);
+    return r.body.kind === "ok" ? [r.body.label, verifyTicket(r.body.ticket, r.body.label, Date.now()).id] : r.body;
+  };
+  const right = ["1501 Broadway, New York, NY 10036", "ChIJstreet"];
+  const types = ["street_address", "premise", "point_of_interest", "establishment", "airport"];
+  for (const [label, kinds, components] of [
+    ...types.map((type) => [`typed ${type}, the suite in the parts`, [type], parts("1501", "Broadway", "2505")]),
+    ...types.map((type) => [`typed ${type} and subpremise`, [type, "subpremise"], parts("1501", "Broadway", "STE 2505")]),
+    ["typed establishment and point_of_interest, the suite in the text alone", ["establishment", "point_of_interest"], parts("1501", "Broadway")],
+    ["typed subpremise and nothing else", ["subpremise"], parts("1501", "Broadway", "2505")],
+    ...["floor", "room"].map((type) => [`typed ${type}`, ["establishment", type], parts("1501", "Broadway")]),
+    ["with no address parts", ["establishment"], undefined],
+  ]) {
+    const suite = at(kinds, text, "ChIJsuite", components);
+    assert.deepEqual(await ask(suite, building, street), right, label);
+    assert.deepEqual(await ask(suite, cross, street), ["Broadway & W 43rd St, New York, NY 10036", "ChIJcross"], `${label}, an intersection left`);
+    assert.deepEqual(await ask(suite, street), { kind: "none" }, `${label}, nothing else`);
+  }
+  const suite = at(["establishment", "point_of_interest"], text, "ChIJsuite", parts("1501", "Broadway", "2505"));
+  const upstairs = at(["street_address"], "1501 Broadway #2100, New York, NY 10036, USA", "ChIJupstairs", parts("1501", "Broadway", "2100"));
+  assert.deepEqual(await ask(at(["street_address"], "1501 Broadway 2505, New York, NY 10036, USA", "ChIJbare", parts("1501", "Broadway", "2505")), building), right, "the suite in the parts alone");
+  for (const [type, value, words] of [["room", "2505", "1501 Broadway 2505"], ["floor", "Lobby", "1501 Broadway Lobby"], ["floor", "12", "1501 Broadway 12 Fl"], ["floor", "3", "Paramount Building, 1501 Broadway"]]) {
+    const inside = at(["establishment"], `${words}, New York, NY 10036, USA`, "ChIJinside", [part([type], value), ...parts("1501", "Broadway")]);
+    assert.deepEqual(await ask(inside, building), right, `a part typed ${type}, ${words}`);
+    assert.equal(hasSuite({ ...inside, formattedAddress: "1501 Broadway, New York, NY 10036, USA" }), true, `the part typed ${type} alone`);
+  }
+  assert.deepEqual(await ask(suite, neighbor, building), right, "the suite's own building before a neighbor");
+  assert.deepEqual(await ask(suite, landmark, neighbor), ["1515 Broadway, New York, NY 10036", "ChIJneighbor"], "a street address before a landmark");
+  assert.deepEqual(await ask(suite, landmark, cross), ["Times Square, New York, NY 10036", "ChIJsquare"], "a landmark before an intersection");
+  assert.deepEqual(await ask(suite, upstairs, street), { kind: "none" }, "two suites");
+  assert.deepEqual(await ask(landmark, suite, building), ["Times Square, New York, NY 10036", "ChIJsquare"], "with no suite in front Google's order holds");
+  assert.deepEqual(logs, []);
+  for (const words of ["1501 Broadway Suite 2505, New York, NY 10036, USA", "1501 Broadway, Ste. B, New York, NY 10036, USA", "350 W 42nd St #12F, New York, NY 10036, USA", "350 W 42nd St APT 12F, New York, NY 10036, USA", "350 W 42nd St Unit 5, New York, NY 10036, USA",
+    "30 Rockefeller Plaza 21st floor, New York, NY 10112, USA", "30 Rockefeller Plaza Fl 21, New York, NY 10112, USA", "30 Rockefeller Plaza Floor 21, New York, NY 10112, USA", "11 Madison Ave Rm 400, New York, NY 10010, USA", "15 Central Park W PH 2, New York, NY 10023, USA"]) {
+    assert.deepEqual(await ask(at(["street_address"], words, "ChIJunit", parts("1", "Broadway")), building), right, words);
+  }
+  const unit = (words, components = []) => hasSuite(at(["street_address"], `${words}, New York, NY 10036, USA`, "ChIJunit", components));
+  for (const words of ["Suite LL1", "Suite LL", "SUITE GF", "Suite M100", "Suites 200-210", "STE2505", "Unit PHB", "Unit AB", "Unit C-12", "Apt PH2", "APT PH", "Apt. 12-F", "PH2", "PH-2", "PHB", "PH-B", "PH", "FL12", "FL 12", "12 Fl", "12FL", "12th Fl.", "2nd & 3rd Floors", "Twelfth Floor", "Ground Floor",
+    "Lower Level", "Level 2", "Lobby", "Basement", "BSMT", "Mezzanine", "Rm. 1201A"]) {
+    const text = `1501 Broadway ${words}`;
+    assert.deepEqual(await ask(at(["street_address"], `${text}, New York, NY 10036, USA`, "ChIJunit", parts("1501", "Broadway")), building), right, words);
+    assert.equal(unit(text), true, `${words}, with no address parts`);
+  }
+  const west = [part(["street_number"], "350"), part(["route"], "West 42nd Street", "W 42nd St")];
+  for (const [words, components] of [...["2505", "-2505", "12F", "B12", "No. 5", "Space 12", "Store 4", "Suite One"].map((value) => [`1501 Broadway${value[0] === "-" ? "" : " "}${value}`, parts("1501", "Broadway")]), ["350 W 42nd St 12F", west], ["350 West 42nd Street, Suite One", west]]) {
+    assert.equal(unit(words, components), true, `${words}, after the number and the street of its parts`);
+  }
+  for (const [words, components] of [["350 W 42nd St", west], ["1501 Broadway", parts("1501", "Broadway")], ["1501 Broadway Bldg 3", parts("1501", "Broadway")], ["37-11 35th Ave", [part(["street_number"], "37-11"), part(["route"], "35th Avenue", "35th Ave")]], ["Studio 54, 254 W 54th St", [part(["street_number"], "254"), part(["route"], "West 54th Street", "W 54th St")]],
+    ["1501 FL-7", []], ["25 Unit Ave", []], ["45 Suite Dr", []], ["Comfort Suites NYC, 5 Main St", []], ["Room Mate Grace, 125 W 45th St", []], ["Pho 32, 2 St Marks Pl", []], ["Office Depot, 5 E 23rd St", []], ["JFK Airport Terminal 4", []], ["Level Club, 253 W 73rd St", []]]) {
+    assert.equal(unit(words, components), false, words);
+  }
+  for (const words of ["100 Biscayne Blvd, Miami, FL 33132, USA", "Embassy Suites by Hilton, 102 North End Ave, New York, NY 10282, USA", "2 Portage Ave, Sault Ste. Marie, MI 49783, USA", "1 Space Park Blvd, New York, NY 10036, USA", "12 Unity Pl, New York, NY 10036, USA", "5 Floral Ave, New York, NY 10036, USA"]) {
+    assert.equal(hasSuite(at(["street_address"], words, "ChIJplain", [])), false, words);
+  }
 });
 
 await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour at the owner's $105 an hour plus the 12% service fee on any date, while a spot in Boston, past 120 miles of Midtown, gets its ticket and the outside-hourly request", async () => {

@@ -1,5 +1,5 @@
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
-import { AREA_LABELS, AIRPORT_ZONES, ADDRESS_TYPES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, clearMatch } from "./_places.mjs";
+import { AREA_LABELS, AIRPORT_ZONES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, bestAddress, clearMatch } from "./_places.mjs";
 import { googleOn, mapOn, mapJsOn, autocomplete, placeDetails, reverseGeocode, geocodeAddress, geocodePlace, spot } from "./_google.mjs";
 import { signTicket, verifyTicket, placeProof, proofOk } from "./_ticket.mjs";
 import { airportZip } from "./_trip.mjs";
@@ -117,7 +117,7 @@ async function here(request, data) {
     return json(200, { kind: "error" });
   }
   const list = result.results.filter((item) => item && typeof item.placeId === "string" && typeof item.formattedAddress === "string" && !kinds(item).some((type) => AREA_TYPES.includes(type)));
-  const found = list.find((item) => kinds(item).some((type) => ADDRESS_TYPES.includes(type))) || list.find((item) => kinds(item).includes("intersection"));
+  const found = bestAddress(list);
   if (!found) return json(200, { kind: "none" });
   const label = clean(found.formattedAddress.replace(/, USA$/, ""), MAX_TEXT);
   const zone = classifyPlace(found, label);

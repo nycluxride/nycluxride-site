@@ -1763,6 +1763,24 @@ for (const phone of [false, true]) {
   });
 }
 
+for (const phone of [true, false]) {
+  await check(`M71 ${phone ? "390 phone" : "1440 desktop"} current location at Times Square, where the nearest record is a suite: Use my current location fills 1501 Broadway with no suite in the field, the status, the answer and the ticket's place, and moves on`, async () => {
+    const ctx = await context(M, { ...(phone ? PHONE : {}), geolocation: { latitude: 40.758, longitude: -73.9855 }, permissions: ["geolocation"] });
+    const p = await open(ctx, M, "/book");
+    await start(p);
+    const row = p.locator("#bk-from-list [data-kind=here]");
+    await row.waitFor();
+    const [answer] = await Promise.all([p.waitForResponse((r) => r.url().endsWith("/api/places") && /"here"/.test(r.request().postData() || "")), phone ? row.tap() : row.click()]);
+    await p.waitForFunction(() => document.getElementById("bk-from").value);
+    const label = "1501 Broadway, New York, NY 10036";
+    const { kind, label: got, zone, location } = await answer.json();
+    assert.deepEqual([kind, got, zone, location], ["ok", label, "manhattan", { lat: 40.757975, lng: -73.985543 }]);
+    assert.deepEqual([await p.inputValue("#bk-from"), await p.textContent("#bk-status"), (await p.inputValue("#bk-from-ticket")).slice(0, 3), await p.evaluate(() => document.activeElement.id)], [label, `Pickup set to ${label}.`, "v1.", "bk-to"]);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  });
+}
+
 await check("M52 current location, permission denied, position unavailable, a timeout, a spot outside the United States, a browser with no geolocation: the row says what happened in the open list and the status, the pickup stays empty, and the row shows only in an empty pickup list", async () => {
   const DENIED = "Location access is off. Type the address.";
   const MISSED = "We couldn't find your location. Type the address.";

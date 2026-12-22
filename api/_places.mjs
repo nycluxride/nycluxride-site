@@ -120,7 +120,34 @@ export const provinceNamed = (text) => PROVINCE_AT.test(canadaRest(text)) || POS
 export const provinceMissing = (text) => /(?:^|[\s,])canada$/.test(lite(text).replace(/\./g, "")) && !provinceNamed(text);
 
 export const areaText = (text) => AREA_NAME.test(norm(text).replace(AREA_TAIL, ""));
-export const ADDRESS_TYPES = ["street_address", "premise", "point_of_interest", "establishment", "airport"];
+const ADDRESS_TYPES = ["street_address", "premise", "point_of_interest", "establishment", "airport"];
+const STREET_TYPES = ["street_address", "premise", "airport"];
+const UNIT_TYPES = ["subpremise", "floor", "room"];
+const STATE_ZIP = /\b[A-Z]{2} \d{5}(?:-\d{4})?\b/g;
+const UNIT_WORD = "(?:^|[\\s,])(?:suites?|stes?|apartments?|apts?|units?|rooms?|rms?|ph|offices?|ofc|levels?|lvl)";
+const UNIT_TEXT = [
+  /#\s*\w|\bfloors?\b|\d+(?:st|nd|rd|th)?\s*fl\b(?!-)|(?:^|[\s,])fl(?:\.?\s*\d|\b\.?\s*[a-z](?!\w))|\b(?:lower|upper|ground|main|street|concourse)\s+level\b|\b(?:penthouse|lobby|lbby|basement|bsmt|mezzanine)\b/i,
+  new RegExp(`${UNIT_WORD}\\.?\\s*-?\\d|${UNIT_WORD}\\b\\.?\\s*(?:[a-z]{1,3}-?\\d|[a-z](?!\\w))`, "i"),
+  /\s(?:S(?:uite|UITE|te|TE)|A(?:pt|PT)|U(?:nit|NIT)|R(?:oom|OOM|m|M)|PH)\.?\s+[A-Z]{2,3}(?!\w)|\sPH[A-Z]?\s*(?:,|$)|\sPH-[A-Z](?!\w)/,
+];
+const BARE_UNIT = /^[\s-]+(?:(?:no|spc|space|store|shop|studio)\b\.?\s*)?[a-z]{0,2}-?\d|^[\s,-]+(?:suite|ste|apartment|apt|unit|room|rm|office|ofc)\b/;
+const typesOf = (item) => (item && Array.isArray(item.types) ? item.types : []);
+const partsOf = (item) => (item && Array.isArray(item.addressComponents) ? item.addressComponents : []);
+const partText = (item, type, key = "longText") => String((partsOf(item).find((part) => typesOf(part).includes(type)) || {})[key] || "").toLowerCase();
+const building = (item, key) => (partText(item, "street_number", key) && partText(item, "route", key) ? `${partText(item, "street_number", key)} ${partText(item, "route", key)}` : "");
+const bareUnit = (item, text) => ["longText", "shortText"].some((key) => building(item, key) && BARE_UNIT.test(text.toLowerCase().split(building(item, key))[1] || ""));
+export function hasSuite(item) {
+  const text = String((item && item.formattedAddress) || "").replace(STATE_ZIP, "");
+  return [item, ...partsOf(item)].some((entry) => typesOf(entry).some((type) => UNIT_TYPES.includes(type))) || UNIT_TEXT.some((shape) => shape.test(text)) || bareUnit(item, text);
+}
+export function bestAddress(results) {
+  const typed = (item, types) => typesOf(item).some((type) => types.includes(type));
+  const found = results.filter((item) => typed(item, [...ADDRESS_TYPES, ...UNIT_TYPES]));
+  const open = found.filter((item) => !hasSuite(item));
+  const suite = found[0] && hasSuite(found[0]) ? found[0] : null;
+  const street = suite && ((building(suite) && open.find((item) => building(item) === building(suite))) || open.find((item) => typed(item, STREET_TYPES)));
+  return street || open[0] || results.find((item) => typed(item, ["intersection"]) && !hasSuite(item)) || null;
+}
 const AREA_KINDS = /^(?:locality|sublocality(?:_level_\d)?|neighborhood|colloquial_area|postal_town|route|postal_code(?:_prefix|_suffix)?|administrative_area_level_\d|country)$/;
 const BROAD_KINDS = /^(?:postal_code(?:_prefix|_suffix)?|administrative_area_level_\d|country)$/;
 export function placeLevel(types, zone) {
