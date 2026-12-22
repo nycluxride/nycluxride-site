@@ -10197,7 +10197,7 @@ for (const width of [1440, 390]) {
     const FIRST_TOTAL = AIRPORT_TOTALS["sprinter-executive"].jfk;
     const FIRST_FEE = percentCents(FIRST_FARE, FEE_PERCENT);
     const FIRST_LINES = [["Fare", cash(FIRST_FARE)], [L_FEES, cash(FIRST_FEE)], [L_TOLLS, cash(FIRST_TOTAL - FIRST_FARE - FIRST_FEE)]];
-    await check(`B193 at ${width} child seats on a one way airport trip in the Executive Luxury Sprinter: the Child seats row of step 1 sits between Bags and Dogs above the cars and reads None, its ${width < 1024 ? "bottom sheet" : "popover"} holds the seat counts with the price per seat from the answer, each count has the stepper of the passenger count, a press on More takes the pending seat line into its row at once, the panel, the total and the sheet's own total add the seats once, the row reads the counts, the WhatsApp and email messages list each type, at one seat per passenger More is off and a press on it shows the seat message without moving focus or changing a count, the next press clears it, more seats than passengers from the server keep Continue from moving on until fixed, the cards include the seats and Fewer passengers stops at the seat count, step 2 shows no seat counts, CLS 0 from more than 500 ms after the last typing through the seat message, and the confirmation keeps the seat row from the skeleton to the receipt`, async () => {
+    await check(`B193 at ${width} child seats on a one way airport trip in the Executive Luxury Sprinter: the Child seats row of step 1 sits between Bags and Dogs above the cars and reads None, its ${width < 1024 ? "bottom sheet" : "popover"} holds the seat counts with the price per seat from the answer, each count has the stepper of the passenger count, a press on More takes the pending seat line into its row at once, the panel, the total and the sheet's own total add the seats once, the row reads the counts, the WhatsApp and email messages list each type, a seat that would leave no adult adds a passenger, back at one seat per passenger More is off and a press on it shows the seat message without moving focus or changing a count, the next press clears it, more seats than passengers from the server keep Continue from moving on until fixed, the cards include the seats and Fewer passengers stops at the seat count, step 2 shows no seat counts, CLS 0 from more than 500 ms after the last typing through the seat message, and the confirmation keeps the seat row from the skeleton to the receipt`, async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
       await view(p);
@@ -10251,17 +10251,24 @@ for (const width of [1440, 390]) {
       for (const t of [wa, mail]) assert.ok(t.endsWith(`\nPassengers: 4\nVehicle: Executive Luxury Sprinter\nInfant seats: 1\nBooster seats: 2\nTotal shown: ${cash(FIRST_TOTAL + 3 * CHILD_SEAT_CENTS)}`), t);
       assert.deepEqual((await steppers(p)).map((x) => [x[2], x[4], x[6]]), [["0", "true", "false"], ["1", "false", "false"], ["2", "false", "false"]], "More stays on up to one seat per passenger");
       await p.click(MORE("toddler"));
+      assert.deepEqual([await p.inputValue("#bk-pax"), await p.textContent("#bk-pax-f output"), await p.textContent("#bk-xr-kids-d .bk-xr__tot > .sr-only")], ["5", "5 passengers", "Changed to 5 passengers for 4 child seats."], "a seat for the fourth passenger would leave no adult, so it adds a fifth passenger and the sheet says so");
+      await priced(p);
+      assert.deepEqual([(await cards(p)).slice(6), await p.inputValue("#bk-k-toddler"), (await steppers(p)).map((x) => x[6]), (await panel(p)).total], [plus(JFK_CARDS.slice(6), 4 * CHILD_SEAT_CENTS), "1", ["false", "false", "false"], cash(FIRST_TOTAL + 4 * CHILD_SEAT_CENTS)], "every Sprinter takes the 4 children with the adult at its total plus the 4 seats, and More stays on");
+      await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 4);
       await p.waitForSelector("#q-adult", { state: "visible" });
-      assert.deepEqual([(await cards(p)).slice(6), await p.inputValue("#bk-k-toddler"), (await steppers(p)).map((x) => x[6])], [Array(6).fill("Needs an adult"), "1", ["true", "true", "true"]], "a seat for every passenger leaves no adult, so every Sprinter needs one, and More is off at one seat per passenger");
+      assert.deepEqual([(await cards(p)).slice(6), await p.inputValue("#bk-k-toddler"), (await steppers(p)).map((x) => x[6]), await p.getAttribute(FEWER, "aria-disabled")], [Array(6).fill("Needs an adult"), "1", ["true", "true", "true"], "true"], "back at 4 passengers a seat for every passenger leaves no adult, so every Sprinter needs one, More is off at one seat per passenger and Fewer passengers stops at the seats");
+      await p.click("#bk-xr-kids-b");
+      await p.waitForFunction(() => document.getElementById("bk-xr-kids-d").open);
       await settle(p, 700);
       await p.click(FEWER_SEAT("toddler"));
       await priced(p);
       await settle(p, 700);
       let [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
-      await p.evaluate(() => { const s = document.getElementById("bk-k-toddler"); s.value = "2"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+      await p.evaluate(() => { const s = document.getElementById("bk-k-toddler"); s.value = "12"; s.dispatchEvent(new Event("change", { bubbles: true })); });
       await p.waitForSelector("#e-child_seats", { state: "visible" });
-      assert.deepEqual([await p.textContent("#e-child_seats"), await p.getAttribute("#bk-kids", "aria-invalid"), await p.getAttribute("#bk-kids", "aria-describedby")], [ERRORS.child_seats.text, "true", "e-child_seats"], "the server keeps the limit");
+      assert.deepEqual([await p.textContent("#e-child_seats"), await p.getAttribute("#bk-kids", "aria-invalid"), await p.getAttribute("#bk-kids", "aria-describedby"), await p.inputValue("#bk-pax")], [ERRORS.child_seats.text, "true", "e-child_seats", "14"], "15 seats add passengers only up to the 14 the largest car seats, and the server keeps the limit");
       await p.click("#bk-xr-kids-d .bk-xr__done");
       assert.equal(await p.evaluate(() => document.getElementById("bk-xr-kids-d").open), false);
       assert.deepEqual([await p.isVisible("#bk-next"), await p.getAttribute("#book-form", "data-step"), await p.isVisible("#e-child_seats")], [false, "options", false], "with more seats than passengers no car fits, so there is no Continue");
@@ -10270,10 +10277,12 @@ for (const width of [1440, 390]) {
       await p.waitForSelector("#e-child_seats", { state: "visible" });
       await p.click(FEWER_SEAT("toddler"));
       await p.waitForSelector("#e-child_seats", { state: "hidden" });
-      await p.click(FEWER_SEAT("toddler"));
+      await seats(p, "toddler", 0);
       await priced(p);
       assert.deepEqual([await p.getAttribute("#bk-kids", "aria-invalid"), (await panel(p)).total], [null, cash(FIRST_TOTAL + 3 * CHILD_SEAT_CENTS)]);
       await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 4);
+      await priced(p);
       await settle(p, 400);
       assert.deepEqual(await cards(p), ["Fits 2 with 1 adult", "Fits 2 with 1 adult", "Fits 2 with 1 adult", "Seats 3", "Seats 3", "Seats 3", ...plus(JFK_CARDS.slice(6), 3 * CHILD_SEAT_CENTS)], "every Sprinter takes 3 children with 1 adult and includes the seats, the SUVs take 2 with 1 adult, and First Class and the sedans seat 3");
       await p.click(FEWER, { force: true });
@@ -10888,6 +10897,8 @@ for (const width of [1440, 390]) {
     return [l.firstChild.value, c.classList.contains("is-q"), c.classList.contains("is-fit"), n.getBoundingClientRect().width >= 120, whole];
   }), KID_REASONS.source);
   const ownRow = (cls) => [cls, true, false, true, true];
+  const said = (p) => p.evaluate(() => { const t = document.querySelector("#bk-xr-kids-d .bk-xr__tot"), s = t.querySelector(":scope > .sr-only"); return [document.getElementById("bk-pax").value, document.querySelector("#bk-pax-f output").textContent, t.getAttribute("aria-live"), s ? s.textContent : ""]; });
+  const moreOff = (p) => p.$$eval("#bk-kids .bk-stepper", (l) => l.map((x) => x.lastChild.getAttribute("aria-disabled")));
   for (const [width, height] of [[320, 700], [390, 844], [1440, 900]]) {
     const ctx = await context(P, { viewport: { width, height } });
     await check(`B225 at ${width} the child seat limits per class: the Executive Sedan, Electric Class and First Class take 1 child seat, a Business SUV or Business Premium SUV needs an adult and takes up to 3, or 2 with only 1 adult, 3 with 2 adults and 3 children and none with 6 passengers, a card over its limit turns off with a short reason, the chosen one shows its request block with Email and WhatsApp and Show cars that fit, and the short limits are stated in the seats sheet, the full rules in the request block`, async () => {
@@ -10907,12 +10918,14 @@ for (const width of [1440, 390]) {
       await p.click(more("booster"));
       await p.waitForSelector("#q-child-seats", { state: "visible" });
       let s = await state(p);
-      assert.deepEqual([s.blocks, s.shown, s.fix, s.bar, s.wide], [block("child-seats"), [false, true, true, false], "Show cars that fit", "Too many child seats for this car", 0]);
+      assert.deepEqual([await p.inputValue("#bk-pax"), s.blocks, s.shown, s.fix, s.bar, s.wide], ["3", fixBlock("child-seats"), [false, false, false, true], "Show cars that fit", "Too many child seats for this car", 0], "the second seat makes 3 passengers, and an SUV takes 2 children with 1 adult, so Show cars that fit takes the place of Email and WhatsApp");
       assert.equal(await p.textContent("#bk-xr-kids-d .bk-xr__sum"), "Too many child seats for this car", "the open sheet says why the car is off");
       assert.ok(REASONS["child-seats"].text.startsWith(CHILD_LIMITS.sedan.replace(/ car takes 1 child seat\.$/, " takes 1 child seat, an SUV up to 3, ")) && REASONS["child-seats"].text === `${(await p.textContent("#bk-kids-l")).trim()} Choose another car or send the trip.`, "the request block states the limits");
       await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 2);
       await settledCards(p);
       s = await state(p);
+      assert.deepEqual([s.blocks, s.shown, s.fix, s.bar, s.wide], [block("child-seats"), [false, true, true, false], "Show cars that fit", "Too many child seats for this car", 0], "back at 2 passengers the 2 child seats leave no adult, so no car takes them");
       assert.deepEqual(s.cards, [["suv", true, "Needs an adult"], ["premium", true, "Needs an adult"], ["vip", true, "Needs an adult"], ["first", true, "Fits 1 child seat"], ["sedan", true, "Fits 1 child seat"], ["electric", true, "Fits 1 child seat"], ...SPRINTERS.map((v) => [v, true, "Needs an adult"])], "2 passengers with 2 child seats, so no adult, and every Sprinter needs one too");
       assert.equal(await p.getByRole("radio", { name: "Executive Sedan Fits 1 child seat", exact: true }).count(), 1);
       assert.equal(await p.getByRole("radio", { name: "First Class Fits 1 child seat", exact: true }).count(), 1);
@@ -10962,7 +10975,7 @@ for (const width of [1440, 390]) {
   }
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     const ctx = await context(P, { viewport: { width, height } });
-    await check(`B260 at ${width} the owner's First Class case, 3 passengers with 3 child seats: First Class takes 1 child seat, so from the second seat its card reads Fits 1 child seat with no price, the price box, Continue and the pay button go, the block and the bar say why, no car is offered since every car needs an adult, a fourth passenger moves the 3 children to the Executive Luxury Sprinter at its JFK total plus the seats, and First Class with 1 seat is priced at its total plus one seat`, async () => {
+    await check(`B260 at ${width} the owner's First Class case, 3 passengers with 3 child seats: First Class takes 1 child seat, so from the second seat its card reads Fits 1 child seat with no price, the third seat makes 4 passengers, more than First Class seats, and back at 3 passengers the price box, Continue and the pay button go, the block and the bar say why, no car is offered since every car needs an adult, a fourth passenger moves the 3 children to the Executive Luxury Sprinter at its JFK total plus the seats, and First Class with 1 seat is priced at its total plus one seat`, async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
       await view(p);
@@ -10976,10 +10989,13 @@ for (const width of [1440, 390]) {
       await priced(p);
       assert.deepEqual([(await panel(p)).total, await p.textContent("#bk-xr-kids-d .bk-xr__sum")], [cash(START_OF("first", "jfk") + CHILD_SEAT_CENTS), cash(START_OF("first", "jfk") + CHILD_SEAT_CENTS)], "First Class with 1 child seat is priced");
       for (let i = 0; i < 2; i++) await p.click(more("toddler"));
+      await p.waitForSelector("#q-seats", { state: "visible" });
+      assert.deepEqual([await p.inputValue("#bk-k-toddler"), await p.inputValue("#bk-pax"), await p.textContent("#bk-xr-kids-d .bk-xr__sum")], ["3", "4", "Too small for 4 passengers"], "the third seat makes 4 passengers, more than First Class seats");
+      await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 3);
       await p.waitForSelector("#q-child-seats", { state: "visible" });
       assert.equal(await p.inputValue("#bk-k-toddler"), "3");
       assert.equal(await p.textContent("#bk-xr-kids-d .bk-xr__sum"), "Too many child seats for this car");
-      await p.click("#bk-xr-kids-d .bk-xr__done");
       await settledCards(p);
       const s = await state(p);
       assert.deepEqual(s.cards, [["suv", true, "Needs an adult"], ["premium", true, "Needs an adult"], ["vip", true, "Needs an adult"], ["first", true, "Fits 1 child seat"], ["sedan", true, "Fits 1 child seat"], ["electric", true, "Fits 1 child seat"], ...SPRINTERS.map((v) => [v, true, "Needs an adult"])]);
@@ -11035,6 +11051,72 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
+    await check(`B335 at ${width} a child seat counts its child as a passenger: with 1 passenger a seat makes 2 passengers, the Business SUV keeps its price with the seat and the ${width < 1024 ? "sheet" : "popover"} says what changed in one sentence, the third seat makes 4, where a Business SUV takes 2 children with 1 adult and More turns off, a seat less keeps the passengers, and fewer passengers than the seats and an adult bring back Every car needs an adult`, async () => {
+      const p = await open(ctx, P, "/book");
+      await trip(p);
+      await view(p);
+      await priced(p);
+      await plain(p);
+      await p.click("#bk-xr-kids-b");
+      await p.waitForFunction(() => document.getElementById("bk-xr-kids-d").open);
+      assert.deepEqual([await p.evaluate(() => document.getElementById("bk-xr-kids-d").matches(":modal")), await said(p)], [width < 1024, ["1", "1 passenger", "polite", ""]]);
+      await p.click(more("toddler"));
+      assert.deepEqual(await said(p), ["2", "2 passengers", "polite", "Changed to 2 passengers for 1 child seat."], "the seat raises the passengers at once and the live total of the open sheet says so");
+      await priced(p);
+      await p.waitForFunction((t) => document.querySelector("#bk-xr-kids-d .bk-xr__sum").textContent === t, cash(START_OF("suv", "jfk") + CHILD_SEAT_CENTS));
+      let s = await state(p);
+      assert.deepEqual([s.picked, s.blocks, s.shown[0], s.bar, (await panel(p)).total, await p.isVisible("#q-adult")], ["suv", [], true, "", cash(START_OF("suv", "jfk") + CHILD_SEAT_CENTS), false], "1 adult and 1 child book the Business SUV at its total plus the seat");
+      assert.match(await p.locator("#bk-xr-kids-d").ariaSnapshot(), /Changed to 2 passengers for 1 child seat\./, "the sentence is in the accessibility tree of the open sheet");
+      await p.click(more("toddler"));
+      assert.deepEqual(await said(p), ["3", "3 passengers", "polite", "Changed to 3 passengers for 2 child seats."]);
+      await priced(p);
+      assert.equal((await panel(p)).total, cash(START_OF("suv", "jfk") + 2 * CHILD_SEAT_CENTS), "1 adult and 2 children book the Business SUV");
+      await p.click(more("toddler"));
+      assert.deepEqual(await said(p), ["4", "4 passengers", "polite", "Changed to 4 passengers for 3 child seats."], "1 passenger and 3 child seats make 4 passengers");
+      await p.waitForSelector("#q-one-adult", { state: "visible" });
+      await settledCards(p);
+      s = await state(p);
+      assert.deepEqual([s.picked, s.blocks, s.bar, await p.textContent("#bk-xr-kids-d .bk-xr__sum"), await moreOff(p)], ["suv", fixBlock("one-adult"), "Too many child seats for 1 adult", "Too many child seats for 1 adult", ["true", "true", "true"]], "a Business SUV takes 2 children with 1 adult, and More turns off at the 3 seats it takes");
+      assert.deepEqual(s.cards, [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["vip", true, "Fits 2 with 1 adult"], ["first", true, "Seats 3"], ["sedan", true, "Seats 3"], ["electric", true, "Seats 3"], ...vans(3 * CHILD_SEAT_CENTS)], "1 adult and 3 children");
+      await p.click(FEWER_SEATS("toddler"));
+      assert.deepEqual(await said(p), ["4", "4 passengers", "polite", ""], "a seat less keeps the passengers and clears the sentence");
+      await priced(p);
+      assert.equal((await panel(p)).total, cash(START_OF("suv", "jfk") + 2 * CHILD_SEAT_CENTS), "2 adults and 2 children book the Business SUV");
+      await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 2);
+      await p.waitForSelector("#q-adult", { state: "visible" });
+      await settledCards(p);
+      s = await state(p);
+      assert.deepEqual([...(await said(p)), await p.inputValue("#bk-k-toddler"), s.picked, s.blocks, s.bar, await p.textContent("#bk-xr-kids-d .bk-xr__sum"), await p.getAttribute('#bk-pax-f [aria-label="Fewer passengers"]', "aria-disabled")], ["2", "2 passengers", "polite", "", "2", "suv", block("adult"), "Every car needs an adult", "Every car needs an adult", "true"], "2 passengers with 2 child seats bring back Every car needs an adult with no passenger added, and the count stops at the seats");
+      assert.deepEqual(s.cards, [["suv", true, "Needs an adult"], ["premium", true, "Needs an adult"], ["vip", true, "Needs an adult"], ["first", true, "Fits 1 child seat"], ["sedan", true, "Fits 1 child seat"], ["electric", true, "Fits 1 child seat"], ...SPRINTERS.map((v) => [v, true, "Needs an adult"])]);
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+    });
+    await check(`B336 at ${width} child seats add passengers only up to the 14 the largest car seats: in the Executive Luxury Sprinter with 13 passengers and 12 child seats the 13th seat makes 14 passengers at the Sprinter's total plus the seats, and the 14th leaves 14 passengers with no adult, so Every car needs an adult, More turns off and the passenger count stays at 14`, async () => {
+      const p = await open(ctx, P, "/book");
+      await trip(p);
+      await view(p);
+      await priced(p);
+      await plain(p);
+      await p.click('label[for="bk-c-sprinter-executive"]');
+      await priced(p);
+      await pax(p, 13);
+      await priced(p);
+      await p.click("#bk-xr-kids-b");
+      await p.waitForFunction(() => document.getElementById("bk-xr-kids-d").open);
+      await p.evaluate(() => { const s = document.getElementById("bk-k-toddler"); s.value = "12"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+      await priced(p);
+      assert.deepEqual([await said(p), (await panel(p)).total], [["13", "13 passengers", "polite", ""], cash(AIRPORT_TOTALS["sprinter-executive"].jfk + 12 * CHILD_SEAT_CENTS)], "12 seats with 13 passengers keep an adult, so the count stays");
+      await p.click(more("toddler"));
+      assert.deepEqual(await said(p), ["14", "14 passengers", "polite", "Changed to 14 passengers for 13 child seats."]);
+      await priced(p);
+      assert.equal((await panel(p)).total, cash(AIRPORT_TOTALS["sprinter-executive"].jfk + 13 * CHILD_SEAT_CENTS), "13 children and an adult book the Executive Luxury Sprinter");
+      await p.click(more("toddler"));
+      await p.waitForSelector("#q-adult", { state: "visible" });
+      assert.deepEqual([...(await said(p)), await p.inputValue("#bk-k-toddler"), await moreOff(p), await p.textContent("#bk-bar-q"), await p.textContent("#bk-xr-kids-d .bk-xr__sum"), await p.getAttribute('#bk-pax-f [aria-label="Fewer passengers"]', "aria-disabled"), await p.getAttribute('#bk-pax-f [aria-label="More passengers"]', "aria-disabled")], ["14", "14 passengers", "polite", "", "14", ["true", "true", "true"], "Every car needs an adult", "Every car needs an adult", "true", "true"], "no car seats a 15th passenger, so 14 children leave no adult");
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+    });
     await ctx.close();
   }
 }
@@ -11042,7 +11124,7 @@ for (const width of [1440, 390]) {
 {
   const { CHILD_SEAT_CENTS, SMALL_DOG_CENTS } = await api("_rates.mjs");
   const ctx = await context(P, { viewport: { width: 390, height: 844 } });
-  await check("B227 at 390 on step 1 the Child seats row sits above the first car inside the first screen, its bottom sheet opens over a backdrop with the counts, the car and the live total and Done, Escape and a tap on the backdrop close it with focus back on the row, a seat with 1 passenger shows and speaks Every car needs an adult in the sheet, and a seat shows on the row at once", async () => {
+  await check("B227 at 390 on step 1 the Child seats row sits above the first car inside the first screen, its bottom sheet opens over a backdrop with the counts, the car and the live total and Done, Escape and a tap on the backdrop close it with focus back on the row, a seat with 1 passenger makes 2 passengers and the sheet shows the total with the seat and speaks the change, and a seat shows on the row at once", async () => {
     const p = await open(ctx, P, "/book");
     await trip(p);
     await view(p);
@@ -11063,8 +11145,8 @@ for (const width of [1440, 390]) {
     await p.click("#bk-xr-kids-b");
     await p.waitForFunction(() => document.getElementById("bk-xr-kids-d").open);
     await p.click('#bk-kids [aria-label="More child seats"]');
-    await p.waitForFunction(() => document.querySelector("#bk-xr-kids-d .bk-xr__sum").textContent === "Every car needs an adult");
-    assert.deepEqual(await p.evaluate(() => { const t = document.querySelector("#bk-xr-kids-d .bk-xr__tot"); return [t.getAttribute("aria-live"), t.checkVisibility(), t.textContent]; }), ["polite", true, "Business SUVEvery car needs an adult"], "a seat with 1 passenger shows and speaks the request reason in the open sheet");
+    await p.waitForFunction((t) => document.querySelector("#bk-xr-kids-d .bk-xr__sum").textContent === t, cash(TOTAL + CHILD_SEAT_CENTS));
+    assert.deepEqual(await p.evaluate(() => { const t = document.querySelector("#bk-xr-kids-d .bk-xr__tot"); return [t.getAttribute("aria-live"), t.checkVisibility(), t.textContent, document.getElementById("bk-pax").value]; }), ["polite", true, `Business SUV${cash(TOTAL + CHILD_SEAT_CENTS)}Changed to 2 passengers for 1 child seat.`, "2"], "a seat with 1 passenger makes 2 passengers, and the open sheet shows the total with the seat and speaks the change");
     await p.click('#bk-kids [aria-label="Fewer child seats"]');
     await p.waitForFunction((t) => document.querySelector("#bk-xr-kids-d .bk-xr__sum").textContent === t, cash(TOTAL));
     await p.keyboard.press("Escape");
@@ -11206,7 +11288,7 @@ for (const [label, days, time] of [["under 24 hours", 0, null], ["3 days", 3, "1
     await next(p);
     await details(p);
     await priced(p);
-    await p.evaluate(() => { const s = document.getElementById("bk-k-toddler"); s.value = "2"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await p.evaluate(() => { document.getElementById("bk-k-infant").value = "1"; const s = document.getElementById("bk-k-toddler"); s.value = "14"; s.dispatchEvent(new Event("change", { bubbles: true })); });
     await p.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.getElementById("bk-xr-kids-d").open, null, { timeout: 8000 });
     assert.deepEqual([await p.isVisible("#e-child_seats"), await p.evaluate(() => document.activeElement.getAttribute("aria-label")), new URL(p.url()).pathname], [true, "Fewer child seats", "/book"]);
     assert.deepEqual(p.errors, []);
@@ -12165,7 +12247,7 @@ for (const [name, b] of ENGINES) {
     await c.close();
   });
 
-  await check("B307 a party of children only needs an adult in every car, the Sprinters included, so every card says Needs an adult and the trip asks for an adult", async () => {
+  await check("B307 a seat with 1 passenger adds a passenger, and back at 1 passenger a party of children only needs an adult in every car, the Sprinters included, so every card says Needs an adult and the trip asks for an adult", async () => {
     const c = await context(P);
     const p = await open(c, P, "/book");
     await trip(p);
@@ -12174,6 +12256,9 @@ for (const [name, b] of ENGINES) {
     await p.click("#bk-xr-kids-b");
     await p.click('#bk-kids [aria-label="More infant seats"]');
     await p.click("#bk-xr-kids-d .bk-xr__done");
+    await priced(p);
+    assert.deepEqual([await p.inputValue("#bk-pax"), await p.isVisible("#q-adult")], ["2", false], "an infant seat with 1 passenger makes 2 passengers, so the trip has an adult");
+    await pax(p, 1);
     await p.waitForSelector("#q-adult", { state: "visible" });
     await p.waitForTimeout(400);
     assert.deepEqual(await cards(p), Array(12).fill("Needs an adult"));
