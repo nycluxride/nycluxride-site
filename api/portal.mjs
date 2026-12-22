@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, clientKey, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies, deviceOf, deviceCookie, newDevice, tryHash,
-  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, linkGone, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS,
+  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS, CONTACT } from "./_rates.mjs";
@@ -16,7 +16,7 @@ import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon, cancelChanges } from "./_mail.mjs";
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
-import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, driveWanted, driveMinutes, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
@@ -38,6 +38,7 @@ const PASSWORD_MAX_BYTES = 72;
 const TEMP_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
 const LINK_CHECKS_PER_MINUTE = 30;
 const MAX_PAIRS = 40;
+const KEEP_PAIRS = 16;
 const LINK_STATES = ["open", "locked", "code-expired", "ended"];
 const CHANGED = ["reassigned", "unassigned", "driver-off", "refunded", "replaced", "reset", "ride-changed", "cancelled"];
 const STRIPE_READ_MS = 5000;
@@ -1179,7 +1180,7 @@ function priceBox(b, website, owner) {
 
 const zipsFor = (row, next) => Object.fromEntries(Object.entries(row.zips || {}).filter(([end]) => !Object.hasOwn(next, `${end}_text`) || (next[`${end}_text`] || "") === (row[`${end}_text`] || "")));
 
-async function websiteNow(ctx, b, next, route) {
+async function viewNow(ctx, b, next) {
   let row = await overlayRow(ctx, b.id);
   if (!row) return null;
   const session = b.source === "manual" ? null : await stripeSession(row.session);
@@ -1189,7 +1190,12 @@ async function websiteNow(ctx, b, next, route) {
     return b.source === "manual" ? manualView({ ...merged, pay_method: b.pay_method }) : overlay(session, { ...merged, session: found.session, ref: found.ref, livemode: found.livemode });
   };
   if (zipUnknown(viewOf(row)) && (await addressesFor(ctx.settings, { booking: b.id, places: session ? placesOf(session.metadata) : null, stripe: false }))) row = (await overlayRow(ctx, b.id).catch(() => null)) || row;
-  return websitePrice(viewOf(row), { route });
+  return viewOf(row);
+}
+
+async function websiteNow(ctx, b, next, route) {
+  const view = await viewNow(ctx, b, next);
+  return view ? websitePrice(view, { route }) : null;
 }
 
 async function checkEdit(ctx, d) {
@@ -1197,10 +1203,15 @@ async function checkEdit(ctx, d) {
   const owner = roleOf(ctx.claims) === "owner";
   const busy = await busyOf(ctx, b, plan);
   const prices = pricesOn() && !plan.record && priceShown(plan);
-  const website = owner && prices ? await websiteNow(ctx, b, { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) } }, str(d.route, 600)) : null;
+  const drive = driveWanted(b, plan);
+  const route = str(d.route, 600);
+  const next = { ...plan.next, ends: { ...(b.ends || {}), ...(plan.ends || {}) } };
+  const view = owner && prices ? await viewNow(ctx, b, next) : drive ? await viewNow(ctx, b, next).catch(() => null) : null;
+  const website = owner && prices && view ? await websitePrice(view, { route }) : null;
+  const minutes = drive && view ? await driveMinutes(view, { route }) : null;
   return {
     version: b.edit_version, record: plan.record, legs: plan.legs, removed: plan.removed, added: plan.added, changed: plan.changed,
-    rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan), reuse: reuseOf(b, plan), drivers: driverLines(b, plan, busy),
+    rows: changeRows(pairsOf(b, plan.fields)), warnings: rideWarnings(b, plan, Date.now(), { minutes }), reuse: reuseOf(b, plan), drivers: driverLines(b, plan, busy),
     email: !plan.record && b.source !== "manual" && Boolean(plan.next.rider_email), notify: plan.changed.some((key) => RIDER_KEYS.includes(key)), ...(b.source === "manual" && { manual: true }),
     ...(prices && owner && { price: priceBox(b, website, true) }),
     ...(prices && !owner && { owner_check: true }),
@@ -1482,17 +1493,20 @@ async function newPlan(ctx, d, gate) {
   const livemode = production();
   const times = [draft.booking.pickup_at, draft.booking.return_at].filter(Boolean).map((value) => Date.parse(value));
   const twins = possibleTwins(await twinRows(ctx, times), draft, livemode);
-  const website = await websitePrice(manualView({ ...draft.booking, ends: draft.ends || {}, livemode, pay_method: pay.method }), { route: gate.owner ? str(d.route, 600) : "" });
+  const view = manualView({ ...draft.booking, ends: draft.ends || {}, livemode, pay_method: pay.method });
+  const route = gate.owner ? str(d.route, 600) : "";
+  const website = await websitePrice(view, { route });
   const cents = gate.owner ? priceFor(pay, website) : null;
   const needs = [...(times[0] < Date.now() ? ["past"] : []), ...(twins.length ? ["twins"] : []), ...(gate.owner && pay.cents && priceFar(website, pay.cents) ? ["price"] : [])];
-  return { draft, pay, livemode, twins, website, cents, needs };
+  return { draft, pay, livemode, twins, website, cents, needs, view, route };
 }
 
 async function checkNew(ctx, d) {
   const gate = await newGate(ctx);
   const x = await newPlan(ctx, d, gate);
+  const minutes = driveWanted(x.draft.base, x.draft.plan) ? await driveMinutes(x.view, { route: x.route }) : null;
   return {
-    rows: reviewRows(x.draft, x.pay, gate.owner, x.cents), warnings: newWarnings(x.draft), twins: x.twins, needs: x.needs, legs: x.draft.legs,
+    rows: reviewRows(x.draft, x.pay, gate.owner, x.cents), warnings: newWarnings(x.draft, Date.now(), minutes), twins: x.twins, needs: x.needs, legs: x.draft.legs,
     ...(gate.owner && { price: { website_cents: x.website ? x.website.cents : null, route: x.website ? x.website.route : "", far: x.needs.includes("price"), cents: x.cents, typed: Boolean(x.pay.cents),
       ...(x.website && notInPrice(x.website.later) && { website_note: notInPrice(x.website.later) }) } }),
     ...(!gate.owner && x.website && notInPrice(x.website.later) && { website_note: notInPrice(x.website.later, "the website price") }),
@@ -1855,14 +1869,24 @@ async function riderTracking(request, settings, d) {
   return answer(200, { kind: "ok", data: { ref, ...saved.body } });
 }
 
-async function endedPairs(request, settings, guest) {
+async function pairState(settings, guest) {
+  const state = await rpc(settings, "guest_state", { p_guest: guest });
+  if (!state.ok || state.body !== "ended") return "live";
+  const why = await rpc(settings, "guest_reason", { p_guest: guest });
+  return !why.ok ? "live" : why.body === "completed" ? "finished" : "gone";
+}
+
+async function endedPairs(request, settings, guest, keep = MAX_PAIRS) {
   const others = heldGuests(request).filter((id) => id !== guest).slice(0, MAX_PAIRS);
-  const gone = await Promise.all(others.map(async (id) => {
+  const held = await Promise.all(others.map(async (id) => {
     const { access } = readCookies(request, id);
     const claims = access ? await verifyAccess(access, settings, Date.now(), { lapsed: true }) : null;
-    return Boolean(claims) && claims.sub === id && roleOf(claims) === "driver" && (await linkGone(settings, id));
+    const driver = Boolean(claims) && claims.sub === id && roleOf(claims) === "driver";
+    return { id, at: driver ? Number(claims.iat) || 0 : 0, state: driver ? await pairState(settings, id) : "" };
   }));
-  return others.filter((id, i) => gone[i]).flatMap((id) => clearCookies(id));
+  const left = held.filter((pair) => pair.state !== "gone");
+  const spare = left.filter((pair) => pair.state === "finished").sort((a, b) => a.at - b.at).slice(0, Math.max(0, left.length - keep));
+  return [...held.filter((pair) => pair.state === "gone"), ...spare].flatMap((pair) => clearCookies(pair.id));
 }
 
 async function withCookies(response, cookies) {
@@ -1969,7 +1993,7 @@ async function handle(request) {
   let response;
   try {
     response = await route(request, settings, d, op);
-    if (op !== "ride-location" && response.status !== 429 && response.status < 500) response = await withCookies(response, await endedPairs(request, settings, isUuid(d.guest) ? d.guest : ""));
+    if (op !== "ride-location" && response.status !== 429 && response.status < 500) response = await withCookies(response, await endedPairs(request, settings, isUuid(d.guest) ? d.guest : "", op === "driver-signin" && response.status === 200 ? KEEP_PAIRS : MAX_PAIRS));
   } catch {
     console.error("driver-op", op, 500, "server");
     return fail(500, "server");

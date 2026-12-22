@@ -145,7 +145,7 @@ await test("D3: options with a code price the selected class and every covered c
   const total = plain.price.total_cents;
   const saving = Math.min(Math.round((total * 10) / 100), Math.floor(total / 2));
   assert.equal(r.body.price.total_cents, total - saving);
-  assert.deepEqual(r.body.discount, { code: "WINTER10", cents: saving, version: 3, regular_cents: total, text: `You save ${T.money(saving)} with WINTER10. The regular total is ${T.money(total)}.`, tip_note: "The {rate}% tip is on the fare before the code.", message: `WINTER10 applied. You save ${T.money(saving)}.` });
+  assert.deepEqual(r.body.discount, { code: "WINTER10", cents: saving, version: 3, regular_cents: total, text: `You save ${T.money(saving)} with WINTER10. The regular total is ${T.money(total)}.`, saved: `You save ${T.money(saving)} with WINTER10. The regular total is {regular}.`, tip_note: "The {rate}% tip is on the fare before the code.", message: `WINTER10 applied. You save ${T.money(saving)}.` });
   assert.equal(r.body.price.lines.reduce((sum, line) => sum + line.cents, 0), r.body.price.total_cents);
   const tipped = await options({ code: "WINTER10", tip: "20" });
   const fare = (await regular()).price.lines[0].cents;
@@ -179,6 +179,28 @@ await test("D3: options with a code price the selected class and every covered c
   assert.ok(Date.now() - t0 < 4500, `${Date.now() - t0} ms`);
   assert.deepEqual(slow.body.code_error, { reason: "down", text: CODE_COPY.reasons.down });
   assert.equal(slow.body.price.total_cents, total);
+});
+
+await test("D3: with a tip on the request the gold line's regular total keeps that tip, while regular_cents and saved stay before the tip, so the page adds the tip it shows, for a percent, a custom amount and a 409 to a Pay with a tip", async () => {
+  fresh();
+  process.env.DISCOUNT_CODES = "on";
+  const plain = await regular();
+  const total = plain.price.total_cents;
+  const saving = Math.min(Math.round((total * 10) / 100), Math.floor(total / 2));
+  const saved = `You save ${T.money(saving)} with WINTER10. The regular total is {regular}.`;
+  const tip = plain.price.tips_cents[20];
+  for (const [extra, cents] of [[{ tip: "20" }, tip], [{ tip: "custom", tip_amount: "15" }, 1500]]) {
+    const r = await options({ code: "WINTER10", ...extra, ...ME });
+    assert.deepEqual([r.body.price.total_cents, r.body.discount.regular_cents, r.body.discount.saved, r.body.discount.text], [total - saving + cents, total, saved, `You save ${T.money(saving)} with WINTER10. The regular total is ${T.money(total + cents)}.`], JSON.stringify(extra));
+    assert.equal(r.body.discount.text, T.fill(r.body.discount.saved, { regular: T.money(r.body.discount.regular_cents + cents) }), JSON.stringify(extra));
+  }
+  const o = await options({ code: "WINTER10", ...ME });
+  fresh();
+  db.check = () => ({ ...RULE, version: 4, percent: 20 });
+  const r = await pay({ code: "WINTER10", tip: "20", shown_cents: String(o.body.price.total_cents + tip), code_cents: String(o.body.discount.cents), code_version: "3" });
+  assert.deepEqual([r.status, r.body.changed, r.body.discount.version, r.body.discount.regular_cents], [409, "code", 4, total]);
+  assert.equal(r.body.discount.saved, `You save ${T.money(r.body.discount.cents)} with WINTER10. The regular total is {regular}.`);
+  assert.equal(r.body.discount.text, `You save ${T.money(r.body.discount.cents)} with WINTER10. The regular total is ${T.money(total + tip)}.`, "the 409 says the regular total with the tip the Pay carried, as the page then shows");
 });
 
 await test("D3: every message of part B's table answers from options with the regular price, a bad shape makes no database call, and a paused or unknown code reads as not valid", async () => {

@@ -1396,6 +1396,39 @@ await check("M43 forced colors: the text of Use this drop-off is GrayText while 
   await ctx.close();
 });
 
+await check("M70 a pin lookup that fails waits before it asks again: with JFK Terminal 4 as the pickup and its lookup answering an error, busy or no answer, typing the drop-off at a human pace asks no more, a busy answer or a failed request asks again from 10 seconds, an error not before 60 seconds, and a new pick of the place asks at once", async () => {
+  const got = [];
+  for (const kind of ["error", "busy", "network"]) {
+    const ctx = await context(M);
+    const asked = [];
+    await ctx.route((u) => u.pathname === "/api/places", async (r) => {
+      if (!/"action":"locate"/.test(r.request().postData() || "")) return r.continue();
+      asked.push(Date.now());
+      if (kind === "network") return r.abort();
+      await r.fulfill({ status: kind === "busy" ? 429 : 200, contentType: "application/json", body: JSON.stringify({ kind }) });
+    });
+    const p = await open(ctx, M, "/book");
+    await start(p);
+    await place(p, "from", ...JFK_ROW);
+    await settle(p, 800);
+    const first = asked.length;
+    await p.click("#bk-to");
+    await p.keyboard.type("350 5th Avenue, New York, NY 10118", { delay: 80 });
+    await settle(p, 400);
+    const typed = asked.length;
+    await p.waitForTimeout(Math.max(0, asked[0] + 10600 - Date.now()));
+    await p.keyboard.press("Backspace");
+    await settle(p, 600);
+    const later = asked.length;
+    await place(p, "from", ...JFK_ROW);
+    await settle(p, 800);
+    got.push([kind, first, typed, later, asked.length - later]);
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  }
+  assert.deepEqual(got, [["error", 1, 1, 1, 1], ["busy", 1, 1, 2, 1], ["network", 1, 1, 2, 1]]);
+});
+
 await check("M44 a failed pin lookup is tried again: By the hour, after an error answer a new pick of the same place shows its pin", async () => {
   const ctx = await context(M);
   let n = 0;

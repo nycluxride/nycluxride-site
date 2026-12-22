@@ -106,7 +106,7 @@ export function priceFor(pay, website) {
   return cents;
 }
 
-export function newWarnings({ base, plan }, now = Date.now()) {
+export function newWarnings({ base, plan }, now = Date.now(), minutes = null) {
   const at = Date.parse(plan.next.pickup_at);
   const out = [];
   if (at < now) out.push(`The pickup was ${agoText(now - at)} ago. Check AM or PM.`);
@@ -114,7 +114,7 @@ export function newWarnings({ base, plan }, now = Date.now()) {
   if (at >= now && Number(HOUR_OF.format(new Date(at))) < NIGHT_HOUR) out.push(`Pickup at ${CLOCK.format(new Date(at))}. Check AM or PM.`);
   const back = plan.next.return_at ? Date.parse(plan.next.return_at) : NaN;
   if (back >= now && Number(HOUR_OF.format(new Date(back))) < NIGHT_HOUR) out.push(`Return at ${CLOCK.format(new Date(back))}. Check AM or PM.`);
-  return [...out, ...rideWarnings(base, plan, now, { times: false })];
+  return [...out, ...rideWarnings(base, plan, now, { times: false, minutes })];
 }
 
 export function notInPrice(later, price = "this price") {

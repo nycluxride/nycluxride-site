@@ -57,6 +57,7 @@ const BANNED = [
   "Each of these trips has a fixed total",
   "Every trip shows its total",
   "fixed price for your class",
+  "price for your class",
   "fixed total for the class you choose",
   "Each airport shows its fixed total",
   "each have a fixed price",

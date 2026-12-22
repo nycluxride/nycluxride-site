@@ -686,7 +686,7 @@ for (const file of Object.keys(AREAS).concat("locations/laguardia-airport.html")
 
 {
   const { document } = read("services.html");
-  const ENDS = { "airport-transfers": [["/book", "Book an airport transfer"]], hourly: [["/book?trip-type=hour&hours=3", "Book by the hour"]], corporate: [["https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20car%20for%20my%20company.", "Book a car for your team on WhatsApp (opens in a new tab)"]], weddings: [["/book?trip-type=hour&hours=4&class=sprinter", "Book a Sprinter by the hour"]], prom: [["/book?trip-type=hour&hours=4&class=sprinter", "Book a Sprinter by the hour"]], cruise: [["/book", "Book a cruise transfer"]], "long-distance": [["/book", "Book a long distance trip"]], roadshow: [["/book?trip-type=hour&hours=3", "Book a roadshow day"]], "private-jet": [["/book", "Book a car to your FBO"]], sprinter: [["/book?class=sprinter", "Book the Sprinter"]], dogs: [["/book", "Book a ride with your dog"]] };
+  const ENDS = { "airport-transfers": [["/book", "Book an airport transfer"]], hourly: [["/book?trip-type=hour&hours=3", "Book by the hour"]], corporate: [["https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20car%20for%20my%20company.", "Book a car for your team on WhatsApp (opens in a new tab)"]], weddings: [["/book?trip-type=hour&class=sprinter", "Book a Sprinter by the hour"]], prom: [["/book?trip-type=hour&class=sprinter", "Book a Sprinter by the hour"]], cruise: [["/book", "Book a cruise transfer"]], "long-distance": [["/book", "Book a long distance trip"]], roadshow: [["/book?trip-type=hour&hours=3", "Book a roadshow day"]], "private-jet": [["/book", "Book a car to your FBO"]], sprinter: [["/book?class=sprinter", "Book the Sprinter"]], dogs: [["/book", "Book a ride with your dog"]] };
   check("services.html: each of the eleven sections ends with its one booking link, the Sprinter ones with the 4-hour minimum line", () => {
     for (const [id, want] of Object.entries(ENDS)) {
       const text = document.getElementById(id).querySelector(".svc__text");
@@ -711,7 +711,7 @@ for (const [file, prefix, classes] of [["chauffeur-service-nyc.html", "/book?tri
   const { document } = read(file);
   check(`${file}: the fleet card Book links carry their class and the seat glyph is #i-user`, () => {
     const links = [...document.querySelectorAll("main .fleet-card a.lnk")].filter((a) => norm(a.textContent) === "Book a car");
-    assert.deepEqual(links.map((a) => a.getAttribute("href")), classes.map((c) => (file === "limousine-service-nyc.html" && c === "sprinter" ? "/book?trip-type=hour&hours=4&class=" : prefix) + c + (file === "limousine-service-nyc.html" && c === "sprinter" ? "&sprinter=sprinter-white-limo" : "")));
+    assert.deepEqual(links.map((a) => a.getAttribute("href")), classes.map((c) => (file === "limousine-service-nyc.html" && c === "sprinter" ? "/book?trip-type=hour&class=" : prefix) + c + (file === "limousine-service-nyc.html" && c === "sprinter" ? "&sprinter=sprinter-white-limo" : "")));
     for (const a of links) assert.match(a.getAttribute("aria-label"), /^Book a car \(/);
     assert.equal(document.querySelectorAll('main use[href="#i-seat"]').length, 0);
     assert.ok(document.querySelectorAll('main .fleet-card use[href="#i-user"]').length >= 4);
@@ -948,6 +948,21 @@ check(`every page and its structured data seats ${SUV_SEATS} in a Business SUV, 
   const philly = read("blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html").document;
   assert.deepEqual([...philly.querySelectorAll('a[href="#groups-of-three-to-five"], h2#groups-of-three-to-five')].map((e) => norm(e.textContent)), Array(3).fill("Groups of three to six"));
   assert.deepEqual([...read("schedule.html").document.querySelectorAll("#s-passengers option")].map((o) => o.textContent), ["Select a number", "1", "2", "3", "4", "5", "6", "7 to 14"]);
+});
+
+check("no page books a Sprinter by the hour at a set number of hours, so /book opens Duration at the live Sprinter minimum, apart from rates.html, whose rows the live minimum renders, and /services and /limousine-service-nyc keep their three links", () => {
+  const found = [], kept = [];
+  for (const file of PAGE_FILES()) {
+    for (const a of read(file).document.querySelectorAll('a[href^="/book?"]')) {
+      const q = new URLSearchParams(a.getAttribute("href").slice(6));
+      if (q.get("trip-type") !== "hour" || q.get("class") !== "sprinter") continue;
+      if (file === "rates.html") continue;
+      kept.push(`${file} ${a.getAttribute("href")}`);
+      if (q.has("hours")) found.push(`${file}: ${a.getAttribute("href")}`);
+    }
+  }
+  assert.deepEqual(found, []);
+  assert.deepEqual(kept.sort(), ["limousine-service-nyc.html /book?trip-type=hour&class=sprinter&sprinter=sprinter-white-limo", "services.html /book?trip-type=hour&class=sprinter", "services.html /book?trip-type=hour&class=sprinter"]);
 });
 
 if (failures) {

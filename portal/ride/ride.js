@@ -39,7 +39,13 @@ const FIX_MS = 60000;
 const HELD_MAX = 20;
 const HELD_MS = 900000;
 const SLOW_MS = 20000;
+const LOST_MS = 20000;
 const SHARE_TICK_MS = 15000;
+const STEP_MS = 20000;
+const LAST_STEP_MS = 8000;
+const STEP_OLD_MS = 45000;
+const FLUSH_MS = 8000;
+const FLUSH_TRY_MS = 2000;
 const ROUGH_M = 1000;
 const MAX_ACC = 10000;
 const SHARING = ["on_the_way", "arrived", "onboard"];
@@ -922,6 +928,10 @@ function placeValue(trip, end) {
   return [found.name ? h("span", { class: "rd-ts__place" }, found.name) : null, h("span", { class: "rd-ts__addr" }, place(found.address))];
 }
 
+const nowrap = (text) => h("span", { class: "rd-nowrap" }, text);
+const phoneWhole = (value) => (value ? String(value).split(" ").map((part, i) => [i ? " " : "", nowrap(part)]) : value);
+const webBreaks = (value) => (value ? String(value).split(/([@.])/).map((part) => (part === "@" ? [part, h("wbr")] : part === "." ? [h("wbr"), part] : part)) : value);
+
 function tripBody(trip, inline = false) {
   const row = (label, value, { key = false, wide = false, end = "" } = {}) => {
     if (value === null || value === undefined || value === "") return null;
@@ -935,7 +945,7 @@ function tripBody(trip, inline = false) {
     h("header", { class: "rd-ts-head" },
       h("h2", { class: "rd-ts-head__title", ...(inline ? {} : { tabindex: "-1", "data-autofocus": true }) }, "Trip sheet"),
       h("p", { class: "rd-ts-head__line" }, "Prearranged ride"),
-      open ? h("p", { class: "rd-ts-head__line rd-ts-head__open", "data-unlocked": "" }, `Complete trip sheet, unlocked until ${open}`) : null,
+      open ? h("p", { class: "rd-ts-head__line rd-ts-head__open", "data-unlocked": "" }, "Complete trip sheet, unlocked until ", nowrap(open)) : null,
       trip.changed ? h("p", { class: "rd-ts-head__line rd-ts-head__changed" }, `Changed by dispatch ${fmt.short.format(toDate(trip.changed))}, ${time(trip.changed)}`) : null,
       trip.saved ? h("p", { class: "rd-ts-head__line rd-ts-head__saved" }, `Saved copy from ${waybillTime(trip.saved)}`) : null),
     box("Trip",
@@ -949,8 +959,8 @@ function tripBody(trip, inline = false) {
       row("Stop 1", placeValue(trip, "stop1"), { wide: true }),
       row("Stop 2", placeValue(trip, "stop2"), { wide: true }),
       row("To", trip.to ? placeValue(trip, "to") : "As directed", { wide: true, end: trip.to ? "to" : "" })),
-    open ? h("section", { class: "rd-ts-box", "data-unlocked": "" }, h("h3", { class: "rd-ts-box__title" }, "Booking company"),
-      h("dl", { class: "rd-ts" }, row("Company", trip.company.name), row("Phone", trip.company.phone), row("Email", trip.company.email), row("Website", trip.company.website))) : null,
+    open ? h("section", { class: "rd-ts-box rd-ts-box--company", "data-unlocked": "" }, h("h3", { class: "rd-ts-box__title" }, "Booking company"),
+      h("dl", { class: "rd-ts" }, row("Company", trip.company.name), row("Phone", phoneWhole(trip.company.phone)), row("Email", webBreaks(trip.company.email)), row("Website", webBreaks(trip.company.website)))) : null,
     box("Driver",
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
@@ -1032,7 +1042,7 @@ function showSign(name, opener = null) {
   }
 }
 
-const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, fix: null, sent: null, held: [], waiting: "", sending: false, polling: false, locking: false,
+const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, lostTimer: 0, fix: null, sent: null, held: [], steps: [], asks: new Set(), waiting: "", sending: false, polling: false, locking: false,
   tapped: false, resume: false, declined: false, blocked: false, busy: false, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, refused: "" };
 
 const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
@@ -1069,11 +1079,25 @@ function askFix(options) {
   });
 }
 
-function stepFix() {
+function stepFix(timeout = STEP_MS) {
   if (!navigator.geolocation || !agreedNow(state.ride)) return null;
-  const asked = askFix({ enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
-  asked.catch(() => {});
-  return asked;
+  const since = Date.now() - STEP_OLD_MS;
+  const ask = { fix: null, last: share.fix, failed: false };
+  ask.asked = new Promise((resolve) => {
+    const limit = setTimeout(() => ask.settle(ask.last), timeout);
+    ask.settle = (fix) => {
+      if (!share.asks.delete(ask)) return;
+      clearTimeout(limit);
+      ask.fix = fix;
+      resolve();
+    };
+  });
+  share.asks.add(ask);
+  askFix({ enableHighAccuracy: true, maximumAge: 10000, timeout }).then(ask.settle, (err) => {
+    ask.failed = true;
+    if (!share.watching || (err && err.code === 1) || (ask.last && ask.last.got >= since)) ask.settle(ask.last);
+  });
+  return ask;
 }
 
 const pointOf = (fix, now) => ({ lat: fix.lat, lng: fix.lng, acc: fix.acc, age: Math.max(0, Math.round(now - fix.got)) });
@@ -1135,10 +1159,13 @@ function shareStop(drop = true) {
     } catch {}
   }
   share.watching = false;
+  for (const ask of share.asks) if (ask.failed) ask.settle(ask.last);
   clearInterval(share.timer);
   clearTimeout(share.slowTimer);
+  clearTimeout(share.lostTimer);
   share.timer = 0;
   share.slowTimer = 0;
+  share.lostTimer = 0;
   share.fix = null;
   share.slow = false;
   share.denied = 0;
@@ -1148,6 +1175,8 @@ function shareStop(drop = true) {
     share.held = [];
     share.sent = null;
     share.failed = false;
+    for (const entry of share.steps) clearTimeout(entry.timer);
+    share.steps = [];
   }
   wakeEnd("share");
 }
@@ -1158,7 +1187,13 @@ function shareReset() {
 }
 
 function takeFix(fix) {
+  clearTimeout(share.lostTimer);
+  share.lostTimer = 0;
   share.fix = fix;
+  for (const ask of share.asks) {
+    ask.last = fix;
+    if (ask.failed) ask.settle(fix);
+  }
   share.lastFixAt = fix.got;
   share.slow = false;
   share.denied = 0;
@@ -1176,15 +1211,19 @@ function fixFailed(err) {
     shareSend({ mark: "denied", code: 1 });
   } else if (code === 2) {
     share.denied = 2;
-    if (share.marked !== 2) {
-      share.marked = 2;
-      shareSend({ mark: "denied", code: 2 });
-    }
+    if (share.marked !== 2 && !share.lostTimer) share.lostTimer = setTimeout(lostMark, LOST_MS);
   } else {
     share.denied = 0;
     share.slow = true;
   }
   shareShow();
+}
+
+function lostMark() {
+  share.lostTimer = 0;
+  if (!share.watching || share.denied !== 2 || share.marked === 2) return;
+  share.marked = 2;
+  shareSend({ mark: "denied", code: 2 });
 }
 
 function watchStart() {
@@ -1301,18 +1340,65 @@ async function shareSend({ point = null, step = "", mark = "", code = 0, keepali
   }
 }
 
-function shareStep(status, asked, guest) {
-  if (!asked) return;
+function shareStep(status, ask, guest) {
+  if (!ask) return;
+  const entry = { status, ask, guest, busy: null, timer: 0, tried: false };
+  share.steps.push(entry);
   share.waiting = status;
-  asked.then((fix) => (fix.acc > MAX_ACC || !agreedNow(state.ride) ? null : shareSend({ point: fix, step: status, guest })), () => null).then(() => {
+  ask.asked.then(() => (share.steps.includes(entry) ? entry.busy || stepOne(entry) : null)).then(() => {
     if (share.waiting === status) share.waiting = "";
     shareDue();
   });
 }
 
-function shareFinal(asked, guest) {
-  if (!asked) return;
-  asked.then((fix) => (fix.acc > MAX_ACC ? null : api("ride-location", { guest, points: [pointOf(fix, Date.now())], step: "completed" }))).catch(() => {});
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function stepsFlush() {
+  const end = Date.now() + FLUSH_MS;
+  for (const entry of share.steps) entry.ask.settle(entry.ask.last);
+  while (share.steps.length) {
+    await Promise.race([Promise.all(share.steps.map((entry) => entry.busy || stepOne(entry))), pause(end - Date.now())]);
+    if (!share.steps.length || navigator.onLine === false || Date.now() + FLUSH_TRY_MS > end) return;
+    await pause(FLUSH_TRY_MS);
+  }
+}
+
+function stepDrop(entry) {
+  clearTimeout(entry.timer);
+  share.steps = share.steps.filter((item) => item !== entry);
+}
+
+function stepOne(entry) {
+  clearTimeout(entry.timer);
+  entry.timer = 0;
+  entry.busy = stepCall(entry).finally(() => {
+    entry.busy = null;
+  });
+  return entry.busy;
+}
+
+async function stepCall(entry) {
+  const fix = entry.ask.fix;
+  const now = Date.now();
+  if (!fix || fix.acc > MAX_ACC || now - fix.got >= HELD_MS) return stepDrop(entry);
+  if (!entry.tried) {
+    entry.tried = true;
+    share.sent = { ...fix, at: now };
+    shareTimer();
+  }
+  try {
+    await api("ride-location", { guest: entry.guest, points: [pointOf(fix, now)], step: entry.status });
+    stepDrop(entry);
+    if (share.watching) Object.assign(share, { failed: false, sentAt: now });
+  } catch (err) {
+    const failure = failureOf(err);
+    if (!share.steps.includes(entry)) return;
+    if (failure.status && failure.status !== 429 && failure.status < 500) return stepDrop(entry);
+    if (share.watching) share.failed = true;
+    entry.timer = setTimeout(() => share.steps.includes(entry) && stepOne(entry), SHARE_TICK_MS);
+  } finally {
+    shareShow();
+  }
 }
 
 async function shareTap(kind) {
@@ -1370,7 +1456,7 @@ function confirmFinish() {
   no.addEventListener("click", () => close());
   yes.addEventListener("click", async () => {
     if (state.busy) return;
-    const asked = stepFix();
+    const asked = stepFix(LAST_STEP_MS);
     const guest = guestId();
     state.busy = true;
     yes.disabled = true;
@@ -1378,11 +1464,12 @@ function confirmFinish() {
     yes.lastChild.textContent = "Sending";
     state.gen += 1;
     try {
+      await stepsFlush();
       const result = await api("ride-status", { guest: guestId(), status: "completed" });
       state.busy = false;
       close();
       shareStop(true);
-      shareFinal(asked, guest);
+      shareStep("completed", asked, guest);
       await afterFinish(result && result.at);
     } catch (err) {
       state.busy = false;
@@ -1409,6 +1496,7 @@ async function mark(action, button) {
   for (const el of buttons) if (el.dataset.status === action.status) el.setAttribute("aria-busy", "true");
   if (button) button.disabled = true;
   try {
+    await stepsFlush();
     const result = await api("ride-status", { guest: guestId(), status: action.status });
     state.seen = Date.now();
     const mine = state.unsent === action.status && result && result.status === action.status;
@@ -1474,7 +1562,7 @@ function finishedPage() {
       trip.completed ? h("p", { class: "rd-done__ref" }, `Dropped off ${actual(trip.completed)}`) : null,
       h("div", { class: "rd-done__sheet" },
         h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
-        h("p", { class: "rd-small rd-muted" }, `For the police or TLC. It stays here until ${midDay(f.ends)} at ${time(f.ends)}.`), openLine(f.ride))),
+        h("p", { class: "rd-small rd-muted" }, "For the police or TLC. It stays here until ", nowrap(midDay(f.ends)), " at ", nowrap(time(f.ends)), "."), openLine(f.ride))),
     h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
 }
 
@@ -1654,7 +1742,7 @@ function routeCard(ride) {
     h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: go.href, target: "_blank", rel: "noopener noreferrer", "data-directions": "" }, icon("nav"), go.label));
 }
 
-const openLine = (ride) => (openUntil(ride) ? h("p", { class: "rd-trip__open", "data-unlocked": "" }, `Complete trip sheet unlocked until ${time(openUntil(ride))}.`) : null);
+const openLine = (ride) => (openUntil(ride) ? h("p", { class: "rd-trip__open", "data-unlocked": "" }, "Complete trip sheet unlocked until ", nowrap(time(openUntil(ride))), ".") : null);
 
 function tripCard(ride) {
   const tlc = ride.tlc ? `TLC ${ride.tlc}` : "";
@@ -1674,7 +1762,7 @@ function messageCard(ride) {
   const name = (ride.passenger_phone ? ride.passenger || ride.rider : ride.rider || ride.passenger) || "the passenger";
   return h("section", { class: "rd-card rd-msg", "aria-labelledby": "msg-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "msg-title" }, "Message passenger")),
-    h("p", { class: "rd-msg__to" }, `To ${name}, ${phoneText(phone)}`),
+    h("p", { class: "rd-msg__to" }, `To ${name}, `, h("span", { class: "rd-person__phone" }, phoneText(phone))),
     h("div", { class: "rd-contact" },
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall", href: smsHref(phone, text), "aria-label": `Text the message to ${name}`, "data-message": "text" }, icon("chat"), "Text"),
       h("a", { class: "rd-btn rd-btn--ghost rd-btn--tall rd-wa", href: waHref(phone, text), target: "_blank", rel: "noopener noreferrer", "aria-label": `WhatsApp the message to ${name}`, "data-message": "whatsapp" }, icon("whatsapp", "rd-icon--fill"), "WhatsApp")));

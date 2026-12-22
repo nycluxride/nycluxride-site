@@ -1042,6 +1042,36 @@ for (const [engine, browser] of ENGINES) {
     assert.deepEqual(p.errors, []);
     await close(p);
   });
+
+  await check(`TD24 ${engine}: Escape after typing a custom amount drops the amount and the page's status line says no total that was never applied: it keeps what it said before the dialog, and the price box shows the total without a tip`, async () => {
+    const p = await open(browser, P, "/book");
+    await toDetails(p);
+    const before = await p.textContent("#bk-status");
+    await book(p);
+    await p.check("#bk-t-custom");
+    await p.click("#bk-tipamt");
+    await p.keyboard.type("40");
+    await p.waitForFunction((t) => document.getElementById("price-total").firstChild.textContent === t, cash(RIDE + 4000));
+    await p.keyboard.press("Escape");
+    await shut(p);
+    await p.waitForTimeout(300);
+    const s = await state(p);
+    assert.deepEqual([s.open, s.checked, s.focus, await p.inputValue("#bk-tipamt"), tipLines(await box(p)), (await box(p)).total], [false, [], "bk-submit", "", [], cash(RIDE)]);
+    const status = await p.textContent("#bk-status");
+    assert.ok(!status.includes(cash(RIDE + 4000)), `the status line names a total that was never applied: ${status}`);
+    assert.equal(status, before, "the status line keeps what it said before the dialog");
+    await book(p);
+    await p.check("#bk-t-custom");
+    await p.click("#bk-tipamt");
+    await p.keyboard.type("30");
+    await p.click("#bk-tipd-x");
+    await shut(p);
+    await p.waitForTimeout(300);
+    assert.deepEqual([await p.textContent("#bk-status"), (await box(p)).total], [before, cash(RIDE)], "Back after typing an amount says nothing either");
+    assert.deepEqual(p.pays, []);
+    assert.deepEqual(p.errors, []);
+    await close(p);
+  });
 }
 
 for (const [, browser] of ENGINES) await browser.close();

@@ -4,8 +4,7 @@ import { staticMapUrl } from "./_google.mjs";
 export const LOCATION_OPS = ["ride-notice", "ride-location"];
 export const LOCATION_CODES = ["not-sharing", "no-notice", "bad-point", "bad-notice", "gps-off", "rider-off"];
 
-const NOTICES_PER_MINUTE = 5;
-const POINTS_PER_MINUTE = 10;
+const PER_MINUTE = { notice: 5, point: 10, mark: 10, step: 10 };
 const MAX_POINTS = 20;
 const MAX_ACC = 10000;
 const MAX_AGE_MS = 900000;
@@ -52,7 +51,8 @@ export async function locationRun(op, ctx, d, { user, Refusal }) {
   const notice = op === "ride-notice";
   const args = notice ? noticeOf(d) : positionOf(d);
   if (!args) throw new Refusal(400, notice ? "bad-notice" : "bad-point");
-  if (!instanceBudget(`${op} ${ctx.claims.sub}`, notice ? NOTICES_PER_MINUTE : POINTS_PER_MINUTE)) throw new Refusal(429, "slow-down");
+  const kind = notice ? "notice" : args.p_step ? "step" : args.p_mark ? "mark" : "point";
+  if (!instanceBudget(`ride-${kind} ${ctx.claims.sub}`, PER_MINUTE[kind])) throw new Refusal(429, "slow-down");
   try {
     return await user(ctx, notice ? "driver_notice" : "driver_position", args);
   } catch (error) {

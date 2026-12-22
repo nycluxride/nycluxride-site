@@ -120,12 +120,12 @@ export const provinceNamed = (text) => PROVINCE_AT.test(canadaRest(text)) || POS
 export const provinceMissing = (text) => /(?:^|[\s,])canada$/.test(lite(text).replace(/\./g, "")) && !provinceNamed(text);
 
 export const areaText = (text) => AREA_NAME.test(norm(text).replace(AREA_TAIL, ""));
-export const ADDRESS_TYPES = ["street_address", "premise", "subpremise", "point_of_interest", "establishment", "airport"];
+export const ADDRESS_TYPES = ["street_address", "premise", "point_of_interest", "establishment", "airport"];
 const AREA_KINDS = /^(?:locality|sublocality(?:_level_\d)?|neighborhood|colloquial_area|postal_town|route|postal_code(?:_prefix|_suffix)?|administrative_area_level_\d|country)$/;
 const BROAD_KINDS = /^(?:postal_code(?:_prefix|_suffix)?|administrative_area_level_\d|country)$/;
 export function placeLevel(types, zone) {
   const kinds = Array.isArray(types) ? types.filter((type) => typeof type === "string") : [];
-  if (kinds.some((type) => ADDRESS_TYPES.includes(type)) || !kinds.some((type) => AREA_KINDS.test(type))) return 0;
+  if (kinds.some((type) => type === "subpremise" || ADDRESS_TYPES.includes(type)) || !kinds.some((type) => AREA_KINDS.test(type))) return 0;
   const city = !["outside", "abroad"].includes(zone);
   return kinds.some((type) => BROAD_KINDS.test(type) || (city && (type === "locality" || type === "sublocality_level_1"))) ? 1 : 2;
 }

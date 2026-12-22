@@ -24,6 +24,7 @@ const ZONE = "America/New_York";
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
+const MINUTE_MS = 60000;
 const AHEAD_DAYS = 400;
 const BEFORE_BOOKED_DAYS = 2;
 const SOON_MS = 2 * HOUR_MS;
@@ -47,6 +48,7 @@ const PARTNER = { return_from: "to", return_to: "from" };
 const BOROUGHS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
 const LEG_ONE = ["pickup_at", "stop1_text", "stop2_text", "flight", "sign_name", "meet_greet"];
 const LEG_TWO = ["return_at", "return_flight", "return_from_text", "return_to_text", "return_direction", "return_airport"];
+const DRIVE_KEYS = ["pickup_at", "return_at", "from_text", "stop1_text", "stop2_text", "to_text"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const OLDER = ["from_zone", "stop1_zone", "stop2_zone", "to_zone", "from_place", "to_place", "infant_seats", "toddler_seats", "booster_seats", "child_seats"];
 const ZIP = /^\d{5}$/;
@@ -458,7 +460,14 @@ export function driverLines(b, plan, busy = {}, now = Date.now()) {
   return out;
 }
 
-export function rideWarnings(b, plan, now = Date.now(), { times = true } = {}) {
+export function driveWanted(b, plan) {
+  const n = plan.next;
+  if (!n.return_at || (b.legs || []).some((item) => item.status === "completed")) return false;
+  if (!plan.added && !plan.changed.some((key) => DRIVE_KEYS.includes(key))) return false;
+  return Date.parse(n.return_at) - Date.parse(n.pickup_at) < DAY_MS;
+}
+
+export function rideWarnings(b, plan, now = Date.now(), { times = true, minutes = null } = {}) {
   const n = plan.next;
   const out = [];
   const live = (leg) => {
@@ -477,6 +486,7 @@ export function rideWarnings(b, plan, now = Date.now(), { times = true } = {}) {
     if (at >= now && night(at)) out.push(`The new ${word} is at ${CLOCK.format(new Date(at))} on ${DAY_WORDS.format(new Date(at))}. Check the day and AM or PM.`);
     if (b[key] && far(n[key], b[key])) out.push(`The ${word} moves ${span(Math.abs(at - Date.parse(b[key])))} ${at < Date.parse(b[key]) ? "earlier" : "later"}.`);
   }
+  if (Number.isFinite(minutes) && driveWanted(b, plan) && Date.parse(n.return_at) < Date.parse(n.pickup_at) + minutes * MINUTE_MS) out.push("The return pickup is before the first ride arrives. Check the return time.");
   if (plan.added || plan.changed.some((key) => ["from_text", "to_text"].includes(key))) if (n.return_at) out.push(`The return goes from ${String(n.to_text || "").replace(/, USA$/, "")} to ${String(n.from_text || "").replace(/, USA$/, "")}.`);
   const trip = {
     trip_type: n.service === "hourly" ? "hour" : "one", passengers: String(n.passengers || 1), hours: String(n.hours || ""), class: n.car_class, vehicle: n.vehicle || CLASS_DEFAULT_VEHICLE[n.car_class] || "",
@@ -737,6 +747,21 @@ export async function websitePrice(view, { now = Date.now(), route = "", context
     });
   } catch {
     console.error("ride-price", "handler");
+    return null;
+  }
+}
+
+export async function driveMinutes(view, { now = Date.now(), route = "", context = {} } = {}) {
+  try {
+    const fields = Object.fromEntries(Object.entries(tripFields(view, now, route)).filter(([key]) => !key.startsWith("return")));
+    const book = await loadBook();
+    return await withTables(book, async () => {
+      const trip = await resolveTrip(readInput(fields), { env: process.env, now, ...context });
+      const out = !trip.busy && Array.isArray(trip.legs) ? trip.legs.filter((item) => !item.back) : [];
+      return out.length && out.every((item) => item.ride && Number.isFinite(item.ride.minutes)) ? out.reduce((sum, item) => sum + item.ride.minutes, 0) : null;
+    });
+  } catch {
+    console.error("ride-drive", "handler");
     return null;
   }
 }

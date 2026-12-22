@@ -201,7 +201,7 @@ await check("S3 the Sprinter cards work from the keyboard and read well to a scr
     const radio = page.getByRole("radio", { name: new RegExp(`^${VEHICLES[key].name} ${cash(total(key, 4)).replace(/[$.]/g, "\\$&")} ?for 4 hours$`) });
     assert.equal(await radio.count(), 1, key);
     const described = await page.$eval(`#bk-c-${key}`, (r) => r.getAttribute("aria-describedby").split(" ").map((id) => document.getElementById(id).textContent.replace(/\s+/g, " ").trim()).join(" | "));
-    assert.equal(described, `Luxury Sprinter | ${VEHICLES[key].seats}Up to ${VEHICLES[key].seats} passengers | 10 large, 2 small10 large and 2 small bags`, key);
+    assert.equal(described, `Luxury Sprinter | ${VEHICLES[key].seats}Up to ${VEHICLES[key].seats} passengers | 10 large, 2 small10 large and 2 small bags | ${SPRINTER_NOTES[VEHICLES[key].seats <= 10 ? 2 : 3]}`, key);
   }
   assert.equal(await page.$eval("#bk-sprinter", (s) => s.checkVisibility() || s.tabIndex >= 0 && s.offsetParent !== null), false);
   await page.focus("#bk-c-sprinter-executive");
@@ -226,7 +226,7 @@ await check("S4 passengers follow each Sprinter card: above 8 the Jet, above 10 
     await page.waitForFunction(() => !document.querySelector(".bk-card__price .bk-sk"));
     assert.deepEqual(await vans(page), SPRINTERS.map((k) => (VEHICLES[k].seats < seats + 1 ? `Seats ${VEHICLES[k].seats}` : cash(total(k, 4)))), key);
     assert.deepEqual(await page.$$eval(".bk-card", (l) => l.slice(6).map((x) => x.classList.contains("is-small"))), SPRINTERS.map((k) => VEHICLES[k].seats < seats + 1), key);
-    assert.equal(await page.getAttribute(`#bk-c-${key}`, "aria-describedby"), `bk-fit bk-m-${key} bk-s-${key} bk-b-${key}`, key);
+    assert.equal(await page.getAttribute(`#bk-c-${key}`, "aria-describedby"), `bk-fit bk-m-${key} bk-s-${key} bk-b-${key} bk-o-${key}`, key);
   }
   const fit = "sprinter-executive";
   await pax(page, 14);
@@ -1124,6 +1124,47 @@ for (const width of [390, 1440]) {
     await p.context().close();
   });
 }
+
+await check("S50 a link for a Sprinter by the hour opens Duration at the live Sprinter minimum: where the minimum is 5 hours, a link with no hours and an older link with 4 hours open By the hour at 5 hours with the Sprinter they name, a link for 6 hours keeps 6, and the Book links of /services and /limousine-service-nyc name no hours and open at 5 hours too", async () => {
+  const live = async (path) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+    await ctx.route((url) => url.href.startsWith(G.base) && !/^\/(api|assets|fleet)\//.test(url.pathname) && !/\.\w+$/.test(url.pathname), async (route) => {
+      const res = await route.fetch();
+      const headers = Object.fromEntries(Object.entries(res.headers()).filter(([k]) => !["speculation-rules", "content-encoding", "content-length"].includes(k)));
+      const html = await res.text();
+      await route.fulfill({ status: res.status(), headers, body: new URL(route.request().url()).pathname === "/book" ? html.replaceAll('data-min="4"', 'data-min="5"') : html });
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    page.errors = [];
+    page.on("pageerror", (e) => page.errors.push(e.message));
+    await page.goto(`${G.base}${path}`, { waitUntil: "load" });
+    return page;
+  };
+  const form = (page) => page.evaluate(() => [location.pathname, document.getElementById("bk-hour").checked, document.getElementById("bk-hours").value, document.getElementById("bk-sprinter").value, document.querySelectorAll('[data-min="5"]').length]);
+  for (const [link, want] of [
+    ["/book?trip-type=hour&class=sprinter", ["/book", true, "5", "sprinter-executive", 6]],
+    ["/book?trip-type=hour&hours=4&class=sprinter&sprinter=sprinter-white-limo", ["/book", true, "5", "sprinter-white-limo", 6]],
+    ["/book?trip-type=hour&class=sprinter&sprinter=sprinter-luxury-jet", ["/book", true, "5", "sprinter-luxury-jet", 6]],
+    ["/book?trip-type=hour&hours=6&class=sprinter", ["/book", true, "6", "sprinter-executive", 6]],
+  ]) {
+    const p = await live(link);
+    assert.deepEqual(await form(p), want, link);
+    assert.deepEqual(p.errors, [], link);
+    await p.context().close();
+  }
+  for (const [path, sel, key] of [["/services", '#weddings a.lnk[href*="class=sprinter"]', "sprinter-executive"], ["/services", '#prom a.lnk[href*="class=sprinter"]', "sprinter-executive"], ["/limousine-service-nyc", 'main .fleet-card a.lnk[href*="class=sprinter"]', "sprinter-white-limo"]]) {
+    const p = await live(path);
+    const href = await p.getAttribute(sel, "href");
+    assert.ok(!new URLSearchParams(href.split("?")[1]).has("hours"), `${path}: ${href}`);
+    await Promise.all([p.waitForURL((u) => u.pathname === "/book"), p.click(sel)]);
+    await p.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
+    assert.deepEqual(await form(p), ["/book", true, "5", key, 6], `${path}: ${href}`);
+    assert.deepEqual(p.errors, [], path);
+    await p.context().close();
+  }
+});
 
 await browser.close();
 if (failures) {

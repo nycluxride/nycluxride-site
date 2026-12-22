@@ -559,7 +559,7 @@ await test("every Sprinter Book link on the fleet, rates and limousine pages car
       const q = new URL(a.getAttribute("href"), SITE).searchParams;
       found.push([file, name, q.get("trip-type") || "one"].join(" "));
       assert.deepEqual([q.get("class"), q.get("sprinter")], ["sprinter", byName[name]], `${file} ${label}`);
-      if (q.get("trip-type") === "hour") assert.equal(q.get("hours"), String(VEHICLES[byName[name]].minHours), label);
+      if (q.get("trip-type") === "hour") assert.equal(q.get("hours"), file === "rates.html" ? String(VEHICLES[byName[name]].minHours) : null, label);
     }
   }
   const all = (file, kind) => SPRINTERS.map((k) => `${file} ${VEHICLES[k].name} ${kind}`);

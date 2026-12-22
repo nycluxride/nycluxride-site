@@ -605,7 +605,7 @@ check("class rows follow CLASSES with photo, name, model line, seats and bags wi
     assert.equal(radio.checked, k === "suv", k);
     assert.equal(card.dataset.seats, String(c.seats), k);
     assert.equal(radio.getAttribute("aria-labelledby"), `bk-n-${k} bk-p-${k}`, k);
-    assert.equal(radio.getAttribute("aria-describedby"), `bk-m-${k} bk-s-${k}${c.bags ? ` bk-b-${k}` : ""}`, k);
+    assert.equal(radio.getAttribute("aria-describedby"), `bk-m-${k} bk-s-${k}${c.bags ? ` bk-b-${k}` : ""}${k === "vip" ? " bk-o-vip" : ""}`, k);
     assert.equal(nt(card.querySelector(".bk-card__name").textContent), c.name, k);
     assert.ok($(`bk-m-${k}`).matches("span.bk-card__model") && $(`bk-m-${k}`).previousElementSibling === $(`bk-n-${k}`) && nt($(`bk-m-${k}`).textContent) === MODELS[k], k);
     const cap = $(`bk-s-${k}`);
@@ -664,7 +664,7 @@ check("each Sprinter row follows VEHICLES like a class row: a radio whose value 
     const card = form.querySelector(`label[for="bk-c-${v}"]`), radio = $(`bk-c-${v}`), seats = VEHICLES[v].seats;
     assert.ok(card.matches("label.bk-card:not(.bk-js-only)") && card.firstElementChild === radio && radio.matches(`input[type=radio][name=class][value="${v}"][data-v="${v}"]`) && !radio.checked, v);
     assert.deepEqual([card.dataset.seats, card.dataset.min, card.dataset.fits], [String(seats), String(VEHICLES[v].minHours), `10,0,2 0,0,${seats}`], v);
-    assert.deepEqual([radio.getAttribute("aria-labelledby"), radio.getAttribute("aria-describedby")], [`bk-n-${v} bk-p-${v}`, `bk-m-${v} bk-s-${v} bk-b-${v}`], v);
+    assert.deepEqual([radio.getAttribute("aria-labelledby"), radio.getAttribute("aria-describedby")], [`bk-n-${v} bk-p-${v}`, `bk-m-${v} bk-s-${v} bk-b-${v} bk-o-${v}`], v);
     assert.deepEqual([nt($(`bk-n-${v}`).textContent), nt($(`bk-m-${v}`).textContent), $(`bk-m-${v}`).previousElementSibling === $(`bk-n-${v}`)], [VEHICLES[v].name, CLASSES.sprinter.name, true], v);
     const cap = $(`bk-s-${v}`), bags = $(`bk-b-${v}`);
     assert.deepEqual([nt(cap.querySelector('[aria-hidden="true"]:not(svg)').textContent), nt(cap.querySelector(".sr-only").textContent), !!cap.querySelector('use[href="#i-user"]')], [String(seats), `Up to ${seats} passengers`, true], v);
@@ -975,7 +975,8 @@ check("every one of the six Sprinter cards, which also show without JavaScript, 
       const van = VANS.includes(v);
       assert.equal(card.classList.contains("bk-js-only"), false, `${h} ${card.htmlFor} shows without JavaScript`);
       const notes = [...card.querySelectorAll(".bk-card__note")];
-      assert.deepEqual(notes.map((n) => [n.tagName, n.textContent, n.id, n.nextElementSibling && n.nextElementSibling.className]), van ? [["SPAN", noteOf(v), "", "bk-card__price"]] : v === "vip" ? [["SPAN", VIP_NOTE, "", "bk-card__price"]] : [], `${h} ${card.htmlFor}`);
+      assert.deepEqual(notes.map((n) => [n.tagName, n.textContent, n.id, n.nextElementSibling && n.nextElementSibling.className]), van ? [["SPAN", noteOf(v), `bk-o-${v}`, "bk-card__price"]] : v === "vip" ? [["SPAN", VIP_NOTE, "bk-o-vip", "bk-card__price"]] : [], `${h} ${card.htmlFor}`);
+      if (notes.length) assert.deepEqual([card.querySelector("[name=class]").getAttribute("aria-describedby").split(" ").at(-1), page.querySelectorAll(`[id="${notes[0].id}"]`).length], [notes[0].id, 1], `${h} ${card.htmlFor}: the radio is described by its card line, so the line is read with the car`);
       for (const note of Object.values(SPRINTER_NOTES)) assert.equal(card.textContent.includes(note), van && note === noteOf(v), `${h} ${card.htmlFor}`);
     }
     assert.deepEqual(cards.filter((c) => c.querySelector(".bk-card__note")).map((c) => c.htmlFor), ["bk-c-vip", ...VANS.map((v) => `bk-c-${v}`)], h);

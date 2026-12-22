@@ -765,6 +765,40 @@ if (want(["chromium"]).length) {
   });
 }
 
+for (const name of want(["chromium", "webkit"])) {
+  await check(`DV42 ${name} 390 phone: a tap on the pickup in the first quarter second after a page change reaches it, right at the reveal too, as the page change gives way to the first press, from an area page to the JFK page and from /fleet to /book, where pay.js runs before the reveal`, async () => {
+    const b = name === "chromium" ? await chromium.launch({ channel: "chrome" }).catch(() => null) : await engine(name);
+    if (!b) return console.log("  ..   Chrome is not installed here, the tap after a page change is not checked");
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, ...(name === "chromium" && { isMobile: true, deviceScaleFactor: 3 }), hasTouch: true, reducedMotion: "no-preference" });
+    await ctx.route((url) => !url.href.startsWith(G.base), (route) => route.fulfill({ status: 204, body: "" }));
+    await ctx.addInitScript(() => addEventListener("pagereveal", (e) => (window.__rv = { at: performance.now(), vt: !!e.viewTransition })));
+    const got = [];
+    try {
+      const p = await ctx.newPage();
+      p.setDefaultTimeout(10000);
+      for (const [from, href, delay] of [0, 100, 200].flatMap((d) => [["/locations/manhattan", "/locations/jfk-airport", d], ["/fleet", "/book?class=suv", d]])) {
+        await p.goto(G.base + from, { waitUntil: "load" });
+        await p.waitForTimeout(800);
+        const link = p.locator(`main a[href="${href}"]`).first();
+        await link.scrollIntoViewIfNeeded();
+        await p.waitForTimeout(300);
+        await link.tap();
+        await p.waitForURL((u) => u.pathname === href.split("?")[0]);
+        await p.waitForFunction(() => window.__rv, null, { polling: "raf" });
+        await p.evaluate((d) => new Promise((ok) => { const at = window.__rv.at + d, spin = () => (performance.now() >= at ? ok() : setTimeout(spin, 2)); spin(); }), delay);
+        const r = await p.locator("#bk-from").boundingBox();
+        assert.ok(r && r.y >= 0 && r.y + r.height <= 844, `the pickup is on the first screen: ${JSON.stringify(r)}`);
+        await p.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2);
+        await p.waitForTimeout(700);
+        got.push([href, delay, ...(await p.evaluate(() => [window.__rv.vt, document.activeElement.id || document.activeElement.tagName]))]);
+      }
+    } finally {
+      await (name === "chromium" ? b : ctx).close();
+    }
+    assert.deepEqual(got, [0, 100, 200].flatMap((d) => [["/locations/jfk-airport", d, true, "bk-from"], ["/book?class=suv", d, true, "bk-from"]]));
+  });
+}
+
 for (const name of want(["chromium", "webkit", "firefox"])) {
   await check(`DV-RM ${name}: with reduced motion nothing is still moving 50ms after the homepage loads or after a step change`, async () => {
     const ctx = await context(name, G, { viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });

@@ -144,7 +144,7 @@ function codeAnswer(coded, done) {
   if (reason) return { code_error: { reason, text: codeText(reason, coded.rule) } };
   if (!done) return {};
   const values = { code: coded.code, saving: money(done.cents), regular: money(done.price.discount.regular) };
-  return { discount: { code: coded.code, cents: done.cents, version: coded.rule.version, regular_cents: done.price.discount.regular, text: fill(CODE_COPY.saved, values), tip_note: CODE_COPY.tipNote, message: fill(CODE_COPY.applied, values) } };
+  return { discount: { code: coded.code, cents: done.cents, version: coded.rule.version, regular_cents: done.price.discount.regular - done.price.tip, text: fill(CODE_COPY.saved, values), saved: fill(CODE_COPY.saved, { code: coded.code, saving: values.saving }), tip_note: CODE_COPY.tipNote, message: fill(CODE_COPY.applied, values) } };
 }
 
 function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = false) {

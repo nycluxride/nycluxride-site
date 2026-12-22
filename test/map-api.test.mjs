@@ -3,7 +3,7 @@ import { POST as placesPost } from "../api/places.mjs";
 import { POST as routePost } from "../api/route.mjs";
 import { POST as flightPost } from "../api/flight.mjs";
 import { POST as bookPost } from "../api/book.mjs";
-import { classifyPlace } from "../api/_places.mjs";
+import { classifyPlace, placeLevel } from "../api/_places.mjs";
 import { googleUp, reverseGeocode, mapJs } from "../api/_google.mjs";
 import { signTicket, verifyTicket, readRoute, TICKET, TICKET_TTL } from "../api/_ticket.mjs";
 import { readInput, resolveTrip, priceDistance } from "../api/_trip.mjs";
@@ -154,14 +154,41 @@ await test("U2 here: the Bedford fixture gives its label, Brooklyn and a ticket 
 });
 
 await test("U2 here: a spot whose nearest Google record says 350 5th Ave, New York, NY with Manhattan parts while its pin sits in Westchester gives the lookup error and no ticket, and logs places-here label", async () => {
-  mock();
+  live();
   logs.length = 0;
+  reply = answer(200, { results: [{ ...v4("350 5th Ave, New York, NY 10118, USA", [state("NY", "New York"), county("New York County"), zip("10118")], ["premise"], "ChIJfarpin"), location: { latitude: 41.01182, longitude: -73.69933 } }] });
   const r = await places({ action: "here", lat: 41.01182, lng: -73.69933 });
   assert.deepEqual([r.status, r.body], [200, { kind: "error" }]);
   assert.deepEqual(logs, ["places-here label"]);
+  for (const key of ENV_KEYS) delete process.env[key];
+  mock();
   const near = await places({ action: "here", ...BEDFORD });
   assert.deepEqual([near.body.kind, near.body.zone], ["ok", "brooklyn"]);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1, "the mock answers the second spot with no Google request");
+});
+
+await test("U2c here: Use my current location never puts a suite in the pickup: in an office building whose nearest record is a suite the pickup is the building's address, a suite beside an intersection gives the intersection, a suite alone gives none, the mock's suite record gives none with no lookup error, and a picked suite is still an exact address", async () => {
+  live();
+  logs.length = 0;
+  const parts = [state("NY", "New York"), county("New York County"), zip("10036")];
+  const at = (types, text, id) => ({ ...v4(text, parts, types, id), location: { latitude: 40.757975, longitude: -73.985543 } });
+  const suite = at(["subpremise"], "1501 Broadway STE 2505, New York, NY 10036, USA", "ChIJsuite");
+  const spot = { lat: 40.758, lng: -73.9855 };
+  reply = answer(200, { results: [suite, at(["premise"], "1501 Broadway, New York, NY 10036, USA", "ChIJbuilding"), at(["route"], "Broadway, New York, NY 10036, USA", "ChIJroute")] });
+  const a = await places({ action: "here", ...spot });
+  assert.deepEqual([a.body.kind, a.body.label, a.body.zone, verifyTicket(a.body.ticket, a.body.label, Date.now()).id], ["ok", "1501 Broadway, New York, NY 10036", "manhattan", "ChIJbuilding"]);
+  reply = answer(200, { results: [suite, at(["street_address"], "1501 Broadway, New York, NY 10036, USA", "ChIJstreet")] });
+  assert.deepEqual((await places({ action: "here", ...spot })).body.label, "1501 Broadway, New York, NY 10036");
+  reply = answer(200, { results: [suite, at(["intersection"], "Broadway & W 43rd St, New York, NY 10036, USA", "ChIJcross")] });
+  assert.deepEqual((await places({ action: "here", ...spot })).body.label, "Broadway & W 43rd St, New York, NY 10036");
+  reply = answer(200, { results: [suite, at(["postal_code"], "New York, NY 10036, USA", "ChIJzip")] });
+  assert.deepEqual((await places({ action: "here", ...spot })).body, { kind: "none" });
+  assert.deepEqual(logs, []);
+  for (const key of ENV_KEYS) delete process.env[key];
+  mock();
+  const far = await places({ action: "here", lat: 41.01182, lng: -73.69933 });
+  assert.deepEqual([far.status, far.body, logs, calls.length], [200, { kind: "none" }, [], 4]);
+  assert.deepEqual([placeLevel(["subpremise"], "manhattan"), placeLevel(["subpremise", "geocode"], "manhattan"), placeLevel(["subpremise", "locality"], "manhattan"), placeLevel(["premise"], "outside")], [0, 0, 0, 0], "a suite picked from the list is still an exact address");
 });
 
 await test("U2b here: a spot at 1332 Clinton Street in Hoboken gets its street address with a ticket and region that price 4 hours by the hour at the owner's $105 an hour plus the 12% service fee on any date, while a spot in Boston, past 120 miles of Midtown, gets its ticket and the outside-hourly request", async () => {

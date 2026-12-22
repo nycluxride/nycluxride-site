@@ -260,6 +260,39 @@ for (const [engine, b] of ENGINES) {
       await ctx.close();
     });
 
+    await check(`U4 ${at}: with a code and a tip the gold line's regular total carries the same tip as the total above it, a percent on the vehicle step or a custom amount in the dialog, so the saving adds up, and No tip or Back names it before the tip`, async () => {
+      const { ctx, page } = await open(b, ON, width);
+      await stepTwo(page);
+      const regular = await total(page);
+      const fare = cents(await page.$eval("#price-lines tr", (tr) => tr.cells[1].textContent));
+      await apply(page, "WINTER10");
+      const saving = Math.min(percentCents(regular, "10"), Math.floor(regular / 2));
+      const gold = (cents) => `You save ${cash(saving)} with WINTER10. The regular total is ${cash(cents)}.`;
+      const shows = async (shown) => {
+        await page.waitForFunction((t) => (document.getElementById("price-total").firstChild || {}).textContent === t, cash(shown));
+        return [(await state(page)).line, shown];
+      };
+      assert.deepEqual(await shows(regular - saving), [gold(regular), regular - saving]);
+      const tip = percentCents(fare, "15");
+      await page.click('label[for="bk-ti-15"]');
+      assert.deepEqual(await shows(regular - saving + tip), [gold(regular + tip), regular - saving + tip], "with 15% the regular total is the regular fare's total with the same 15% tip");
+      await page.click('label[for="bk-ti-0"]');
+      assert.deepEqual(await shows(regular - saving), [gold(regular), regular - saving], "No tip names the regular total before the tip");
+      await page.click("#bk-next");
+      await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+      for (const [k, v] of Object.entries(ME)) await page.fill(`#bk-${k}`, v);
+      await page.click("#bk-submit");
+      await page.waitForSelector("#bk-tipd[open]");
+      await page.check("#bk-t-custom");
+      await page.fill("#bk-tipamt", "40");
+      assert.deepEqual(await shows(regular - saving + 4000), [gold(regular + 4000), regular - saving + 4000], "a custom $40 in the dialog adds $40 to the regular total too");
+      await page.click("#bk-tipd-x");
+      await page.waitForFunction(() => !document.getElementById("bk-tipd").open);
+      assert.deepEqual(await shows(regular - saving), [gold(regular), regular - saving], "Back drops the amount from both figures");
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+    });
+
     await check(`U4 ${at}: every message of the price step shows under the field with the regular price and is spoken politely`, async () => {
       const { ctx, page } = await open(b, ON, width);
       await stepTwo(page);
