@@ -13,7 +13,7 @@ export const FIRST_BUSY = "If no S-Class or BMW 7 Series is free, we send a Cadi
 export const BUSY_NOTES = { first: FIRST_BUSY };
 export const BUSY_LINES = { first: FIRST_BUSY };
 export const CANADA_SWAP = "On Canada trips, we may send a similar vehicle if this one isn't available.";
-export const VIP_NOTE = "The latest model. Airport rides to and from Manhattan, or by the hour.";
+export const VIP_NOTE = "The latest model.";
 const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
 const seatCount = (n) => `${n} child seat${n === 1 ? "" : "s"}`;
@@ -44,7 +44,7 @@ export const TIP_ASK = {
 export const TRACKING = {
   title: "Car location",
   page: "Car location for trip {ref}",
-  on: "During your ride, dispatch can see where your car is.",
+  on: "During your ride, you and dispatch can see where your car is.",
   off: "Tracking is off for this booking.",
   turnOff: "Turn off tracking",
   turnOn: "Turn on tracking",
@@ -52,8 +52,22 @@ export const TRACKING = {
   unknown: "We can't find this booking. Call or WhatsApp us.",
   limit: "To change tracking again, call or WhatsApp us.",
   failed: "That didn't work. Try again.",
-  mail: "During your ride, dispatch can see where your car is. You can turn this off.",
+  mail: "Live tracking is on. During your ride, you and dispatch can see where your car is.",
   mailLink: "Turn off tracking",
+  car: "Track your driver",
+  carPage: "Track your driver for trip {ref}",
+  wait: "Your car shows here when your driver is on the way.",
+  onTheWay: "{name} is on the way to the pickup.",
+  arrived: "{name} is at the pickup.",
+  onboard: "Ride in progress with {name}.",
+  seen: "Updated {time}.",
+  old: "The car may have moved since.",
+  none: "The car's location isn't available right now.",
+  over: "This trip is over.",
+  shut: "This booking is closed.",
+  mapAlt: "Map with your car's last location",
+  noName: "your driver",
+  manual: "Dispatch can see your car during the ride. To turn this off, reply or call us.",
 };
 
 export const HEADINGS = {

@@ -216,6 +216,13 @@
 .bk-track>p{margin:0}
 .bk-track.is-wait{visibility:hidden}
 #cf-track-t{min-height:4.5em}
+.bk-car{display:grid;gap:8px}
+.bk-car>p{margin:0;overflow-wrap:anywhere}
+.bk-car__map{position:relative;margin-bottom:8px;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--cream)}
+.bk-car__map img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cf-car-t{display:grid;align-content:end;min-height:48px;font:var(--m5)}
+#cf-car-w{min-height:40px;font:var(--t4);color:var(--ink-2)}
+@media (min-width:600px){#cf-car-t{min-height:24px}#cf-car-w{min-height:20px}}
 @media (scripting:enabled){
 .bk.bk [data-show]:not(.is-shown),.bk.bk .bk-nojs,#from-search,.bk-nj,.bk.is-js .bk-ret__ends:not(.is-open){display:none}
 .bk:has(#q-error.is-on) #bk-kids:has(#bk-kids-p:empty) #bk-kids-n{display:block}
@@ -1046,7 +1053,7 @@ html:has(.bk-page) .site-header>.frame{--measure:var(--container-wide)}
 .bk-card:has(:checked) .bk-card__check{scale:1}@supports not selector(:has(*)){.bk-card.is-ck .bk-card__check{scale:1}}
 }
 @media (min-width:1024px) and (max-height:819px){.bk[data-step=details] #bk-side :is(#bk-route,#bk-route-n){display:none}.bk[data-step=details]:has(#bk-route:not([hidden])) #bk-check #bk-check-route{display:grid}}
-.bk-cards{container-type:inline-size}@container (max-width:18em){#bk-p-vip.is-q::before{display:none}.bk-card :is(picture,.bk-ph){grid-row:1/6}.bk-card__name{grid-area:1/2/2/4}.bk-card__price>:is(.bk-fig,.bk-sk){grid-area:4/2;justify-self:start}.bk .bk-cards .bk-card__price>.bk-scope{grid-area:5/2/6/4;justify-self:start}}
+.bk-cards{container-type:inline-size}@container (max-width:18em){#bk-p-vip.is-q::before{display:none}.bk-card :is(picture,.bk-ph){grid-row:1/6}.bk-card__name{grid-area:1/2/2/4}.bk-card__price>:is(.bk-fig,.bk-sk){grid-area:4/2;justify-self:start}.bk-card__price .bk-sk{margin-bottom:2px}.bk .bk-cards .bk-card__price>.bk-scope{grid-area:5/2/6/4;justify-self:start}}
 @container bk (max-width:16rem){.bk-route{grid-template-columns:fit-content(45%) 20px minmax(0,1fr)}.bk-route :is(time,.bk-route__t){white-space:normal}.bk-route .bk-route__t.bk-route__z{min-width:0}}
 @media (max-width:479px){#bk-route{grid-template-columns:20px minmax(0,1fr)}#bk-route>li{grid-column:1/-1}#bk-route>li>*{grid-column:2}#bk-route>li::before,#bk-route>li::after{grid-column:1}#bk-route>li::before{top:6px}#bk-route>li:not(:last-child)::after{top:12px}#bk-route :is(time,.bk-route__t){top:0;min-width:0}#bk-route .bk-route__t:empty{display:none}#bk-route>li:has(>.bk-route__t:empty)::before{top:8px}}
 @media (orientation:landscape) and (max-height:500px){.band:has(+ .bk-page){padding-block:12px 0}.band:has(+ .bk-page) .lede{display:none}.bk-page{padding-block-start:12px}.bk-page .bk[data-step=search]{padding-block-start:12px}}

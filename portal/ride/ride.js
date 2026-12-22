@@ -31,7 +31,7 @@ const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
 const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
-const NOTICE_VERSION = 1;
+const NOTICE_VERSION = 2;
 const SHARE_MS = 30000;
 const STILL_MS = 120000;
 const MOVE_M = 50;
@@ -52,7 +52,7 @@ const SHARING = ["on_the_way", "arrived", "onboard"];
 const SHARE_STOP = ["not-sharing", "no-notice", "gps-off", "rider-off"];
 const REMIND_TEXT = "Before you drive, share your WhatsApp live location with dispatch for this ride.";
 const RIDER_OFF_TEXT = "The rider turned off location tracking. Do not share your live location for this ride.";
-const NOTICE_TEXT = "From On the Way until Ride Completed, this page shares your location with dispatch while it is open on your screen. It keeps the screen on, so keep the phone on a charger. Dispatch uses it to follow the ride, to check that it went as booked and to answer questions about the trip, and may open it in Google Maps. The route is deleted after 90 days. The places where you tap On location, Passenger Onboard and Ride Completed are kept 7 years, as long as the trip record. If you tap Not now, or Stop sharing later, the ride works as usual and dispatch sees that location is off.";
+const NOTICE_TEXT = "From On the Way until Ride Completed, this page shares your location with dispatch while it is open on your screen. It keeps the screen on, so keep the phone on a charger. Dispatch uses it to follow the ride, to check that it went as booked and to answer questions about the trip, and may open it in Google Maps. The rider, and anyone they send their link to, also sees the car's last location and your first name, but never within half a mile of where you tap On the Way. The route is deleted after 90 days. The places where you tap On location, Passenger Onboard and Ride Completed are kept 7 years, as long as the trip record. If you tap Not now, or Stop sharing later, the ride works as usual, dispatch sees that location is off, and the rider sees only the ride's step.";
 const SHARE_LINES = {
   assigned: "Location sharing starts when you tap On the Way.",
   finding: "Finding your location.",
@@ -1115,7 +1115,7 @@ function shareLine(ride) {
   if (share.denied === 2) return { text: SHARE_LINES.lost, warn: true };
   if (share.fix && share.fix.acc > ROUGH_M) return { text: SHARE_LINES.rough, warn: true };
   if (share.failed) return { text: SHARE_LINES.failed, warn: true };
-  if (share.sentAt) return { text: `Sharing location with dispatch. Last sent ${time(share.sentAt)}.` };
+  if (share.sentAt) return { text: `Sharing location with dispatch and the rider. Last sent ${time(share.sentAt)}.` };
   if (share.slow) return { text: SHARE_LINES.slow, warn: true };
   return { text: SHARE_LINES.finding };
 }

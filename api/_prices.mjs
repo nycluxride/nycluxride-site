@@ -1,9 +1,9 @@
 import {
-  CLASSES, VEHICLES, AIRPORT_PLACES, OWNER_PLACES, FLAT_ONLY, DOG_SIZES, HOURS, PRICE_LIMITS, LONG_LIMITS, TRIP_LIMITS, ROUTE_LIMITS, EXTRA_LIMITS, MIN_HOURS_LIMITS, NORTH_LESS_LIMITS, HAMPTONS_LIMITS, FEE_LIMITS, SWITCH_LIMITS, LOW_LIMITS, NY_NJ_LIMITS, WAIT_LIMITS,
+  CLASSES, VEHICLES, AIRPORT_PLACES, OWNER_PLACES, CARD_RATES, AIRFIELDS, DOG_SIZES, HOURS, PRICE_LIMITS, LONG_LIMITS, TRIP_LIMITS, ROUTE_LIMITS, EXTRA_LIMITS, MIN_HOURS_LIMITS, NORTH_LESS_LIMITS, HAMPTONS_LIMITS, FEE_LIMITS, SWITCH_LIMITS, LOW_LIMITS, NY_NJ_LIMITS, WAIT_LIMITS,
   LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, BOROUGH_EXAMPLES, BOROUGH_FROM, HPN_EXAMPLE,
 } from "./_rates.mjs";
 import { FACTORY, withTables, deepFreeze } from "./_book.mjs";
-import { readInput, placeTrip, priceTrip, priceLeg, hourlyPrice, fixPrice, validDate, distanceFare, automaticLowest, allInTotal, endState, minHoursOf, routeCap, northCap, rateKey, tollsAt, shownLines, RATE_KEYS, DRIVEN_KEYS } from "./_trip.mjs";
+import { readInput, placeTrip, priceTrip, priceLeg, hourlyPrice, fixPrice, validDate, distanceFare, automaticLowest, allInTotal, endState, minHoursOf, routeCap, northCap, rateKey, tollsAt, shownLines, RATE_KEYS } from "./_trip.mjs";
 import { localById } from "./_places.mjs";
 import { portalSettings, rpc } from "./_portal.mjs";
 import { SNAPSHOT } from "./_prices-snapshot.mjs";
@@ -19,7 +19,7 @@ export const CARS = ["suv", "premium", "first", "sedan"];
 export const AIRPORTS = AIRPORT_PLACES;
 export const SPRINTERS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "sprinter");
 export const CITY_KEYS = ["electric", ...SPRINTERS];
-export const FLAT_RATES = Object.keys(FLAT_ONLY);
+export const CARD_KEYS = Object.keys(CARD_RATES);
 export const LADDER = ["sedan", "suv", "premium", "first"];
 export const HPN_RATES = [...LADDER, "electric"];
 export const LONG_KEYS = CITY_KEYS.filter((key) => RATE_KEYS.includes(key) && Object.hasOwn(FACTORY.DISTANCE_RATES, key));
@@ -32,7 +32,7 @@ export const SECTIONS = Object.freeze([
   { id: "airport", title: "Airport", line: "One-way price to or from the airport, with tolls and fees." },
   { id: "hourly", title: "By the hour", line: "Price per hour. The {fee} service fee is added at booking." },
   { id: "long", title: "Long trips", line: "Electric Class and Sprinters, trips by distance. Set the fare for one trip. Every trip for that car goes up or down by the same percent." },
-  { id: "trips", title: "Sedan and SUV trips", line: "Executive Sedan, Business SUV, Business Premium SUV and First Class, trips by distance. Tolls and fees are in the price. Set the price for one trip. Every trip for that car goes up or down by the same percent.", more: "This also moves airport rides priced by distance. Your own Manhattan airport prices stay." },
+  { id: "trips", title: "Sedan and SUV trips", line: "Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and First Class, trips by distance. Tolls and fees are in the price. Set the price for one trip. Every trip for that car goes up or down by the same percent.", more: "This also moves airport rides priced by distance. Your own airport prices stay." },
   { id: "pairs", title: "Airport to airport", line: "No stops, either way. Tolls and fees are in the price." },
   { id: "routes", title: "Fixed routes", line: "A trip with no stops on these routes never costs more than this. If the trip costs less, customers pay less." },
   { id: "extras", title: "Extras", line: "Added at booking. Child seats, dogs and stops are priced each." },
@@ -42,7 +42,7 @@ const SECTION_OF = { air: "airport", nyc: "airport", boro: "airport", hpn: "airp
 const UNIT_OF = { air: "money", nyc: "money", boro: "money", hpn: "switch", airlow: "money", hour: "money", pair: "money", route: "money", extra: "money", wait: "money", long: "fare", low: "fare", trip: "total", hours: "hours" };
 const RULE_UNITS = { north: "switch", "north-less": "money", hamptons: "factor", "hamptons-long": "factor", fee: "fee", nynj: "money" };
 export const BOROUGH_ZONES = Object.keys(BOROUGH_FROM);
-export const WAIT_CLASSES = Object.keys(FACTORY.WAIT).filter((cls) => !FLAT_RATES.includes(cls));
+export const WAIT_CLASSES = Object.keys(FACTORY.WAIT).filter((cls) => !CARD_KEYS.includes(cls));
 const PAGE_KEYS = ["extra.seat", "extra.dog-small", "extra.dog-large", "extra.meet", "extra.meet-sprinter", "hours.car", "hours.sprinter"];
 
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -76,7 +76,7 @@ export async function timesSquare(table, date) {
   return withTables(table, () => {
     const cell = (cls, vehicle, airport) => priceTrip({ ...trips[airport], class: cls, vehicle }).total;
     const air = Object.fromEntries(CARS.map((cls) => [cls, Object.fromEntries(AIRPORTS.map((airport) => [airport, cell(cls, "", airport)]))]));
-    const nyc = Object.fromEntries([...CITY_KEYS, ...FLAT_RATES].map((key) => [key, Object.fromEntries(AIRPORTS.filter((airport) => has(table.AIRPORT_TOTALS[key], airport)).map((airport) => [airport, has(CLASSES, key) ? cell(key, "", airport) : cell("sprinter", key, airport)]))]));
+    const nyc = Object.fromEntries([...CITY_KEYS, ...CARD_KEYS].map((key) => [key, { ...Object.fromEntries(AIRPORTS.filter((airport) => has(table.AIRPORT_TOTALS[key], airport)).map((airport) => [airport, has(CLASSES, key) ? cell(key, "", airport) : cell("sprinter", key, airport)])), ...table.FIELD_TOTALS[key] }]));
     const hour = Object.fromEntries(Object.keys(VEHICLES).map((vehicle) => {
       const hours = minHoursOf(vehicle);
       const { fare, fee } = hourlyPrice(vehicle, hours);
@@ -105,7 +105,7 @@ export async function exampleFigures(table, date, ids = null) {
   if (!validDate(date)) throw new Error("bad-date");
   const shown = EXAMPLE_TRIPS.filter((example) => !ids || ids.includes(example.id));
   const driven = Object.fromEntries(await Promise.all(shown.map(async (example) => [example.id, await drivenTrip(example, date)])));
-  return withTables(table, () => Object.fromEntries(shown.map((example) => [example.id, Object.fromEntries(DRIVEN_KEYS.map((key) => {
+  return withTables(table, () => Object.fromEntries(shown.map((example) => [example.id, Object.fromEntries(RATE_KEYS.map((key) => {
     const [cls, vehicle] = vehicleOf(key);
     const priced = { ...driven[example.id], class: cls, vehicle };
     const price = priceTrip(priced);
@@ -137,7 +137,7 @@ function keyOf(key, group, extra, reference, absolute, nullable) {
 
 const ADDED_AIRPORTS = ["hpn"];
 const hourKey = (vehicle) => keyOf(`hour.${vehicle}`, "hour", { vehicle }, FACTORY.VEHICLES[vehicle].hourly, VEHICLES[vehicle].cls === "sprinter" ? PRICE_LIMITS.van : PRICE_LIMITS.car, vehicle === "first");
-const flatVehicle = (vehicle) => FLAT_RATES.includes(VEHICLES[vehicle].cls);
+const cardVehicle = (vehicle) => CARD_KEYS.includes(VEHICLES[vehicle].cls);
 const airportKeys = (airports) => [
   ...CARS.flatMap((cls) => airports.map((airport) => keyOf(`air.${cls}.${airport}`, "air", { cls, airport }, factoryAir(cls, airport) ?? FACTORY_FIGURES.air[cls][airport], PRICE_LIMITS.air, true))),
   ...CITY_KEYS.flatMap((key) => airports.filter((airport) => has(FACTORY.AIRPORT_TOTALS[key], airport)).map((airport) => keyOf(`nyc.${key}.${airport}`, "nyc", { rate: key, airport }, FACTORY.AIRPORT_TOTALS[key][airport], key === "electric" ? PRICE_LIMITS.electric : PRICE_LIMITS.sprinter, false))),
@@ -145,7 +145,7 @@ const airportKeys = (airports) => [
 
 export const KEYS = Object.freeze([
   ...airportKeys(AIRPORTS.filter((airport) => !ADDED_AIRPORTS.includes(airport))),
-  ...Object.keys(VEHICLES).filter((vehicle) => !flatVehicle(vehicle)).map(hourKey),
+  ...Object.keys(VEHICLES).filter((vehicle) => !cardVehicle(vehicle)).map(hourKey),
   ...LONG_KEYS.map((key) => keyOf(`long.${key}`, "long", { rate: key }, longFactory(key), LONG_LIMITS, false)),
   ...TRIP_KEYS.map((cls) => keyOf(`trip.${cls}`, "trip", { cls }, tripFactory(cls), TRIP_LIMITS, false)),
   ...Object.keys(FACTORY.AIRPORT_PAIRS).flatMap((pair) => inOrder(Object.keys(FACTORY.AIRPORT_PAIRS[pair])).map((key) => keyOf(`pair.${pair}.${key}`, "pair", { pair, rate: key }, FACTORY.AIRPORT_PAIRS[pair][key], pairLimits(key), false))),
@@ -161,10 +161,16 @@ export const KEYS = Object.freeze([
   ...WAIT_CLASSES.map((cls) => keyOf(`wait.${cls}`, "wait", { cls }, FACTORY.WAIT[cls], WAIT_LIMITS, false)),
   keyOf("hpn.outside", "hpn", {}, 0, SWITCH_LIMITS, false),
   ...LADDER.map((cls) => keyOf(`airlow.${cls}`, "airlow", { cls }, null, PRICE_LIMITS.air, true)),
-  ...FLAT_RATES.flatMap((key) => [
+  ...CARD_KEYS.flatMap((key) => [
     ...AIRPORTS.map((airport) => keyOf(`nyc.${key}.${airport}`, "nyc", { rate: key, airport }, FACTORY.AIRPORT_TOTALS[key][airport], PRICE_LIMITS.air, false)),
     ...Object.keys(VEHICLES).filter((vehicle) => VEHICLES[vehicle].cls === key).map(hourKey),
     keyOf(`wait.${key}`, "wait", { cls: key }, FACTORY.WAIT[key], WAIT_LIMITS, false),
+  ]),
+  ...CARD_KEYS.flatMap((key) => [
+    ...Object.keys(AIRFIELDS).map((airport) => keyOf(`nyc.${key}.${airport}`, "nyc", { rate: key, airport }, FACTORY.FIELD_TOTALS[key][airport], PRICE_LIMITS.air, false)),
+    keyOf(`trip.${key}`, "trip", { cls: key }, tripFactory(key), TRIP_LIMITS, false),
+    ...Object.keys(FACTORY.AIRPORT_PAIRS).map((pair) => keyOf(`pair.${pair}.${key}`, "pair", { pair, rate: key }, FACTORY.AIRPORT_PAIRS[pair][key], pairLimits(key), false)),
+    ...Object.keys(FACTORY.ROUTE_CAPS).map((route) => keyOf(`route.${route}.${key}`, "route", { route, rate: key }, FACTORY.ROUTE_CAPS[route].totals[key], ROUTE_LIMITS, false)),
   ]),
 ].map((spec) => Object.freeze({ ...spec, ...(PAGE_KEYS.includes(spec.key) && { pages: true }) })));
 export const KEY_NAMES = KEYS.map((spec) => spec.key);
@@ -176,7 +182,6 @@ export function factoryBook() {
   const book = {};
   for (const spec of KEYS) {
     if (spec.group === "air") book[spec.key] = factoryAir(spec.cls, spec.airport);
-    else if (spec.group === "nyc") book[spec.key] = FACTORY.AIRPORT_TOTALS[spec.rate][spec.airport];
     else if (spec.group === "hour") book[spec.key] = spec.vehicle === "first" ? null : FACTORY.VEHICLES[spec.vehicle].hourly;
     else if (spec.group === "boro" || spec.group === "low" || spec.group === "airlow") book[spec.key] = null;
     else book[spec.key] = spec.reference;
@@ -186,15 +191,16 @@ export function factoryBook() {
 
 const SAVED_GROUPS = ["air", "nyc", "hour"];
 const ADDED_VEHICLES = ["sprinter-limo-10"];
-const flatSpec = (spec) => FLAT_RATES.includes(spec.group === "hour" ? VEHICLES[spec.vehicle].cls : spec.rate || spec.cls);
-export const VIP_KEYS = Object.freeze(KEYS.filter(flatSpec).map((spec) => spec.key));
-const LINEUP_KEYS = KEYS.filter((spec) => SAVED_GROUPS.includes(spec.group) && !ADDED_AIRPORTS.includes(spec.airport) && !flatSpec(spec)).map((spec) => spec.key);
+const cardSpec = (spec) => CARD_KEYS.includes(spec.group === "hour" ? VEHICLES[spec.vehicle].cls : spec.rate || spec.cls);
+export const VIP_ADDED_KEYS = Object.freeze(KEYS.filter((spec) => cardSpec(spec) && (has(AIRFIELDS, spec.airport) || ["trip", "pair", "route"].includes(spec.group))).map((spec) => spec.key));
+export const VIP_KEYS = Object.freeze(KEYS.filter((spec) => cardSpec(spec) && !VIP_ADDED_KEYS.includes(spec.key)).map((spec) => spec.key));
+const LINEUP_KEYS = KEYS.filter((spec) => SAVED_GROUPS.includes(spec.group) && !ADDED_AIRPORTS.includes(spec.airport) && !cardSpec(spec)).map((spec) => spec.key);
 export const ADDED_KEYS = Object.freeze(LINEUP_KEYS.filter((key) => ADDED_VEHICLES.includes(keySpec(key).vehicle || keySpec(key).rate)));
-export const AIRPORT_KEYS = Object.freeze(KEYS.filter((spec) => SAVED_GROUPS.includes(spec.group) && ADDED_AIRPORTS.includes(spec.airport) && !flatSpec(spec)).map((spec) => spec.key));
+export const AIRPORT_KEYS = Object.freeze(KEYS.filter((spec) => SAVED_GROUPS.includes(spec.group) && ADDED_AIRPORTS.includes(spec.airport) && !cardSpec(spec)).map((spec) => spec.key));
 export const SAVED_SHAPES = Object.freeze([Object.freeze(LINEUP_KEYS.filter((key) => !ADDED_KEYS.includes(key))), Object.freeze(LINEUP_KEYS)]);
 export const BOROUGH_KEYS = Object.freeze(KEYS.filter((spec) => spec.group === "boro").map((spec) => spec.key));
 export const LOWEST_KEYS = Object.freeze(KEYS.filter((spec) => spec.group === "low" || spec.key === "rule.nynj").map((spec) => spec.key));
-export const WAIT_KEYS = Object.freeze(KEYS.filter((spec) => spec.group === "wait" && !flatSpec(spec)).map((spec) => spec.key));
+export const WAIT_KEYS = Object.freeze(KEYS.filter((spec) => spec.group === "wait" && !cardSpec(spec)).map((spec) => spec.key));
 export const FLOOR_KEYS = Object.freeze(KEYS.filter((spec) => spec.group === "hpn" || spec.group === "airlow").map((spec) => spec.key));
 const LATER_GROUPS = ["boro.", "low.", "wait."];
 const later = (key) => !SPECS.has(key) && (key === "rule.nynj" || LATER_GROUPS.some((group) => key.startsWith(group)));
@@ -203,7 +209,7 @@ export function fillBook(saved) {
   const book = Object.keys(saved).some(later) ? Object.fromEntries(Object.entries(saved).filter(([key]) => !later(key))) : saved;
   const missing = KEY_NAMES.filter((key) => !has(book, key));
   const partial = (keys) => keys.some((key) => has(book, key)) && keys.some((key) => !has(book, key));
-  if (!missing.length || SAVED_SHAPES[0].some((key) => !has(book, key)) || partial(ADDED_KEYS) || partial(AIRPORT_KEYS) || [BOROUGH_KEYS, LOWEST_KEYS, WAIT_KEYS, FLOOR_KEYS, VIP_KEYS].some(partial)) return book;
+  if (!missing.length || SAVED_SHAPES[0].some((key) => !has(book, key)) || partial(ADDED_KEYS) || partial(AIRPORT_KEYS) || [BOROUGH_KEYS, LOWEST_KEYS, WAIT_KEYS, FLOOR_KEYS, VIP_KEYS, VIP_ADDED_KEYS].some(partial)) return book;
   const filled = { ...book };
   for (const key of missing) filled[key] = FACTORY_BOOK[key];
   return filled;
@@ -232,7 +238,8 @@ export function tablesOf(book) {
         }
         if (!Object.keys(owned).length) delete out.OWNER_FLATS[cls];
         if (!Object.keys(keep).length) delete out.FLAT_KEEP[cls];
-      } else if (spec.group === "nyc") {
+      } else if (spec.group === "nyc" && has(AIRFIELDS, spec.airport)) out.FIELD_TOTALS[spec.rate][spec.airport] = value;
+      else if (spec.group === "nyc") {
         out.AIRPORT_TOTALS[spec.rate][spec.airport] = value;
         out.AIRPORT_FARES[spec.rate][spec.airport] = fixPrice({ tolls: tollsAt(spec.rate, spec.airport) }, value).fare;
       } else if (spec.group === "hour") {
@@ -283,11 +290,12 @@ export function tableProblems(table) {
     for (const key of RATE_KEYS) {
       for (const airport of AIRPORTS.filter((airport) => has(table.AIRPORT_TOTALS[key], airport))) {
         const leg = priceLeg(key, airport);
-        const name = CITY_KEYS.includes(key) || FLAT_RATES.includes(key) ? `nyc.${key}.${airport}` : "rule.fee";
+        const name = CITY_KEYS.includes(key) || CARD_KEYS.includes(key) ? `nyc.${key}.${airport}` : "rule.fee";
         if (!(leg.fare > 0)) problems.push({ key: name, code: "split" });
         else if (leg.fee < 0 || leg.tolls < 0) problems.push({ key: name, code: "tolls" });
       }
     }
+    for (const [key, totals] of Object.entries(table.FIELD_TOTALS)) for (const [airport, total] of Object.entries(totals)) if (!(fixPrice({ tolls: 0 }, total).fare > 0)) problems.push({ key: `nyc.${key}.${airport}`, code: "split" });
     for (const vehicle of Object.keys(VEHICLES)) if (!(hourlyPrice(vehicle, minHoursOf(vehicle)).fare > 0)) problems.push({ key: `hour.${vehicle}`, code: "hourly" });
     for (const [pair, totals] of Object.entries(table.AIRPORT_PAIRS)) for (const [key, total] of Object.entries(totals)) if (!(fixPrice({ tolls: 0 }, total).fare > 0)) problems.push({ key: `pair.${pair}.${key}`, code: "split" });
     for (const [route, rule] of Object.entries(table.ROUTE_CAPS)) for (const [key, total] of Object.entries(rule.totals)) if (!(fixPrice({ tolls: 0 }, total).fare > 0)) problems.push({ key: `route.${route}.${key}`, code: "split" });
@@ -403,7 +411,7 @@ export const loadBook = async () => (await loader.load()).tables;
 export const dropBook = (age) => loader.drop(age);
 export const pricesLive = (env = process.env) => env.PRICES_LIVE === "on";
 
-export const AIRPORT_LABELS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester" };
+export const AIRPORT_LABELS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", mmu: "Morristown" };
 const vehicleLabel = (vehicle) => VEHICLES[vehicle].name || (VEHICLES[vehicle].cls === "suv" ? VEHICLES[vehicle].model.replace(/ or similar$/, "") : CLASSES[VEHICLES[vehicle].cls].name);
 export const rateName = (key) => (has(CLASSES, key) ? CLASSES[key].name : VEHICLES[key].name);
 const ROUTE_NAMES = { hudson: "Hudson County, NJ", westfield: "Westfield, NJ", boston: "Boston" };
@@ -446,7 +454,7 @@ export function keyLabel(key) {
   const spec = keySpec(key);
   if (!spec) return key;
   if (spec.group === "air") return `${CLASSES[spec.cls].name}, ${AIRPORT_LABELS[spec.airport]} and ${OWNER_PLACES[spec.airport].length > 1 ? "New York City" : "Manhattan"}`;
-  if (spec.group === "nyc") return `${rateName(spec.rate)}, ${AIRPORT_LABELS[spec.airport]} and ${(FLAT_ONLY[spec.rate] || []).join() === "manhattan" ? "Manhattan" : "New York City"}`;
+  if (spec.group === "nyc") return `${rateName(spec.rate)}, ${AIRPORT_LABELS[spec.airport]} and New York City`;
   if (spec.group === "boro") return `${CLASSES[spec.cls].name}, ${AIRPORT_LABELS[spec.airport]} and ${FROM_NAMES[spec.zone]}`;
   if (spec.group === "low") return `${rowName(spec)}, lowest fare`;
   if (spec.group === "wait") return `${rowName(spec)}, extra waiting`;

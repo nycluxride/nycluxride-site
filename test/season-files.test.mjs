@@ -205,9 +205,10 @@ await test("a rerun of scripts/season-tags.mjs changes no page, and the Sprinter
   assert.equal(build(), read("sprinters-and-coach-buses-nyc.html"));
 });
 
-await test("the /rates template, llms.txt and sitemap.xml name no season file, and lux and book CSS hold no data-season name, so the empty holder has no box of its own", () => {
+await test("the /rates template, llms.txt and sitemap.xml name no season file, and lux and book CSS name data-season only in the two lines that center the strip's text and set its greeting from inside the holder's shadow root, so the empty holder has no box of its own", () => {
   for (const file of ["api/_rates-template.mjs", "llms.txt", "sitemap.xml"]) assert.doesNotMatch(read(file), /\/assets\/season|data-season/, file);
-  for (const name of ASSETS.filter((n) => /^(lux|book)\.[A-Za-z0-9]{8}\.css$/.test(n))) assert.doesNotMatch(read(`assets/${name}`), /data-season/, name);
+  const HOST = [":host([data-season-strip]) :is(.prose,.prose>*){margin-inline:auto;text-align:center}", ":host([data-season-strip]) .prose>.eyebrow{font-weight:600;color:var(--gold-700);text-wrap:balance}"];
+  for (const name of ASSETS.filter((n) => /^(lux|book)\.[A-Za-z0-9]{8}\.css$/.test(n))) assert.deepEqual(read(`assets/${name}`).split("\n").filter((line) => /data-season/.test(line)), name.startsWith("lux.") ? HOST : [], name);
 });
 
 await test("the home script stays within 6,000 bytes, and in gzip the first view of / stays under 6,000 bytes at every width, while every other page loads no season file", () => {

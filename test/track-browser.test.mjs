@@ -7,6 +7,7 @@ import { chromium, webkit, request } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 for (const k of ["BOOKING_REF_SECRET", "STRIPE_SECRET_KEY", "VERCEL_ENV", "NODE_ENV"]) delete process.env[k];
+process.env.TRACK_DEV_KEY = "on";
 const { TRACKING } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const { trackToken, TRACK_TOKEN } = await import(pathToFileURL(join(ROOT, "api", "_tracking.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "NODE_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "DISCOUNT_CODES", "CODES_MOCK", "PRICES_LIVE", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "BOOKING_REF_SECRET"];
@@ -58,7 +59,7 @@ async function check(name, fn) {
   }
 }
 
-const S = await serve({});
+const S = await serve({ TRACK_DEV_KEY: "on" });
 process.on("exit", () => S.child.kill());
 const browsers = {};
 for (const name of RUN) browsers[name] = await ENGINES[name].launch();

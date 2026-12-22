@@ -12,6 +12,7 @@ import { CHECKOUT, NOTES, POLICY, LABELS } from "../api/_copy.mjs";
 import { AIRPORT_TOTALS, AIRPORT_FARES, FEE_PERCENT, STOP_FEE_CENTS, TOLL_CLASS, PA_TOLLS, PA_PEAK, NJTP_TOLLS, TOLL_TABLE_UNTIL, percentCents, ALL_IN_RATES, NY_NJ_CENTS, TRUE_NORTH_LESS_CENTS, TRUE_NORTH_CAPS } from "../api/_rates.mjs";
 import { instanceBudget } from "../api/_http.mjs";
 import { distanceFare, nycToUtc } from "../api/_trip.mjs";
+import { vipCard } from "./vip-lib.mjs";
 
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
@@ -373,8 +374,8 @@ await test("tamper: the toll estimate rides in the signed route token, a changed
   const options = await bookPost(new Request(`${SITE}/api/book`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: SITE, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ ...fields, route: changed, action: "options", nonce: "nonce-tolls-tamper-0001" }) }));
   const answer = await options.json();
   assert.deepEqual(answer.price.lines.map(({ label, cents }) => [label, cents]), [["Fare", 37584], ["Service fee", 4510], ["Tolls", 2250]]);
-  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium"].map((cls) => riverside(cls, allIn(cls, 525))), null, ...["first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525))), 44344, 73882]]);
-  assert.equal(answer.classes.find((c) => c.class === "vip").reason, "no-airport");
+  assert.deepEqual([answer.price.total_cents, answer.price.notes, answer.classes.map((c) => c.total_cents)], [44344, [POLICY.later.waiting], [...["suv", "premium"].map((cls) => riverside(cls, allIn(cls, 525))), 57894, ...["first", "sedan"].map((cls) => riverside(cls, allIn(cls, 525))), 44344, 73882]]);
+  assert.deepEqual([answer.classes.find((c) => c.class === "vip").reason, vipCard(525, ["NJ", "CT"])], ["", 57894]);
   assert.match(answer.route, ROUTE);
 });
 

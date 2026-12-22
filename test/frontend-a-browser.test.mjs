@@ -99,10 +99,32 @@ for (const [name, size] of [["chromium", "390x844"], ["webkit", "320x568"]]) {
   });
 }
 
-await check("chromium 768x1024 /rates: the airport table keeps its column headers and shows no cell labels", async () => {
+for (const [name, size] of [["chromium", "390x844"], ["webkit", "390x844"], ["chromium", "320x568"], ["webkit", "320x568"]]) {
+  await check(`${name} ${size} /rates: every Sprinter airport price names its airport above it with Book in the row header, every hourly cell names its column above it, the head rows of the three tables are hidden and nothing scrolls sideways`, async () => {
+    const p = await page(engines[name], size, "/rates");
+    const m = await p.evaluate(() => {
+      const above = (td) => { const s = getComputedStyle(td, "::before"); return s.display === "block" ? s.content.replace(/"/g, "") : ""; };
+      const rows = (sel) => [...document.querySelectorAll(`${sel} tbody tr`)].map((tr) => [...tr.querySelectorAll("td")].map(above));
+      return {
+        van: rows("#sprinter-airport"),
+        book: [...document.querySelectorAll("#sprinter-airport tbody tr")].every((tr) => tr.querySelector("th a.lnk--row") && !tr.querySelector("td a")),
+        hour: [...document.querySelectorAll("#hourly table")].map((t) => [...t.querySelectorAll("tbody tr")].map((tr) => [...tr.querySelectorAll("td")].map(above))),
+        heads: [...document.querySelectorAll("#sprinter-airport thead tr, #hourly thead tr")].map((tr) => getComputedStyle(tr).display),
+        slides: [...document.querySelectorAll(".table-scroll")].filter((s) => s.querySelector("#sprinter-airport") || s.closest("#hourly")).map((s) => s.scrollWidth - s.clientWidth),
+      };
+    });
+    assert.deepEqual(m.van, Array(6).fill(AIRPORTS));
+    assert.equal(m.book, true);
+    assert.deepEqual(m.hour, [Array(6).fill(["Seats", "Per hour", "Three hours"]), Array(6).fill(["Seats", "Per hour", "Four hours"])]);
+    assert.deepEqual([m.heads, m.slides, await sideways(p)], [["none", "none", "none"], [0, 0, 0], 0]);
+    await p.context().close();
+  });
+}
+
+await check("chromium 768x1024 /rates: the airport, Sprinter airport and hourly tables keep their column headers and show no cell labels", async () => {
   const p = await page(engines.chromium, "768x1024", "/rates");
-  const m = await p.evaluate(() => ({ head: getComputedStyle(document.querySelector("#airport-rates thead tr")).display, label: getComputedStyle(document.querySelector("#airport-rates td.num"), "::before").content }));
-  assert.deepEqual(m, { head: "table-row", label: "none" });
+  const m = await p.evaluate(() => ["#airport-rates", "#sprinter-airport", "#hourly table", "#luxury-sprinter"].map((sel) => ({ head: getComputedStyle(document.querySelector(`${sel} thead tr`)).display, label: getComputedStyle(document.querySelector(`${sel} td.num`), "::before").content })));
+  assert.deepEqual(m, Array(4).fill({ head: "table-row", label: "none" }));
   await p.context().close();
 });
 

@@ -100,7 +100,7 @@ await test("llms.txt carries the Fixed airport prices block written from the com
 
 await test("each airport line is one way per car to or from Manhattan, and its prices are the /rates prices of the same book, cell for cell", async () => {
   const block = blockOf(TXT);
-  assert.ok(block.includes("One way, per car, in either direction, with tolls, airport fees and the service fee included. Each price is to or from Times Square in Manhattan, and some classes cost the same from any Manhattan address."));
+  assert.ok(block.includes("One way, per car, in either direction, with tolls, airport fees and the service fee included. Each price is to or from Times Square in Manhattan. Some classes cost the same from any Manhattan address, and the VIP First Class SUV from anywhere in New York City, Hoboken, Jersey City and Bayonne."));
   const { document } = new JSDOM(await renderRates(TEMPLATE, P.tablesOf(snapshotBook()), DAY)).window;
   const cell = (id, n) => document.querySelectorAll(`#${id} td.num`)[n].textContent.replace(/\.00$/, "");
   const column = { jfk: 0, ewr: 1, teb: 2, lga: 3 };
@@ -112,7 +112,10 @@ await test("each airport line is one way per car to or from Manhattan, and its p
   }
   const hpn = squash(document.getElementById("airport-hpn").textContent);
   for (const [cls, price] of Object.entries(pricesOf(lineOf(block, "Westchester (HPN)")[0]))) assert.ok(hpn.includes(`${cls} ${price}`), cls);
-  assert.ok(hpn.includes(`From any Manhattan address, ${R.CLASSES.vip.name} ${pricesOf(lineOf(block, "Westchester (HPN)")[0])[R.CLASSES.vip.name]}.`), hpn);
+  assert.ok(hpn.includes(`, ${R.CLASSES.vip.name} ${pricesOf(lineOf(block, "Westchester (HPN)")[0])[R.CLASSES.vip.name]} and `) && !hpn.includes("From any Manhattan address"), hpn);
+  const field = lineOf(block, "Morristown (MMU)");
+  assert.deepEqual([field.length, Object.keys(pricesOf(field[0]))], [1, [R.CLASSES.vip.name]]);
+  assert.ok(squash(document.getElementById("airport-mmu").textContent).includes(`one way: ${R.CLASSES.vip.name} ${pricesOf(field[0])[R.CLASSES.vip.name]}, with tolls`));
 });
 
 await test("the electric and Sprinter airport totals and the owner's flat cells of the book are the prices llms.txt prints", async () => {
@@ -126,8 +129,8 @@ await test("the electric and Sprinter airport totals and the owner's flat cells 
   for (const airport of ["jfk", "lga", "ewr", "teb", "hpn"]) assert.equal(pricesOf(lineOf(block, AIRPORTS.find(([a]) => a === airport)[1])[0])["Electric Class"], money(book[`nyc.electric.${airport}`]), airport);
 });
 
-await test("the VIP First Class SUV totals of the book are the prices llms.txt prints, one on each of the five airport lines, in price order among the cars, and its car line names its model and seats", async () => {
-  const book = { ...P.factoryBook(), "nyc.vip.jfk": 36000, "nyc.vip.lga": 20000, "nyc.vip.ewr": 29000, "nyc.vip.teb": 9000, "nyc.vip.hpn": 100000 };
+await test("the VIP First Class SUV totals of the book are the prices llms.txt prints, one on each of the five airport lines, in price order among the cars, and on its own Morristown line after them, and its car line names its model and seats", async () => {
+  const book = { ...P.factoryBook(), "nyc.vip.jfk": 36000, "nyc.vip.lga": 20000, "nyc.vip.ewr": 29000, "nyc.vip.teb": 9000, "nyc.vip.hpn": 100000, "nyc.vip.mmu": 41550 };
   assert.deepEqual(P.checkBook(book), []);
   const block = llmsBlock(await rateModel(P.tablesOf(book), DAY));
   const names = (label) => Object.keys(pricesOf(lineOf(block, label)[0]));
@@ -136,9 +139,11 @@ await test("the VIP First Class SUV totals of the book are the prices llms.txt p
   assert.deepEqual(names("Newark (EWR)").slice(3, 6), ["Electric Class", "VIP First Class SUV", "First Class"]);
   assert.equal(names("Teterboro (TEB)")[0], "VIP First Class SUV");
   assert.equal(lineOf(block, "Westchester (HPN)")[0], "- Westchester (HPN) to or from Manhattan: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350, First Class $420, VIP First Class SUV $1,000.");
+  const rows = block.split("\n").filter((l) => l.startsWith("- "));
+  assert.deepEqual([rows.length, rows.at(-1)], [6, "- Morristown (MMU) to or from Manhattan: VIP First Class SUV $415.50."]);
   for (const [airport, name] of AIRPORTS) assert.equal(block.split("\n").filter((l) => l.startsWith(`- ${name} `)).join("").split(R.CLASSES.vip.name).length - 1, 1, airport);
   assert.equal(withLlms(TXT, block).replace(blockOf(withLlms(TXT, block)), ""), TXT.replace(blockOf(TXT), ""));
-  assert.ok(TXT.split("\n").includes(`- ${R.CLASSES.vip.name}: ${R.VEHICLES.vip.model}. Up to ${R.CLASSES.vip.seats} passengers. Airport rides to and from Manhattan, or by the hour.`));
+  assert.ok(TXT.split("\n").includes(`- ${R.CLASSES.vip.name}: ${R.VEHICLES.vip.model}. Up to ${R.CLASSES.vip.seats} passengers.`));
 });
 
 await test("for 30 random valid books every price in the block is that book's figure, in rising order with the Sprinter last, and nothing else in llms.txt moves", async () => {

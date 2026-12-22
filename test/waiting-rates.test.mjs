@@ -42,10 +42,26 @@ const CANADA_LINE = '<dt>Canada</dt><dd><a href="/long-distance-car-service#cana
 const LIVE_RAW = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
 const LIVE_TEMPLATE = LIVE_RAW.replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
+const G_HEADS = ["JFK", "Newark", "Teterboro", "LaGuardia"];
+const fold = (html) => {
+  const count = { heads: 0, rows: 0, foot: 0, labels: 0 };
+  const seen = (name, value) => {
+    count[name] += 1;
+    return value;
+  };
+  const out = html
+    .replace(`<table class="rate-table" id="sprinter-airport">`, () => `<table class="rate-table rate-table--text" id="sprinter-airport">`)
+    .replace(`<th scope="col">Sprinter</th>\n${G_HEADS.map((name) => `<th scope="col">${name}</th>\n`).join("")}`, () => seen("heads", '<th scope="col">Sprinter</th>\n<th scope="col">One-way totals</th>\n'))
+    .replace(/(<tr id="sprinter-airport-[^\n]*>\n<th scope="row">[^\n]*?)(<a class="lnk lnk--row"[^\n]*?<\/a>)<\/th>\n((?:<td class="num" data-label="[A-Za-z]+">\$[\d,.]+<\/td>\n){4})<\/tr>/g, (_, head, link, cells) => seen("rows", `${head}</th>\n<td>${[...cells.matchAll(/data-label="([A-Za-z]+)">(\$[\d,.]+)</g)].map((m) => `<span class="nowrap">${m[1]} ${m[2]}</span>`).join(", ")}${link}</td>\n</tr>`))
+    .replace('<td colspan="5">One-way totals in either direction, with tolls, airport fees and the service fee included.</td>', () => seen("foot", '<td colspan="2">One-way totals in either direction, with tolls, airport fees and the service fee included.</td>'))
+    .replace(/(<td(?: class="num")? role="cell") data-label="(?:Seats|Per hour|Three hours|Four hours)"/g, (_, cell) => seen("labels", cell));
+  assert.deepEqual(count, { heads: 1, rows: 6, foot: 1, labels: 36 });
+  return out;
+};
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
-const VIP_ROWS = ["airport-vip", "vip-first-class-suv", "waiting-vip"];
-const VIP_LINE = "<p>The VIP First Class SUV books online for airport rides to and from Manhattan, or by the hour. We send a price for its other trips.</p>";
-const VIP_TEXT = [" The VIP First Class SUV has one flat price for every Manhattan address, and we send a price for other addresses.", ' From any Manhattan address, <span class="nowrap">VIP First Class SUV</span> $350.'];
+const VIP_ROWS = ["airport-vip", "vip-first-class-suv", "route-vip", "pair-vip", "waiting-vip"];
+const VIP_LINE = '<p class="prose" id="airport-mmu">Morristown (MMU) to or from any address in <span class="nowrap">New York City</span>, Hoboken, Jersey City or Bayonne, one way: <span class="nowrap">VIP First Class SUV</span> $400, with tolls, airport fees and the service fee included. Other classes show their total before you pay.</p>';
+const VIP_TEXT = [' The VIP First Class SUV has one flat price anywhere in <span class="nowrap">New York City</span>, Hoboken, Jersey City and Bayonne.', ', <span class="nowrap">VIP First Class SUV</span> $400'];
 const vipRows = (lines) => new Set(VIP_ROWS.flatMap((id) => {
   const start = lines.findIndex((line) => line.startsWith(`<tr id="${id}"`));
   const end = lines.findIndex((line, i) => i >= start && line.endsWith("</tr>"));
@@ -89,33 +105,34 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the lede with no every trip and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's three rows, two sentences, Other trips line and six offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the lede with no every trip and with the lowest airport price, the Sprinter airport table with a column for each airport and the hourly cells with their labels, both folded back, and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's five rows, its table foot sentence, its Westchester price, its Morristown line and its nine offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
   assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
-  const rendered = await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK));
-  const skip = vipRows(TEMPLATE.split("\n"));
-  assert.deepEqual([rendered.split("\n").length, skip.size, TEMPLATE.split("\n").filter((line) => line === VIP_LINE).length], [TEMPLATE.split("\n").length, 15, 1]);
+  const page = fold(TEMPLATE);
+  const rendered = fold(await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK)));
+  const skip = vipRows(page.split("\n"));
+  assert.deepEqual([rendered.split("\n").length, skip.size, page.split("\n").filter((line) => line === VIP_LINE).length], [page.split("\n").length, 23, 1]);
   const lines = rendered.split("\n");
-  assert.deepEqual([...skip].sort((a, b) => a - b).flatMap((i) => moneyOf(lines[i])), ["$350.00", "$350.00", "$350.00", "$350.00", "$150", "$450", "$1.80"]);
+  assert.deepEqual([...skip].sort((a, b) => a - b).flatMap((i) => moneyOf(lines[i])), ["$350.00", "$350.00", "$350.00", "$350.00", "$400,", "$150", "$450", "$396.00", "$457", "$1.80"]);
   assert.deepEqual(VIP_TEXT.map((part) => rendered.split(part).length - 1), [1, 1]);
-  assert.deepEqual(lines.filter((line) => line.startsWith("{")).flatMap((line) => vipOffers(JSON.parse(line))).map((offer) => [offer.name, offer.price]), [...["JFK", "Newark", "Teterboro", "LaGuardia", "Westchester"].map((name) => [`Airport transfer, ${name}, VIP First Class SUV`, "350"]), ["Hourly and as directed, VIP First Class SUV", "150"]]);
+  assert.deepEqual(lines.filter((line) => line.startsWith("{")).flatMap((line) => vipOffers(JSON.parse(line))).map((offer) => [offer.name, offer.price || offer.priceSpecification.maxPrice]), [...["JFK", "Newark", "Teterboro", "LaGuardia"].map((name) => [`Airport transfer, ${name}, VIP First Class SUV`, "350"]), ...["Westchester", "Morristown"].map((name) => [`Airport transfer, ${name}, VIP First Class SUV`, "400"]), ["Hourly and as directed, VIP First Class SUV", "150"], ["Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, VIP First Class SUV", "396"], ["Fixed-price route, Newark Airport (EWR) to JFK, either direction, VIP First Class SUV", "457"]]);
   const now = vipless(rendered, skip);
   const live = (await LIVE_RATES.renderRates(LIVE_TEMPLATE, LIVE_BOOK.FACTORY)).split("\n");
-  const template = vipless(TEMPLATE, skip).split("\n");
+  const template = vipless(page, skip).split("\n");
   const labelled = template.map((line, i) => line !== LIVE_TEMPLATE.split("\n")[i]);
   assert.equal(now.split("\n").length, live.length);
   assert.ok(labelled.filter(Boolean).length > 0 && labelled.filter(Boolean).length <= 12);
   const lede = template.findIndex((line) => line.startsWith('<p class="lede">'));
-  assert.deepEqual([labelled[lede], template[lede], LIVE_TEMPLATE.split("\n")[lede]], [true, '<p class="lede">Trips show their total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>', '<p class="lede">Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>']);
+  assert.deepEqual([labelled[lede], template[lede], LIVE_TEMPLATE.split("\n")[lede]], [true, '<p class="lede">Airport rides from $143, with tolls and fees included. Trips show their total before you pay. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>', '<p class="lede">Every trip shows its total before you pay, and airport prices include tolls and fees. Hourly minimums start at 3 hours. There\'s no meter and no surge pricing.</p>']);
   const seats = template.findIndex((line) => line.startsWith("<dt>Child seats</dt>"));
   assert.deepEqual([labelled[seats], template[seats], LIVE_TEMPLATE.split("\n")[seats]], [true, '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a> are $20 per seat for each ride, charged at booking. A round trip counts as two rides</dd>', '<dt>Child seats</dt><dd><a href="/car-service-with-car-seat-nyc">Child, infant and booster seats</a>, $20 per seat, charged once at booking, even on a round trip</dd>']);
   for (const [i, line] of now.split("\n").entries()) {
     if (!labelled[i]) assert.equal(line, live[i], `line ${i + 1}`);
     else if (line.startsWith("{")) assert.deepEqual(unlabel(JSON.parse(line)), unlabel(JSON.parse(live[i])), `line ${i + 1}`);
     else assert.equal(line, template[i], `line ${i + 1}`);
-    assert.deepEqual(moneyOf(line), moneyOf(live[i]), `line ${i + 1} prices`);
+    assert.deepEqual(moneyOf(line), i === lede ? ["$143,"] : moneyOf(live[i]), `line ${i + 1} prices`);
   }
-  assert.equal(rendered, await renderRates(TEMPLATE, FACTORY));
+  assert.equal(rendered, fold(await renderRates(TEMPLATE, FACTORY)));
   assert.deepEqual(rows(rendered), { cells: { suv: "$1.50", premium: "$1.80", vip: "$1.80", first: "$2.80", sedan: "$1.20", electric: "$1.20", sprinter: "$4.00" }, line: "$1.20 to $4.00 a minute after the free waiting, by vehicle class" });
 });
 

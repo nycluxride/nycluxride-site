@@ -194,16 +194,13 @@ for (const file of locations) {
   });
 }
 
-check("locations/jfk-airport.html: terminal pickup table is built from sentences on the page", () => {
+check("locations/jfk-airport.html: no table or picker says where each terminal's pickup point is, no paragraph lists the terminals in use, and the page prose still says both pickup points, the curb or the car service pickup area and inside the terminal with meet and greet", () => {
   const { document } = pages.get("locations/jfk-airport.html");
-  const table = document.querySelector("main table.rate-table");
-  assert.ok(table, "no table");
-  const rows = [...table.querySelectorAll("tbody tr")].map((tr) => [norm(tr.querySelector("th").textContent), norm(tr.querySelector("td").textContent)]);
-  assert.deepEqual(rows, [["Terminals 1, 4, 5, 7 and 8", "The curb or the car service pickup area for your terminal"], ["Meet and greet", "Inside the terminal near baggage claim, with a name sign"]]);
+  assert.deepEqual([...document.querySelectorAll("main table, main .tpick, main .pick-say, #pickup-caption")].filter((n) => !n.closest("#book-form")).map((n) => n.outerHTML.slice(0, 80)), []);
   const flat = (s) => norm(s).toLowerCase().replace(/,/g, "");
-  const prose = flat([...document.querySelectorAll("main .prose > p:not(.pick-say), main details p")].map((p) => p.textContent).join(" "));
-  assert.ok(prose.includes("terminals 1 4 5 7 and 8"), "page prose no longer lists the terminals in use");
-  for (const [, cell] of rows) assert.ok(prose.includes(flat(cell)), `"${cell}" is not stated in the page prose`);
+  const prose = flat([...document.querySelectorAll("main .prose > p, main details p")].map((p) => p.textContent).join(" "));
+  assert.doesNotMatch(prose, /terminals 1 4 5 7 and 8/);
+  for (const said of ["the exact spot at the curb or the car service pickup area", "Your chauffeur waits inside the terminal near baggage claim with a name sign and takes your bags"]) assert.ok(prose.includes(flat(said)), `"${said}" is not stated in the page prose`);
 });
 
 for (const file of posts) {

@@ -96,18 +96,18 @@ await test("the static output is the files the site serves today: every page, as
   assert.deepEqual(ignoredImages.filter((file) => set.has(file)), []);
 });
 
-await test("with no saved book, with a saved factory book, with the owner's saved book, with today's 217 key book and with a 224 key book holding a VIP price, the build writes no byte of any page, dist holds the pages as they are, and the snapshot is the book the site answered, filled to 224 keys", async () => {
+await test("with no saved book, with a saved factory book, with the owner's saved book, with today's 217 key book and with a 230 key book holding a VIP price, the build writes no byte of any page, dist holds the pages as they are, and the snapshot is the book the site answered, filled to 230 keys", async () => {
   const owner = P.fillBook(OWNER.book);
   const today = Object.fromEntries(P.KEY_NAMES.slice(0, 217).map((key) => [key, owner[key]]));
   const vip = { ...P.fillBook(today), "nyc.vip.jfk": 36000 };
-  assert.deepEqual([Object.keys(owner).length, Object.keys(today).length, Object.keys(P.fillBook(today)).length, Object.keys(vip).length], [224, 217, 224, 224]);
+  assert.deepEqual([Object.keys(owner).length, Object.keys(today).length, Object.keys(P.fillBook(today)).length, Object.keys(vip).length], [230, 217, 230, 230]);
   for (const [name, body, snapshot] of [
     ["no saved book", { version: 0, source: "database", book: P.FACTORY_BOOK }, SNAPSHOT],
     ["prices off", { version: 0, source: "defaults", book: P.FACTORY_BOOK }, SNAPSHOT],
     ["a saved factory book", { version: 12, source: "database", book: Object.fromEntries(P.SAVED_SHAPES[1].map((key) => [key, P.FACTORY_BOOK[key]])) }, `export const SNAPSHOT = ${JSON.stringify({ version: 12, book: P.FACTORY_BOOK })};\n`],
     ["the owner's book", { version: 35, source: "database", book: OWNER.book }, `export const SNAPSHOT = ${JSON.stringify({ version: 35, book: owner })};\n`],
     ["today's 217 key book", { version: 36, source: "database", book: today }, `export const SNAPSHOT = ${JSON.stringify({ version: 36, book: P.fillBook(today) })};\n`],
-    ["a 224 key book with a VIP price", { version: 37, source: "database", book: vip }, `export const SNAPSHOT = ${JSON.stringify({ version: 37, book: vip })};\n`],
+    ["a 230 key book with a VIP price", { version: 37, source: "database", book: vip }, `export const SNAPSHOT = ${JSON.stringify({ version: 37, book: vip })};\n`],
   ]) {
     const dir = copySite();
     try {
@@ -254,11 +254,11 @@ await test("the ship pull writes only the snapshot, leaves every page as committ
   }
 });
 
-await test("once this release is live the site answers the owner's saved version as a filled 224 key book, which this release's pull takes and today's production pull refuses, so a back out cannot be shipped from the previous folder", async () => {
+await test("once this release is live the site answers the owner's saved version as a filled 230 key book, which this release's pull takes and today's production pull refuses, so a back out cannot be shipped from the previous folder", async () => {
   const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/scripts/prices-pull.mjs");
   const OLD_P = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_prices.mjs");
   const answer = { version: 35, source: "database", book: P.fillBook(OWNER.book) };
-  assert.equal(Object.keys(answer.book).length, 224);
+  assert.equal(Object.keys(answer.book).length, 230);
   const dir = mkdtempSync(join(tmpdir(), "nlr-old-pull-"));
   const file = pathToFileURL(join(dir, "snapshot.mjs"));
   const real = globalThis.fetch;
@@ -267,7 +267,7 @@ await test("once this release is live the site answers the owner's saved version
     writeFileSync(file, "export const SNAPSHOT = {\"version\":0,\"book\":null};\n");
     assert.deepEqual(await OLD.pull({ origin: "http://127.0.0.1:9", file }), { ok: false, message: "prices snapshot not pulled: the price book is not valid" });
     assert.equal(readFileSync(file, "utf8"), "export const SNAPSHOT = {\"version\":0,\"book\":null};\n");
-    assert.equal(OLD_P.checkBook(OLD_P.fillBook(answer.book)).filter((p) => p.code === "unknown").length, 167);
+    assert.equal(OLD_P.checkBook(OLD_P.fillBook(answer.book)).filter((p) => p.code === "unknown").length, 173);
     const pulled = await (await import("../scripts/prices-pull.mjs")).pull({ origin: "http://127.0.0.1:9", file });
     assert.deepEqual(pulled, { ok: true, version: 35, message: "prices snapshot written, version 35" });
   } finally {

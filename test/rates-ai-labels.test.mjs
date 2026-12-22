@@ -35,11 +35,11 @@ const squash = (text) => text.replace(/\s+/g, " ").trim();
 const CARS = ["suv", "premium", "first", "sedan"];
 const COLUMNS = ["jfk", "ewr", "teb", "lga"];
 const NAMES = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia", hpn: "Westchester" };
-const PLACES = { JFK: "JFK Airport", LGA: "LaGuardia Airport", EWR: "Newark Airport (EWR)", TEB: "Teterboro Airport", HPN: "Westchester Airport (HPN)" };
+const PLACES = { JFK: "JFK Airport", LGA: "LaGuardia Airport", EWR: "Newark Airport (EWR)", TEB: "Teterboro Airport", HPN: "Westchester Airport (HPN)", MMU: "Morristown Airport (MMU)" };
 const ALL_IN = ", with tolls, airport fees and the service fee included.";
 const ROUTE = "Newark Airport (EWR) to JFK, either direction";
 const PAIR_TEXT = `${ROUTE}, one way with no stops${ALL_IN} This price is only for this airport-to-airport trip.`;
-const PAIR_ROWS = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
+const PAIR_ROWS = ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"];
 const air = P.KEYS.filter((k) => k.group === "air");
 const BOOKS = {
   factory: FACTORY,
@@ -100,17 +100,18 @@ await test("in the JSON-LD every Newark and JFK offer names the route and says i
   }
 });
 
-await test("every airport offer names its airport and Manhattan, with any Manhattan address only where the price is flat there and Times Square in Manhattan otherwise, and any Manhattan address for the VIP First Class SUV at all five airports", async () => {
+await test("every airport offer names its airport and Manhattan, with any Manhattan address only where the price is flat there and Times Square in Manhattan otherwise, and any address in New York City, Hoboken, Jersey City or Bayonne for the VIP First Class SUV at all five airports and Morristown", async () => {
   for (const [label, table] of Object.entries(BOOKS)) {
     const model = await rateModel(table, DAY);
     const { offers } = read(await renderRates(TEMPLATE, table, DAY));
     const airport = offers.filter((o) => o.name.startsWith("Airport transfer, "));
-    assert.equal(airport.length, 5 * 6 + 6, label);
+    assert.equal(airport.length, 5 * 6 + 1 + 6, label);
+    const area = "any address in New York City, Hoboken, Jersey City or Bayonne";
     for (const offer of airport) {
       const codes = [].concat(offer.areaServed).map((a) => a.iataCode);
       const where = codes.length > 1 ? `${codes.slice(0, -1).map((c) => PLACES[c]).join(", ")} or ${PLACES[codes.at(-1)]}` : PLACES[codes[0]];
       assert.ok(offer.description.startsWith(`${where} to or from `), `${label} ${offer.name}: ${offer.description}`);
-      assert.ok(offer.description.includes("Manhattan") && offer.description.endsWith(`, one way${ALL_IN}`), `${label} ${offer.name}`);
+      assert.ok(offer.description.includes(offer.name.endsWith(`, ${R.CLASSES.vip.name}`) ? area : "Manhattan") && offer.description.endsWith(`, one way${ALL_IN}`), `${label} ${offer.name}`);
     }
     const offer = (name) => airport.find((o) => o.name === name);
     for (const ap of [...COLUMNS, "hpn"]) {
@@ -120,16 +121,17 @@ await test("every airport offer names its airport and Manhattan, with any Manhat
         assert.equal(offer(`Airport transfer, ${NAMES[ap]}, ${R.CLASSES[cls].name}`).description, `${PLACES[code]} to or from ${to}, one way${ALL_IN}`, `${label} ${cls} ${ap}`);
       }
       assert.equal(offer(`Airport transfer, ${NAMES[ap]}, Electric Class`).description, `${PLACES[code]} to or from any New York City address, Manhattan included, one way${ALL_IN}`, `${label} electric ${ap}`);
-      assert.equal(offer(`Airport transfer, ${NAMES[ap]}, ${R.CLASSES.vip.name}`).description, `${PLACES[code]} to or from any Manhattan address, one way${ALL_IN}`, `${label} vip ${ap}`);
+      assert.equal(offer(`Airport transfer, ${NAMES[ap]}, ${R.CLASSES.vip.name}`).description, `${PLACES[code]} to or from ${area}, one way${ALL_IN}`, `${label} vip ${ap}`);
     }
+    assert.equal(offer(`Airport transfer, Morristown, ${R.CLASSES.vip.name}`).description, `${PLACES.MMU} to or from ${area}, one way${ALL_IN}`, `${label} vip Morristown`);
   }
 });
 
 await test("every priced trip offer in the JSON-LD names where it goes, so none reads as a from price for every trip", async () => {
   const { offers } = read(RATES_HTML);
   const trips = offers.filter((o) => !/^Hourly and as directed, /.test(o.name) && !/#add-ons$/.test(o.url));
-  assert.equal(trips.length, 36 + 5 + 6);
-  for (const o of trips) assert.match(`${o.name} ${o.description}`, /Manhattan|Newark Airport \(EWR\) to JFK, either direction|Jersey City, Hoboken/, o.name);
+  assert.equal(trips.length, 37 + 6 + 7);
+  for (const o of trips) assert.match(`${o.name} ${o.description}`, /Manhattan|New York City, Hoboken, Jersey City or Bayonne|Newark Airport \(EWR\) to JFK, either direction|Jersey City, Hoboken/, o.name);
 });
 
 await test("the factory render is rates.html and the new labels carry no dash, semicolon or date, and the renderer makes no outside call", async () => {

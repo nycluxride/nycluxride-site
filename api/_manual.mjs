@@ -2,7 +2,7 @@ import { planEdit, EditRefusal, changeRows, pairsOf, rideWarnings, overlay, wall
 import { nycToUtc, validDate, clockChange, money } from "./_trip.mjs";
 import { AIRPORT_ZONES, norm } from "./_places.mjs";
 import { PAID_NOTICE_MINUTES } from "./_rates.mjs";
-import { MAIL } from "./_copy.mjs";
+import { MAIL, TRACKING } from "./_copy.mjs";
 import { overnight } from "./_mail.mjs";
 
 export const manualOn = (env = process.env) => String(env.MANUAL_BOOKINGS || "").trim() === "on";
@@ -191,6 +191,7 @@ export function confirmMessage(b) {
     `Car: ${b.vehicle_name}`,
     priced ? `Price: ${money(p.agreed_cents)}` : "",
     priced ? `Payment: ${paidLine(p)}` : "",
+    b.tracking === true ? TRACKING.manual : "",
   ].filter(Boolean).join("\n");
 }
 

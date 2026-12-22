@@ -635,7 +635,7 @@ check("the VIP First Class SUV card follows the Business Premium SUV card with i
   assert.equal(tag.outerHTML, '<span class="bk-card__tag" aria-hidden="true">New</span>');
   assert.ok(tag.previousElementSibling.tagName === "PICTURE" && tag.nextElementSibling === $("bk-n-vip") && !$("bk-n-vip").contains(tag), "pay.js reads the name span for Changed to ..., so the tag stays outside it");
   assert.deepEqual([$("bk-n-vip").textContent, $("bk-m-vip").textContent, card.querySelector(".bk-card__note").textContent], [CLASSES.vip.name, VEHICLES[CLASS_DEFAULT_VEHICLE.vip].model, VIP_NOTE]);
-  assert.deepEqual([CLASSES.vip.name, VEHICLES.vip.model, VIP_NOTE], ["VIP First Class SUV", "2026 or 2027 Cadillac Escalade ESV", "The latest model. Airport rides to and from Manhattan, or by the hour."]);
+  assert.deepEqual([CLASSES.vip.name, VEHICLES.vip.model, VIP_NOTE], ["VIP First Class SUV", "2026 or 2027 Cadillac Escalade ESV", "The latest model."]);
   assert.equal($("bk-p-vip").textContent, "", "no static price, the live total comes after a search");
   const img = card.querySelector("picture > img");
   assert.deepEqual(["src", "width", "height", "alt", "loading", "decoding"].map((a) => img.getAttribute(a)), ["/fleet/vip-escalade-card-300.webp", "960", "1192", "Black 2026 Cadillac Escalade ESV in a white studio", "lazy", "async"]);

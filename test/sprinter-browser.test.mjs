@@ -515,8 +515,8 @@ for (const width of [390, 1440]) {
     await p.locator("#sprinter-airport").scrollIntoViewIfNeeded();
     assert.ok(await p.isVisible("#sprinter-airport"));
     const NAMES = { jfk: "JFK", ewr: "Newark", teb: "Teterboro", lga: "LaGuardia" };
-    const airport = await p.$$eval("#sprinter-airport tbody tr td", (r) => r.map((td) => td.textContent.replace(/Book.*/, "").trim()));
-    assert.deepEqual(airport, SPRINTERS.map((key) => ["jfk", "ewr", "teb", "lga"].map((a) => (AIRPORT_TOTALS[key][a] ? `${NAMES[a]} $${AIRPORT_TOTALS[key][a] / 100}` : `${NAMES[a]}, ask for a price`)).join(", ")));
+    const airport = await p.$$eval("#sprinter-airport tbody tr", (r) => r.map((tr) => [...tr.querySelectorAll("td")].map((td) => [td.dataset.label, td.textContent.trim()])));
+    assert.deepEqual(airport, SPRINTERS.map((key) => ["jfk", "ewr", "teb", "lga"].map((a) => [NAMES[a], `$${AIRPORT_TOTALS[key][a] / 100}`])));
     await p.click('.fits label:has(input[value="14"])');
     const fits = (sel) => p.$$eval(sel, (r) => r.map((tr) => [tr.querySelector(".fits-yes").checkVisibility(), tr.querySelector(".fits-no").checkVisibility()]));
     const for14 = SPRINTERS.map((key) => (VEHICLES[key].seats === 14 ? [true, false] : [false, true]));
@@ -658,7 +658,7 @@ for (const width of [390, 1440]) {
   await check(`S40 at ${width} the owner's same-day trip under 3 hours away, The Plaza Hotel to 14 Wainscott Main St: every Sprinter card shows its Hamptons price with Book 3 hours ahead under it, dimmed like a car that is too small, the cars keep their prices with $620.10 in the Business SUV, and choosing the Executive Luxury Sprinter keeps the notice with no price box or Continue while its card keeps the price`, async () => {
     const { HAMPTONS_FACTOR } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
     const { distanceFare, feeOf, rateKey } = await import(pathToFileURL(join(ROOT, "api", "_trip.mjs")).href);
-    const hamptons = (key) => { if (Object.hasOwn(ALL_IN_RATES, key)) return cash(allInTotal(key, 987, ["NY"], ALL_IN_HAMPTONS_FACTOR)); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
+    const hamptons = (key) => { if (key === "vip" || Object.hasOwn(ALL_IN_RATES, key)) return cash(allInTotal(key, 987, ["NY"], ALL_IN_HAMPTONS_FACTOR)); const fare = Math.round(distanceFare(key, 987, 139) * HAMPTONS_FACTOR); return cash(fare + feeOf(fare)); };
     const at = slotAt(Date.now() + SOON_MS);
     const p = await open(`/book?trip-type=one&pickup=${encodeURIComponent("The Plaza Hotel, 768 5th Ave, New York, NY 10019")}&dropoff=${encodeURIComponent("14 Wainscott Main St, Wainscott, NY 11975")}&date=${at.date}&time=${at.time}`, { width, height: 900 });
     await view(p);
@@ -666,8 +666,8 @@ for (const width of [390, 1440]) {
     await p.waitForFunction(() => /\$/.test(document.getElementById("bk-p-sprinter-white-limo").textContent));
     const s = await notice(p);
     const vans = SPRINTERS.map((key) => [key, true, hamptons(key)]);
-    assert.deepEqual([s.cards, s.ahead], [[...CLASS_KEYS.map((cls) => [cls, false, cls === "vip" ? "Price on request" : hamptons(rateKey(cls))]), ...vans], [...CLASS_KEYS.map(() => ""), ...AHEAD]]);
-    assert.equal(s.cards[0][2], "$620.10");
+    assert.deepEqual([s.cards, s.ahead], [[...CLASS_KEYS.map((cls) => [cls, false, hamptons(rateKey(cls))]), ...vans], [...CLASS_KEYS.map(() => ""), ...AHEAD]]);
+    assert.deepEqual([s.cards[0][2], s.cards[2][2]], ["$620.10", "$1,129.32"]);
     assert.deepEqual([s.shown.slice(0, 2), s.wide], [[true, true], 0]);
     const fit = await p.$$eval(".bk-card.is-small .bk-card__price", (all) => all.map((x) => {
       const r = (e) => e.getBoundingClientRect();

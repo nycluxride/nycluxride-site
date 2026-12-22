@@ -33,10 +33,11 @@ const seatRange = (list) => `${Math.min(...list.map((s) => s.seats))} to ${Math.
 export const description = (list) => `${COUNT[list.length]} Sprinters with a chauffeur for ${seatRange(list)} passengers, booked online, and coach buses for 24 to 60 passengers, quote only.`;
 export const lede = (list) => `${COUNT[list.length]} Sprinters with a chauffeur for groups of ${seatRange(list)}, booked online. Three coach bus sizes for 24 to 60 passengers, quote only.`;
 const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0]);
+const spoken = (name) => name.replace(/^(.+), (\d+) passengers$/, "$2 passenger $1");
 export function seatText(list) {
   const counts = [...new Set(list.map((s) => s.seats))].sort((a, b) => a - b);
   return counts.map((n) => {
-    const at = list.filter((s) => s.seats === n).map((s) => `the ${s.name}`);
+    const at = list.filter((s) => s.seats === n).map((s) => `the ${spoken(s.name)}`);
     const text = `${names(at)} ${at.length > 1 ? "seat" : "seats"} ${n}${at.length > 2 ? " each" : ""}.`;
     return text[0].toUpperCase() + text.slice(1);
   }).join(" ");

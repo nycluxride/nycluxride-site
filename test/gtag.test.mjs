@@ -175,6 +175,15 @@ test("on the confirmation page the Google tag never reads a tracking token, also
   assert.ok(!JSON.stringify([...window.nlrDataLayer].map((a) => [...a])).includes("t1.12345678"));
 });
 
+test("on the confirmation page the Google tag never reads a car token, alone or beside a tracking token, also when done.js has not taken it out of the address", () => {
+  const car = "car=c1.12345678.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg";
+  for (const query of [`${car}&gclid=TESTGCLID`, `gclid=TESTGCLID&${car}`, `tracking=t1.12345678.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg&${car}&gclid=TESTGCLID`]) {
+    const window = boot(`https://www.nycluxride.com/booking-confirmed?${query}`);
+    assert.deepEqual(configs(window).map((a) => a[2].page_location), ["https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID", "https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID"], query);
+    assert.doesNotMatch(JSON.stringify([...window.nlrDataLayer].map((a) => [...a])), /[ct]1\.12345678/, query);
+  }
+});
+
 test("on the confirmation page other parameters stay in the address the Google tag reads", () => {
   const window = boot("https://www.nycluxride.com/booking-confirmed?session_id=cs_live_a1&gclid=TESTGCLID");
   assert.deepEqual(configs(window).map((a) => a[2].page_location), ["https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID", "https://www.nycluxride.com/booking-confirmed?gclid=TESTGCLID"]);

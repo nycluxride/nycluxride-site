@@ -88,14 +88,14 @@ export function confirmedPage(html) {
 
 function ratesAirportRow(key) {
   const v = VEHICLES[key];
-  const cells = AIRPORTS.map(([airport, name]) => `<span class="nowrap">${name} ${dollars(AIRPORT_TOTALS[key][airport])}</span>`).join(", ");
-  return `<tr id="sprinter-airport-${rowId(key)}" data-seats="${v.seats}">\n<th scope="row">${v.name}<span class="fits-yes">Fits your group</span><span class="fits-no">Seats ${v.seats}</span></th>\n<td>${cells}<a class="lnk lnk--row" href="/book?class=sprinter&amp;sprinter=${key}">Book<span class="sr-only"> ${article(v.name)} ${v.name}</span></a></td>\n</tr>\n`;
+  const cells = AIRPORTS.map(([airport, name]) => `<td class="num" data-label="${name}">${dollars(AIRPORT_TOTALS[key][airport])}</td>\n`).join("");
+  return `<tr id="sprinter-airport-${rowId(key)}" data-seats="${v.seats}">\n<th scope="row">${v.name}<span class="fits-yes">Fits your group</span><span class="fits-no">Seats ${v.seats}</span><a class="lnk lnk--row" href="/book?class=sprinter&amp;sprinter=${key}">Book<span class="sr-only"> ${article(v.name)} ${v.name}</span></a></th>\n${cells}</tr>\n`;
 }
 
 function ratesHourlyRow(key) {
   const v = VEHICLES[key];
   const fare = hourlyPrice(key, v.minHours).fare;
-  return `<tr id="hourly-${rowId(key)}" role="row" data-seats="${v.seats}">\n<th scope="row" role="rowheader">${v.name}<span class="fits-yes">Fits your group</span><span class="fits-no">Seats ${v.seats}</span></th>\n<td role="cell">${v.seats}</td>\n<td class="num" role="cell">${dollars(v.hourly)}</td>\n<td class="num" role="cell">${dollars(fare)}<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=${v.minHours}&amp;class=sprinter&amp;sprinter=${key}">Book by the hour<span class="sr-only">, ${v.name}</span></a></td>\n</tr>\n`;
+  return `<tr id="hourly-${rowId(key)}" role="row" data-seats="${v.seats}">\n<th scope="row" role="rowheader">${v.name}<span class="fits-yes">Fits your group</span><span class="fits-no">Seats ${v.seats}</span></th>\n<td role="cell" data-label="Seats">${v.seats}</td>\n<td class="num" role="cell" data-label="Per hour">${dollars(v.hourly)}</td>\n<td class="num" role="cell" data-label="${WORDS[v.minHours]} hours">${dollars(fare)}<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=${v.minHours}&amp;class=sprinter&amp;sprinter=${key}">Book by the hour<span class="sr-only">, ${v.name}</span></a></td>\n</tr>\n`;
 }
 
 const PLACES = { jfk: "JFK Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", lga: "LaGuardia Airport" };

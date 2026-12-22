@@ -28,7 +28,7 @@ function codeKey() {
   if (secret) return createHmac("sha256", secret).update("nlr code v1").digest();
   const stripe = String(process.env.STRIPE_SECRET_KEY || "").trim();
   if (stripe) return createHmac("sha256", stripe).update("nlr code key v1").digest();
-  if (!production()) return createHmac("sha256", "nlr-dev-ref").update("nlr code v1").digest();
+  if (!production() && process.env.TRACK_DEV_KEY === "on") return createHmac("sha256", "nlr-dev-ref").update("nlr code v1").digest();
   if (!processKey) {
     processKey = randomBytes(32);
     console.error("code-key");

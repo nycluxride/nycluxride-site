@@ -500,10 +500,8 @@ for (const [file, rows] of Object.entries(RAILS)) {
   });
 }
 
-for (const [file, at, vals, ids] of [["locations/jfk-airport.html", "JFK", ["all", "1", "4", "5", "7", "8"], { "1 4 5 7 8": "Terminals 1, 4, 5, 7 and 8", all: "Meet and greet" }], ["locations/laguardia-airport.html", "LaGuardia", ["all", "B", "C"], { "B C": "Terminals B and C", all: "Meet and greet" }]]) {
+for (const [file, at, paragraphs] of [["locations/jfk-airport.html", "JFK", ["JFK doesn't let cars wait at the curb. Your chauffeur waits nearby, and once you have your bags, they call or message you with the exact spot at the curb or the car service pickup area. Our guide to meeting your driver at the airport lists the messages that help.","To skip the curb, add meet and greet. Your chauffeur waits inside the terminal near baggage claim with a name sign and takes your bags. There's an extra charge, plus any airport parking. We track your flight. You get 45 minutes of free waiting after a domestic landing and 60 minutes after an international landing."]], ["locations/laguardia-airport.html", "LaGuardia", ["Your flight number is enough for us to find your terminal. LaGuardia doesn't let cars wait at the curb. Your chauffeur waits nearby, and once you have your bags, they call or message you with the door to use at the arrivals curb or the car service pickup area.","With meet and greet, your chauffeur waits inside with a name sign and helps with your bags. There's an extra charge, plus any airport parking. We track your flight. You get 45 minutes of free waiting after a domestic landing and 60 minutes after an international landing."]]]) {
   const { document } = read(file);
-  const SAY = file.includes("jfk") ? { "1": "Terminal 1: the curb or the car service pickup area for your terminal.", "4": "Terminal 4: the curb or the car service pickup area for your terminal.", "8": "Terminal 8: the curb or the car service pickup area for your terminal.", "5": "Terminal 5: the curb or the car service pickup area for your terminal.", "7": "Terminal 7: the curb or the car service pickup area for your terminal." } : { B: "Terminal B: the arrivals curb or the car service pickup area of your terminal.", C: "Terminal C: the arrivals curb or the car service pickup area of your terminal." };
-  SAY.all = "With meet and greet: inside the terminal near baggage claim, with a name sign.";
   check(`${file}: section#arrival opens the prose right after the rider facts box, with its heading`, () => {
     const s = document.getElementById("arrival");
     assert.ok(s && s.tagName === "SECTION", "no section#arrival");
@@ -513,27 +511,11 @@ for (const [file, at, vals, ids] of [["locations/jfk-airport.html", "JFK", ["all
     assert.equal(norm(document.getElementById("arrival-h").textContent), `How we meet you at ${at}`);
     assert.equal(document.querySelector('main aside.rail a[href="#arrival"]')?.textContent, `How we meet you at ${at}`);
   });
-  check(`${file}: the terminal picker, its lines and the marked table rows`, () => {
+  check(`${file}: How we meet you is its heading, the two paragraphs that hold at every terminal and the safety tip, with no terminal picker, line or table, like Newark`, () => {
     const s = document.getElementById("arrival");
-    const fs = s.querySelector(":scope>fieldset.tpick");
-    assert.ok(fs, "no fieldset.tpick");
-    assert.equal(norm(fs.querySelector("legend").textContent), "Your terminal");
-    const radios = [...fs.querySelectorAll("label>input[type=radio]")];
-    assert.deepEqual(radios.map((r) => r.value), vals);
-    assert.ok(radios[0].checked && norm(radios[0].parentElement.textContent) === "All terminals", "All terminals is not first and checked");
-    assert.equal(new Set(radios.map((r) => r.name)).size, 1);
-    for (const r of radios.slice(1)) {
-      assert.equal(norm(r.parentElement.textContent), `Terminal ${r.value}`);
-      assert.equal(r.getAttribute("aria-describedby"), `say-${r.value}`);
-    }
-    const says = [...s.querySelectorAll(":scope>p.pick-say")];
-    assert.deepEqual(Object.fromEntries(says.map((p) => [p.dataset.t, norm(p.textContent)])), SAY);
-    for (const p of says) assert.equal(p.id, `say-${p.dataset.t}`);
-    assert.ok(fs.compareDocumentPosition(says[0]) & 4, "the lines are not under the picker");
-    const table = s.querySelector(":scope>div.table-scroll>table");
-    assert.ok(table, "no table in #arrival");
-    assert.ok(says.at(-1).compareDocumentPosition(table) & 4, "the table is not under the lines");
-    assert.deepEqual(Object.fromEntries([...table.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.t, norm(tr.querySelector("th").textContent)])), ids);
+    assert.deepEqual([...s.children].map(tagOf), ["h2#arrival-h", "p", "p", "aside.tip"]);
+    assert.deepEqual([...s.querySelectorAll(":scope>p")].map((p) => norm(p.textContent)), paragraphs);
+    assert.deepEqual([...document.querySelectorAll("main .tpick, main .pick-say, main [data-t], main table, #pickup-caption")].filter((n) => !n.closest("#book-form")).map((n) => n.outerHTML.slice(0, 80)), []);
   });
   check(`${file}: the safety tip${at === "JFK" ? ", and no For now line, Howard Beach note or ride-share source in How we meet you" : ""}`, () => {
     const s = document.getElementById("arrival");
@@ -550,11 +532,42 @@ for (const [file, at, vals, ids] of [["locations/jfk-airport.html", "JFK", ["all
       assert.deepEqual([...s.querySelectorAll(":scope>p")].filter((p) => /for now|checked october/i.test(p.textContent)).map((p) => norm(p.textContent)), [], "a dated For now line");
       assert.equal(s.querySelector('a[href="https://www.jfkairport.com/transportation/ride-share-services"]'), null, "the ride-share source link");
       assert.doesNotMatch(norm(s.textContent), /Howard Beach|AirTrain|for now/i);
-      assert.equal(s.querySelector("table").closest(".table-scroll").nextElementSibling, tip, "the safety tip follows the table");
-      assert.ok(document.querySelector("#pickup-caption").textContent.includes("in use in September 2026"), "the caption lost its month");
+      assert.equal(s.querySelectorAll(":scope>p")[1].nextElementSibling, tip, "the safety tip follows the two paragraphs");
+      assert.equal(document.querySelector("caption"), null, "a dated caption");
     } else assert.equal(src, null, "LaGuardia carries the JFK source link");
   });
 }
+
+check("locations/jfk-airport.html: nothing on the page or in its JSON-LD is dated September 2026, Getting to JFK says its passenger terminals are all on one loop road, and the terminals answer asks for the flight number, the same words in its FAQPage", () => {
+  const html = readFileSync(join(ROOT, "locations/jfk-airport.html"), "utf8");
+  assert.doesNotMatch(html, /September|Terminals 1, 4, 5, 7/);
+  const { document } = read("locations/jfk-airport.html");
+  assert.ok([...document.querySelectorAll("main p")].some((p) => norm(p.textContent) === "JFK is in Jamaica, on Jamaica Bay in southeast Queens, about 16 miles from Midtown Manhattan. Its passenger terminals are all on one loop road. The Van Wyck Expressway comes in from the north and the JFK Expressway from the west, off the Belt Parkway. The AirTrain runs around the same loop to Jamaica Station and Howard Beach. That helps if your group splits up when you land."));
+  const want = "All of them. Give us your flight number when you book and we'll find your terminal.";
+  const shown = [...document.querySelectorAll("main details")].find((d) => norm(d.querySelector("summary").textContent) === "Which terminals do you cover?");
+  assert.equal(norm(shown.querySelector(".acc__body").textContent), want);
+  const faq = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((el) => JSON.parse(el.textContent)["@graph"] || []).find((n) => n["@type"] === "FAQPage");
+  assert.equal(faq.mainEntity.find((q) => q.name === "Which terminals do you cover?").acceptedAnswer.text, want);
+});
+
+check("the pages that send riders to the JFK, LaGuardia and Newark guides promise how we meet them, never a list for each terminal, and keep their links", () => {
+  const SAID = [
+    ["hotel-car-service-nyc.html", "Our JFK, LaGuardia and Newark pages show how your chauffeur meets you.", ["/locations/jfk-airport", "/locations/laguardia-airport", "/locations/newark-airport", "/locations/teterboro-airport", "/private-jet-car-service-nyc"]],
+    ["sprinter-van-service-nyc.html", "Our JFK page explains where cars meet passengers.", ["/locations/jfk-airport"]],
+    ["locations/staten-island.html", "Our JFK Airport page shows how your chauffeur meets you.", ["/locations/jfk-airport"]],
+    ["locations/soho.html", "For arrivals, see JFK terminal pickups and LaGuardia terminal pickups.", ["/locations/jfk-airport", "/locations/laguardia-airport"]],
+    ["locations/financial-district.html", "If you're arriving by plane, see JFK terminal pickups and LaGuardia terminal pickups.", ["/locations/jfk-airport", "/locations/laguardia-airport"]],
+    ["pet-friendly-car-service-nyc.html", "At JFK, the spot depends on your terminal.", null],
+    ["blog/jfk-lga-ewr-airport-transfer-guide-april-17.html", "Our JFK chauffeur service and LaGuardia arrivals pages show how we meet you.", ["/rates#add-ons", "/locations/jfk-airport", "/locations/laguardia-airport"]],
+    ["blog/whatsapp-airport-pickup-coordination-nyc-april-24.html", "For more on each airport, see JFK terminal pickups and LaGuardia arrivals.", ["/locations/jfk-airport", "/locations/laguardia-airport"]],
+  ];
+  for (const [file, sentence, links] of SAID) {
+    const p = [...read(file).document.querySelectorAll("main p")].filter((n) => norm(n.textContent).includes(sentence));
+    assert.equal(p.length, 1, `${file}: ${sentence}`);
+    if (links) assert.deepEqual([...p[0].querySelectorAll("a")].map((a) => a.getAttribute("href")), links, file);
+  }
+  for (const file of ["index.html", ...Object.keys(BASELINE).filter((f) => f !== "index.html")]) assert.doesNotMatch(norm(read(file).document.querySelector("main")?.textContent), /meets you at each terminal|passengers at each terminal|details (?:for|on|about) (?:each|every) terminal|spot for every terminal|for (?:each|every) terminal, see/i, file);
+});
 
 const HOURLY_POSTS = ["manhattan-hourly-chauffeur-service-april-10", "roadshow-day-manhattan-planning-november-19", "corporate-black-car-nyc-april-3", "wedding-event-limo-nyc-march-27", "nyc-prom-limo-booking-guide-march-13", "nyc-limo-service-comparison-guide-april-29"].map((s) => `blog/${s}.html`);
 const AIRPORT_POSTS = ["jfk-lga-ewr-airport-transfer-guide-april-17", "whatsapp-airport-pickup-coordination-nyc-april-24", "best-black-car-service-brooklyn-queens-march-20"].map((s) => `blog/${s}.html`);
@@ -706,6 +719,20 @@ for (const file of Object.keys(AREAS).concat("locations/laguardia-airport.html")
     assert.doesNotMatch(document.querySelector("main").textContent.replace(/<form[\s\S]*<\/form>/, "").split(SEAT).join(" "), /\$\s*\d/);
   });
 }
+
+check("chauffeur-service-nyc.html: Where hourly bookings go says once that the chauffeur waits nearby and gives no curb rules, Airport stops on an hourly booking has its heading alone on the left and three short paragraphs on the right, and the JFK sentence says how we meet you", () => {
+  const doc = read("chauffeur-service-nyc.html").document;
+  const text = norm(doc.querySelector("main").textContent);
+  const legs = [...doc.querySelectorAll("main h2")].find((h) => norm(h.textContent) === "Airport stops on an hourly booking").closest("section");
+  const [left, right] = legs.querySelectorAll(":scope .grid12 > .prose");
+  assert.deepEqual([left.className, left.children.length, left.firstElementChild.tagName, right.className], ["prose c1-5", 1, "H2", "prose c7-12"]);
+  assert.equal(norm(right.firstElementChild.textContent), "If the airport is the last stop of your hourly booking, it's part of the hours you booked.");
+  assert.ok(right.children[1].textContent.startsWith("If you're arriving by plane,"));
+  assert.equal(norm([...doc.querySelectorAll("main p")].map((p) => p.textContent).find((t) => t.startsWith("In the busy parts of the city"))), "In the busy parts of the city, your chauffeur waits nearby and comes back when you message. See all our service areas.");
+  assert.ok(text.includes("Our JFK chauffeur service page explains how we meet you."));
+  for (const gone of ["NYC DOT", "No Standing", "double parking", "idling", "you can book it two ways", "costs nothing more", "pickup spot for every terminal"]) assert.ok(!text.includes(gone), gone);
+  assert.deepEqual([...legs.querySelectorAll("a")].filter((a) => a.getAttribute("href") === "/locations/jfk-airport").length, 1);
+});
 
 for (const [file, prefix, classes] of [["chauffeur-service-nyc.html", "/book?trip-type=hour&hours=3&class=", ["suv", "premium", "first", "sedan"]], ["limousine-service-nyc.html", "/book?class=", ["suv", "premium", "first", "sprinter"]], ["black-car-service-brooklyn.html", "/book?class=", ["premium", "first", "sedan", "electric"]]]) {
   const { document } = read(file);

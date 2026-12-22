@@ -1,10 +1,10 @@
-import { CLASSES, VEHICLES } from "./_rates.mjs";
+import { CLASSES, VEHICLES, AIRFIELDS, FLAT_TOWNS } from "./_rates.mjs";
 import { TIP_SHARE } from "./_copy.mjs";
-import { timesSquare, hourRate, exampleFigures, CARS, SPRINTERS, FLAT_RATES, AIRPORTS, pricingDay, routeNote } from "./_prices.mjs";
+import { timesSquare, hourRate, exampleFigures, CARS, SPRINTERS, CARD_KEYS, AIRPORTS, pricingDay, routeNote } from "./_prices.mjs";
 import { withTables } from "./_book.mjs";
-import { minHoursOf, DRIVEN_KEYS } from "./_trip.mjs";
+import { minHoursOf, RATE_KEYS } from "./_trip.mjs";
 
-const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester" };
+const AIRPORT_NAMES = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro", hpn: "Westchester", mmu: "Morristown" };
 const AIRPORT_JSON = {
   jfk: { "@type": "Airport", name: "John F. Kennedy International Airport", iataCode: "JFK" },
   lga: { "@type": "Airport", name: "LaGuardia Airport", iataCode: "LGA" },
@@ -33,10 +33,12 @@ const ROUTE = "hudson";
 const PAIR = "ewr-jfk";
 const PAIR_TRIP = "Newark Airport (EWR) to JFK";
 const PAIR_ROUTE = `${PAIR_TRIP}, either direction`;
-const PLACES = { jfk: "JFK Airport", lga: "LaGuardia Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", hpn: "Westchester Airport (HPN)" };
+const PLACES = { jfk: "JFK Airport", lga: "LaGuardia Airport", ewr: "Newark Airport (EWR)", teb: "Teterboro Airport", hpn: "Westchester Airport (HPN)", mmu: "Morristown Airport (MMU)" };
 const ALL_IN = ", with tolls, airport fees and the service fee included.";
 const CITY = "any New York City address, Manhattan included";
 const MIDTOWN = "Times Square in Manhattan";
+const FIELD_KEYS = Object.keys(AIRFIELDS);
+const cardArea = (cls, word) => list(["New York City", ...FLAT_TOWNS[cls].towns], word);
 const transfer = (where, to) => `${where} to or from ${to}, one way${ALL_IN}`;
 const PAIR_TEXT = `${PAIR_ROUTE}, one way with no stops${ALL_IN} This price is only for this airport-to-airport trip.`;
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -49,7 +51,7 @@ export async function rateModel(table, date = pricingDay()) {
   const lowest = (airport) => Math.min(...SPRINTERS.map((key) => figures.nyc[key][airport]));
   const hour = Object.fromEntries(Object.entries(figures.hour).map(([key, figure]) => [key, { ...figure, rate: hourRate(figure) }]));
   const hours = withTables(table, () => ({ car: minHoursOf("sedan"), sprinter: minHoursOf(SPRINTERS[0]) }));
-  const pairs = Object.fromEntries(DRIVEN_KEYS.map((key) => [key, examples[PAIR][key].total]));
+  const pairs = Object.fromEntries(RATE_KEYS.map((key) => [key, examples[PAIR][key].total]));
   const seatsAt = (cents, low) => Math.max(...SPRINTERS.filter((key) => cents[key] === low).map((key) => VEHICLES[key].seats));
   const seats = { airport: Math.min(...COLUMNS.map((airport) => seatsAt(Object.fromEntries(SPRINTERS.map((key) => [key, figures.nyc[key][airport]])), lowest(airport)))), pair: seatsAt(pairs, Math.min(...SPRINTERS.map((key) => pairs[key]))) };
   return { ...figures, hour, flat, city, lowest, seats, hours, pairs, routes: table.ROUTE_CAPS[ROUTE].totals, extras: table.EXTRAS, fee: table.FEE_PERCENT, wait: table.WAIT };
@@ -110,17 +112,23 @@ function cityLine(model) {
   const row = (cls) => ({ name: CLASSES[cls].name, cents: CARS.includes(cls) ? model.air[cls][CITY_AIRPORT] : model.nyc[cls][CITY_AIRPORT] });
   const prices = (rows) => list(order(rows).map((item) => `${nowrap(item.name)} ${money(item.cents)}`));
   const others = CARS.filter((cls) => !model.flat(cls, CITY_AIRPORT));
-  const manhattan = [...CARS.filter((cls) => model.flat(cls, CITY_AIRPORT) && !model.city(cls, CITY_AIRPORT)), ...FLAT_RATES];
-  const fixed = [...CARS.filter((cls) => model.city(cls, CITY_AIRPORT)), "electric"];
+  const manhattan = CARS.filter((cls) => model.flat(cls, CITY_AIRPORT) && !model.city(cls, CITY_AIRPORT));
+  const fixed = [...CARS.filter((cls) => model.city(cls, CITY_AIRPORT)), "electric", ...CARD_KEYS];
   return `${AIRPORT_NAMES[CITY_AIRPORT]} (HPN) to or from any address in ${nowrap("New York City")}, one way: ${prices(fixed.map(row))}, with tolls, airport fees and the service fee included.${manhattan.length ? ` From any Manhattan address, ${prices(manhattan.map(row))}.` : ""}${others.length ? ` From Times Square, ${prices(others.map(row))}.` : ""} Sprinters show their total before you pay.`;
 }
 
+const fieldLine = (model, field) => `${AIRPORT_NAMES[field]} (${field.toUpperCase()}) to or from any address in ${cardArea(CARD_KEYS[0], "or").replace("New York City", nowrap("New York City"))}, one way: ${list(CARD_KEYS.map((cls) => `${nowrap(CLASSES[cls].name)} ${money(model.nyc[cls][field])}`))}, with tolls, airport fees and the service fee included. Other classes show their total before you pay.`;
+
 const range = (values, unit = "") => (Math.min(...values) === Math.max(...values) ? money(values[0]) : `${money(Math.min(...values))} <small class="unit">to</small> ${money(Math.max(...values))}${unit}`);
+
+const lowestAirport = (model) => Math.min(...COLUMNS.flatMap((airport) => [...CARS.map((cls) => model.air[cls][airport]), model.nyc.electric[airport], model.lowest(airport)]));
 
 export function rateSlots(model) {
   const slots = {
+    "lede-from": money(lowestAirport(model)),
     "flat-foot": flatFoot(model),
     "city-airport": cityLine(model),
+    ...Object.fromEntries(FIELD_KEYS.map((field) => [`field-${field}`, fieldLine(model, field)])),
     "range.suv": range(SUVS.map((key) => model.hour[key].rate), ' <small class="unit">by vehicle</small>'),
     "three.suv": range(SUVS.map((key) => model.hour[key].fare)),
     "hourly-foot": `For example, ${word(model.hours.car)} hours of Executive Sedan is ${money(model.hour.sedan.fare)}, or ${money(model.hour.sedan.total)} with the service fee.`,
@@ -133,7 +141,7 @@ export function rateSlots(model) {
   for (const airport of COLUMNS) {
     for (const cls of CARS) slots[`cell.${cls}.${airport}`] = money2(model.air[cls][airport]);
     slots[`cell.electric.${airport}`] = money2(model.nyc.electric[airport]);
-    for (const cls of FLAT_RATES) slots[`cell.${cls}.${airport}`] = money2(model.nyc[cls][airport]);
+    for (const cls of CARD_KEYS) slots[`cell.${cls}.${airport}`] = money2(model.nyc[cls][airport]);
     slots[`cell.sprinter.${airport}`] = money2(model.lowest(airport));
     for (const key of SPRINTERS) slots[`van.${key}.${airport}`] = money(model.nyc[key][airport]);
   }
@@ -145,10 +153,9 @@ export function rateSlots(model) {
 }
 
 function headText(model) {
-  const low = Math.min(...COLUMNS.flatMap((airport) => [...CARS.map((cls) => model.air[cls][airport]), model.nyc.electric[airport], model.lowest(airport)]));
   const rows = order(COLUMNS.map((airport) => ({ airport, cents: Math.min(...CARS.map((cls) => model.air[cls][airport]), model.nyc.electric[airport], model.lowest(airport)) })));
   return {
-    title: `Car Service Rates and Airport Cost from ${money(low)} | NYC LUX RIDE`,
+    title: `Car Service Rates and Airport Cost from ${money(lowestAirport(model))} | NYC LUX RIDE`,
     description: `Airport car service to or from Times Square ${list(rows.map((row, i) => `${i === 0 ? "from " : ""}${money(row.cents)} for ${AIRPORT_NAMES[row.airport]}`))}, tolls and fees included.`,
   };
 }
@@ -191,9 +198,9 @@ function catalog(graph, model, head) {
     price(offer, model.nyc.electric[CITY_AIRPORT]);
     offer.description = transfer(PLACES[CITY_AIRPORT], CITY);
   });
-  for (const cls of FLAT_RATES) for (const airport of [...COLUMNS, CITY_AIRPORT]) set(`Airport transfer, ${AIRPORT_NAMES[airport]}, ${CLASSES[cls].name}`, (offer) => {
+  for (const cls of CARD_KEYS) for (const airport of [...COLUMNS, CITY_AIRPORT, ...FIELD_KEYS]) set(`Airport transfer, ${AIRPORT_NAMES[airport]}, ${CLASSES[cls].name}`, (offer) => {
     price(offer, model.nyc[cls][airport]);
-    offer.description = transfer(PLACES[airport], "any Manhattan address");
+    offer.description = transfer(PLACES[airport], `any address in ${cardArea(cls, "or")}`);
   });
   for (const key of SPRINTERS) set(`Airport transfer, ${VEHICLES[key].name}`, (offer) => {
     spread(offer, COLUMNS.map((airport) => model.nyc[key][airport]));
@@ -205,8 +212,8 @@ function catalog(graph, model, head) {
   });
   set(`Hourly and as directed, ${CLASSES.sprinter.name}`, (offer) => spread(offer, SPRINTERS.map((key) => model.hour[key].rate)));
   for (const cls of [...HOURLY_ROWS, "sprinter"]) set(`Hourly and as directed, ${CLASSES[cls].name}`, (offer) => (offer.priceSpecification.eligibleQuantity.minValue = cls === "sprinter" ? model.hours.sprinter : model.hours.car));
-  for (const cls of [...CARS, "electric"]) set(`Fixed-price route, ${routeNote(ROUTE)}, ${CLASSES[cls].name}`, (offer) => (offer.priceSpecification.maxPrice = plain(model.routes[cls])));
-  for (const cls of [...CARS, "electric"]) set(`Fixed-price route, ${PAIR_ROUTE}, ${CLASSES[cls].name}`, (offer) => {
+  for (const cls of [...CARS, ...CARD_KEYS, "electric"]) set(`Fixed-price route, ${routeNote(ROUTE)}, ${CLASSES[cls].name}`, (offer) => (offer.priceSpecification.maxPrice = plain(model.routes[cls])));
+  for (const cls of [...CARS, ...CARD_KEYS, "electric"]) set(`Fixed-price route, ${PAIR_ROUTE}, ${CLASSES[cls].name}`, (offer) => {
     price(offer, model.pairs[cls]);
     offer.description = PAIR_TEXT;
   });
@@ -235,7 +242,7 @@ const HOURLY_IDS = { "business-premium-suv": "premium", "vip-first-class-suv": "
 const COLUMN_OF = { JFK: "jfk", Newark: "ewr", Teterboro: "teb", LaGuardia: "lga" };
 
 export function fillSlots(source, put) {
-  let out = source;
+  let out = once(source, /(<p class="lede">Airport rides from )(\$[\d,.]+)(, with tolls and fees included\.)/, (_, a, price, b) => `${a}${put("lede-from", price)}${b}`);
   for (const cls of ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter"]) {
     out = inRow(out, `airport-${cls}`, (body) => {
       let at = 0;
@@ -245,11 +252,12 @@ export function fillSlots(source, put) {
     });
   }
   out = once(out, /(<p class="prose" id="airport-hpn">)([^\n]*)(<\/p>)/, (_, a, text, b) => `${a}${put("city-airport", text)}${b}`);
+  for (const field of FIELD_KEYS) out = once(out, new RegExp(`(<p class="prose" id="airport-${field}">)([^\\n]*)(</p>)`), (_, a, text, b) => `${a}${put(`field-${field}`, text)}${b}`);
   out = once(out, /(Other addresses show their total before you pay\. )(The [^<]*? have one flat price for every address\. )(Electric Class and Luxury Sprinter have one flat price)/, (_, a, sentence, b) => `${a}${put("flat-foot", sentence)}${b}`);
   for (const [id, key] of Object.entries(SPRINTER_ROWS)) {
     out = inRow(out, `sprinter-airport-${id}`, (body) => {
       let at = 0;
-      const next = body.replace(/(<span class="nowrap">(JFK|Newark|Teterboro|LaGuardia) )(\$[\d,.]+)(<\/span>)/g, (_, a, name, price, b) => {
+      const next = body.replace(/(<td class="num" data-label="(JFK|Newark|Teterboro|LaGuardia)">)(\$[\d,.]+)(<\/td>)/g, (_, a, name, price, b) => {
         at += 1;
         return `${a}${put(`van.${key}.${COLUMN_OF[name]}`, price)}${b}`;
       });
@@ -259,13 +267,13 @@ export function fillSlots(source, put) {
   }
   out = inRow(out, "business-suv", (body) => {
     let next = once(body, /<small>Chevrolet Suburban or similar (\$\d+), GMC Denali (\$\d+), Lincoln Navigator (\$\d+)<\/small>/, (_, a, b, c) => `<small>Chevrolet Suburban or similar ${put("rate.suv-suburban", a)}, GMC Denali ${put("rate.suv-denali", b)}, Lincoln Navigator ${put("rate.suv-navigator", c)}</small>`);
-    next = once(next, /(<td class="num" role="cell">)(\$\d+ <small class="unit">to<\/small> \$\d+ <small class="unit">by vehicle<\/small>)(<\/td>)/, (_, a, text, b) => `${a}${put("range.suv", text)}${b}`);
-    return once(next, /(<td class="num" role="cell">)(\$\d+ <small class="unit">to<\/small> \$\d+)(<a )/, (_, a, text, b) => `${a}${put("three.suv", text)}${b}`);
+    next = once(next, /(<td class="num" role="cell"[^>]*>)(\$\d+ <small class="unit">to<\/small> \$\d+ <small class="unit">by vehicle<\/small>)(<\/td>)/, (_, a, text, b) => `${a}${put("range.suv", text)}${b}`);
+    return once(next, /(<td class="num" role="cell"[^>]*>)(\$\d+ <small class="unit">to<\/small> \$\d+)(<a )/, (_, a, text, b) => `${a}${put("three.suv", text)}${b}`);
   });
   for (const [id, key] of Object.entries(HOURLY_IDS)) {
     out = inRow(out, id, (body) => {
-      const next = once(body, /(<td class="num" role="cell">)(\$[\d,.]+)(<\/td>)/, (_, a, price, b) => `${a}${put(`rate.${key}`, price)}${b}`);
-      return once(next, /(<td class="num" role="cell">)(\$[\d,.]+)(<a )/, (_, a, price, b) => `${a}${put(`three.${key}`, price)}${b}`);
+      const next = once(body, /(<td class="num" role="cell"[^>]*>)(\$[\d,.]+)(<\/td>)/, (_, a, price, b) => `${a}${put(`rate.${key}`, price)}${b}`);
+      return once(next, /(<td class="num" role="cell"[^>]*>)(\$[\d,.]+)(<a )/, (_, a, price, b) => `${a}${put(`three.${key}`, price)}${b}`);
     });
   }
   out = once(out, /(<td colspan="4" role="cell">)(For example, three hours of Executive Sedan is \$[\d.]+, or \$[\d.]+ with the service fee\.)(<\/td>)/, (_, a, text, b) => `${a}${put("hourly-foot", text)}${b}`);
@@ -315,7 +323,7 @@ function liveText(source, model) {
   const { car, sprinter } = model.hours;
   const extras = model.extras;
   let html = source;
-  for (const cls of [...CARS, "electric"]) {
+  for (const cls of [...CARS, ...CARD_KEYS, "electric"]) {
     html = inRow(html, `route-${cls}`, (body) => once(body, /(<td class="num">)\$[\d,]+\.\d\d(<\/td>)/, (_, a, b) => `${a}${money2(model.routes[cls])}${b}`));
     html = inRow(html, `pair-${cls}`, (body) => once(body, /(<td class="num">)\$[\d,.]+(<\/td>)/, (_, a, b) => `${a}${money(model.pairs[cls])}${b}`));
   }
@@ -338,9 +346,11 @@ function liveText(source, model) {
   html = every(html, /Every Sprinter has a <span class="nowrap">\d+-hour<\/span> minimum/, `Every Sprinter has a <span class="nowrap">${sprinter}-hour</span> minimum`);
   html = every(html, /href="\/book\?trip-type=hour&amp;hours=\d+&amp;class=(?!sprinter)/, `href="/book?trip-type=hour&amp;hours=${car}&amp;class=`);
   html = every(html, /href="\/book\?trip-type=hour&amp;hours=\d+&amp;class=sprinter/, `href="/book?trip-type=hour&amp;hours=${sprinter}&amp;class=sprinter`);
+  html = every(html, /data-label="Three hours"/, 'data-label="\u0000car"');
+  html = every(html, /data-label="Four hours"/, 'data-label="\u0000sprinter"');
   html = once(html, /(<th scope="col" role="columnheader">)Three hours(<\/th>)/, (_, a, b) => `${a}\u0000car${b}`);
   html = once(html, /(<th scope="col" role="columnheader">)Four hours(<\/th>)/, (_, a, b) => `${a}\u0000sprinter${b}`);
-  return html.replace("\u0000car", `${capital(word(car))} hours`).replace("\u0000sprinter", `${capital(word(sprinter))} hours`);
+  return html.replaceAll("\u0000car", `${capital(word(car))} hours`).replaceAll("\u0000sprinter", `${capital(word(sprinter))} hours`);
 }
 
 export async function renderRates(template, table, date = pricingDay()) {
@@ -352,7 +362,7 @@ const LLMS_AIRPORTS = { jfk: "JFK", lga: "LaGuardia (LGA)", ewr: "Newark (EWR)",
 
 export function llmsBlock(model) {
   const line = (airport) => {
-    const cars = order([...CARS.map((cls) => ({ name: CLASSES[cls].name, cents: model.air[cls][airport] })), { name: CLASSES.electric.name, cents: model.nyc.electric[airport] }, ...FLAT_RATES.map((cls) => ({ name: CLASSES[cls].name, cents: model.nyc[cls][airport] }))]).map((row) => `${row.name} ${money(row.cents)}`);
+    const cars = order([...CARS.map((cls) => ({ name: CLASSES[cls].name, cents: model.air[cls][airport] })), { name: CLASSES.electric.name, cents: model.nyc.electric[airport] }, ...CARD_KEYS.map((cls) => ({ name: CLASSES[cls].name, cents: model.nyc[cls][airport] }))]).map((row) => `${row.name} ${money(row.cents)}`);
     const vans = SPRINTERS.filter((key) => Object.hasOwn(model.nyc[key], airport)).map((key) => model.nyc[key][airport]);
     if (vans.length) cars.push(`${CLASSES.sprinter.name} from ${money(Math.min(...vans))}`);
     return `- ${LLMS_AIRPORTS[airport]} to or from Manhattan: ${cars.join(", ")}.`;
@@ -360,9 +370,10 @@ export function llmsBlock(model) {
   return [
     LLMS_HEAD,
     "",
-    `One way, per car, in either direction${ALL_IN} Each price is to or from ${MIDTOWN}, and some classes cost the same from any Manhattan address.`,
+    `One way, per car, in either direction${ALL_IN} Each price is to or from ${MIDTOWN}. Some classes cost the same from any Manhattan address, and ${list(CARD_KEYS.map((cls) => `the ${CLASSES[cls].name} from anywhere in ${cardArea(cls, "and")}`))}.`,
     "",
     ...Object.keys(LLMS_AIRPORTS).map(line),
+    ...FIELD_KEYS.map((field) => `- ${AIRPORT_NAMES[field]} (${field.toUpperCase()}) to or from Manhattan: ${CARD_KEYS.map((cls) => `${CLASSES[cls].name} ${money(model.nyc[cls][field])}`).join(", ")}.`),
     "",
     `${PAIR_TRIP}, in either direction, has its own price. Other one-way trips are priced by distance. Every price: https://www.nycluxride.com/rates`,
   ].join("\n");

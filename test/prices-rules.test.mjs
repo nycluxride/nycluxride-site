@@ -116,15 +116,19 @@ function newValue(spec) {
   return Math.min(spec.max, Math.max(spec.min, Math.round((from * 0.9) / 100) * 100 + 37));
 }
 
-await test("P4: for each of the 57 prices, the 5 Westchester prices and the VIP First Class SUV's 5 airport prices and hourly rate, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
+await test("P4: for each of the 57 prices, the 5 Westchester prices and the VIP First Class SUV's 6 airport prices and hourly rate, a new value inside the bounds changes only the prices of that key across the grid, does change some of them, and every price is the same on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01", async () => {
   assert.ok(BASE.size > 7500, String(BASE.size));
   assert.ok(sameOnEveryDate(BASE, "factory") > 1500);
   assert.ok(sameOnEveryDate(BASE_HOURS, "factory hourly") > 40);
   const original = P.KEYS.filter((k) => ["air", "nyc", "hour"].includes(k.group));
-  assert.deepEqual(original.map((k) => k.key), [...P.KEY_NAMES.slice(0, 57), ...P.AIRPORT_KEYS, "nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip"]);
+  assert.deepEqual(original.map((k) => k.key), [...P.KEY_NAMES.slice(0, 57), ...P.AIRPORT_KEYS, "nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip", "nyc.vip.mmu"]);
+  const field = DATES.map((date) => ({ ap: "mmu", form: "typed", zone: "manhattan", text: MANHATTAN[0].text, date, dir: "to", miles: 1, stop: 0, input: { trip_type: "one", from_text: MANHATTAN[0].text, to_text: "1 Airport Rd, Morristown, NJ 07960", date, time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "pay" } }));
+  const byField = await priced(FACTORY, field, { cars: CARS.filter((car) => car.key === "vip"), drive: true });
   for (const spec of original) {
     const value = newValue(spec);
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
+    const morristown = await priced(table, field, { cars: CARS.filter((car) => car.key === "vip"), drive: true });
+    for (const [id, entry] of morristown) assert.deepEqual([entry.total, byField.get(id).total], [spec.key === "nyc.vip.mmu" ? value : 40000, 40000], `${spec.key} ${id}`);
     if (spec.group === "hour") {
       const next = hourly(table, { hours: 3 });
       let moved = 0;
@@ -146,7 +150,8 @@ await test("P4: for each of the 57 prices, the 5 Westchester prices and the VIP 
       if (!same) moved++;
     }
     assert.deepEqual(wrong.slice(0, 5), [], spec.key);
-    assert.ok(moved > 0, `${spec.key} moved nothing`);
+    if (spec.airport === "mmu") assert.equal(moved, 0, "the grid has no Morristown address, the rides above have");
+    else assert.ok(moved > 0, `${spec.key} moved nothing`);
     sameOnEveryDate(next, spec.key);
   }
 });
@@ -284,7 +289,7 @@ await test("P6: Automatic on each of today's six numbered cells equals an oracle
   const grid = trips({ airports: R.FLOOR_AIRPORTS, ends: [...MANHATTAN, CITY[0], OUTSIDE[1]], tenths: [0, 90, 179, 300], stops: [0, 1] });
   const VIP = CARS.filter((car) => car.key === "vip");
   const vip = await priced(FACTORY, grid, { cars: VIP, drive: true });
-  assert.ok([...vip.values()].filter((entry) => entry.total === 35000).length > 100 && [...vip.values()].filter((entry) => entry.total === "no-airport").length > 100);
+  assert.ok([...vip.values()].filter((entry) => entry.total === 35000).length > 100 && [...vip.values()].filter((entry) => typeof entry.total === "number" && entry.total !== 35000).length > 100 && [...vip.values()].every((entry) => entry.total !== "no-airport"));
   for (const spec of cells) {
     const old = await oracle(spec.cls, spec.airport);
     const mine = await priced(P.tablesOf({ ...factory(), [spec.key]: null }), grid, { drive: true });
@@ -306,24 +311,28 @@ await test("P6: Automatic on each of today's six numbered cells equals an oracle
   }
 });
 
-await test("P7: an Electric Class or Sprinter number is paid by every New York City address on every date with today's tolls line, and routed trips that touch the airport keep its new fare as their floor, while a VIP First Class SUV number is paid by every Manhattan address and the other boroughs and places ask for a price", async () => {
+await test("P7: an Electric Class or Sprinter number is paid by every New York City address on every date with today's tolls line, and routed trips that touch the airport keep its new fare as their floor, while a VIP First Class SUV number is paid by every New York City address too and is the lowest total of a routed trip from outside", async () => {
   const grid = trips({ ends: [...MANHATTAN.slice(0, 3), ...CITY], tenths: [0, 90, 300] });
   const outside = trips({ ends: [OUTSIDE[1]], tenths: [30], airports: ["ewr"] });
-  for (const spec of P.KEYS.filter((k) => k.group === "nyc")) {
+  for (const spec of P.KEYS.filter((k) => k.group === "nyc" && k.airport !== "mmu")) {
     const value = Math.min(spec.max, Math.max(spec.min, spec.reference + 3100));
     const table = P.tablesOf({ ...factory(), [spec.key]: value });
     const car = CARS.find((c) => c.key === spec.rate);
     const tolls = withTables(FACTORY, () => T.priceLeg(spec.rate, spec.airport).tolls);
     const got = await priced(table, grid.filter((row) => row.ap === spec.airport), { cars: [car] });
     for (const [id, entry] of got) {
-      if (spec.rate === "vip") assert.ok(entry.row.zone === "manhattan" ? typeof entry.total === "number" : entry.total === "no-airport", `${spec.key} ${id} ${entry.total}`);
+      if (spec.rate === "vip") assert.notEqual(entry.total, "no-airport", `${spec.key} ${id}`);
       if (typeof entry.total !== "number") continue;
       assert.equal(entry.total, value, `${spec.key} ${id}`);
       assert.equal(entry.price.tolls, tolls, `${spec.key} ${id}`);
     }
     if (spec.airport === "ewr") {
       const far = await priced(table, outside, { cars: [car] });
-      if (spec.rate === "vip") assert.deepEqual([...far.values()].map((entry) => entry.total), [...far.values()].map(() => "no-airport"));
+      if (spec.rate === "vip") {
+        assert.ok(far.size >= DATES.length);
+        for (const [id, entry] of far) assert.deepEqual([entry.total, entry.price.tolls], [value, 0], `${spec.key} ${id}`);
+        continue;
+      }
       for (const [id, entry] of far) {
         if (typeof entry.total !== "number") continue;
         assert.equal(entry.price.fare, table.AIRPORT_FARES[spec.rate].ewr, `${spec.key} ${id}`);

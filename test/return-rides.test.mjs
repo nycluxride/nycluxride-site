@@ -115,6 +115,7 @@ await test("R4: an own route, the owner's Example 2 with the return from Secaucu
   assert.deepEqual(T.legBasis(trip).map((item) => [item.back, item.basis, item.key]), [[false, ...T.legBasis({ ...out.trip }).map((item) => [item.basis, item.key])[0]], [true, ...T.legBasis({ ...back.trip }).map((item) => [item.basis, item.key])[0]]]);
 });
 
+const { vipCard } = await import("./vip-lib.mjs");
 const SPRINTERS = Object.keys(R.VEHICLES).filter((key) => R.VEHICLES[key].cls === "sprinter");
 const PICKS = [...Object.keys(R.CLASSES).filter((cls) => cls !== "sprinter").map((cls) => ({ class: cls })), ...SPRINTERS.map((vehicle) => ({ class: "sprinter", sprinter: vehicle }))];
 const ROUTES = [
@@ -126,7 +127,7 @@ const ROUTES = [
   [at(MAN), at(BED), at(WAIN), at(JFK, "jfk")],
 ];
 
-await test("R4 and R5: in every class, each Sprinter and the VIP, over six own routes, the ride out equals its one way booking and the return equals the one way booking of its own route at the return time, with the VIP's Manhattan flat price on the airport rides and Price on request (no-airport) when either ride is not one of them", async () => {
+await test("R4 and R5: in every class, each Sprinter and the VIP, over six own routes, the ride out equals its one way booking and the return equals the one way booking of its own route at the return time, with the VIP's flat price on the airport rides from New York City and its own card on a ride that is not one of them", async () => {
   let compared = 0;
   for (const pick of PICKS) for (const [a, b, c, d] of ROUTES) {
     const fields = { ...OUT, ...pick, ...ends(a, b), return_from_text: c.text, return_from_id: c.id, return_to_text: d.text, return_to_id: d.id };
@@ -152,7 +153,8 @@ await test("R4 and R5: in every class, each Sprinter and the VIP, over six own r
   }
   assert.ok(compared >= 50, `${compared} own routes compared`);
   const vip = await run({ ...EX2, class: "vip" });
-  assert.deepEqual(vip.check, { kind: "price", reason: "no-airport", hold: "" });
+  assert.deepEqual(vip.check, { kind: "price", reason: "", hold: "" });
+  assert.deepEqual([vip.trip.return_own, vip.price.legs.map((leg) => leg.total)], [true, [35000, vipCard(250, ["NJ", "NY"])]]);
   const flat = await priced({ ...OUT, class: "vip", return_from_text: "1535 Broadway, New York, NY 10036", return_to_text: "LaGuardia (LGA)", return_to_id: "lga" });
   assert.deepEqual([flat.trip.return_own, flat.price.legs.map((leg) => leg.total)], [true, [35000, 35000]]);
 });

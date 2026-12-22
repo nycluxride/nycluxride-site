@@ -990,6 +990,26 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     assert.deepEqual(bad, []);
   });
 
+  await check(`S21 ${engine}: on / the greeting in the strip is a gold semibold sentence, 14/20 with no capitals, centered under the hero at 1440x900 and 390x844, and the longest greeting, February 13, 2032, stays on one line at 390`, async () => {
+    const bad = [];
+    const greeting = (p) => p.evaluate(() => {
+      const root = document.querySelector("[data-season-strip]").shadowRoot, prose = root.querySelector(".prose"), e = prose.querySelector(":scope > .eyebrow"), s = getComputedStyle(e), g = document.createRange();
+      const mid = document.documentElement.clientWidth / 2;
+      const off = [...prose.children].map((p) => { const q = p.getBoundingClientRect(); return Math.abs((q.left + q.right) / 2 - mid); });
+      g.selectNodeContents(e.lastChild);
+      return { text: e.textContent.trim(), look: [s.fontWeight, s.fontSize, s.lineHeight, s.textTransform, s.color], align: [...new Set([...prose.children].map((p) => getComputedStyle(p).textAlign))].join(), off: Math.max(...off), lines: new Set([...g.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top))).size };
+    });
+    for (const [width, height, ymd, text] of [[1440, 900, 20261223, "Happy holidays."], [390, 844, 20261223, "Happy holidays."], [390, 844, 20320213, "Happy Lunar New Year and Valentine's Day."]]) {
+      const ctx = await context(browser, { width, height });
+      const got = await greeting(await open(ctx, "/", ny(ymd, 15)));
+      if (got.text !== text || got.lines !== 1) bad.push(`${width} ${ymd}: ${got.text} on ${got.lines} lines`);
+      if (got.off > 1) bad.push(`${width} ${ymd}: a line of the strip sits ${got.off} px off the middle`);
+      if (JSON.stringify([got.look, got.align]) !== JSON.stringify([["600", "14px", "20px", "none", "rgb(133, 104, 35)"], "center"])) bad.push(`${width} ${ymd}: ${JSON.stringify([got.look, got.align])}`);
+      await ctx.close();
+    }
+    assert.deepEqual(bad, []);
+  });
+
   await check(`S16 ${engine}: /?season-date=20301225 shows "Ramadan Mubarak. Merry Christmas." on 127.0.0.1, a vercel.app preview and a preview on another host, and a malformed date, the www host and the bare nycluxride.com host show the pinned real day`, async () => {
     const bad = [];
     const real = 20261216;

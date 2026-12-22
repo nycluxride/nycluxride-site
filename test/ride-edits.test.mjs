@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createServer, getCACertificates, setDefaultCACertificates } from "node:tls";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { MAIL, CALENDAR, CHECKOUT } from "../api/_copy.mjs";
+import { MAIL, CALENDAR, CHECKOUT, TRACKING } from "../api/_copy.mjs";
 import { sendReminders, MARK } from "../api/_remind.mjs";
 import { changeLetter, reminderLetter, moveChanges, bookingEvents, refundChanges } from "../api/_mail.mjs";
 import { moveEvents, updateEvents } from "../api/_calendar.mjs";
@@ -128,6 +128,7 @@ globalThis.fetch = async (url, init = {}) => {
     portal.calls += 1;
     if (portal.down) return answer(503, { message: "down" });
     if (target.pathname === "/rest/v1/rpc/ride_overlay") return answer(200, portal.rows);
+    if (target.pathname === "/rest/v1/rpc/car_links") return answer(200, []);
     return answer(404, {});
   }
   if (target.hostname.endsWith("googleapis.com")) {
@@ -865,6 +866,25 @@ await test("a manual booking's WhatsApp confirmation reads the trip, the New Yor
   assert.ok(riderTexts({ ...b, rider_phone: null, passenger_phone: "+12125550188" }).rider_texts.confirm_whatsapp.startsWith("https://wa.me/12125550188?text="));
   for (const other of [{ ...b, source: "webhook" }, { ...b, state: "cancelled" }]) assert.equal(Object.hasOwn(riderTexts(other), "rider_texts"), false);
   for (const text of [texts.confirm, texts.pay, hourly]) assert.doesNotMatch(text, /[\u2013\u2014;]/);
+});
+
+await test("a manual booking whose tracking is on ends its confirmation text with the line on the car, also in the WhatsApp link and after the price, and one with tracking off or no answer keeps today's text", () => {
+  const b = { id: "m2", ref: "61234568", source: "manual", state: "confirmed", service: "airport", pickup_at: "2026-12-14T00:35:00Z", return_at: null, hours: null,
+    from_text: "The Plaza, 768 5th Ave, New York, NY 10019, USA", to_text: "JFK Terminal 4", vehicle_name: "Business SUV", rider_phone: "+447700900123", passenger_phone: null };
+  const money = { price: { set: true, agreed_cents: 18000, paid_cents: 0, owed_cents: 18000 } };
+  const line = "Dispatch can see your car during the ride. To turn this off, reply or call us.";
+  assert.equal(TRACKING.manual, line);
+  for (const trip of [b, { ...b, money }, { ...b, return_at: "2026-12-16T22:00:00Z", money }]) {
+    const plain = confirmMessage(trip);
+    assert.equal(confirmMessage({ ...trip, tracking: true }), `${plain}\n${line}`);
+    for (const tracking of [false, null, undefined, "true"]) assert.equal(confirmMessage({ ...trip, tracking }), plain, String(tracking));
+    const texts = riderTexts({ ...trip, tracking: true }).rider_texts;
+    assert.equal(texts.confirm, `${plain}\n${line}`);
+    assert.equal(texts.confirm_whatsapp, `https://wa.me/447700900123?text=${encodeURIComponent(texts.confirm)}`);
+    assert.doesNotMatch(texts.confirm, /[\u2013\u2014;]/);
+  }
+  const link = { state: "open", cents: 13000, url: "https://checkout.stripe.com/c/pay/cs_test_manual01", expires_at: "2026-12-15T00:25:00Z" };
+  assert.ok(!riderTexts({ ...b, tracking: true, money: { price: { ...money.price, link } } }).rider_texts.pay.includes(line), "the pay text stays as it is");
 });
 
 await test("New booking money: the owner's price may be left out for the website price, a payment note needs money paid, Paid already cannot pass the price, and a dispatcher may send no money at all", () => {

@@ -780,6 +780,7 @@ function alertFor(leg) {
   if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `${offWord(leg)}. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
   if (state === "unclosed") return "Not marked completed";
   if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
+  if (state === "onboard" && leg.status_at && now - Date.parse(leg.status_at) >= (leg.service === "hourly" ? Number(leg.hours || 0) + 1 : 3) * 3600000) return `Onboard ${span(now - Date.parse(leg.status_at))} ago, not completed yet`;
   if (state !== "assigned") return "";
   const left = Date.parse(leg.starts_at) - now;
   if (left > 30 * 60000) return "";
@@ -4497,7 +4498,7 @@ function confirmRow(b) {
 function trackingOff(b, refresh) {
   if (b.tracking !== true) return null;
   const button = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-tracking-off": "" }, icon("pin"), "Turn off tracking");
-  button.addEventListener("click", () => confirmSheet("Turn off tracking?", "Do this when the rider asks. Dispatch then sees no car location on this booking, and the driver page tells the driver not to share his location.", async () => {
+  button.addEventListener("click", () => confirmSheet("Turn off tracking?", "Do this when the rider asks. Dispatch and the rider then see no car location on this booking, and the driver page tells the driver not to share his location. The saved locations are deleted, and nobody can turn tracking on again for this booking.", async () => {
     await api("tracking-off", { id: b.id });
     return () => {
       toast("Tracking turned off");
@@ -5307,7 +5308,7 @@ function autoCard(state) {
 }
 
 const GPS_TEXT = {
-  on: "Every ride's driver page asks the driver to share location, except rides where the rider turned tracking off.",
+  on: "Every ride's driver page asks the driver to share location, except rides where the rider turned tracking off. Riders see their car during the ride.",
   off: "Driver pages do not share location, and nothing is saved. They still remind the driver to share his WhatsApp live location.",
 };
 
@@ -6528,7 +6529,7 @@ async function pricesView(ctx, { query }) {
       const title = airView === "car" ? nameOf(rows[0]) : name;
       const sorted = airView === "car" ? rows : byCar(rows);
       const parts = airView === "car" ? rows.flatMap((row) => [priceRow(row, { name: row.airport_name, where: placeOf(row) }), others(row)]) : sorted.flatMap((row, i) => [i === 0 || placeOf(sorted[i - 1]) !== placeOf(row) ? h("p", { class: "price-card__sub" }, placeOf(row)) : null, priceRow(row), others(row)]);
-      const missing = airView === "airport" && rows.some((row) => row.group === "nyc") && !rows.some((row) => /^sprinter/.test(row.rate || "")) ? `Sprinters to and from ${name} are priced by distance.` : "";
+      const missing = airView === "airport" && rows.some((row) => row.group === "nyc") && !rows.some((row) => /^sprinter/.test(row.rate || "")) ? `${rows.some((row) => row.group === "air") ? "Sprinters" : "Other cars"} to and from ${name} are priced by distance.` : "";
       return h("section", { class: "card price-card", "aria-label": title, "data-key": `air-card-${id}`, hidden: id !== shown }, h("h3", { class: "price-card__title" }, title), parts, missing ? h("p", { class: "price-card__note" }, missing) : null);
     };
     const more = data.rows.filter((row) => row.section === "airport" && !row.airport);

@@ -143,6 +143,22 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
           assert.ok(m.under >= 0, `the booking card starts ${-m.under}px over the car`);
           assert.deepEqual(m.order, [true, true, true]);
         });
+        if (width < height) {
+          const c = await p.evaluate(() => {
+            const list = document.querySelector("main > section.hero > ul.hero__promise");
+            const lines = (e) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; };
+            return {
+              h: list.getBoundingClientRect().height,
+              rows: [...list.querySelectorAll("b")].map((b) => { const s = getComputedStyle(b); return [s.fontFamily.split(",")[0].replace(/"/g, ""), s.fontWeight, s.fontSize, s.lineHeight, s.textTransform, s.letterSpacing === getComputedStyle(list).letterSpacing, s.color]; }),
+              said: [...list.querySelectorAll("span")].map((x) => { const q = x.getBoundingClientRect(); return [x.textContent.trim(), Math.round(q.width), Math.round(q.height), getComputedStyle(x).whiteSpace, lines(x)]; }),
+            };
+          });
+          await check(`${engine} ${width}x${height}${how}: the four promises read in medium 14/20 ink with no capitals, the longer sentences of the first two stay for screen readers in one line box each, and the card is at most ${width < 360 ? 140 : 100}px tall`, () => {
+            assert.deepEqual(c.rows, Array(4).fill(["Geist", "500", "14px", "20px", "none", true, "rgb(15, 19, 25)"]));
+            assert.deepEqual(c.said, [["Pay online and get your booking reference right away.", 1, 1, "nowrap", 1], ["Compare car prices before you book.", 1, 1, "nowrap", 1]]);
+            assert.ok(c.h > 60 && c.h <= (width < 360 ? 140 : 100), `the card is ${c.h}px tall`);
+          });
+        }
         if (width > height) {
           await check(`${engine} ${width}x${height}${how}: a landscape phone shows the photo uncropped, and the car clears the ${SIDE_FADE}px side fades`, () => {
             assert.ok(m.crop < 1.01, `the photo is cropped ${((m.crop - 1) * 100).toFixed(1)}%`);

@@ -1,5 +1,5 @@
 import { TRACKING } from "../api/_copy.mjs";
-import { trackLink } from "../api/_tracking.mjs";
+import { trackLink, carLink } from "../api/_tracking.mjs";
 
 export const RIDE_HEAD = /^\d{1,9} \d{1,9} \d{1,9} \d{1,9} \d{1,9} \d{1,5} [ftx][ftx]$/;
 const NAMED = /^(?:metadata|payment_intent_data\[metadata\])\[([a-z_]+)\]$/;
@@ -60,13 +60,20 @@ export function answerLater(answer, back = answer.legs === 2) {
   return out;
 }
 
-export function trackingBlocks(M, ref, sessionId) {
-  const link = trackLink(ref, sessionId);
-  if (!link) return null;
-  const text = `${TRACKING.mail}\n\n${TRACKING.mailLink}: ${link}\n\n`;
-  const shell = M.htmlOf("t", [{ p: TRACKING.mail }, { links: [[TRACKING.mailLink, link]] }]).split("\n");
+function blocksOf(M, mail, links) {
+  const shell = M.htmlOf("t", [{ p: mail }, { links }]).split("\n");
   const band = shell.findIndex((line) => line.includes(">NYC LUX RIDE</div>"));
-  return { link, text, html: `${shell.slice(band + 1, band + 3).join("\n")}\n` };
+  return { mail, text: `${mail}\n\n${links.map(([label, href]) => `${label}: ${href}`).join("\n")}\n\n`, html: `${shell.slice(band + 1, band + 3).join("\n")}\n` };
+}
+
+export function trackingBlocks(M, ref, sessionId) {
+  const [car, link] = [carLink(ref, sessionId), trackLink(ref, sessionId)];
+  return car && link ? { link, car, ...blocksOf(M, TRACKING.mail, [[TRACKING.car, car], [TRACKING.mailLink, link]]) } : null;
+}
+
+export function trackingBlocks32(M, ref, sessionId) {
+  const link = trackLink(ref, sessionId);
+  return link ? { link, ...blocksOf(M, "During your ride, dispatch can see where your car is. You can turn this off.", [["Turn off tracking", link]]) } : null;
 }
 
 export function letterLater(M, letter, ref, sessionId) {
@@ -82,18 +89,19 @@ export function letterLater(M, letter, ref, sessionId) {
 
 export const linkLater = (link) => (link ? `${link}&trip-type=one` : link);
 
-export function letterBefore(M, letter, ref, sessionId) {
-  if (letter.kind !== "customer") return letter;
-  const blocks = trackingBlocks(M, ref, sessionId);
-  if (!blocks) return letter;
+function letterWithout(letter, blocks) {
+  if (letter.kind !== "customer" || !blocks) return letter;
   const textAt = letter.text.indexOf("\n\n", letter.text.indexOf("\nYour trip\n") + 1) + 2;
   const head = letter.html.indexOf(">Your trip</h2>\n");
   const htmlAt = letter.html.indexOf("</table>\n", head) + "</table>\n".length;
-  const text = textAt >= 2 && letter.text.slice(textAt, textAt + blocks.text.length) === blocks.text && letter.text.split(TRACKING.mail).length === 2;
-  const html = head >= 0 && letter.html.slice(htmlAt, htmlAt + blocks.html.length) === blocks.html && letter.html.split(`>${TRACKING.mail}</p>`).length === 2;
+  const text = textAt >= 2 && letter.text.slice(textAt, textAt + blocks.text.length) === blocks.text && letter.text.split(blocks.mail).length === 2;
+  const html = head >= 0 && letter.html.slice(htmlAt, htmlAt + blocks.html.length) === blocks.html && letter.html.split(`>${blocks.mail}</p>`).length === 2;
   if (!text || !html) return { ...letter, text: `no tracking blocks right after the trip rows\n${letter.text}`, html: `no tracking blocks right after the trip rows\n${letter.html}` };
   return { ...letter, text: letter.text.slice(0, textAt) + letter.text.slice(textAt + blocks.text.length), html: letter.html.slice(0, htmlAt) + letter.html.slice(htmlAt + blocks.html.length) };
 }
+
+export const letterBefore = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks(M, ref, sessionId));
+export const letterBefore32 = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks32(M, ref, sessionId));
 
 export const COPY_CHANGES = [
   ["ERRORS.trip_type.text", "Choose One way or By the hour.", "Choose Return, One way or By the hour."],

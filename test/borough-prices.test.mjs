@@ -58,18 +58,17 @@ await test("with boro.suv.jfk.brooklyn at $200, Brooklyn to JFK and JFK to Brook
   assert.ok(north === null || north < 20000, "True North would hold the price lower if it applied");
 });
 
-await test("Manhattan and Queens to JFK, and Brooklyn in the other car classes, price exactly as before, and the VIP First Class SUV keeps $350 from Manhattan and asks for a price from Queens and Brooklyn", async () => {
+await test("Manhattan and Queens to JFK, and Brooklyn in the other car classes, price exactly as before, and the VIP First Class SUV keeps its one $350 from Manhattan, Queens and Brooklyn", async () => {
   const table = book(SET);
   for (const [from, ride] of [[MAN, null], [MAN, { tenths: 180, minutes: 40 }], [QUEENS, null], [QUEENS, { tenths: 140, minutes: 30 }]]) {
     const made = await trip(toJfk(from), ride);
     for (const cls of ["sedan", "suv", "premium", "first"]) assert.deepEqual(price(table, made, cls), price(FACTORY, made, cls), `${from} ${cls}`);
     const reason = withTables(table, () => T.classReason({ ...made, class: "vip", vehicle: "" }, "vip"));
-    if (from === MAN) assert.deepEqual([reason, price(table, made, "vip").total, price(table, made, "vip")], ["", 35000, price(FACTORY, made, "vip")], `${from} vip`);
-    else assert.equal(reason, "no-airport", `${from} vip`);
+    assert.deepEqual([reason, price(table, made, "vip").total, price(table, made, "vip")], ["", 35000, price(FACTORY, made, "vip")], `${from} vip`);
   }
   const brooklyn = await trip(toJfk(BROOKLYN), DRIVE);
   for (const cls of ["sedan", "premium", "first"]) assert.deepEqual(price(table, brooklyn, cls), price(FACTORY, brooklyn, cls), cls);
-  assert.equal(withTables(table, () => T.classReason({ ...brooklyn, class: "vip", vehicle: "" }, "vip")), "no-airport");
+  assert.deepEqual([withTables(table, () => T.classReason({ ...brooklyn, class: "vip", vehicle: "" }, "vip")), price(table, brooklyn, "vip").total, price(table, brooklyn, "vip")], ["", 35000, price(FACTORY, brooklyn, "vip")]);
   assert.equal(price(FACTORY, brooklyn).total, 19000);
 });
 

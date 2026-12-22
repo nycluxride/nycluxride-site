@@ -61,9 +61,8 @@ check("the car lines name the models and seats of VEHICLES and CLASSES", () => {
   const suv = Object.values(R.VEHICLES).filter((v) => v.cls === "suv").map((v) => v.model);
   assert.deepEqual(line("- Business SUV:"), [`- Business SUV: ${suv[1]}, ${suv[0]}, or ${suv[2]}. Up to ${R.CLASSES.suv.seats} passengers.`]);
   assert.deepEqual(line("- Business Premium SUV:"), [`- Business Premium SUV: ${R.VEHICLES.premium.model}. Up to ${R.CLASSES.premium.seats} passengers.`]);
-  const ride = " Airport rides to and from Manhattan, or by the hour.";
-  assert.deepEqual(line("- VIP First Class SUV:"), [`- VIP First Class SUV: ${R.VEHICLES.vip.model}. Up to ${R.CLASSES.vip.seats} passengers.${ride}`]);
-  assert.ok(VIP_NOTE.endsWith(ride) && R.CLASSES.vip.name === "VIP First Class SUV" && R.CLASSES.vip.seats === 6, VIP_NOTE);
+  assert.deepEqual(line("- VIP First Class SUV:"), [`- VIP First Class SUV: ${R.VEHICLES.vip.model}. Up to ${R.CLASSES.vip.seats} passengers.`]);
+  assert.ok(VIP_NOTE === "The latest model." && R.CLASSES.vip.name === "VIP First Class SUV" && R.CLASSES.vip.seats === 6, VIP_NOTE);
   assert.equal(lines.indexOf(line("- VIP First Class SUV:")[0]), lines.indexOf(line("- Business Premium SUV:")[0]) + 1);
   assert.deepEqual(line("- Executive Sedan:"), [`- Executive Sedan: ${R.VEHICLES.sedan.model}. Up to ${R.CLASSES.sedan.seats} passengers.`]);
   assert.deepEqual(line("- Electric Class:"), [`- Electric Class: ${R.VEHICLES.electric.model}. Up to ${R.CLASSES.electric.seats} passengers.`]);

@@ -169,7 +169,7 @@ await check("owner request 4: the /faq fit table lists the Sprinter's one small 
 });
 
 await check("owner request 2: no page offers a booking by phone or WhatsApp: the footer and closing buttons say WhatsApp us, and /about, the car seats post, the roadshow page and post, the Brooklyn FAQ and the contact page ask people to call or WhatsApp us, never to book that way", () => {
-  const BAD = /Book on WhatsApp|Call, or book online|book by phone|by phone or on WhatsApp|WhatsApp<\/a> us to book|us to book\.|call or message us to arrange|Book them by email/i;
+  const BAD = /Book on WhatsApp|Call, or book online|book by phone|by phone or on WhatsApp|WhatsApp<\/a> us to book|us to book\.|call or message us to arrange|Book them by email|fastest way to hold a car|book online, call or message us|Send it with the form below, or WhatsApp or call us/i;
   for (const f of PAGES) assert.doesNotMatch(read(f), BAD, f);
   assert.doesNotMatch(TEMPLATE, BAD);
   for (const f of ["about.html", "index.html", "fleet.html", "contact.html", "locations/brooklyn.html"]) {
@@ -179,7 +179,8 @@ await check("owner request 2: no page offers a booking by phone or WhatsApp: the
   assert.ok(text(doc("blog/car-seats-nyc-car-service-parents-november-19.html").body).includes("For a question about seats, call +1 (646) 775-0556, email info@nycluxride.com or message us on WhatsApp."));
   assert.ok(text(doc("roadshow-transportation-nyc.html").body).includes("For more than 12 hours, call or WhatsApp us."));
   assert.ok(text(doc("blog/roadshow-day-manhattan-planning-november-19.html").body).includes("For more than 12 hours or a second car, call or WhatsApp us."));
-  assert.ok(text(doc("contact.html").body).includes("Book online. For questions, call or WhatsApp us."));
+  assert.equal(text(doc("contact.html").querySelector("main .lede")), "Book online. For questions, call or WhatsApp us any time.");
+  assert.equal(text(doc("contact.html").body).split("For questions, call or WhatsApp us").length, 2);
 });
 
 await check("owner request 2: the Brooklyn, chauffeur and limousine FAQ answers say book online and WhatsApp us or call, and each JSON-LD answer equals its visible text", () => {

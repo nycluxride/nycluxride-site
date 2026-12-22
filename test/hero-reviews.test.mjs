@@ -126,15 +126,15 @@ const css = read(`assets/${cssFile}`);
 check(`assets/${cssFile}: on phones the reviews line takes the top of the first line's row, whose gold rule gives way to the line's underline, and on desktop it sits between the headline and the promises' rule, with the headline budget at 262px for it and the experience line`, () => {
   const pages = css.slice(css.indexOf("@layer pages{"));
   for (const r of [".home .hero__rate{grid-row:2;align-self:start;z-index:1;margin:2px 0 0}", ".home .hero__rate .lnk{display:flex;gap:6px;min-block-size:0;margin-block:-4px;padding-block:4px;font:500 13px/16px var(--font-sans);color:var(--ink)}", ".home .hero__rate+.hero__tags{background:none}"]) assert.ok(pages.includes(`\n${r}\n`), r);
-  const at = pages.indexOf(".home .hero__promise{grid-area:4/content-start/5/text-end;");
+  const at = pages.indexOf(".home .hero__promise{grid-area:6/content-start/7/text-end;");
   const desk = pages.slice(pages.lastIndexOf("@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px),(min-width:1024px) and (max-height:500px){", at), pages.indexOf("}}", at) + 2);
-  for (const r of [".home .hero__rate{grid-area:4/content-start/5/text-end;margin:4px 0 0}", ".home .hero__rate .lnk{font-size:15px;line-height:20px}", ".home .hero__rate~.hero__promise{margin-block-start:calc(clamp(16px,var(--h1) * .26,24px) + 16px)}"]) assert.ok(desk.includes(`\n${r}\n`), r);
+  for (const r of [".home .hero__rate{grid-area:4/content-start/5/text-end;margin:4px 0 0}", ".home .hero__rate .lnk{font-size:15px;line-height:20px}", ".home .hero__rate~.hero__promise{margin-block-start:calc(clamp(16px,var(--h1) * .26,24px) - 8px)}"]) assert.ok(desk.includes(`\n${r}\n`), r);
   assert.equal(css.split("(var(--ph) - 262px) / 2.04").length - 1, 1, "the desktop headline budget is not 262px");
 });
 
 const EXP_CSS = {
   pages: [
-    ".home .hero__exp{grid-row:2;align-self:start;margin:25px 0 -1px;font:400 12px/14px var(--font-sans);color:var(--ink)}",
+    ".home .hero__exp{grid-row:2;align-self:start;margin:calc(9px + 4em / 3) 0 -1px;font:400 12px/14px var(--font-sans);color:var(--ink)}",
     ".home .hero__exp+.hero__tags{display:none}",
     "@media (max-width:767px),(max-width:1023px) and (max-height:500px){.home .hero::after{grid-row:2/5}.home .hero__exp{grid-row:3;margin-block-start:7px}.home .hero__tags--svc{grid-row:4}}",
     ".home .hero__rate .lnk{position:relative;margin-inline:-2px;padding-inline:2px;text-decoration:none}",
@@ -143,8 +143,7 @@ const EXP_CSS = {
     ".home .hero__rate .lnk__name::after{border-color:var(--gold-700);scale:0 1;transition:scale var(--tb)}",
   ],
   desk: [
-    ".home .hero__exp{grid-area:4/content-start/5/text-end;margin:31px 0 0;font-size:14px;line-height:15px;color:var(--ink-2)}",
-    ".home .hero__exp~.hero__promise{margin-block-start:calc(clamp(16px,var(--h1) * .26,24px) + 38px)}",
+    ".home .hero__exp{grid-area:5/content-start/6/text-end;margin:7px 0 0;font-size:14px;line-height:15px;color:var(--ink-2)}",
     ".home .hero__rate .lnk__name::before,.home .hero__rate .lnk__name::after{inset-block-end:0}",
   ],
   motion: ['.home .hero__rate .lnk:focus-visible .icon:has(>[href="#i-external"]){translate:2px -2px;transition:translate var(--dur-quick) var(--ease-quick)}'],
@@ -174,7 +173,7 @@ const topBlock = (head) => {
 check(`assets/${cssFile}: on phones and tablets the experience line takes the row of Professional, Luxury, Reliable and on desktop it sits between the reviews line and the promises, 2px lower than before so the focus ring clears it, the reviews line draws its underline and its gold line as two 1px borders of the span.lnk__name at one inset in place of a text decoration, and unlayered, it lifts only its external arrow and draws the gold line in place of the underline on hover and keyboard focus with motion, turns the underline gold-700 at once with reduced motion and makes it a 2px gold-700 line on press`, () => {
   const layer = blockAt(css.indexOf("@layer pages{"));
   for (const r of EXP_CSS.pages) assert.ok(layer.includes(`\n${r}\n`), r);
-  const at = layer.indexOf(".home .hero__promise{grid-area:4/content-start/5/text-end;");
+  const at = layer.indexOf(".home .hero__promise{grid-area:6/content-start/7/text-end;");
   const desk = layer.slice(layer.lastIndexOf("@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px),(min-width:1024px) and (max-height:500px){", at), layer.indexOf("}}", at) + 2);
   for (const r of EXP_CSS.desk) assert.ok(desk.includes(`\n${r}\n`), r);
   const motion = topBlock("\n@media (prefers-reduced-motion:no-preference){\n");
@@ -182,6 +181,24 @@ check(`assets/${cssFile}: on phones and tablets the experience line takes the ro
   const hover = topBlock("\n@media (hover:hover) and (prefers-reduced-motion:no-preference){\n");
   for (const r of EXP_CSS.hover) assert.ok(hover.includes(`\n${r}\n`), r);
   assert.ok(css.slice(css.indexOf(hover) + hover.length).startsWith(`\n${EXP_CSS.states.join("\n")}\n@keyframes vt-out{`), "the hover, focus and press states do not follow the hover block, outside every layer");
+});
+
+check(`assets/${cssFile}: the desktop hero gives the reviews line, the experience line and the promises a row each, so larger text pushes the lines apart, the photo spans the text rows, the trip type tab's row follows its text, and the booking bar, the trust section and the two cards keep their order with and without scripts`, () => {
+  const head = "@media (min-width:928px) and (min-aspect-ratio:4/3) and (min-height:501px),(min-width:1024px) and (max-height:500px){";
+  const comp = blockAt(css.indexOf("@layer components{")), pages = blockAt(css.indexOf("@layer pages{"));
+  const blocks = (layer) => layer.split(head).slice(1).map((_, i) => {
+    let at = -1;
+    for (let k = 0; k <= i; k++) at = layer.indexOf(head, at + 1);
+    let d = 0;
+    for (let k = layer.indexOf("{", at + head.length - 1); k < layer.length; k++) if (layer[k] === "{") d++;
+      else if (layer[k] === "}" && --d === 0) return layer.slice(at, k + 1);
+    return "";
+  }).join("\n");
+  const c = blocks(comp), p = blocks(pages);
+  for (const r of ["--pg:22px;--tab:2.75em;", "grid-template-rows:1fr auto auto auto auto auto 1.25fr var(--tab) repeat(4,auto)", ".hero__photo{grid-area:1/photo-start/9/photo-end;"]) assert.equal(c.split(r).length - 1, 1, r);
+  for (const r of [".home .hero__promise{grid-area:6/content-start/7/text-end;", "\n.home .hero__book{grid-area:9/content;margin:0}\n.home .hero>.trust{grid-row:10}\n.home .seats{grid-row:11}\n.home .pets{grid-row:12}}"]) assert.equal(p.split(r).length - 1, 1, r);
+  assert.equal(css.split("{.home .hero{--tab:0px}.home .seats{grid-row:9}.home .pets{grid-row:10}.home .hero__book{grid-row:11;margin-block-start:16px}.home .hero>.trust{grid-row:12}}").length - 1, 1);
+  assert.ok(!css.includes(".hero__exp~.hero__promise"), "the rule the three rows replace is back");
 });
 
 if (failures) {

@@ -66,15 +66,15 @@ function answersOf(nodes) {
 }
 
 const CASES = [
-  { key: "extra.stop", value: 2500, shows: ["Each stop adds $25,", "<dd>$25 per stop"], gone: ["Each stop adds $20,", "<dd>$20 per stop"], lines: [516, 541] },
-  { key: "extra.meet", value: 3000, shows: ["with a name sign, $30, or $80 in a Sprinter"], gone: ["with a name sign, $25, or $80 in a Sprinter"], lines: [LD, 534], offer: ["Meet and greet", (o) => o.priceSpecification.minPrice === "30" && o.priceSpecification.maxPrice === "80" && o.description.includes("$30, or $80 in a Sprinter")] },
-  { key: "extra.meet-sprinter", value: 9000, shows: ["with a name sign, $25, or $90 in a Sprinter"], lines: [LD, 534], offer: ["Meet and greet", (o) => o.priceSpecification.minPrice === "25" && o.priceSpecification.maxPrice === "90" && o.description.includes("$25, or $90 in a Sprinter")] },
-  { key: "extra.seat", value: 2500, shows: ["booster seats</a> are $25 per seat"], lines: [LD, 542], offer: ["Child seat", (o) => o.price === "25" && o.priceSpecification.price === "25"] },
-  { key: "extra.dog-small", value: 2200, shows: ["$22 per small dog and $45 per large dog"], lines: [LD, 543], offer: ["Small dog", (o) => o.price === "22" && o.priceSpecification.price === "22"] },
-  { key: "extra.dog-large", value: 5000, shows: ["$20 per small dog and $50 per large dog"], lines: [LD, 543], offer: ["Large dog", (o) => o.price === "50" && o.priceSpecification.price === "50"] },
-  { key: "route.hudson.sedan", value: 20000, shows: ['<td class="num">$200.00</td>'], lines: [LD, 452] },
-  { key: "pair.ewr-jfk.premium", value: 27000, shows: ['<td class="num">$270</td>'], lines: [LD, 482] },
-  { key: "pair.ewr-jfk.sprinter-limo-10", value: 80000, shows: ['<td class="num">$443 <small class="unit">to</small> $800</td>'], lines: [LD, 498] },
+  { key: "extra.stop", value: 2500, shows: ["Each stop adds $25,", "<dd>$25 per stop"], gone: ["Each stop adds $20,", "<dd>$20 per stop"], lines: [546, 570] },
+  { key: "extra.meet", value: 3000, shows: ["with a name sign, $30, or $80 in a Sprinter"], gone: ["with a name sign, $25, or $80 in a Sprinter"], lines: [LD, 563], offer: ["Meet and greet", (o) => o.priceSpecification.minPrice === "30" && o.priceSpecification.maxPrice === "80" && o.description.includes("$30, or $80 in a Sprinter")] },
+  { key: "extra.meet-sprinter", value: 9000, shows: ["with a name sign, $25, or $90 in a Sprinter"], lines: [LD, 563], offer: ["Meet and greet", (o) => o.priceSpecification.minPrice === "25" && o.priceSpecification.maxPrice === "90" && o.description.includes("$25, or $90 in a Sprinter")] },
+  { key: "extra.seat", value: 2500, shows: ["booster seats</a> are $25 per seat"], lines: [LD, 571], offer: ["Child seat", (o) => o.price === "25" && o.priceSpecification.price === "25"] },
+  { key: "extra.dog-small", value: 2200, shows: ["$22 per small dog and $45 per large dog"], lines: [LD, 572], offer: ["Small dog", (o) => o.price === "22" && o.priceSpecification.price === "22"] },
+  { key: "extra.dog-large", value: 5000, shows: ["$20 per small dog and $50 per large dog"], lines: [LD, 572], offer: ["Large dog", (o) => o.price === "50" && o.priceSpecification.price === "50"] },
+  { key: "route.hudson.sedan", value: 20000, shows: ['<td class="num">$200.00</td>'], lines: [LD, 478] },
+  { key: "pair.ewr-jfk.premium", value: 27000, shows: ['<td class="num">$270</td>'], lines: [LD, 508] },
+  { key: "pair.ewr-jfk.sprinter-limo-10", value: 80000, shows: ['<td class="num">$443 <small class="unit">to</small> $800</td>'], lines: [LD, 528] },
   { key: "long.electric", value: 60000, lines: [] },
   { key: "trip.sedan", value: 50000, lines: [] },
   { key: "route.boston.sedan", value: 70000, lines: [] },
@@ -103,7 +103,7 @@ await test("each extra, route, pair and distance key changes only its own words 
   }
 });
 
-await test("each VIP First Class SUV key changes only its own cell, Westchester price, hourly row or waiting row on /rates, and its offer", async () => {
+await test("each of the 13 VIP First Class SUV keys changes only its own cell, Westchester or Morristown price, hourly, waiting, route or Newark and JFK row on /rates, and its offer, and its trips by distance and its Westfield and Boston routes change nothing there", async () => {
   const base = await render({}, DATES[0]);
   const baseOffers = offersOf(graphOf(base).nodes);
   const VIP = [
@@ -111,18 +111,22 @@ await test("each VIP First Class SUV key changes only its own cell, Westchester 
     { key: "nyc.vip.lga", value: 34000, shows: ['<td class="num" data-label="LaGuardia">$340.00</td>'], lines: [LD, 217], offer: ["Airport transfer, LaGuardia, VIP First Class SUV", "340"] },
     { key: "nyc.vip.ewr", value: 37500, shows: ['<td class="num" data-label="Newark">$375.00</td>'], lines: [LD, 215], offer: ["Airport transfer, Newark, VIP First Class SUV", "375"] },
     { key: "nyc.vip.teb", value: 39900, shows: ['<td class="num" data-label="Teterboro">$399.00</td>'], lines: [LD, 216], offer: ["Airport transfer, Teterboro, VIP First Class SUV", "399"] },
-    { key: "nyc.vip.hpn", value: 30000, shows: ['From any Manhattan address, <span class="nowrap">VIP First Class SUV</span> $300.'], lines: [LD, 256], offer: ["Airport transfer, Westchester, VIP First Class SUV", "300"] },
-    { key: "hour.vip", value: 16000, shows: ['<td class="num" role="cell">$160</td>', '<td class="num" role="cell">$480<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=3&amp;class=vip">'], lines: [LD, 337, 338], offer: ["Hourly and as directed, VIP First Class SUV", "160"] },
-    { key: "wait.vip", value: 200, shows: ['<tr id="waiting-vip"><th scope="row">VIP First Class SUV</th><td class="num">$2.00</td></tr>'], lines: [573] },
+    { key: "nyc.vip.hpn", value: 30000, shows: ['<span class="nowrap">Business SUV</span> $290, <span class="nowrap">VIP First Class SUV</span> $300, <span class="nowrap">Business Premium SUV</span> $325'], lines: [LD, 256], offer: ["Airport transfer, Westchester, VIP First Class SUV", "300"] },
+    { key: "hour.vip", value: 16000, shows: ['<td class="num" role="cell" data-label="Per hour">$160</td>', '<td class="num" role="cell" data-label="Three hours">$480<a class="lnk lnk--row" href="/book?trip-type=hour&amp;hours=3&amp;class=vip">'], lines: [LD, 359, 360], offer: ["Hourly and as directed, VIP First Class SUV", "160"] },
+    { key: "wait.vip", value: 200, shows: ['<tr id="waiting-vip"><th scope="row">VIP First Class SUV</th><td class="num">$2.00</td></tr>'], lines: [602] },
+    { key: "nyc.vip.mmu", value: 45000, shows: ['Hoboken, Jersey City or Bayonne, one way: <span class="nowrap">VIP First Class SUV</span> $450, with tolls'], lines: [LD, 257], offer: ["Airport transfer, Morristown, VIP First Class SUV", "450"] },
+    { key: "pair.ewr-jfk.vip", value: 48000, shows: ['<td class="num">$480</td>'], lines: [LD, 512], offer: ["Fixed-price route, Newark Airport (EWR) to JFK, either direction, VIP First Class SUV", "480"] },
+    { key: "route.hudson.vip", value: 42000, shows: ['<td class="num">$420.00</td>'], lines: [LD, 470], most: ["Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, VIP First Class SUV", "420"] },
+    { key: "trip.vip", value: 100000, lines: [] },
+    { key: "route.westfield.vip", value: 50000, lines: [] },
+    { key: "route.boston.vip", value: 160000, lines: [] },
   ];
   for (const item of VIP) {
     const html = await render({ [item.key]: item.value }, DATES[0]);
     assert.deepEqual(changedLines(base, html).map(([i]) => i), item.lines, item.key);
-    for (const text of item.shows) assert.ok(html.includes(text), `${item.key} shows ${text}`);
-    if (!item.offer) continue;
-    const [name, price] = item.offer;
+    for (const text of item.shows || []) assert.ok(html.includes(text), `${item.key} shows ${text}`);
     const changed = offersOf(graphOf(html).nodes).filter((o, i) => JSON.stringify(o) !== JSON.stringify(baseOffers[i]));
-    assert.deepEqual(changed.map((o) => [o.name, o.price, o.priceSpecification.price]), [[name, price, price]], item.key);
+    assert.deepEqual(changed.map((o) => [o.name, o.price, o.priceSpecification.price, o.priceSpecification.maxPrice]), item.offer ? [[item.offer[0], item.offer[1], item.offer[1], undefined]] : item.most ? [[item.most[0], undefined, undefined, item.most[1]]] : [], item.key);
   }
 });
 

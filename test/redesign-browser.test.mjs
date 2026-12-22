@@ -1048,9 +1048,9 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await p.evaluate(() => document.fonts.ready);
     rows[route] = await p.evaluate(() => { const b = [...document.querySelectorAll(".banner .btn-row a")].filter((a) => getComputedStyle(a).display !== "none"); return [new Set(b.map((a) => Math.round(a.getBoundingClientRect().top))).size, b.map((a) => a.textContent.trim())]; });
   }
-  check(`Hero C banners at ${width}px: the button row stays on one line, and /contact keeps WhatsApp us from 1280`, () => {
+  check(`Hero C banners at ${width}px: the button row stays on one line, and all three show Book a car and Call, with WhatsApp in the header`, () => {
     for (const route of ["/rates", "/schedule", "/contact"]) assert.equal(rows[route][0], 1, `${route}: ${rows[route][1].join(" | ")}`);
-    assert.equal(rows["/contact"][1].includes("WhatsApp us"), width >= 1280);
+    for (const route of ["/rates", "/schedule", "/contact"]) assert.deepEqual(rows[route][1], ["Book a car", "Call +1 (646) 775-0556"], route);
   });
   if (width >= 1440) {
     await p.goto(`${base}/chauffeur-service-nyc`, { waitUntil: "load" });
@@ -1111,7 +1111,7 @@ for (let i = 0; i < goldJobs.length; i += 6) {
 }
 {
   const p = await open({ viewport: { width: 1280, height: 900 } });
-  const FIELD = '<div class="field faq-find js-only"><label for="faq-q">Search the questions</label><input id="faq-q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" aria-describedby="faq-n"><p class="field__hint" id="faq-n" role="status"></p></div>';
+  const FIELD = '<div class="field faq-find js-only"><label for="faq-q">Search the questions</label><input id="faq-q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Cancel, car seat, waiting" aria-describedby="faq-n"><p class="field__hint" id="faq-n" role="status"></p></div>';
   let injected = false;
   await p.route(`${base}/faq`, async (r) => {
     const res = await r.fetch();
@@ -1342,7 +1342,7 @@ async function engineChecks(engine, b) {
     } catch (e) {
       none = { error: String(e.message).split("\n")[0], crashed };
     }
-    check(`${engine}: /faq at ${width}: a search with no answer says so and hides every group, the field and the question groups stay in place, and the page keeps running`, () => assert.deepEqual(none, { ids: [], status: "No answers match. Try another word.", groups: 0, moved: false, crashed: false }));
+    check(`${engine}: /faq at ${width}: a search with no answer says so and hides every group, the field and the question groups stay in place, and the page keeps running`, () => assert.deepEqual(none, { ids: [], status: "No answers match. Ask us on WhatsApp", groups: 0, moved: false, crashed: false }));
     if (!crashed) {
       await p.press("#faq-q", "Escape");
       await p.waitForTimeout(150);

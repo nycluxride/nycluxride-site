@@ -15,7 +15,7 @@ const tollsAt = (zone, key) => (zone === "ewr" ? (EWR_CENT.includes(key) ? EWR_T
 const TABLE = {
   suv: { name: "Business SUV", jfk: [15379, 1845, 1276, 18500], lga: [13771, 1653, 1276, 16700], ewr: [15402, 1848, 2250, 19500], teb: [16450, 1974, 1276, 19700], hpn: [20352, 2442, 1276, 24070] },
   premium: { name: "Business Premium SUV", jfk: [19218, 2306, 1276, 22800], lga: [16539, 1985, 1276, 19800], ewr: [19688, 2363, 2249, 24300], teb: [19396, 2328, 1276, 23000], hpn: [23743, 2849, 1276, 27868] },
-  vip: { name: "VIP First Class SUV", jfk: [30111, 3613, 1276, 35000], lga: [30111, 3613, 1276, 35000], ewr: [29241, 3509, 2250, 35000], teb: [30111, 3613, 1276, 35000], hpn: [30111, 3613, 1276, 35000] },
+  vip: { name: "VIP First Class SUV", jfk: [30111, 3613, 1276, 35000], lga: [30111, 3613, 1276, 35000], ewr: [29241, 3509, 2250, 35000], teb: [30111, 3613, 1276, 35000], hpn: [34575, 4149, 1276, 40000] },
   first: { name: "First Class", jfk: [25557, 3067, 1276, 29900], lga: [21807, 2617, 1276, 25700], ewr: [25760, 3091, 2249, 31100], teb: [25021, 3003, 1276, 29300], hpn: [31767, 3812, 1276, 36855] },
   sedan: { name: "Executive Sedan", jfk: [13682, 1642, 1276, 16600], lga: [11629, 1395, 1276, 14300], ewr: [14242, 1709, 2249, 18200], teb: [14218, 1706, 1276, 17200], hpn: [17254, 2070, 1276, 20600] },
   electric: { name: "Electric Class", jfk: [21182, 2542, 1276, 25000], lga: [18057, 2167, 1276, 21500], ewr: [20313, 2438, 2249, 25000], teb: [21182, 2542, 1276, 25000], hpn: [30111, 3613, 1276, 35000] },
@@ -120,7 +120,7 @@ await test("the owner's table: seven classes in order, the fare plus its 12% ser
     assert.ok(cls === "electric" ? AIRPORT_TOTALS.electric.ewr === 25000 : AIRPORT_TOTALS[rateKey(cls)].ewr > AIRPORT_TOTALS[rateKey(cls)].jfk, cls);
   }
   assert.deepEqual(AIRPORT_TOTALS.electric, { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 });
-  assert.deepEqual(AIRPORT_TOTALS.vip, { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 });
+  assert.deepEqual(AIRPORT_TOTALS.vip, { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 });
 });
 
 await test("Newark to Manhattan in a Business SUV is the owner's $190.00 fixed: Fare $149.55, Service fee $17.95 (12% of the fare to the cent) and Tolls and airport fees $22.50, the owner's $16.79 crossing and $5.71 Turnpike estimate, in both directions, while the rest of the city with no route keeps the $195.00 table total", async () => {

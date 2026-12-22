@@ -57,11 +57,10 @@ export const AIRPORT_PLACES = ["jfk", "lga", "ewr", "teb", "hpn"];
 export const AIRPORT_STATES = { jfk: "NY", lga: "NY", ewr: "NJ", teb: "NJ", hpn: "NY" };
 export const FLOOR_AIRPORTS = ["jfk", "lga", "ewr", "teb"];
 export const OWNER_PLACES = { jfk: ["manhattan"], lga: ["manhattan"], ewr: ["manhattan"], teb: ["manhattan"], hpn: ["manhattan", "brooklyn", "queens", "bronx", "staten-island"] };
-export const FLAT_ONLY = { vip: ["manhattan"] };
 export const AIRPORT_FARES = {
   suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450, hpn: 20352 },
   premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396, hpn: 23743 },
-  vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 30111 },
+  vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 },
   first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021, hpn: 31767 },
   sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218, hpn: 17254 },
   electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182, hpn: 30111 },
@@ -75,7 +74,7 @@ export const AIRPORT_FARES = {
 export const AIRPORT_TOTALS = {
   suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
   premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
-  vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 },
+  vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 },
   first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
   sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
   electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
@@ -87,7 +86,7 @@ export const AIRPORT_TOTALS = {
   "sprinter-white-limo": { jfk: 75000, lga: 70714, ewr: 78500, teb: 77500 },
 };
 export const AIRPORT_PAIRS = {
-  "ewr-jfk": { sedan: 22400, suv: 25000, premium: 29000, first: 38700, electric: 28600, "sprinter-luxury-jet": 54000, "sprinter-limo-10": 54000, "sprinter-presidential": 61300, "sprinter-executive": 44300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
+  "ewr-jfk": { sedan: 22400, suv: 25000, premium: 29000, vip: 45700, first: 38700, electric: 28600, "sprinter-luxury-jet": 54000, "sprinter-limo-10": 54000, "sprinter-presidential": 61300, "sprinter-executive": 44300, "sprinter-limo": 66200, "sprinter-white-limo": 68600 },
 };
 export const ALL_IN_RATES = {
   sedan: { start: 12500, near: 250, far: 450 },
@@ -95,6 +94,7 @@ export const ALL_IN_RATES = {
   premium: { start: 17500, near: 325, far: 550 },
   first: { start: 22500, near: 450, far: 650 },
 };
+export const CARD_RATES = { vip: { start: 27600, near: 512, far: 867 } };
 export const ALL_IN_MILES = { included: 2, tier: 40 };
 export const ALL_IN_STATES = ["NY", "NJ", "CT"];
 export const NY_NJ_CENTS = 2000;
@@ -153,10 +153,13 @@ const HUDSON_ZIPS = ["07002", "07030", "07047", "07087", ...JERSEY_CITY_ZIPS];
 const zipRun = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(5, "0"));
 const BOSTON_ZIPS = [...zipRun(2108, 2111), ...zipRun(2113, 2116), ...zipRun(2118, 2122), ...zipRun(2124, 2127), ...zipRun(2129, 2132), ...zipRun(2134, 2136), "02163", "02199", "02210", "02215"];
 export const ROUTE_CAPS = {
-  hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: HUDSON_TOWNS, zips: HUDSON_ZIPS, miles: 74, totals: { suv: 21143, premium: 25143, first: 35429, sedan: 19428, electric: 28572 } },
-  westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090", "07091"], miles: 60, totals: { suv: 24120, premium: 27450, first: 35991, sedan: 22950, electric: 31429 } },
-  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128", ...BOSTON_ZIPS], miles: 260, totals: { suv: 87037, premium: 100061, first: 124045, sedan: 78000, electric: 108403, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-executive": 198323, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
+  hudson: { from: ["jfk", "lga", "queens", "brooklyn"], state: "NJ", stateName: "New Jersey", towns: HUDSON_TOWNS, zips: HUDSON_ZIPS, miles: 74, totals: { suv: 21143, premium: 25143, vip: 39600, first: 35429, sedan: 19428, electric: 28572 } },
+  westfield: { from: ["lga"], state: "NJ", stateName: "New Jersey", towns: ["Westfield"], zips: ["07090", "07091"], miles: 60, totals: { suv: 24120, premium: 27450, vip: 43300, first: 35991, sedan: 22950, electric: 31429 } },
+  boston: { from: ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk", "lga"], state: "MA", stateName: "Massachusetts", towns: ["Boston"], zips: ["02128", ...BOSTON_ZIPS], miles: 260, totals: { suv: 87037, premium: 100061, vip: 157800, first: 124045, sedan: 78000, electric: 108403, "sprinter-luxury-jet": 243532, "sprinter-limo-10": 243532, "sprinter-presidential": 277695, "sprinter-executive": 198323, "sprinter-limo": 300399, "sprinter-white-limo": 311644 } },
 };
+export const FLAT_TOWNS = { vip: { state: "NJ", stateName: "New Jersey", towns: ["Hoboken", "Jersey City", "Bayonne"], zips: ["07002", "07030", ...JERSEY_CITY_ZIPS] } };
+export const AIRFIELDS = { mmu: { state: "NJ", stateName: "New Jersey", towns: [], zips: ["07960"] } };
+export const FIELD_TOTALS = { vip: { mmu: 40000 } };
 export const TRUE_NORTH_AREAS = {
   manhattan: { zones: ["manhattan"] },
   ewr: { zones: ["ewr"] },

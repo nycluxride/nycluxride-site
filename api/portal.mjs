@@ -4,12 +4,12 @@ import {
   endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
-import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS, CONTACT } from "./_rates.mjs";
+import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, FLAT_TOWNS, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS, CONTACT } from "./_rates.mjs";
 import { FACTORY, withTables } from "./_book.mjs";
 import {
   KEYS, KEY_NAMES, FACTORY_BOOK, FACTORY_EXAMPLES, SECTIONS, pricingDay, checkBook, diffBooks, fillBook, tablesOf, timesSquare, exampleFigures, keySpec, keyLabel, valueText, shownValue, autoFigures, changeLine, boundsText, pricesLive, dropBook, hourRate,
   rowName, rateName, routeName, routeNote, pairName, exampleName, exampleCard, sectionKeys, PAGES_TEXT, PAGES_SOON,
-  AIRPORTS, AIRPORT_LABELS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS, hpnFigures, HPN_RATES, HPN_LABEL,
+  AIRPORTS, AIRPORT_LABELS, CARD_KEYS, SPRINTERS, TIMES_SQUARE, lineKeys, loadState, boroughFigures, BOROUGH_TOWNS, hpnFigures, HPN_RATES, HPN_LABEL,
 } from "./_prices.mjs";
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { rateModel, llmsBlock } from "./_rates-page.mjs";
@@ -28,6 +28,7 @@ import { RESUME, STOP_WORD, stopSettings, stopUsers, listed, mayStop, stopTry, m
 import { DRIVER_OPS as HOST_OPS, DRIVER_GUEST, DRIVER_ORIGIN, driverOn, onDriverHost } from "./_driver-host.mjs";
 import { manualOn, planNew, payOf, priceFor, newWarnings, possibleTwins, priceFar, reviewRows, manualView, riderTexts, notInPrice } from "./_manual.mjs";
 import { TRACK_TOKEN, trackKey, trackOk } from "./_tracking.mjs";
+import { riderCar } from "./_car.mjs";
 import { LOCATION_OPS, LOCATION_CODES, locationRun, routeMaps } from "./_location.mjs";
 
 const MAX_BODY = 16384;
@@ -468,6 +469,7 @@ function noteOf(view, spec, book) {
   if (spec.group === "long") return `Customers pay ${cents(exampleAt(view, LONG_EXAMPLE.id, spec.rate).total)} plus tolls.`;
   if (spec.group === "trip") return held(exampleAt(view, LONG_EXAMPLE.id, spec.cls));
   if (spec.group === "pair") return held(exampleAt(view, spec.pair, spec.rate));
+  if (spec.group === "nyc" && Object.hasOwn(FLAT_TOWNS, spec.rate)) return `The same price from ${FLAT_TOWNS[spec.rate].towns.join(", ").replace(/, ([^,]+)$/, " and $1")}.`;
   if (spec.group === "hours") return spec.kind === "sprinter" ? "Every Sprinter" : "Every car except Sprinters";
   if (spec.rule === "north") return "Sedan, SUV, Premium and First Class trips with no stops, airport rides without your own price, Airport to airport, Fixed routes and First Class by the hour.";
   if (spec.group === "hour" && spec.vehicle === "first" && book["rule.north"] === 1) return `Automatic includes your True North dollars off (${cents(book["rule.north-less"]).replace(/\.00$/, "")}) while Stay under True North is on.`;
@@ -477,12 +479,12 @@ function noteOf(view, spec, book) {
   if (spec.rule === "fee") return "Added to hourly rides and to Electric Class and Sprinter trips by distance. Your airport, sedan and SUV trip and fixed route prices stay the same.";
   if (spec.group === "hpn") return `${HPN_NAME}, about ${shortCents(view.hpn.suv)}.`;
   if (spec.group === "airlow") return `Cheapest from Times Square: ${AIRPORT_LABELS[cheapest(view, spec.cls)]}, about ${shortCents(figureOf(view, spec))}.`;
-  if (spec.rule === "nynj") return "Added inside Sedan, SUV, Premium and First Class trips by distance between New York and New Jersey. Fixed prices do not add it.";
+  if (spec.rule === "nynj") return "Added inside Sedan, SUV, Premium, VIP and First Class trips by distance between New York and New Jersey. Fixed prices do not add it.";
   return "";
 }
 
 const CARD_NOTES = {
-  hpn: "When on, a trip between Westchester and a place outside New York City costs at least your Westchester price for that car. Sprinters stay by distance.",
+  hpn: "When on, a trip between Westchester and a place outside New York City costs at least your Westchester price for that car. The VIP First Class SUV always does. Sprinters stay by distance.",
   airlow: "A trip to or from any airport never costs less than this for that car, tolls and fees included. Empty means no lowest price.",
   low: "Short trips never cost less than this, before the service fee and tolls.", wait: "After the free waiting. Shown on the rates page and at checkout. Nothing is charged online." };
 
@@ -610,6 +612,12 @@ function orderWarnings(spec, will, book) {
   return out;
 }
 
+const CARD_LIMITS = CARD_KEYS.flatMap((key) => [
+  ...Object.entries(FACTORY.ROUTE_CAPS).flatMap(([route, rule]) => rule.from.filter((zone) => AIRPORTS.includes(zone)).map((airport) => [`route.${route}.${key}`, `nyc.${key}.${airport}`])),
+  ...Object.keys(FACTORY.AIRPORT_PAIRS).flatMap((pair) => pair.split("-").map((airport) => [`pair.${pair}.${key}`, `nyc.${key}.${airport}`])),
+]);
+const underAirport = (spec, book) => CARD_LIMITS.filter(([most, airport]) => [most, airport].includes(spec.key) && book[most] < book[airport]).map(([most, airport]) => `${keyLabel(most)} costs less than ${keyLabel(airport)} here.`);
+
 function warningsOf(change, spec, was, will, book) {
   if (change.new === null) return [];
   const out = [];
@@ -625,7 +633,7 @@ function warningsOf(change, spec, was, will, book) {
       }
     }
   }
-  out.push(...orderWarnings(spec, will, book));
+  out.push(...orderWarnings(spec, will, book), ...underAirport(spec, book));
   if (spec.rule === "fee") out.push("The service fee changes many prices. Check the examples.");
   if (spec.rule === "north" && change.new === 0) out.push("Sedan, SUV, Premium and First Class trips can now cost more than True North.");
   if (spec.group === "trip" && TRIP_SHOWN.some((id) => (exampleAt(will, id, spec.cls) || {}).held === "north")) out.push(TRIPS_HELD);
@@ -2010,6 +2018,7 @@ async function route(request, settings, d, op) {
   if (op === "driver-signin") return driverSignin(request, settings, d);
   if (op === "link-state") return linkState(request, settings, d);
   if (op === "rider-tracking") return riderTracking(request, settings, d);
+  if (op === "rider-car") return riderCar(request, settings, d, respond);
   if (op === "signout") return signout(request, settings);
   if (op === "site-stop") return siteStop(request, settings, d);
   const spec = Object.hasOwn(OPS, op) ? OPS[op] : null;

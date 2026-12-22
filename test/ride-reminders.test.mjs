@@ -9,9 +9,10 @@ import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
 import { readInput, resolveTrip, priceTrip, readSettings, fill } from "../api/_trip.mjs";
 import { metadataFor } from "../api/_stripe.mjs";
-import { MAIL, CALENDAR } from "../api/_copy.mjs";
+import { MAIL, CALENDAR, TRACKING } from "../api/_copy.mjs";
+import { carLink, trackLink } from "../api/_tracking.mjs";
 import { bookingEvents, bookingLetters, reminderLetter } from "../api/_mail.mjs";
-import { newYork, dueLegs, MARK, SEND_HOURS } from "../api/_remind.mjs";
+import { newYork, dueLegs, MARK, SEND_HOURS, sendReminders } from "../api/_remind.mjs";
 import * as route from "../api/ride-reminders.mjs";
 
 const { GET } = route;
@@ -122,6 +123,8 @@ function fakeSmtp() {
 
 const stripe = { sessions: new Map(), keys: new Map(), calls: [], fail: null, delay: 0 };
 const google = { calls: [], events: new Map(), fail: null };
+const PORTAL = { url: "https://abcdefghijklmnopqrst.supabase.co", publishable: "sb_publishable_reminders", secret: "sb_secret_reminders" };
+const portal = { calls: [], cars: [], status: 200 };
 const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "request-id": "req_fake0001" } });
 
 function apply(metadata, body) {
@@ -176,6 +179,11 @@ globalThis.fetch = async (url, init = {}) => {
     if (!held) return answer(404, { error: { code: 404, message: "Not Found" } });
     return answer(200, { kind: "calendar#event", status: "confirmed", ...held });
   }
+  if (target.origin === PORTAL.url) {
+    portal.calls.push({ method, path: target.pathname, body: JSON.parse(body), key: headers.get("apikey"), bearer: headers.get("authorization") });
+    if (target.pathname === "/rest/v1/rpc/ride_overlay") return answer(200, []);
+    if (target.pathname === "/rest/v1/rpc/car_links") return answer(portal.status, portal.status === 200 ? portal.cars : { message: "down" });
+  }
   if (target.origin !== "https://api.stripe.com") throw new Error(`a request went to ${target.origin}`);
   stripe.calls.push({ method, path: target.pathname, search: target.search, idempotency: headers.get("idempotency-key") || "", body, auth: headers.get("authorization") });
   const failed = stripe.fail && stripe.fail(method, target.pathname, headers.get("idempotency-key") || "");
@@ -203,6 +211,7 @@ function setEnv(vars = {}) {
   google.calls.length = 0;
   google.events.clear();
   google.fail = null;
+  Object.assign(portal, { calls: [], cars: [], status: 200 });
   smtp.messages.length = 0;
   smtp.behavior = {};
   smtp.sessions = 0;
@@ -938,6 +947,47 @@ await test("no customer data in the logs: each run writes one short line of coun
   }
   assert.deepEqual(lines, ["reminders 2026-11-22 claimed 1 sent 2 reached 1", "reminders 2026-11-22 claimed 1 done 3", "reminders-off hour 15"]);
   assert.equal(sessions.length, 4);
+});
+
+await test("the tracking block: one car_links call with the server key names the sessions due, only the sessions it answers get the confirmation email's note with Track your driver and Turn off tracking, a failed call or an odd answer sends every reminder without it and logs reminders-cars, and a portal that is off is never asked", async () => {
+  const remind = (at_ = RUN, asked = PORTAL) => at(at_, () => sendReminders({ now: new Date(), key: KEY, mail: { host: "127.0.0.1", port: smtp.port, user: USER, pass: PASS, from: { name: "NYC LUX RIDE", address: USER }, owners: [], helo: "nycluxride.com" }, calendar: { off: true }, oidc: "", portal: asked }));
+  const blockOf = (session) => `${TRACKING.mail}\n\n${TRACKING.car}: ${carLink(REF, session.id)}\n${TRACKING.mailLink}: ${trackLink(REF, session.id)}\n\n`;
+  const setup = () => {
+    setEnv(liveEnv());
+    const shown = paid(JFK, { metadata: { email: "shown@example.com" } });
+    const plain = paid(ADDRESS, { metadata: { email: "plain@example.com" } });
+    paid(JFK, { metadata: { email: "later@example.com", date: "2026-11-24" } });
+    portal.cars = [shown.id];
+    return { shown, plain };
+  };
+  const letterTo = (address) => sent().find((letter) => letter.to.includes(address));
+  const { shown, plain } = setup();
+  assert.deepEqual((await remind()).counts, { sent: 2 });
+  assert.match(carLink(REF, shown.id), /\?car=c1\.83558982\./);
+  assert.deepEqual(portal.calls.filter((c) => c.path.endsWith("/car_links")), [{ method: "POST", path: "/rest/v1/rpc/car_links", body: { p_sessions: portal.calls.at(-1).body.p_sessions }, key: PORTAL.secret, bearer: null }]);
+  assert.deepEqual(portal.calls.at(-1).body.p_sessions.replace(/^\{|\}$/g, "").split(",").sort(), [shown.id, plain.id].sort());
+  const told = letterTo("shown@example.com");
+  assert.equal(told.text.split(blockOf(shown)).length, 2);
+  assert.ok(told.text.indexOf(blockOf(shown)) > told.text.indexOf(`\n${MAIL.trip}\n`));
+  assert.equal(told.html.split(`<a href="${carLink(REF, shown.id)}"`).length, 2);
+  assert.equal(told.html.split(`<a href="${trackLink(REF, shown.id)}"`).length, 2);
+  for (const part of [TRACKING.mail, TRACKING.car, TRACKING.mailLink, "car=", "tracking="]) assert.ok(!letterTo("plain@example.com").text.includes(part) && !letterTo("plain@example.com").html.includes(part), part);
+  assert.ok(!lines.some((line) => line.startsWith("reminders-cars")), lines.join("\n"));
+  for (const [status, cars] of [[503, []], [200, { state: "odd" }]]) {
+    setup();
+    Object.assign(portal, { status, cars });
+    assert.deepEqual((await remind()).counts, { sent: 2 }, String(status));
+    for (const address of ["shown@example.com", "plain@example.com"]) assert.ok(!letterTo(address).text.includes(TRACKING.mail) && !letterTo(address).html.includes("car="), address);
+    assert.ok(lines.includes(`reminders-cars ${status}`), lines.join("\n"));
+  }
+  setup();
+  assert.deepEqual((await remind(RUN, { off: true })).counts, { sent: 2 });
+  assert.deepEqual(portal.calls, []);
+  assert.ok(!letterTo("shown@example.com").text.includes(TRACKING.mail));
+  setEnv(liveEnv());
+  paid(JFK, { metadata: { date: "2026-11-24" } });
+  assert.deepEqual((await remind()).counts, {});
+  assert.deepEqual(portal.calls.map((c) => c.path), ["/rest/v1/rpc/ride_overlay"], "nothing due, nothing asked");
 });
 
 await test("mail or Stripe not set up: the run answers 204 with one line and sends nothing, and a test key on production or a broken mail setting answers 500", async () => {

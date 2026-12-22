@@ -8,7 +8,7 @@ import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { smsSettings, sendText, fitText } from "./_sms.mjs";
 import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
 import { localById } from "./_places.mjs";
-import { trackLink } from "./_tracking.mjs";
+import { trackLink, carLink } from "./_tracking.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
 export const REVIEW_URL = "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY";
@@ -296,6 +296,12 @@ export function htmlOf(title, blocks) {
   return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${esc(title)}</title>\n</head>\n<body style="${STYLE.body}">\n<div style="${STYLE.wrap}">\n${parts.join("\n")}\n</div>\n</body>\n</html>\n`;
 }
 
+function trackingBlocks(b, session) {
+  const id = text(session.id);
+  const [car, tracking] = [carLink(b.ref, id), trackLink(b.ref, id)];
+  return car && tracking ? [{ p: TRACKING.mail }, { links: [[TRACKING.car, car], [TRACKING.mailLink, tracking]] }] : [];
+}
+
 export function bookingLetters(session, settings, now = Date.now()) {
   const b = bookingOf(session);
   const f = b.field;
@@ -318,8 +324,7 @@ export function bookingLetters(session, settings, now = Date.now()) {
     const free = f("event") !== "1" && validDate(f("date")) && TIME.test(f("time")) && nycToUtc(f("date"), f("time")).getTime() - now > CANCEL_TIERS[0].hours * 3600000;
     const again = switchOn(process.env.RIDE_BACK_LINK) ? rideBackLink(session) : "";
     const preheader = [b.total === null ? "" : fill(MAIL.preheaderPaid, { total: money(b.total) }), free ? POLICY.cancelShort : ""].filter(Boolean).join(" ") || lead;
-    const tracking = trackLink(b.ref, text(session.id));
-    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...nights.map((night) => ({ p: night })), { h2: MAIL.trip }, { rows: trip }, ...(tracking ? [{ p: TRACKING.mail }, { links: [[TRACKING.mailLink, tracking]] }] : []), ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
+    const blocks = [{ preheader }, ...notice, { h1: MAIL.heading }, { lead }, ...nights.map((night) => ({ p: night })), { h2: MAIL.trip }, { rows: trip }, ...trackingBlocks(b, session), ...(!b.busy && sprinterNote(f("class"), f("vehicle")) ? [{ p: sprinterNote(f("class"), f("vehicle")) }] : []), { h2: MAIL.payment }, ...payment(b, false, tipLine), { p: MAIL.tip }, ...(ahead ? [{ h2: MAIL.next }, ...told(b)] : []), ...(again ? [{ go: [LATER.rideBack, again] }] : []), { footer: true }];
     letters.push({ kind: "customer", to: [{ name: b.name, address: b.email }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id: id("customer") });
   }
   if (settings.owners.length) {
@@ -419,7 +424,7 @@ function reminderRows(b, legs) {
   return rows.filter(([, value]) => value);
 }
 
-export function reminderLetter(session, legs) {
+export function reminderLetter(session, legs, car = false) {
   const b = bookingOf(session);
   const f = b.field;
   const R = MAIL.reminder;
@@ -437,6 +442,7 @@ export function reminderLetter(session, legs) {
     ...(b.other ? [{ p: fill(R.other, { name: f("passenger_name") || MAIL.thePassenger }) }] : []),
     { h2: MAIL.trip },
     { rows: reminderRows(b, legs) },
+    ...(car ? trackingBlocks(b, session) : []),
     { help: true },
     { change: fill(MAIL.change, { ref: b.ref }) },
     { links: [[MAIL.rates, POLICIES_URL]] },

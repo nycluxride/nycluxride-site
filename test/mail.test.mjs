@@ -16,7 +16,7 @@ const OLD_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs."
 import { smtpSend, buildMessage, header, mailbox } from "../api/_smtp.mjs";
 import { bookingLetters as lettersAt, mailSettings, bookingText, bookingEvents, refundChanges, reminderLetter } from "../api/_mail.mjs";
 import * as MAILER from "../api/_mail.mjs";
-import { trackToken } from "../api/_tracking.mjs";
+import { trackToken, carToken } from "../api/_tracking.mjs";
 import { letterBefore } from "./release31-lib.mjs";
 import { dueLegs } from "../api/_remind.mjs";
 import { GET } from "../api/book.mjs";
@@ -344,8 +344,8 @@ const sessionBodyOf = (session) => {
   const hourlyModel = { "suv-suburban": "Chevrolet Suburban or similar", "suv-denali": "GMC Denali", "suv-navigator": "Lincoln Navigator" }[d.vehicle];
   const cn = d.class === "sprinter" ? [van || "Luxury Sprinter", van ? "Luxury Sprinter" : ""] : [name, hourlyModel || model[d.class]];
   const trip = { fields, stops: ["stop1_text", "stop2_text"].filter((k) => d[k]).length, fl: [d.flight || "", d.return_flight || ""], cn, zf: d.from_zone || "", zt: d.to_zone || "", ...(d.legs === "1" && /^\d{1,4}$/.test(d.minutes || "") && { dm: Number(d.minutes) }) };
-  const tracking = trackToken(session.metadata.ref, session.id);
-  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }), ...(d.class === "sprinter" && { sprinter_note: SPRINTER_NOTES[["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-white-limo"].includes(d.vehicle) ? 2 : 3] }), ...(tracking && { tracking }) };
+  const [tracking, car] = [trackToken(session.metadata.ref, session.id), carToken(session.metadata.ref, session.id)];
+  return { kind: "session", status: "complete", payment_status: "paid", ref: session.metadata.ref, summary: r.summary, lines: shownLines(r.lines), total_cents: session.amount_total, value_cents: r.value, currency: "usd", notes: r.notes, ...(d.from_text && d.date && d.time && { trip }), ...(d.class === "sprinter" && { sprinter_note: SPRINTER_NOTES[["sprinter-luxury-jet", "sprinter-limo-10", "sprinter-white-limo"].includes(d.vehicle) ? 2 : 3] }), ...(tracking && { tracking }), ...(car && { car }) };
 };
 
 function signature(body, { secret = SECRET, at = Math.floor(Date.now() / 1000) } = {}) {

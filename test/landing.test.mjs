@@ -77,7 +77,7 @@ const REVIEWS = [
   ["Always reliable, clean cars, and smooth rides.", "Haroon I.", "HI"],
   ["Great service.", "Javier A.", "JA"],
 ];
-check(`index.html: a reviews band sits between From booking to pickup and Where we pick up, with a ${GOOGLE.rating} rating banner that reads On Google with no date and shows no stars, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, links to leave a review and read them all on Google, and no review count`, () => {
+check(`index.html: a reviews band sits between From booking to pickup and Where we pick up, with a ${GOOGLE.rating} rating banner that reads On Google with no date and shows no stars, a scrollable row of seven five star Google reviews quoted word for word, each card a link to the reviews on Google, with previous and next buttons, the outlined Read all reviews on Google button before the Leave a review on Google link, and no review count`, () => {
   const rev = doc.querySelector('main section[aria-labelledby="how-h"]')?.nextElementSibling;
   assert.ok(rev?.matches('section.section.section--band.frame[aria-labelledby="rev-h"]'), "no reviews band right after From booking to pickup");
   assert.ok(rev.nextElementSibling?.matches('section[aria-labelledby="areas-h"]'), "Where we pick up does not follow the reviews");
@@ -93,8 +93,8 @@ check(`index.html: a reviews band sits between From booking to pickup and Where 
   assert.ok(doc.querySelector("svg symbol#i-star") && doc.querySelector("svg symbol#i-chevron"), "the sprite lacks the star or the chevron");
   const nav = [...rev.querySelectorAll(":scope > p.rev__nav > button")].map((b) => [b.getAttribute("type"), b.getAttribute("aria-label"), b.dataset.rev, b.getAttribute("aria-disabled")]);
   assert.deepEqual(nav, [["button", "Previous reviews", "-1", "true"], ["button", "Next reviews", "1", "false"]]);
-  const links = [...rev.querySelectorAll(":scope > p.btn-row > a")].map((a) => [norm(a.textContent), a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel")]);
-  assert.deepEqual(links, [["Leave a review on Google (opens in a new tab)", "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY", "_blank", "noopener"], ["Read all reviews on Google (opens in a new tab)", "https://www.google.com/maps?cid=15477906940128800338", "_blank", "noopener"]]);
+  const links = [...rev.querySelectorAll(":scope > p.btn-row > a")].map((a) => [norm(a.textContent), a.getAttribute("href"), a.getAttribute("target"), a.getAttribute("rel"), a.className]);
+  assert.deepEqual(links, [["Read all reviews on Google (opens in a new tab)", "https://www.google.com/maps?cid=15477906940128800338", "_blank", "noopener", "btn btn--ghost"], ["Leave a review on Google (opens in a new tab)", "https://search.google.com/local/writereview?placeid=ChIJd2fKeAwPQKYRUi7uSFuSzNY", "_blank", "noopener", "lnk"]]);
   assert.ok(!/\d+\s+reviews/i.test(norm(rev.textContent)), "the band shows a review count");
   assert.equal(rev.querySelectorAll("img, form, input, textarea, script").length, 0);
 });
@@ -122,7 +122,7 @@ check("index.html: the band's minutes are the ones rates.html and the FAQ state"
   assert.deepEqual(WAITS.map(([n]) => nums(n)[0]), [45, 60, 15]);
 });
 
-check("index.html: the child seats card sits in the hero right after the trust section under the booking card, Child seats available with available in gold italic, the client's line, the child, infant and booster seat in the owner's order with their icons, and one price per seat of api/_rates.mjs, with the rates add-on at that price and the FAQ line on choosing them when you book", () => {
+check("index.html: the child seats card sits in the hero right after the trust section under the booking card, Child seats available with available in upright gold, the client's line, the child, infant and booster seat in the owner's order with their icons, and one price per seat of api/_rates.mjs, with the rates add-on at that price and the FAQ line on choosing them when you book", () => {
   const seats = hero.querySelector(':scope > section.seats[aria-labelledby="seats-h"]');
   assert.ok(seats, "no child seats card in the hero");
   assert.equal(seats.previousElementSibling, hero.querySelector(":scope > section.trust"), "the card does not follow the trust section");
@@ -147,7 +147,7 @@ check("index.html: the child seats card ends with one link, Car service with car
   assert.equal(seats.querySelectorAll("a").length, 1);
 });
 
-check("index.html: the pets card sits in the hero right after the child seats card and before the photo, a gold paw ring and Pet-friendly rides with rides in gold italic, the client's line, a small and a large dog with their icons and the prices of api/_rates.mjs, the service animal line, three checks and the FAQ link", () => {
+check("index.html: the pets card sits in the hero right after the child seats card and before the photo, a gold paw ring and Pet-friendly rides with rides in upright gold, the client's line, a small and a large dog with their icons and the prices of api/_rates.mjs, the service animal line, three checks and the FAQ link", () => {
   const pets = hero.querySelector(':scope > section.pets[aria-labelledby="pets-h"]');
   assert.ok(pets, "no pets card in the hero");
   assert.equal(pets.previousElementSibling, hero.querySelector(":scope > section.seats"), "the card does not follow the child seats card");
@@ -290,7 +290,7 @@ const block = (src, head) => {
 };
 const layer = (name) => block(css, `@layer ${name}{`);
 
-check(`assets/${cssFile}: the pets card shares the child seats card rules, the white card with the gold metallic edge, the gold rings, the gold italic word, the ring, sheen and star only with motion allowed outside forced colors, the hover sparkle, a Canvas card and a CanvasText paw ring in forced colors, and rows 9 and 10 after the trust section with scripting, rows 6 and 7 before the form without`, () => {
+check(`assets/${cssFile}: the pets card shares the child seats card rules, the white card with the gold metallic edge, the gold rings, the upright gold word, the ring, sheen and star only with motion allowed outside forced colors, the hover sparkle, a Canvas card and a CanvasText paw ring in forced colors, and rows 9 and 10 after the trust section with scripting, rows 6 and 7 before the form without`, () => {
   const pages = layer("pages");
   const comp = layer("components");
   const has = (list, sel, ...want) => {
@@ -311,7 +311,8 @@ check(`assets/${cssFile}: the pets card shares the child seats card rules, the w
   has(base, ".home .pets__s b", "display:block", "margin-inline-end:0");
   has(base, ".home :is(.seats__art,.pets__art)", "position:relative", "inline-size:56px", "border:1px solid var(--gold-300)", "border-radius:50%", "background:var(--gold-50)");
   has(base, ".home :is(.seats__list,.pets__list) .icon", "font-size:31px", "color:var(--gold-700)", "stroke-width:1.25");
-  has(base, ".home :is(.seats__h,.pets__h)>span", "font-style:italic", "color:var(--gold-700)");
+  has(base, ".home :is(.seats__h,.pets__h)>span", "font-synthesis:none", "color:var(--gold-700)");
+  assert.doesNotMatch(css, /font-style:\s*(?:italic|oblique)|font:\s*(?:italic|oblique)/, "no italic face is loaded");
   has(base, ".home :is(.seats__s,.pets__s) b", "font:400 34px/1 var(--font-display)", "color:var(--gold-700)");
   has(base, ".home .pets__paw", "inline-size:40px", "block-size:40px", "border:1px solid var(--gold-300)", "border-radius:50%", "background:var(--gold-50)", "color:var(--gold-700)");
   const motion = all(pages, "@media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none){");
@@ -418,6 +419,52 @@ check(`index.html + assets/${cssFile}: no wide stylesheet is linked, and ${SPLIT
   const share = Number(hero.match(/--pw:min\(var\(--cw\) \* ([\d.]+),/)?.[1]);
   assert.ok(col > 0 && share > 0 && share < 1, `column ${col}px, photo share ${share}: ${hero.slice(0, 160)}`);
   assert.equal(SPLIT, `min(${Math.round(share * 100)}vw, ${Math.ceil(col * share)}px)`);
+});
+
+const depthIn = (src, line) => {
+  const at = src.indexOf(`\n${line}\n`);
+  assert.ok(at >= 0 && src.indexOf(`\n${line}\n`, at + 1) < 0, `not once on its own line: ${line}`);
+  return [...src.slice(0, at)].reduce((d, c) => d + (c === "{") - (c === "}"), 0);
+};
+check(`assets/${cssFile}: the six section labels of the home page share the banner's gold capitals, and the seasonal greeting stays a sentence, centered, semibold and gold`, () => {
+  const comp = layer("components");
+  for (const rule of [
+    ".home .section :is(.sec-head>.prose,.grid12>.prose:first-child,.cta-panel__body)>.eyebrow{font:600 12px/16px var(--font-sans);letter-spacing:.16em;text-transform:uppercase;color:var(--gold-700)}",
+    ":host([data-season-strip]) :is(.prose,.prose>*){margin-inline:auto;text-align:center}",
+    ":host([data-season-strip]) .prose>.eyebrow{font-weight:600;color:var(--gold-700);text-wrap:balance}",
+  ]) assert.equal(depthIn(comp, rule), 1, rule);
+  assert.match(comp, /\n:is\(\.banner,[^{}\n]*\) \.eyebrow\{font:600 12px\/16px var\(--font-sans\);letter-spacing:\.16em;text-transform:uppercase;color:var\(--gold-700\);max-inline-size:none\}\n/);
+  const labels = [...doc.querySelectorAll("main .section .eyebrow")].filter((e) => !e.closest(".slide, form"));
+  assert.deepEqual(labels.map((e) => [norm(e.textContent), e.matches(".sec-head>.prose>.eyebrow,.grid12>.prose:first-child>.eyebrow,.cta-panel__body>.eyebrow")]), ["Services", "Fleet", "How it works", "Reviews", "Coverage", "Contact"].map((name) => [name, true]));
+});
+
+check("index.html: the fleet section asks nothing to choose and reads What you ride in, and the closing panel is labelled Contact above Talk to us, day or night", () => {
+  assert.equal(norm(doc.getElementById("fleet-h").textContent), "What you ride in");
+  assert.equal(doc.getElementById("fleet-h").closest("section").querySelectorAll(".slide").length, 7);
+  const close = doc.getElementById("close-h");
+  assert.deepEqual([norm(close.textContent), close.previousElementSibling.className, norm(close.previousElementSibling.textContent)], ["Talk to us, day or night", "eyebrow", "Contact"]);
+  assert.deepEqual([...close.closest(".cta-panel__body").querySelectorAll("a.btn")].map((a) => norm(a.textContent)), ["Book a car", "WhatsApp us"]);
+});
+
+check("index.html: link previews show the hero photo of the page at its own size", () => {
+  const og = Object.fromEntries([...doc.querySelectorAll('meta[property^="og:image"]')].map((m) => [m.getAttribute("property"), m.content]));
+  assert.deepEqual([og["og:image"], og["og:image:width"], og["og:image:height"]], ["https://www.nycluxride.com/fleet/home-hero-v3-1400.webp", "1400", "939"]);
+  const file = readFileSync(join(ROOT, "fleet/home-hero-v3-1400.webp"));
+  const at = file.indexOf("VP8 ");
+  assert.deepEqual([file.readUInt16LE(at + 14) & 0x3fff, file.readUInt16LE(at + 16) & 0x3fff], [1400, 939]);
+  assert.equal(og["og:image:alt"], doc.querySelector("main > section.hero .hero__photo picture img").alt);
+});
+
+check(`assets/${cssFile}: the four promises read as one plain line each at every width, 14/20 medium ink with no capitals, and the longer sentences of the first two stay for screen readers only, one line box each, outside every media query`, () => {
+  const pages = layer("pages");
+  for (const rule of [
+    ".home .hero__promise .icon{inline-size:16px;block-size:16px;margin-block-start:2px;color:var(--gold-600)}",
+    ".home .hero__promise p{max-inline-size:none;margin:0;font:500 var(--type-body-sm) var(--font-sans);color:var(--ink)}",
+    ".home .hero__promise b{font:inherit}",
+    ".home .hero__promise span{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+  ]) assert.equal(depthIn(pages, rule), 1, rule);
+  assert.equal(css.split(".hero__promise span{").length - 1, 1);
+  assert.deepEqual([...doc.querySelectorAll("main > section.hero > ul.hero__promise span")].map((s) => norm(s.textContent)), ["Pay online and get your booking reference right away.", "Compare car prices before you book."]);
 });
 
 if (failures) {

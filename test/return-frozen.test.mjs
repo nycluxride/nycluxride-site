@@ -39,6 +39,7 @@ const { placeProof } = await import("../api/_ticket.mjs");
 const { TRACKING } = await import("../api/_copy.mjs");
 const { trackLink, trackToken } = await import("../api/_tracking.mjs");
 const L = await import("./release31-lib.mjs");
+const { VIP_AIRPORTS, vipWant } = await import("./vip-lib.mjs");
 const OLD = await import(`${BASE}/book.mjs`);
 const OLD_T = await import(`${BASE}/_trip.mjs`);
 const OLD_P = await import(`${BASE}/_prices.mjs`);
@@ -184,6 +185,21 @@ async function oldRide(fields, meta, book = null) {
   });
 }
 
+const noVip = (answer) => (Array.isArray(answer.classes) ? { ...answer, classes: answer.classes.filter((item) => item.class !== "vip") } : answer);
+const vipOf = (answer) => (answer.classes || []).find((item) => item.class === "vip");
+const offline = () => process.env.PRICES_LIVE !== "on";
+const vipMoved = (row, was) => row.trip_type === "one" && (was.answer.reason === "no-airport" || (offline() && [row.from_id, row.to_id].includes("hpn")));
+const rulesNow = () => {
+  if (offline()) return { airports: VIP_AIRPORTS, seat: 2000, small: 2000, large: 4500 };
+  const book = db.book;
+  return { airports: Object.fromEntries(AIRPORTS.map((airport) => [airport, book[`nyc.vip.${airport}`]])), nynj: book["rule.nynj"], hamptons: book["rule.hamptons"] / 100000, stop: book["extra.stop"], seat: book["extra.seat"], small: book["extra.dog-small"], large: book["extra.dog-large"] };
+};
+async function vipTotal(row) {
+  const { seat, small, large, ...rules } = rulesNow();
+  const trip = await T.resolveTrip(T.readInput({ ...bodyOf(row), class: "vip", action: "options" }), { now: new Date(Date.now()) });
+  return { ride: vipWant(trip, rules), extras: (Number(row.toddler_seats || 0) + Number(row.infant_seats || 0)) * seat * (row.return ? 2 : 1) + Number(row.small_dogs || 0) * small + Number(row.large_dogs || 0) * large };
+}
+
 const mails = (M, session) => [M.bookingLetters(session, MAIL_SETTINGS, 1796000000000).map(({ kind, subject, text, html, to }) => ({ kind, subject, text, html, to })), M.bookingText(session), M.bookingEvents(session), M.rideBackLink(session)];
 const mailsLater = (M, ref, [letters, text, events, link]) => [letters.map((letter) => L.letterLater(M, letter, ref, SESSION_ID)), text, events, L.linkLater(link)];
 const ownMeta = (meta) => Object.keys(meta).filter((key) => /return_(from|to)/.test(key) || /return_(from|to)/.test(meta[key] || ""));
@@ -192,7 +208,17 @@ async function compareRow(row, picks, label, counted) {
   const nonce = nonceOf();
   const [was, now] = await twice(row, "options", nonce);
   assert.equal(now.status, was.status, label);
-  assert.deepEqual(L.answerLater(strip(now.answer), Boolean(row.return)), strip(was.answer), label);
+  if (row.class === "vip" && vipMoved(row, was)) {
+    const others = await twice({ ...row, class: "premium" }, "options");
+    assert.deepEqual(noVip(L.answerLater(strip(others[1].answer), Boolean(row.return))), noVip(strip(others[0].answer)), `${label} in the Business Premium SUV`);
+    assert.deepEqual([now.answer.kind, now.answer.reason], ["options", vipOf(now.answer).reason], label);
+  } else assert.deepEqual(noVip(L.answerLater(strip(now.answer), Boolean(row.return))), noVip(strip(was.answer)), label);
+  if (row.trip_type === "one" && now.answer.kind === "options") {
+    const limit = now.answer.classes.find((item) => item.class === "premium").reason;
+    const { ride, extras } = await vipTotal(row);
+    assert.deepEqual([vipOf(now.answer).total_cents, vipOf(now.answer).reason], limit ? [null, limit] : [ride + extras, ""], `${label} the VIP's own price`);
+    counted.vip += 1;
+  } else assert.deepEqual(vipOf(now.answer), vipOf(was.answer), `${label} the VIP by the hour`);
   if (row.return) {
     const tab = await ask(NEW, asReturn(row), "options", nonce);
     assert.deepEqual(strip(tab.answer), strip(now.answer), `${label} on the Return tab`);
@@ -200,8 +226,21 @@ async function compareRow(row, picks, label, counted) {
   for (const pick of picks) {
     const fields = { ...row, ...pick };
     const [paidWas, paidNow] = await twice(fields, "pay");
+    if (pick.class === "vip" && vipMoved(row, paidWas)) {
+      if (paidNow.answer.kind === "quote") {
+        assert.ok(["adult", "child-seats", "one-adult"].includes(paidNow.answer.reason), `${label} ${paidNow.answer.reason}`);
+        continue;
+      }
+      const meta = metadataOf(paidNow.call);
+      const cents = (key) => Number(meta[key] || 0);
+      assert.equal(cents("fare_cents") + cents("tax_cents") + cents("tolls_cents") + cents("stops_cents"), (await vipTotal(row)).ride, `${label} the VIP pays its own price`);
+      assert.equal(paidNow.call.total, cents("total_cents"), label);
+      if (row.return) assert.match(meta.return_ride, L.RIDE_HEAD, label);
+      counted.vipPaid += 1;
+      continue;
+    }
     const [a, b] = [refOf(paidWas), refOf(paidNow)];
-    assert.deepEqual(mask([paidNow.status, strip(L.answerLater(paidNow.answer, Boolean(row.return)))], b), mask([paidWas.status, strip(paidWas.answer)], a), `${label} pay ${JSON.stringify(pick)}`);
+    assert.deepEqual(mask([paidNow.status, noVip(strip(L.answerLater(paidNow.answer, Boolean(row.return))))], b), mask([paidWas.status, noVip(strip(paidWas.answer))], a), `${label} pay ${JSON.stringify(pick)}`);
     if (!paidNow.call) continue;
     counted.paid += 1;
     const before = mask(stripeOf(paidWas.call), a);
@@ -223,8 +262,8 @@ async function compareRow(row, picks, label, counted) {
   }
 }
 
-await test("Every trip shape that exists today keeps its figures: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, the owner's latest book and 20 random valid books, for one way trips to and from each airport, the borough samples, Newark to JFK, long, Hamptons, Greenwich, Brooklyn and Toronto trips, a stop, reversed round trips at each airport with and without stops, with flights, the Electric toll fixture and Hoboken, and 3, 5 and 12 hours, plain and with seats, dogs, bags, meet and greet and each tip, every class with the VIP and the six Sprinters, the options answer equals release 30 apart from the ride prices it adds, the Return tab sends the same trip as One way with return=1, and every payment sends release 30's Stripe request with only pickup_at and return_at gone and return_ride in return_at's place, its value worked from release 30's own legs, with the same emails apart from the tracking paragraph and link, the same text, calendar events and receipt, and the ride back link ending in trip-type=one", async () => {
-  const counted = { rows: 0, paid: 0, round: 0 };
+await test("Every trip shape that exists today keeps its figures: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, the owner's latest book and 20 random valid books, for one way trips to and from each airport, the borough samples, Newark to JFK, long, Hamptons, Greenwich, Brooklyn and Toronto trips, a stop, reversed round trips at each airport with and without stops, with flights, the Electric toll fixture and Hoboken, and 3, 5 and 12 hours, plain and with seats, dogs, bags, meet and greet and each tip, every class and the six Sprinters, with the VIP's trips that release 33 prices anew checked at the VIP's own price, the options answer equals release 30 apart from the ride prices it adds, the Return tab sends the same trip as One way with return=1, and every payment sends release 30's Stripe request with only pickup_at and return_at gone and return_ride in return_at's place, its value worked from release 30's own legs, with the same emails apart from the tracking paragraph and link, the same text, calendar events and receipt, and the ride back link ending in trip-type=one", async () => {
+  const counted = { rows: 0, paid: 0, round: 0, vip: 0, vipPaid: 0 };
   try {
     for (const [state, enter, full] of STATES) {
       enter();
@@ -242,6 +281,7 @@ await test("Every trip shape that exists today keeps its figures: on 2026-12-23,
   assert.equal(counted.rows, STATES.length * DATES.length * ROWS.length);
   assert.ok(counted.paid >= counted.rows, `${counted.paid} payments compared`);
   assert.ok(counted.round >= 1000, `${counted.round} round trip payments compared`);
+  assert.ok(counted.vip >= counted.rows / 2 && counted.vipPaid >= 100, `${counted.vip} VIP totals and ${counted.vipPaid} new VIP payments checked`);
 });
 
 const S = await import("../api/_stripe.mjs");

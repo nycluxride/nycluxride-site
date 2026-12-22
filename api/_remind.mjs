@@ -29,6 +29,7 @@ const REFUNDED_SHARE = 0.5;
 const EXPAND = ["payment_intent.latest_charge"];
 const PRICE_CHANGE = "price-change";
 const PORTAL_MS = 8000;
+const MAX_CARS = 1000;
 const DATA_STAGES = ["data", "message"];
 const NEW_YORK = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
 const literal = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -173,7 +174,7 @@ async function remind(listed, legs, ctx) {
   if (!cancelled) return "unchecked";
   const due = open.filter((leg) => !cancelled.includes(leg));
   if (!due.length) return "cancelled";
-  const letter = reminderLetter(session, due);
+  const letter = reminderLetter(session, due, ctx.cars.has(session.id));
   if (!letter.to[0].address) return "skipped";
   const at = new Date().toISOString();
   const nonce = randomBytes(6).toString("hex");
@@ -307,6 +308,14 @@ async function overlays(portal) {
   return new Map(result.body.filter((row) => row && SESSION_ID.test(text(row.session))).map((row) => [row.session, row]));
 }
 
+async function carLinks(portal, ids) {
+  if (!portal || portal.off || portal.bad || !ids.length) return new Set();
+  const result = await rpc(portal, "car_links", { p_sessions: `{${ids.slice(0, MAX_CARS).join(",")}}` }, null, PORTAL_MS);
+  if (result.ok && Array.isArray(result.body)) return new Set(result.body);
+  console.error("reminders-cars", result.status);
+  return new Set();
+}
+
 export async function sendReminders({ now, key, mail, calendar, oidc, portal = portalSettings() }) {
   const started = Date.now();
   const rows = await overlays(portal);
@@ -358,7 +367,8 @@ export async function sendReminders({ now, key, mail, calendar, oidc, portal = p
     else count("unread");
   }
   let token = null;
-  const ctx = { key, mail, calendar, view, row: (id) => (rows && rows.get(id)) || null, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
+  const cars = await carLinks(portal, due.map(([session]) => session.id));
+  const ctx = { key, mail, calendar, view, cars, row: (id) => (rows && rows.get(id)) || null, token: () => (token = token || readToken(calendar, oidc).catch(() => "")) };
   for (const [session, legs] of due) {
     if (Date.now() - started > RUN_MS) count("deferred");
     else count(await remind(session, legs, ctx).catch(() => "failed"));

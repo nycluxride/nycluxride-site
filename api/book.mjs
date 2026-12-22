@@ -7,7 +7,7 @@ import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
-import { trackToken } from "./_tracking.mjs";
+import { trackToken, carToken } from "./_tracking.mjs";
 import { codeStore, codeText, clientHash, customerOf, CODE_SHAPE, CHECKS_PER_MINUTE, KEPT_CODE_MS, KEPT_CODE_LIMIT } from "./_codes.mjs";
 
 const MAX_BODY = 12288;
@@ -310,7 +310,8 @@ function sessionBody(session) {
   if (lines.length && lines.reduce((sum, item) => sum + item.cents, 0) !== session.amount_total) console.error("receipt-mismatch", metadata.ref || "");
   const busy = sessionNote(session, metadata.class, pickupAt(metadata));
   const swap = busy ? "" : sprinterNote(metadata.class, metadata.vehicle);
-  const tracking = trackToken(metadata.ref || session.client_reference_id || "", typeof session.id === "string" ? session.id : "");
+  const signed = [metadata.ref || session.client_reference_id || "", typeof session.id === "string" ? session.id : ""];
+  const [tracking, car] = [trackToken(...signed), carToken(...signed)];
   return {
     kind: "session",
     status,
@@ -327,6 +328,7 @@ function sessionBody(session) {
     ...(metadata.short_notice === "1" && { short_notice: true }),
     ...(tripView(metadata) && { trip: tripView(metadata) }),
     ...(tracking && { tracking }),
+    ...(car && { car }),
   };
 }
 

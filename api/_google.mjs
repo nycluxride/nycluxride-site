@@ -271,6 +271,14 @@ export function staticMapUrl(polyline, start, end, size, scale = 1) {
   return url.length > MAX_URL && lines.length > 1 ? staticMapUrl(lines[0], start, end, size, scale) : signUrl(url, secret);
 }
 
+export function pointMapUrl(point, size, scale = 2, zoom = 15) {
+  const key = browserKey();
+  const secret = signingSecret();
+  if (!key || !secret || !point || !size) return "";
+  const at = `${coordinate(point.lat)},${coordinate(point.lng)}`;
+  return signUrl(`${STATIC_URL}?size=${size.width}x${size.height}&scale=${scale}&format=png&center=${at}&zoom=${zoom}&markers=size:mid%7C${at}&key=${encodeURIComponent(key)}`, secret);
+}
+
 export function routeMap(results, size) {
   const [first] = results;
   if (!size || !first) return null;

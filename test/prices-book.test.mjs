@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import * as RATES from "../api/_rates.mjs";
 import { FACTORY, withTables, tables } from "../api/_book.mjs";
 import { KEYS, KEY_NAMES, factoryBook, checkBook, tablesOf, tableProblems, diffBooks, timesSquare } from "../api/_prices.mjs";
-import { readInput, placeTrip, priceTrip, priceLeg, hourlyPrice, RATE_KEYS } from "../api/_trip.mjs";
+import { readInput, placeTrip, priceTrip, priceLeg, fixPrice, hourlyPrice, RATE_KEYS } from "../api/_trip.mjs";
 
 let failures = 0;
 async function test(name, fn) {
@@ -18,22 +18,22 @@ async function test(name, fn) {
 const codes = (book) => checkBook(book).map((p) => `${p.key} ${p.code}`);
 const with_ = (changes) => ({ ...factoryBook(), ...changes });
 
-await test("the book has 224 keys: the first 57 are 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, then the 56 new ones, then the 5 Westchester prices, then 80 borough airport prices, 7 lowest fares, the New York and New Jersey amount and 6 waiting rates, then the Westchester outside New York City switch and 4 lowest airport prices, then the VIP First Class SUV's 5 airport prices, hourly rate and waiting rate, and no December 10 switch", () => {
-  assert.equal(KEYS.length, 224);
+await test("the book has 230 keys: the first 57 are 16 airport and Manhattan cells, 4 Electric Class and 24 Sprinter airport prices and 13 hourly rates, then the 56 new ones, then the 5 Westchester prices, then 80 borough airport prices, 7 lowest fares, the New York and New Jersey amount and 6 waiting rates, then the Westchester outside New York City switch and 4 lowest airport prices, then the VIP First Class SUV's 5 airport prices, hourly rate and waiting rate, then its Morristown price, its trips by distance, Newark and JFK and 3 routes, and no December 10 switch", () => {
+  assert.equal(KEYS.length, 230);
   const count = (group) => KEYS.filter((k) => k.group === group).length;
-  assert.deepEqual([count("air"), count("nyc"), count("hour")], [20, 34, 14]);
+  assert.deepEqual([count("air"), count("nyc"), count("hour")], [20, 35, 14]);
   assert.deepEqual(KEY_NAMES.slice(113, 118), ["air.suv.hpn", "air.premium.hpn", "air.first.hpn", "air.sedan.hpn", "nyc.electric.hpn"]);
   assert.deepEqual(KEYS.slice(0, 57).map((k) => k.group), [...Array(16).fill("air"), ...Array(28).fill("nyc"), ...Array(13).fill("hour")]);
   assert.deepEqual([...new Set(KEYS.slice(0, 113).map((k) => k.group))], ["air", "nyc", "hour", "long", "trip", "pair", "route", "extra", "hours", "rule"]);
-  assert.deepEqual([count("long"), count("trip"), count("pair"), count("route"), count("extra"), count("hours"), count("rule")], [7, 4, 11, 21, 6, 2, 6]);
+  assert.deepEqual([count("long"), count("trip"), count("pair"), count("route"), count("extra"), count("hours"), count("rule")], [7, 5, 12, 24, 6, 2, 6]);
   assert.deepEqual([count("boro"), count("low"), count("wait"), count("hpn"), count("airlow")], [80, 7, 7, 1, 4]);
   assert.deepEqual([...new Set(KEYS.slice(118, 217).map((k) => k.group))], ["boro", "low", "rule", "wait", "hpn", "airlow"]);
   assert.deepEqual(KEY_NAMES.slice(198, 217), ["low.electric", "low.sprinter-luxury-jet", "low.sprinter-limo-10", "low.sprinter-presidential", "low.sprinter-executive", "low.sprinter-limo", "low.sprinter-white-limo", "rule.nynj", "wait.sedan", "wait.electric", "wait.suv", "wait.premium", "wait.first", "wait.sprinter", "hpn.outside", "airlow.sedan", "airlow.suv", "airlow.premium", "airlow.first"]);
-  assert.deepEqual(KEY_NAMES.slice(217), ["nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip", "wait.vip"]);
-  assert.deepEqual(KEYS.slice(217).map((k) => k.group), ["nyc", "nyc", "nyc", "nyc", "nyc", "hour", "wait"]);
+  assert.deepEqual(KEY_NAMES.slice(217), ["nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip", "wait.vip", "nyc.vip.mmu", "trip.vip", "pair.ewr-jfk.vip", "route.hudson.vip", "route.westfield.vip", "route.boston.vip"]);
+  assert.deepEqual(KEYS.slice(217).map((k) => k.group), ["nyc", "nyc", "nyc", "nyc", "nyc", "hour", "wait", "nyc", "trip", "pair", "route", "route", "route"]);
   assert.equal(KEYS.filter((k) => k.group === "nyc" && k.rate === "electric").length, 5);
   assert.deepEqual(KEYS.filter((k) => k.group === "hour").map((k) => k.vehicle), [...Object.keys(RATES.VEHICLES).filter((vehicle) => vehicle !== "vip"), "vip"]);
-  assert.deepEqual(new Set(KEY_NAMES).size, 224);
+  assert.deepEqual(new Set(KEY_NAMES).size, 230);
   assert.equal(KEY_NAMES.includes("owner_peak"), false);
   for (const spec of KEYS) assert.ok(Number.isInteger(spec.min) && Number.isInteger(spec.max) && spec.min < spec.max, spec.key);
 });
@@ -43,7 +43,8 @@ await test("the factory book is today's constants: the owner's six airport numbe
   assert.deepEqual(Object.entries(book).filter(([key, value]) => key.startsWith("air.") && value !== null), [["air.suv.jfk", 18500], ["air.suv.ewr", 19000], ["air.premium.ewr", 22500], ["air.first.jfk", 31000], ["air.sedan.jfk", 17000], ["air.sedan.ewr", 17500], ["air.suv.hpn", 29000], ["air.premium.hpn", 32500], ["air.first.hpn", 42000], ["air.sedan.hpn", 25000]]);
   assert.equal(book["nyc.electric.hpn"], 35000);
   assert.equal(Object.keys(book).filter((key) => key.startsWith("air.") && book[key] === null).length, 10);
-  for (const spec of KEYS.filter((k) => k.group === "nyc")) assert.equal(book[spec.key], RATES.AIRPORT_TOTALS[spec.rate][spec.airport], spec.key);
+  for (const spec of KEYS.filter((k) => k.group === "nyc")) assert.equal(book[spec.key], (spec.key === "nyc.vip.mmu" ? RATES.FIELD_TOTALS : RATES.AIRPORT_TOTALS)[spec.rate][spec.airport], spec.key);
+  assert.deepEqual([book["nyc.vip.mmu"], book["nyc.vip.hpn"], book["trip.vip"]], [40000, 40000, 94741]);
   for (const spec of KEYS.filter((k) => k.group === "hour")) assert.equal(book[spec.key], spec.vehicle === "first" ? null : RATES.VEHICLES[spec.vehicle].hourly, spec.key);
   assert.deepEqual(Object.keys(book), KEY_NAMES);
   assert.equal(Object.hasOwn(book, "owner_peak"), false);
@@ -54,7 +55,7 @@ await test("G4: tablesOf(factoryBook()) deep-equals the constants with the Busin
   const made = tablesOf(factoryBook());
   const moved = structuredClone({
     OWNER_FLATS: RATES.OWNER_FLATS, FLAT_KEEP: RATES.FLAT_KEEP, AIRPORT_TOTALS: RATES.AIRPORT_TOTALS, AIRPORT_FARES: RATES.AIRPORT_FARES, VEHICLES: RATES.VEHICLES, TRUE_NORTH_HOURLY: RATES.TRUE_NORTH_HOURLY,
-    DISTANCE_RATES: RATES.DISTANCE_RATES, LONG_RATES: RATES.LONG_RATES, ALL_IN_RATES: RATES.ALL_IN_RATES, AIRPORT_PAIRS: RATES.AIRPORT_PAIRS, ROUTE_CAPS: RATES.ROUTE_CAPS,
+    DISTANCE_RATES: RATES.DISTANCE_RATES, LONG_RATES: RATES.LONG_RATES, ALL_IN_RATES: RATES.ALL_IN_RATES, CARD_RATES: RATES.CARD_RATES, AIRPORT_PAIRS: RATES.AIRPORT_PAIRS, ROUTE_CAPS: RATES.ROUTE_CAPS, FIELD_TOTALS: RATES.FIELD_TOTALS,
     EXTRAS: { seat: RATES.CHILD_SEAT_CENTS, "dog-small": RATES.SMALL_DOG_CENTS, "dog-large": RATES.LARGE_DOG_CENTS, stop: RATES.STOP_FEE_CENTS, meet: RATES.MEET_AND_GREET, "meet-sprinter": RATES.MEET_AND_GREET_SPRINTER },
     NORTH: { on: true, less: RATES.TRUE_NORTH_LESS_CENTS, credit: RATES.HOURLY_CREDIT_CENTS },
     HAMPTONS: { allIn: RATES.ALL_IN_HAMPTONS_FACTOR, long: RATES.HAMPTONS_FACTOR },
@@ -149,11 +150,12 @@ await test("P1: the invariant check refuses a flat whose Fare split is zero and 
   for (const spec of KEYS) for (const value of [spec.min, spec.max]) assert.deepEqual(tableProblems(tablesOf(with_({ [spec.key]: value }))), [], `${spec.key} ${value}`);
 });
 
-await test("an Electric Class or Sprinter number keeps today's tolls line and splits the rest at 12% the way every all-in price does", () => {
+await test("an Electric Class or Sprinter number keeps today's tolls line and splits the rest at 12% the way every all-in price does, and a VIP First Class SUV number at Morristown splits the same way with its tolls inside", () => {
   for (const spec of KEYS.filter((k) => k.group === "nyc")) {
-    const before = withTables(FACTORY, () => priceLeg(spec.rate, spec.airport));
+    const legIn = (table) => withTables(table, () => (spec.airport === "mmu" ? fixPrice({ tolls: 0 }, table.FIELD_TOTALS[spec.rate].mmu) : priceLeg(spec.rate, spec.airport)));
+    const before = legIn(FACTORY);
     for (const value of [spec.min, spec.min + 1, spec.min + 7, Math.round((spec.min + spec.max) / 2), spec.max - 3, spec.max]) {
-      const leg = withTables(tablesOf(with_({ [spec.key]: value })), () => priceLeg(spec.rate, spec.airport));
+      const leg = legIn(tablesOf(with_({ [spec.key]: value })));
       assert.equal(leg.total, value, spec.key);
       assert.equal(leg.tolls, before.tolls, spec.key);
       assert.equal(leg.fare + leg.fee + leg.tolls, value, spec.key);

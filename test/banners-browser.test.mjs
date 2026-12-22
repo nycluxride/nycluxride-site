@@ -32,6 +32,8 @@ const CARS = {
   "page-upper-east-side": [0.35, 0.95, 0.27, 0.94],
   "page-upper-west-side": [0.41, 0.93, 0.36, 0.93],
 };
+const HEADROOM = { "page-rates": 0.03, "page-about": 0.03, "page-contact": 0.027, "page-faq": 0.02, "page-financial-district": 0.022 };
+const ASIDE = { "page-rates": 16, "page-about": 12, "page-contact": 16, "page-financial-district": 9 };
 const VIEWPORTS = [[390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440]];
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png", ".ico": "image/x-icon", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
 
@@ -119,7 +121,7 @@ const server = createServer((req, res) => {
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const MEASURE = (cars) => {
+const MEASURE = ([cars, rooms]) => {
   const ban = document.querySelector("main > .banner"), img = ban.querySelector(".banner__photo picture img");
   const slug = /\/fleet\/([a-z0-9-]+?)-900\.webp$/.exec(img.getAttribute("src"))[1];
   const [ct, cb, cx0, cx1] = cars[slug];
@@ -139,7 +141,7 @@ const MEASURE = (cars) => {
   const row = vb && Math.max(vb.bottom, ...[...ban.querySelectorAll("#bk-search .field")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && e.getBoundingClientRect().top < vb.bottom).map((e) => e.getBoundingClientRect().bottom));
   const sources = [...img.parentElement.querySelectorAll("source")].map((x) => x.srcset.split(", ").map((c) => c.split(" ")));
   const fig = ban.querySelector(".banner__photo"), fr = fig.getBoundingClientRect(), fs = getComputedStyle(fig), bs = getComputedStyle(ban);
-  const ar = img.naturalHeight / img.naturalWidth, slot = Math.max((cb - ct) * ar + 0.04, Math.min(2 / 3, ar / (cx1 - cx0 + 0.03)));
+  const ar = img.naturalHeight / img.naturalWidth, strip = innerWidth < 600 && !ban.classList.contains("banner--book"), room = strip ? rooms[slug] || 0 : 0, slot = Math.max((cb - ct) * ar + room + 0.04, Math.min(strip ? 0.36 : 2 / 3, ar / (cx1 - cx0 + 0.03)));
   const content = br.width - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
   const texts = [...ban.querySelectorAll(".banner__body > :not(.banner__book), .banner__book .assure-row")].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden").map((e) => [e.tagName.toLowerCase() + (e.className ? "." + e.className.split(" ")[0] : ""), e.getBoundingClientRect()]);
   const gold = ban.querySelector("h1 .h-gold");
@@ -164,6 +166,7 @@ const MEASURE = (cars) => {
     bandH: Math.round(ban.querySelector(".banner__photo").getBoundingClientRect().height),
     imgW: Math.round(ib.width),
     dateRoom: (() => { const e = ban.querySelector("#bk-date-f"); return e ? Math.round(innerHeight - e.getBoundingClientRect().bottom) : null; })(),
+    strip, hat: room, flush: Math.abs(ib.right - fr.right) <= 0.5, drawnW: rw,
     centered: Math.round((((car.l + car.r) / 2 - (br.left + br.width / 2)) / br.width) * 100),
     covered: boxes.filter((x) => Math.min(x.r, car.r) - Math.max(x.l, car.l) > 1 && Math.min(x.b, car.b) - Math.max(x.t, car.t) > 1).map((x) => x.n),
     h1Seen: h1.top >= br.top && h1.bottom <= innerHeight,
@@ -254,13 +257,13 @@ async function sweep(engine, browser, pages, viewports) {
       const p = await ctx.newPage();
       await p.goto(base + route(f), { waitUntil: "load" });
       await p.waitForFunction(() => { const i = document.querySelector(".banner__photo picture img"); return i && i.complete && i.naturalWidth > 0; });
-      rows.push([f, await p.evaluate(MEASURE, CARS)]);
+      rows.push([f, await p.evaluate(MEASURE, [CARS, HEADROOM])]);
       await p.close();
     }
     await ctx.close();
     await check(`${engine} ${width}x${height}: every banner photo covers its whole frame, down to the booking card where the card overlaps it, with object-fit cover, never stretched, and ${width >= 1024 ? "every frame keeps its slot, 3:2 or wider where the car needs it" : "every frame spans the banner, the plain ones at their slot, 3:2 or wider where the car needs it, the widget ones between 100px and that tall"}`, () =>
       assert.deepEqual(rows.filter(([, r]) => r.fit !== "cover" || !r.cover || (width < 1024 && (r.frame.left !== 0 || Math.abs(r.frame.w - r.frame.content) > 1)) || (width >= 1024 || !r.book ? Math.abs(r.ratio - r.slot) > 0.01 : r.frame.h < 100 || r.frame.h > r.frame.w * r.slot + 1)).map(([f, r]) => [f, r.fit, r.cover, r.ratio, r.slot, r.frame]), []));
-    await check(`${engine} ${width}x${height}: the car stays whole inside the photo and inside the frame${width >= 1024 ? "" : ", centered within 6%"}`, () => assert.deepEqual(rows.filter(([, r]) => r.whole.some((d) => d < 0) || r.inside.some((d) => d < 0) || (width < 1024 && Math.abs(r.centered) > 6)).map(([f, r]) => [f, r.whole, r.inside, r.centered]), []));
+    await check(`${engine} ${width}x${height}: the car stays whole inside the photo and inside the frame${width >= 1024 ? "" : ", centered within 6%"}${width < 600 ? ", apart from four short strips whose photo reaches the frame's right edge first, each at its own place, with room over the chauffeur's hat" : ""}`, () => assert.deepEqual(rows.filter(([, r]) => r.whole.some((d) => d < 0) || r.inside.some((d) => d < 0) || (width < 1024 && (r.strip && ASIDE[r.slug] ? !r.flush || Math.abs(r.centered - ASIDE[r.slug]) > 1 : Math.abs(r.centered) > 6)) || (r.hat && r.inside[0] < Math.floor(r.hat * r.drawnW))).map(([f, r]) => [f, r.whole, r.inside, r.centered, r.flush, r.hat]), []));
     await check(`${engine} ${width}x${height}: no text and no part of the form sits on the car: no H1, eyebrow, lede, bar, switch, add links, button, badge, trust row or caption`, () =>
       assert.deepEqual(rows.filter(([, r]) => r.covered.length).map(([f, r]) => [f, r.covered]), []));
     await check(`${engine} ${width}x${height}: the text sits on the cream banner, never on the photo, the H1 is ink with its key words in gold, the frame carries ${width >= 1024 ? "its 1px gold hairline, " : "no hairline, "}a soft shadow and round corners, and nothing scrolls sideways`, () =>
@@ -282,7 +285,7 @@ async function pixels(engine, browser, pages, [width, height, dpr]) {
     const p = await ctx.newPage();
     await p.goto(base + route(f), { waitUntil: "load" });
     await p.waitForFunction(() => { const i = document.querySelector(".banner__photo picture img"); return i && i.complete && i.naturalWidth > 0; });
-    rows.push([f, await p.evaluate(MEASURE, CARS)]);
+    rows.push([f, await p.evaluate(MEASURE, [CARS, HEADROOM])]);
     await p.close();
   }
   await ctx.close();
@@ -300,7 +303,7 @@ async function fold(engine, browser, pages, viewports, fits = true) {
       await p.goto(base + route(f), { waitUntil: "load" });
       await p.waitForFunction(() => { const i = document.querySelector(".banner__photo picture img"); return i && i.complete && i.naturalWidth > 0; });
       await p.evaluate(() => document.fonts.ready);
-      rows.push([f, await p.evaluate(MEASURE, CARS)]);
+      rows.push([f, await p.evaluate(MEASURE, [CARS, HEADROOM])]);
       await p.close();
     }
     await ctx.close();

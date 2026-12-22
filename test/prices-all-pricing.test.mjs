@@ -33,6 +33,7 @@ const TS = "1535 Broadway, New York, NY 10036";
 const DATE = "2026-12-23";
 const SPRINTERS = Object.keys(R.VEHICLES).filter((key) => R.VEHICLES[key].cls === "sprinter");
 const allIn = (key) => Object.hasOwn(R.ALL_IN_RATES, key);
+const inside = (key) => allIn(key) || Object.hasOwn(R.CARD_RATES, key);
 const carOf = (key) => (SPRINTERS.includes(key) ? ["sprinter", key] : [key, ""]);
 async function placed(id, from, to, miles, minutes, extra = {}, more = {}) {
   const trip = await T.placeTrip(T.readInput({ trip_type: "one", from_text: from, to_text: to, date: DATE, time: "10:00", passengers: "2", class: "sedan", tip: "0", action: "options", ...extra }), {});
@@ -51,6 +52,7 @@ const TRIPS = [
   await placed("lga-westfield", "LaGuardia (LGA)", "Westfield, NJ 07090", 30, 45, { from_id: "lga" }),
   await placed("greenwich", TS, "10 Elm St, Greenwich, CT 06830", 35, 60),
   await placed("greenwich-stop", TS, "10 Elm St, Greenwich, CT 06830", 35, 60, {}, { feeStops: 1 }),
+  await placed("ts-mmu", TS, "1 Airport Rd, Morristown, NJ 07960", 32, 45),
   await placed("ts-jfk", TS, "JFK", 0, 0, { to_id: "jfk" }),
   await placed("jfk-meet", "JFK", TS, 0, 0, { from_id: "jfk", meet: "1" }),
   await placed("jfk-seat", "JFK", TS, 0, 0, { from_id: "jfk", toddler_seats: "1" }),
@@ -67,8 +69,8 @@ function grid(table) {
       for (const key of T.RATE_KEYS) {
         const [cls, vehicle] = carOf(key);
         const priced = { ...trip, class: cls, vehicle };
-        const asked = Object.hasOwn(R.FLAT_ONLY, key) && T.classReason(priced, cls);
-        const price = asked ? { total: asked, fare: null, fee: null, tolls: null, lines: [] } : T.priceTrip(priced);
+        if (Object.hasOwn(R.CARD_RATES, key)) assert.equal(T.classReason(priced, cls), "", `${id} ${key}`);
+        const price = T.priceTrip(priced);
         out.set(`${id}|${key}`, { id, key, kind: "trip", routed, total: price.total, fare: price.fare, fee: price.fee, tolls: price.tolls, lines: price.lines });
       }
     }
@@ -93,6 +95,7 @@ const ROUTE_TRIPS = { hudson: "jfk-jersey-city", westfield: "lga-westfield", bos
 const EXTRA_TRIPS = { seat: ["jfk-seat"], "dog-small": ["jfk-small-dog"], "dog-large": ["jfk-large-dog"], stop: ["greenwich-stop"], meet: ["jfk-meet"], "meet-sprinter": ["jfk-meet"] };
 
 function allowed(spec, entry, value) {
+  if (spec.group === "nyc") return entry.id === "ts-mmu" && entry.key === spec.rate;
   if (spec.group === "long") return entry.kind === "trip" && entry.routed && entry.key === spec.rate;
   if (spec.group === "trip") return entry.kind === "trip" && entry.routed && entry.key === spec.cls;
   if (spec.group === "pair") return entry.id === spec.pair && entry.key === spec.rate;
@@ -100,9 +103,9 @@ function allowed(spec, entry, value) {
   if (spec.group === "extra") return EXTRA_TRIPS[spec.extra].includes(entry.id) && (spec.extra === "meet" ? !sprinter(entry.key) : spec.extra === "meet-sprinter" ? sprinter(entry.key) : true);
   if (spec.group === "hours") return entry.kind === "hour" && sprinter(entry.key) === (spec.kind === "sprinter") && entry.hours < Math.max(value, spec.reference);
   if (spec.rule === "north" || spec.rule === "north-less") return (entry.kind === "trip" && allIn(entry.key)) || (entry.kind === "hour" && entry.key === "first");
-  if (spec.rule === "hamptons") return entry.id === "east-hampton" && allIn(entry.key);
-  if (spec.rule === "hamptons-long") return entry.id === "east-hampton" && !allIn(entry.key);
-  if (spec.rule === "fee") return entry.kind === "hour" || entry.id === "jfk-tip" || (entry.kind === "trip" && entry.routed && !allIn(entry.key));
+  if (spec.rule === "hamptons") return entry.id === "east-hampton" && inside(entry.key);
+  if (spec.rule === "hamptons-long") return entry.id === "east-hampton" && !inside(entry.key);
+  if (spec.rule === "fee") return entry.kind === "hour" || entry.id === "jfk-tip" || (entry.kind === "trip" && entry.routed && !inside(entry.key));
   return false;
 }
 
@@ -116,11 +119,13 @@ function changed(spec) {
   return Math.min(spec.max, Math.round((spec.reference * 1.12) / 100) * 100 + 37);
 }
 
-await test("each of the 56 new prices, changed inside its bounds, moves only the prices it is for across a grid of every car on long trips, Hamptons, airport pairs, fixed routes, stops, extras and every hourly length, and moves some of them", () => {
+await test("each of the 56 new prices and the VIP First Class SUV's six, changed inside its bounds, moves only the prices it is for across a grid of every car on long trips, Hamptons, airport pairs, fixed routes, stops, extras and every hourly length, and moves some of them", () => {
   const news = P.KEYS.slice(0, 113).filter((spec) => !P.SAVED_SHAPES[1].includes(spec.key));
   assert.equal(news.length, 56);
   assert.deepEqual(news.filter((spec) => (spec.rate || "") === "sprinter-limo-10").map((spec) => spec.key), ["long.sprinter-limo-10", "pair.ewr-jfk.sprinter-limo-10", "route.boston.sprinter-limo-10"]);
-  for (const spec of news) {
+  const added = P.KEYS.filter((spec) => P.VIP_ADDED_KEYS.includes(spec.key));
+  assert.equal(added.length, 6);
+  for (const spec of [...news, ...added]) {
     const value = changed(spec);
     assert.deepEqual(P.checkBook(book({ [spec.key]: value })), [], spec.key);
     const next = grid(tableOf({ [spec.key]: value }));
@@ -156,7 +161,7 @@ await test("the long trip example prices exactly the typed fare in every Electri
 });
 
 await test("the sedan and SUV example prices exactly the typed total while True North is higher, and True North minus your dollars holds it when lower, on, off, $5 and $20", () => {
-  for (const spec of P.KEYS.filter((k) => k.group === "trip")) {
+  for (const spec of P.KEYS.filter((k) => k.group === "trip" && allIn(k.cls))) {
     const north = R.TRUE_NORTH_CAPS.philadelphia.totals[spec.cls];
     const below = Math.min(spec.max, north - 2000);
     assert.equal(grid(tableOf({ [spec.key]: below })).get(`philadelphia|${spec.cls}`).total, below, spec.key);
@@ -168,6 +173,17 @@ await test("the sedan and SUV example prices exactly the typed total while True 
     const albany = BASE_GRID.get(`albany|${spec.cls}`).total;
     assert.equal(grid(tableOf({ [spec.key]: below })).get(`albany|${spec.cls}`).total, Math.round((albany * below) / spec.reference), `${spec.key} Albany`);
   }
+});
+
+await test("the VIP First Class SUV example prices exactly the typed total with no True North limit, on or off, Albany and Washington DC move by the same share and Boston stays under its route", () => {
+  const spec = P.keySpec("trip.vip");
+  for (const value of [spec.min, 60000, 100000, spec.max]) for (const north of [0, 1]) {
+    const next = grid(tableOf({ "trip.vip": value, "rule.north": north }));
+    assert.equal(next.get("philadelphia|vip").total, value, String(value));
+    for (const id of ["albany", "washington"]) assert.equal(next.get(`${id}|vip`).total, Math.round((BASE_GRID.get(`${id}|vip`).total * value) / 94741), `${id} ${value}`);
+    assert.ok(next.get("boston|vip").total <= 157800, String(value));
+  }
+  assert.deepEqual(["philadelphia", "albany", "boston", "washington", "east-hampton"].map((id) => BASE_GRID.get(`${id}|vip`).total), [94741, 142426, 157800, 207451, 119230]);
 });
 
 await test("First Class by the hour while Automatic takes the dollars under True North off, follows the dollars, and takes nothing off with the rule off", () => {
@@ -185,13 +201,12 @@ await test("First Class by the hour while Automatic takes the dollars under True
 
 await test("both Hamptons factors move East Hampton by exactly the factor in their own cars and no other trip", () => {
   const states = ["NY", "NY"];
-  assert.deepEqual(Object.keys(R.FLAT_ONLY).map((key) => BASE_GRID.get(`east-hampton|${key}`).total), ["no-airport"]);
-  for (const [key, cars] of [["rule.hamptons", Object.keys(R.ALL_IN_RATES)], ["rule.hamptons-long", T.DRIVEN_KEYS.filter((k) => !allIn(k))]]) {
+  for (const [key, cars] of [["rule.hamptons", [...Object.keys(R.ALL_IN_RATES), "vip"]], ["rule.hamptons-long", T.DRIVEN_KEYS.filter((k) => !allIn(k))]]) {
     for (const value of [100000, 120000, 160000]) {
       const table = tableOf({ [key]: value });
       const next = grid(table);
       for (const car of cars) {
-        if (allIn(car)) assert.equal(next.get(`east-hampton|${car}`).total, withTables(table, () => T.allInTotal(car, 1050, states, value / 100000)), `${key} ${value} ${car}`);
+        if (inside(car)) assert.equal(next.get(`east-hampton|${car}`).total, withTables(table, () => T.allInTotal(car, 1050, states, value / 100000)), `${key} ${value} ${car}`);
         else assert.equal(next.get(`east-hampton|${car}`).fare, Math.round((T.distanceFare(car, 1050, 150) * value) / 100000), `${key} ${value} ${car}`);
       }
     }
@@ -212,11 +227,8 @@ await test("the service fee moves hourly prices and Electric Class and Sprinter 
         continue;
       }
       if (entry.kind !== "trip") continue;
-      if (typeof entry.total === "string") {
-        assert.deepEqual([entry.total, base.total], ["no-airport", "no-airport"], `${fee} ${id}`);
-        continue;
-      }
-      if (!entry.routed || allIn(entry.key) || id.startsWith("ewr-jfk|")) {
+      assert.equal(typeof entry.total, "number", `${fee} ${id}`);
+      if (!entry.routed || inside(entry.key) || id.startsWith("ewr-jfk|")) {
         if (!id.startsWith("jfk-tip|")) assert.equal(entry.total, base.total, `${fee} ${id}`);
         if (!entry.routed) assert.equal(entry.tolls, base.tolls, `${fee} ${id} tolls line`);
         assert.equal(entry.fee, entry.total - entry.fare - entry.tolls - (entry.total - entry.fare - entry.fee - entry.tolls), id);
@@ -238,8 +250,7 @@ await test("each extra is charged at its new price in the lines and the total, t
     assert.equal(delta(`jfk-seat|${key}`), 500, key);
     assert.equal(delta(`jfk-small-dog|${key}`), 200, key);
     assert.equal(delta(`jfk-large-dog|${key}`), 500, key);
-    if (Object.hasOwn(R.FLAT_ONLY, key)) assert.deepEqual([next.get(`greenwich-stop|${key}`).total, BASE_GRID.get(`greenwich-stop|${key}`).total], ["no-airport", "no-airport"], key);
-    else assert.equal(delta(`greenwich-stop|${key}`), 1000, key);
+    assert.equal(delta(`greenwich-stop|${key}`), 1000, key);
     assert.equal(delta(`jfk-meet|${key}`), sprinter(key) ? 1000 : 1000, key);
     assert.equal(next.get(`jfk-meet|${key}`).lines.find((line) => /meet/i.test(line.label)).cents, sprinter(key) ? 9000 : 3500, key);
     assert.ok(next.get(`jfk-seat|${key}`).lines.some((line) => line.cents === 2500), key);

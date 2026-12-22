@@ -118,6 +118,9 @@ export async function GET(request) {
       console.error("portal-config");
       return json(500, { kind: "error" });
     }
+    const swept = await rpc(settings, "position_sweep", {});
+    const positions = swept.ok && Number.isInteger(swept.body) ? swept.body : "failed";
+    if (positions === "failed") console.error("portal-positions", swept.status);
     const expired = await rpc(settings, "expired_guests", {});
     if (!expired.ok || !Array.isArray(expired.body)) {
       console.error("portal-sweep", expired.status);
@@ -128,9 +131,6 @@ export async function GET(request) {
     const purged = purge.ok && purge.body && Array.isArray(purge.body.revoke) ? purge.body : null;
     if (purged) await endGuests(settings, purged.revoke, "expired");
     else console.error("portal-purge", purge.status);
-    const swept = await rpc(settings, "position_sweep", {});
-    const positions = swept.ok && Number.isInteger(swept.body) ? swept.body : "failed";
-    if (positions === "failed") console.error("portal-positions", swept.status);
     const problem = keyProblem();
     const imported = problem ? { skipped: problem } : await reconcile(settings, secretKey());
     const holds = await releaseHolds(settings, imported);

@@ -930,8 +930,8 @@ await check("M27 a New Jersey address to JFK: the caption reads 25.0 miles, abou
   const n = await p.evaluate(() => ({ text: document.getElementById("bk-route-n").textContent, attr: getComputedStyle(document.querySelector("#bk-route-n .bk-attr")).visibility }));
   assert.deepEqual([n.text, n.attr], ["25.0 miles, about 45 min by car. Google Maps", "hidden"]);
   const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-  assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "vip" ? "Price on request" : cash(AIN(c) ? tnAt(rateKey(c), 250, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total))), "every card shows its airport fare or its distance and time fare, and the VIP First Class SUV, priced online only from Manhattan, Price on request");
-  assert.deepEqual(cards, ["$234.00", "$269.75", "Price on request", "$348.50", "$202.50", "$280.01", "$562.24", "$562.24", "$637.24", "$437.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
+  assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => cash(AIN(c) || c === "vip" ? tnAt(rateKey(c), 250, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 250, minutes: 45 }, ["jfk"]).total)), "every card shows its airport fare or its distance and time fare, the VIP First Class SUV its own all-in price");
+  assert.deepEqual(cards, ["$234.00", "$269.75", "$413.76", "$348.50", "$202.50", "$280.01", "$562.24", "$562.24", "$637.24", "$437.24", "$687.24", "$737.24"], "New Jersey to JFK is True North minus $10 with the New York to New Jersey amount in the all-in classes and the airport fare or the distance and time fare in the others");
   assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")), ["", "", "", "Book 90 minutes ahead", "", "", ...Array(6).fill("Book 3 hours ahead")], "the pickup that filled in by itself is under 90 minutes away, so First Class shows Book 90 minutes ahead and each Sprinter Book 3 hours ahead under its price");
   assert.ok(!(await p.evaluate(() => [...document.querySelectorAll("#price-lines th")].some((t) => t.textContent === "Tolls"))));
   const [value, shifts] = await cls(p);
@@ -1524,10 +1524,10 @@ for (const phone of [true, false]) {
     assert.deepEqual([...readRoute(body.route, Date.now()).values()].map((x) => [x.tenths, x.minutes]), [[4000, 420], [4000, 420]]);
     assert.equal(routes(ctx).length, 1, "no second route request");
     const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-    assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : c === "vip" ? "Price on request" : cash(AIN(c) ? tnAt(rateKey(c), 4000, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 4000, minutes: 420 }, []).total))), "every car and every Sprinter is priced by distance and time, and the VIP First Class SUV shows Price on request");
+    assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) || c === "vip" ? tnAt(rateKey(c), 4000, ["NJ", "NY"]) : priceRide(rateKey(c), { tenths: 4000, minutes: 420 }, []).total))), "every car and every Sprinter is priced by distance and time, the VIP First Class SUV by its own all-in price");
     assert.deepEqual(cards.slice(6), ["$5,373.86", "$5,373.86", "$6,127.74", "$4,376.29", "$6,628.76", "$6,876.92"], "the Sprinters on the long-distance card scaled by their hourly rates");
     assert.deepEqual(await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-scope") || {}).textContent || "")).then((a) => a.slice(6)), Array(6).fill("Book 3 hours ahead"), "the pickup that filled in by itself is under 3 hours away, so each Sprinter shows Book 3 hours ahead under its price");
-    assert.deepEqual(cards.slice(0, 6), ["$1,989.00", "$2,298.50", "Price on request", "$2,756.00", "$1,860.00", "Too far for this car"], "New Jersey to Niagara Falls is True North minus $10 in the all-in classes and Electric Class is off at 400 miles");
+    assert.deepEqual(cards.slice(0, 6), ["$1,989.00", "$2,298.50", "$3,611.76", "$2,756.00", "$1,860.00", "Too far for this car"], "New Jersey to Niagara Falls is True North minus $10 in the all-in classes and Electric Class is off at 400 miles");
     assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
     await p.waitForTimeout(300);
     const [value, shifts] = await cls(p);
@@ -1553,7 +1553,7 @@ for (const phone of [true, false]) {
       await view(p);
       await settle(p);
       const cards = await p.$$eval(".bk-card__price", (o) => o.map((x) => (x.querySelector(".bk-fig") || x).textContent));
-      assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : c === "vip" ? "Price on request" : cash(AIN(c) ? tnAt(rateKey(c), ride.tenths, ["NY"]) : priceRide(rateKey(c), ride, []).total + (ride.tenths === 27906 ? 4185 : 6842)))), to);
+      assert.deepEqual(cards, ["suv", "premium", "vip", "first", "sedan", "electric", "sprinter-luxury-jet", "sprinter-limo-10", "sprinter-presidential", "sprinter-executive", "sprinter-limo", "sprinter-white-limo"].map((c) => (c === "electric" ? "Too far for this car" : cash(AIN(c) || c === "vip" ? tnAt(rateKey(c), ride.tenths, ["NY"]) : priceRide(rateKey(c), ride, []).total + (ride.tenths === 27906 ? 4185 : 6842)))), to);
       assert.equal(await p.isVisible("#quote .bk-q.is-on"), false, "no request block");
       assert.deepEqual(p.errors, []);
       await p.close();
@@ -1667,7 +1667,7 @@ for (const [name, b] of ENGINES) {
       await view(p);
       assert.equal(await p.isVisible("#q-pickup-address"), false);
       const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
-      assert.ok(cards.slice(0, 5).every((c, i) => (i === 2 ? c === "Price on request" : /^\$\d/.test(c))), cards.join(" | "));
+      assert.ok(cards.slice(0, 5).every((c) => /^\$\d/.test(c)), cards.join(" | "));
       const options = JSON.parse(ctx.api.filter((x) => x.path === "book").map((x) => x.body).find((x) => JSON.parse(x).action === "options"));
       assert.equal(options.from_text, GARDEN_LABEL);
       const [value, shifts] = await cls(p);
@@ -1851,7 +1851,7 @@ for (const [phone, typedTo, path = "/book"] of [[false, true], [false, false], [
     assert.deepEqual([await p.inputValue("#bk-from"), (await p.inputValue("#bk-from-ticket")).slice(0, 3), await p.isVisible("#q-pickup-address"), path === "/book" && (await chooser(p, phone)).open, await p.evaluate(() => document.activeElement.id)], [GARDEN_LABEL, "v1.", false, false, "bk-opt-h"]);
     assert.deepEqual(options().map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3)]), [[GARDEN_LABEL, "277 Bedford Avenue, Brooklyn, NY", "v1.", "v1."]], "one options request after the tap");
     const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
-    assert.ok(cards.slice(0, 5).every((c, i) => (i === 2 ? c === "Price on request" : /^\$\d/.test(c))), cards.join(" | "));
+    assert.ok(cards.slice(0, 5).every((c) => /^\$\d/.test(c)), cards.join(" | "));
     const chip = await p.textContent("#bk-sum .bk-chip");
     assert.ok(chip.includes("300 Garden St") && chip.includes("277 Bedford Avenue"), chip);
     const [value, shifts] = await cls(p);
@@ -1978,7 +1978,7 @@ for (const phone of [false, true]) {
     assert.deepEqual([await p.isVisible("#q-return-address"), await p.isVisible("#q-pickup-address"), (await chooser(p, phone)).open], [false, false, false]);
     assert.deepEqual(options().map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3), x.trip_type]), [[GARDEN_LABEL, BEDFORD_LABEL, "v1.", "v1.", "return"]], "one options request after the second tap");
     const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
-    assert.ok(cards.slice(0, 5).every((c, i) => (i === 2 ? c === "Price on request" : /^\$\d/.test(c))), cards.join(" | "));
+    assert.ok(cards.slice(0, 5).every((c) => /^\$\d/.test(c)), cards.join(" | "));
     const [value, shifts] = await cls(p);
     assert.equal(value, 0, shifts.join(" | "));
     assert.deepEqual(p.errors, []);
@@ -2351,7 +2351,7 @@ for (const path of COMPACT) {
       assert.deepEqual([await p.inputValue("#bk-from"), (await p.inputValue("#bk-from-ticket")).slice(0, 3), await p.isVisible("#q-pickup-address"), await p.evaluate(() => document.activeElement.id)], [GARDEN_LABEL, "v1.", false, "bk-opt-h"]);
       assert.deepEqual(handed(ctx).map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3)]), [[GARDEN_LABEL, "277 Bedford Avenue, Brooklyn, NY", "v1.", "v1."]], "one options request after the tap");
       const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
-      assert.ok(cards.slice(0, 5).every((x, i) => (i === 2 ? x === "Price on request" : /^\$\d/.test(x))), cards.join(" | "));
+      assert.ok(cards.slice(0, 5).every((x) => /^\$\d/.test(x)), cards.join(" | "));
       const chip = await p.textContent("#bk-sum .bk-chip");
       assert.ok(chip.includes("300 Garden St") && chip.includes("277 Bedford Avenue"), chip);
       const [value, shifts] = await cls(p);
@@ -2399,7 +2399,7 @@ for (const path of COMPACT) {
       assert.deepEqual(handed(ctx).map((x) => [x.from_text, x.to_text, x.from_ticket.slice(0, 3), x.to_ticket.slice(0, 3)]), [[GARDEN_LABEL, "The New York EDITION, Madison Avenue, New York, NY", "v1.", "v1."]], "one options request");
       assert.equal(await p.isVisible("#q-pickup-address"), false);
       const cards = await p.$$eval(".bk-card__price .bk-fig", (o) => o.map((x) => x.textContent));
-      assert.ok(cards.slice(0, 5).every((x, i) => (i === 2 ? x === "Price on request" : /^\$\d/.test(x))), cards.join(" | "));
+      assert.ok(cards.slice(0, 5).every((x) => /^\$\d/.test(x)), cards.join(" | "));
       const [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
       assert.deepEqual(p.errors, []);

@@ -72,7 +72,7 @@ await test("the lineup is the owner's six Sprinters in his order with today's id
   assert.equal(CLASSES.sprinter.seats, Math.max(...SPRINTERS.map((k) => VEHICLES[k].seats)));
 });
 
-await test("every constant price of the five existing ids is exactly today's: airport totals and fares, the Newark and JFK pair, the distance and long cards, the Boston cap and the hourly rate, and nothing else in api/_rates.mjs moved apart from the VIP First Class SUV's own airport, waiting and hourly prices", () => {
+await test("every constant price of the five existing ids is exactly today's: airport totals and fares, the Newark and JFK pair, the distance and long cards, the Boston cap and the hourly rate, and nothing else in api/_rates.mjs moved apart from the VIP First Class SUV's own airport, waiting, hourly, Newark and JFK and Boston prices", () => {
   for (const key of KEPT) {
     assert.deepEqual([R.AIRPORT_TOTALS[key], R.AIRPORT_FARES[key], R.AIRPORT_PAIRS["ewr-jfk"][key], R.ALL_IN_RATES[key], R.LONG_RATES[key], R.ROUTE_CAPS.boston.totals[key], VEHICLES[key].hourly, VEHICLES[key].minHours], [OLD.AIRPORT_TOTALS[key], OLD.AIRPORT_FARES[key], OLD.AIRPORT_PAIRS["ewr-jfk"][key], OLD.ALL_IN_RATES[key], OLD.LONG_RATES[key], OLD.ROUTE_CAPS.boston.totals[key], OLD.VEHICLES[key].hourly, OLD.VEHICLES[key].minHours], key);
   }
@@ -80,10 +80,11 @@ await test("every constant price of the five existing ids is exactly today's: ai
   const drop = (table, name) => Object.fromEntries(Object.entries(table).filter(([k]) => k !== "sprinter-limo-10" && !(k === "vip" && VIP_TABLES.includes(name))));
   const westchester = (table) => Object.fromEntries(Object.entries(table).map(([k, row]) => [k, row && typeof row === "object" && !Array.isArray(row) ? Object.fromEntries(Object.entries(row).filter(([airport]) => airport !== "hpn")) : row]));
   for (const name of ["AIRPORT_TOTALS", "AIRPORT_FARES", "ALL_IN_RATES", "LONG_RATES", "OWNER_FLATS", "FLAT_KEEP", "TRUE_NORTH_HOURLY", "MEET_AND_GREET", "MEET_AND_GREET_SPRINTER", "CHILD_SEAT_CENTS", "STOP_FEE_CENTS", "FEE_PERCENT", "WAIT_CENTS_PER_MINUTE", "PRICE_LIMITS"]) assert.deepEqual(typeof R[name] === "object" ? westchester(drop(R[name], name)) : R[name], OLD[name], `${name}, apart from the new Westchester prices`);
-  assert.deepEqual(drop(R.AIRPORT_PAIRS["ewr-jfk"]), OLD.AIRPORT_PAIRS["ewr-jfk"]);
-  assert.deepEqual(drop(R.ROUTE_CAPS.boston.totals), OLD.ROUTE_CAPS.boston.totals);
+  assert.deepEqual(drop(R.AIRPORT_PAIRS["ewr-jfk"], "AIRPORT_TOTALS"), OLD.AIRPORT_PAIRS["ewr-jfk"]);
+  assert.deepEqual(drop(R.ROUTE_CAPS.boston.totals, "AIRPORT_TOTALS"), OLD.ROUTE_CAPS.boston.totals);
+  assert.deepEqual([R.AIRPORT_PAIRS["ewr-jfk"].vip, R.ROUTE_CAPS.boston.totals.vip], [45700, 157800]);
   assert.deepEqual(Object.fromEntries(Object.entries(VEHICLES).filter(([k]) => k !== "sprinter-limo-10" && k !== "vip").map(([k, v]) => [k, v.hourly])), Object.fromEntries(Object.entries(OLD.VEHICLES).map(([k, v]) => [k, v.hourly])));
-  assert.deepEqual([R.AIRPORT_TOTALS.vip, R.AIRPORT_FARES.vip, R.WAIT_CENTS_PER_MINUTE.vip, VEHICLES.vip.hourly], [{ jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 }, { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 30111 }, 180, 15000]);
+  assert.deepEqual([R.AIRPORT_TOTALS.vip, R.AIRPORT_FARES.vip, R.WAIT_CENTS_PER_MINUTE.vip, VEHICLES.vip.hourly], [{ jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 }, { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 }, 180, 15000]);
 });
 
 await test("the new Limo Sprinter, 10 passengers has factory prices JFK $575, LaGuardia $550, Newark $605, Teterboro $595 and $215 an hour, with its pair, distance, long and Boston prices copied from today's sprinter-luxury-jet constants", () => {
@@ -169,7 +170,7 @@ const latest = history.at(-1).book;
 
 await test("the price book gains exactly the new vehicle's 4 airports and its hourly rate, at its factory prices, and today's 52 keys keep their factory price and every value their old bounds took", () => {
   assert.deepEqual(P.ADDED_KEYS, ["nyc.sprinter-limo-10.jfk", "nyc.sprinter-limo-10.lga", "nyc.sprinter-limo-10.ewr", "nyc.sprinter-limo-10.teb", "hour.sprinter-limo-10"]);
-  assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [224, 57, 52]);
+  assert.deepEqual([P.KEY_NAMES.length, P.SAVED_SHAPES[1].length, LEGACY.length], [230, 57, 52]);
   assert.deepEqual([...P.SAVED_SHAPES[1]].sort(), [...LEGACY, ...P.ADDED_KEYS].sort());
   assert.deepEqual(P.ADDED_KEYS.map((k) => P.FACTORY_BOOK[k]), [57500, 55000, 60500, 59500, 21500]);
   const sql = readFileSync(join(ROOT, "..", "supabase/migrations/20261206000000_prices_and_codes.sql"), "utf8");

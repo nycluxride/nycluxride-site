@@ -453,6 +453,32 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
   }
 
   for (const width of [390, 1440]) {
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    const p = await ctx.newPage();
+    await p.goto(`${base}/`, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    const e = await p.evaluate(() => {
+      const look = (el) => { const s = getComputedStyle(el); return [s.fontFamily.split(",")[0].replace(/"/g, ""), s.fontWeight, s.fontSize, s.lineHeight, s.textTransform, s.letterSpacing, s.color]; };
+      const ground = (el) => { for (let n = el; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (c !== "rgba(0, 0, 0, 0)") return c; } return "rgb(255, 255, 255)"; };
+      const muted = document.createElement("i");
+      muted.style.color = "var(--muted)";
+      document.body.append(muted);
+      const all = [...document.querySelectorAll("main .section .eyebrow")].filter((x) => !x.closest("form"));
+      return { muted: getComputedStyle(muted).color, labels: all.filter((x) => !x.closest(".slide")).map((x) => [x.textContent.trim(), look(x), ground(x)]), slides: all.filter((x) => x.closest(".slide")).map(look) };
+    });
+    await check(`${engine} ${width}px: the six section labels of the page share the banner's gold capitals, Geist 600 12/16 with 0.16em tracking, at 4.5 to 1 or more on their band, and the class names on the fleet cards stay 14/20 muted words`, () => {
+      const chan = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const light = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return 0.2126 * chan(r) + 0.7152 * chan(g) + 0.0722 * chan(b); };
+      const ratio = (a, b) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+      assert.deepEqual(e.labels.map(([name, look]) => [name, look]), ["Services", "Fleet", "How it works", "Reviews", "Coverage", "Contact"].map((name) => [name, ["Geist", "600", "12px", "16px", "uppercase", "1.92px", GOLD_700]]));
+      for (const [name, look, ground] of e.labels) assert.ok(ratio(look[6], ground) >= 4.5, `${name} ${ratio(look[6], ground).toFixed(2)} on ${ground}`);
+      assert.equal(e.slides.length, 7);
+      for (const look of e.slides) assert.deepEqual([look[1], look[2], look[3], look[4], look[6]], ["500", "14px", "20px", "none", e.muted]);
+    });
+    await ctx.close();
+  }
+
+  for (const width of [390, 1440]) {
     const ctx = await browser.newContext({ viewport: { width, height: 900 } });
     const p = await ctx.newPage();
     await p.goto(`${base}/`, { waitUntil: "load" });
@@ -738,7 +764,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["fire
         assert.ok(m.page[0] <= m.page[1], `the page is ${m.page[0]}px wide in ${m.page[1]}px`);
         assert.deepEqual([m.out, m.clipped], [[], []]);
       });
-      await check(`${engine} ${width}px: the small and large dog sit side by side in gold rings and icons the size, colour and stroke of the child seats, the prices in the seats' gold menu figures, the heading in the seats' type with rides in gold italic beside a 40 px paw ring`, () => {
+      await check(`${engine} ${width}px: the small and large dog sit side by side in gold rings and icons the size, colour and stroke of the child seats, the prices in the seats' gold menu figures, the heading in the seats' type with rides in upright gold beside a 40 px paw ring`, () => {
         assert.deepEqual(m.rings, [m.seatRing, m.seatRing]);
         assert.deepEqual(m.icons, [m.seatIcon, m.seatIcon]);
         assert.deepEqual(m.price, [m.seatPrice, m.seatPrice]);
@@ -886,14 +912,46 @@ const OVERLAPS = (sel) => {
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) for (const a of boxes[i].r) for (const b of boxes[j].r) if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) hits.push(`${boxes[i].t} x ${boxes[j].t}`);
   return [...new Set(hits)];
 };
+const RATECELLS = () => {
+  const g = document.createRange(), pen = document.createElement("canvas").getContext("2d");
+  return ["#airport-rates", "#sprinter-airport"].map((sel) => {
+    const table = document.querySelector(sel), frame = table.closest(".table-scroll"), edge = frame.getBoundingClientRect().right, hits = [], cut = [], lines = new Set();
+    let cells = 0, size = 0;
+    for (const tr of table.querySelectorAll("tbody tr[id]")) {
+      const row = [...tr.querySelectorAll("td.num")].map((td) => {
+        g.selectNodeContents(td);
+        const s = getComputedStyle(td, "::before"), b = td.getBoundingClientRect(), price = [...g.getClientRects()].filter((q) => q.width > 1), left = b.left + parseFloat(getComputedStyle(td).paddingLeft);
+        pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        cells++;
+        size = parseFloat(s.fontSize);
+        return { name: `${tr.id} ${td.dataset.label}`, left, right: Math.max(left + pen.measureText(td.dataset.label).width, ...price.map((q) => q.right)), top: b.top, bottom: b.bottom };
+      });
+      lines.add(new Set(row.map((c) => Math.round(c.top))).size);
+      row.forEach((a, i) => row.slice(i + 1).forEach((b) => { if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) hits.push(`${a.name} x ${b.name}`); }));
+      cut.push(...row.filter((c) => c.right > edge + 0.5).map((c) => c.name));
+    }
+    return { sel, cells, size, hits, cut, lines: [...lines], slide: frame.scrollWidth - frame.clientWidth };
+  });
+};
+const HEROTEXT = () => {
+  const g = document.createRange();
+  const rects = (e) => { g.selectNodeContents(e); return [...g.getClientRects()].filter((q) => q.width > 1 && q.height > 1).map((q) => [q.left, q.top, q.right, q.bottom]); };
+  const box = (e) => { const q = e.getBoundingClientRect(); return [[q.left, q.top, q.right, q.bottom]]; };
+  const at = (s) => document.querySelector(`main > section.hero ${s}`);
+  const list = at("> .hero__promise"), lb = list.getBoundingClientRect(), svc = at("> .hero__tags--svc");
+  const parts = [["the reviews line", rects(at(".hero__rate .lnk__name"))], ["the experience line", rects(at("> .hero__exp"))], ...(svc.getClientRects().length ? [["the service line", rects(svc)]] : []), ...(getComputedStyle(list).backgroundImage === "none" ? [] : [["the promises' rule", [[lb.left, lb.top, lb.left + 56, lb.top + 1]]]]), ...[...list.children].map((li, i) => [`promise ${i + 1}`, box(li)]), ["the trip type tab", box(document.getElementById("bk-mode"))]];
+  const hits = [];
+  for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (!(parts[i][0] === "the promises' rule" && parts[j][0].startsWith("promise ")) && parts[i][1].some((a) => parts[j][1].some((b) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5))) hits.push(`${parts[i][0]} x ${parts[j][0]}`);
+  return { hits, names: parts.map(([name]) => name), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, font: parseFloat(getComputedStyle(at(".hero__rate .lnk__name")).fontSize) };
+};
 for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await type.launch();
-  const page = async (o, k = 1) => {
+  const page = async (o, k = 1, path = "/") => {
     const ctx = await browser.newContext({ reducedMotion: "reduce", ...o });
     await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
     if (k !== 1) await ctx.addInitScript(TEXTSCALE, k);
     const p = await ctx.newPage();
-    await p.goto(`${base}/`, { waitUntil: "load" });
+    await p.goto(`${base}${path}`, { waitUntil: "load" });
     await p.evaluate(() => document.fonts.ready);
     await p.waitForTimeout(300);
     return { ctx, p };
@@ -905,6 +963,37 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
       assert.ok(s.form < height - 32 && s.form <= 463, `the form starts at ${s.form}, against 463 in the desktop hero of a 1280x600 window`);
       assert.ok(s.photo <= 400 && s.side > width / 3, JSON.stringify(s));
       assert.match(s.src, /^home-hero-v3-\d+\.(avif|webp)$/);
+    });
+    await ctx.close();
+  }
+  for (const [width, height] of [[768, 1024], [820, 1180], [1024, 780], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]]) for (const k of [1.5, 2]) {
+    const { ctx, p } = await page({ viewport: { width, height } }, k);
+    const s = await p.evaluate(HEROTEXT);
+    await check(`${engine} ${width}x${height} with text at ${k * 100} percent: the reviews line, the experience line, the service line where it shows, the promises with their gold rule and the trip type tab never meet, and the page does not scroll sideways`, () => {
+      assert.ok(s.names.length >= 7 && s.font >= 13 * k - 0.5, JSON.stringify(s));
+      assert.deepEqual([s.hits, s.wide], [[], 0]);
+    });
+    await ctx.close();
+  }
+  for (const path of ["/about", "/card-authorization"]) for (const [width, k] of [[1440, 1], [390, 1], [1440, 2], [390, 2]]) {
+    const { ctx, p } = await page({ viewport: { width, height: 900 } }, k, path);
+    const steps = await p.evaluate(() => [...document.querySelectorAll("main .steps > li")].map((li, i) => {
+      const s = getComputedStyle(li, "::before"), g = document.createRange(), cols = getComputedStyle(li).gridTemplateColumns.split(" ").map(parseFloat);
+      const n = document.createElement("span");
+      n.textContent = String(i + 1).padStart(2, "0");
+      Object.assign(n.style, { position: "absolute", whiteSpace: "nowrap", fontFamily: s.fontFamily, fontSize: s.fontSize, fontWeight: s.fontWeight, letterSpacing: s.letterSpacing, fontVariantNumeric: s.fontVariantNumeric });
+      document.body.append(n);
+      const wide = n.getBoundingClientRect().width;
+      n.remove();
+      const copy = [...li.children].find((e) => e.getClientRects().length) || li;
+      g.selectNodeContents(copy);
+      const text = [...g.getClientRects()].filter((q) => q.width > 1);
+      return { cols, size: parseFloat(s.fontSize), wide, left: Math.min(...text.map((q) => q.left)) - li.getBoundingClientRect().left };
+    }));
+    await check(`${engine} ${width}px ${path} with text at ${k * 100} percent: each step's number fits its column of at least 40 px on one line, and the text starts after it${k === 1 ? ", at the same place in every step" : ""}`, () => {
+      assert.ok(steps.length >= 3, JSON.stringify(steps));
+      for (const s of steps) assert.ok(s.cols[0] >= 39.5 && s.left >= s.cols[0] - 0.5 && s.wide >= 0.8 * s.size && s.wide <= s.cols[0] + 0.5, JSON.stringify(s));
+      if (k === 1) assert.equal(new Set(steps.map((s) => Math.round(s.left))).size, 1, JSON.stringify(steps));
     });
     await ctx.close();
   }
@@ -929,6 +1018,18 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     await p.waitForTimeout(100);
     const over = await p.evaluate(OVERLAPS, ".pets__list > li > :is(.pets__n,.pets__s)");
     await check(`${engine} ${width}px with text at ${k * 100} percent: the dog names and prices never print over each other`, () => assert.deepEqual(over, []));
+    await ctx.close();
+  }
+  for (const width of [320, 390]) for (const k of [1, 1.35, 1.5, 2]) {
+    const { ctx, p } = await page({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true }, k, "/rates");
+    const tables = await p.evaluate(RATECELLS);
+    await check(`${engine} ${width}px /rates with text at ${k * 100} percent: in the class and the Sprinter airport tables no airport name or price prints over another or past the edge, and neither table slides sideways${k === 1 ? ", with the four airports of a row on one line" : ""}`, () => {
+      for (const t of tables) {
+        assert.ok(t.cells >= 24 && t.size >= 12 * k - 0.5, JSON.stringify(t));
+        assert.deepEqual([t.sel, t.hits, t.cut, t.slide], [t.sel, [], [], 0]);
+        if (k === 1) assert.deepEqual([t.sel, t.lines], [t.sel, [1]]);
+      }
+    });
     await ctx.close();
   }
   for (const [width, k] of [[360, 1.5], [360, 1.75], [360, 2], [390, 1.75], [390, 2]]) {

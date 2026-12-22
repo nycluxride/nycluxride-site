@@ -5,12 +5,13 @@ import { sessionParams, metadataFor } from "../api/_stripe.mjs";
 import { bookingLetters, bookingEvents, bookingText, reminderLetter } from "../api/_mail.mjs";
 import { LABELS, NOTES } from "../api/_copy.mjs";
 import * as RATES from "../api/_rates.mjs";
+import { vipCard } from "./vip-lib.mjs";
 
 const { DISTANCE_RATES, LONG_RATES, SHORT_MILES, LONG_MILES, FEE_PERCENT, AIRPORT_TOTALS, AIRPORT_FARES, VEHICLES, CLASSES, TIME_CAP_PER_MILE, TIME_CAP_BASE } = RATES;
 const NOW = new Date("2026-10-01T16:00:00.000Z");
 const ON = readSettings({ PAYMENTS_ENABLED: "true" });
 const SITE = "https://www.nycluxride.com";
-const DRIVEN = Object.keys(CLASSES).filter((cls) => !Object.hasOwn(RATES.FLAT_ONLY, cls));
+const DRIVEN = Object.keys(CLASSES).filter((cls) => !Object.hasOwn(RATES.CARD_RATES, cls));
 const KEYS = DRIVEN.map((cls) => rateKey(cls));
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100", rider: "me", reach: "phone" };
 const round = (x) => Math.floor(x + 0.5);
@@ -177,15 +178,16 @@ await test("every priced ride shows one Service fee line of 12% of each ride's f
       [`${cls} blend`, distanceTrip(cls, [leg({ tenths: 610, minutes: 85 })])],
       [`${cls} long round trip`, distanceTrip(cls, [leg({ tenths: 960, minutes: 114, tolls: 3897 }), leg({ tenths: 962, minutes: 120, tolls: 1479 }, { from: "outside", to: "manhattan", back: true })])],
     ];
-    if (DRIVEN.includes(cls)) trips.push(...distance);
-    else for (const [name, trip] of distance) assert.equal(classReason(trip, cls), "no-airport", name);
+    trips.push(...distance);
+    for (const [name, trip] of distance) assert.equal(classReason(trip, cls), "", name);
+    if (!DRIVEN.includes(cls)) assert.deepEqual(distance.map(([, trip]) => priceTrip(trip, ON).legs.map((item) => item.total)), [[vipCard(231, ["NY", "NJ"])], [vipCard(610, ["NY", "NJ"])], [vipCard(960, ["NY", "NJ"]), vipCard(962, ["NJ", "NY"])]], cls);
     for (const airport of ["jfk", "lga", "ewr", "teb"]) trips.push([`${cls} ${airport}`, airportTrip(cls, airport)]);
   }
   for (const vehicle of Object.keys(VEHICLES)) trips.push([`${vehicle} by the hour`, hourlyTrip(vehicle, VEHICLES[vehicle].minHours || 3)]);
   for (const [name, trip] of trips) {
     const price = priceTrip(trip, ON);
     const fees = price.lines.filter((item) => item.label === LABELS.fee);
-    const allIn = Object.hasOwn(RATES.ALL_IN_RATES, rateKey(trip.class, trip.vehicle));
+    const allIn = Object.hasOwn(RATES.ALL_IN_RATES, rateKey(trip.class, trip.vehicle)) || (trip.class === "vip" && trip.legs?.some((item) => item.ride));
     const split = (fare, target) => {
       assert.ok(fare + fee(fare) <= target && fare + 1 + fee(fare + 1) > target, `${name}: the fare is the largest whose 12% fee fits the total`);
       assert.ok(target - fare - fee(fare) <= 1, `${name}: the fee takes at most one odd cent`);
@@ -205,7 +207,7 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   assert.deepEqual(AIRPORT_TOTALS, {
     suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
     premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
-    vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 },
+    vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 },
     first: { jfk: 29900, lga: 25700, ewr: 31100, teb: 29300, hpn: 36855 },
     sedan: { jfk: 16600, lga: 14300, ewr: 18200, teb: 17200, hpn: 20600 },
     electric: { jfk: 25000, lga: 21500, ewr: 25000, teb: 25000, hpn: 35000 },
@@ -261,7 +263,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
   assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 20143, 22739]);
   assert.deepEqual(["sedan", "first"].map((cls) => priceTrip(airportTrip(cls, "jfk", { tip: 20 }), ON).total), [17000 + 2808, 31000 + 5308]);
   assert.deepEqual(["suv", "premium", "sedan"].map((cls) => priceTrip(airportTrip(cls, "ewr", { tip: 20 }), ON).total), [19000 + 2991, 22500 + 3616, 17500 + 2723]);
-  assert.deepEqual(["sedan", "suv", "premium", "vip", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 35000 + 6022, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
+  assert.deepEqual(["sedan", "suv", "premium", "vip", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 40000 + 6915, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {

@@ -349,7 +349,7 @@ async function deviceFixes(engine, browser) {
     });
     await ctx.close();
   }
-  for (const [path, width, height] of [["/rates", 393, 659], ["/contact", 320, 568]]) {
+  for (const [path, width, height] of [["/rates", 393, 552], ["/contact", 320, 444]]) {
     const ctx = await phone(width, height);
     const p = await go(ctx, path);
     const state = () => p.evaluate(() => { const b = document.querySelector("main .btn:not(.btn--ghost)").getBoundingClientRect(), bar = document.querySelector(".actionbar").getBoundingClientRect(); return { covered: b.bottom > bar.top && b.top < bar.top, clear: b.bottom <= bar.top, on: document.documentElement.classList.contains("pri-in"), cell: getComputedStyle(document.querySelector(".actionbar__cell--book")).backgroundColor }; });
@@ -441,6 +441,200 @@ async function deviceFixes(engine, browser) {
   }
 }
 
+const GOLD_100 = "rgb(246, 239, 223)", GOLD_650 = "rgb(168, 133, 28)", GOLD_700 = "rgb(133, 104, 35)", MUTED = "rgb(110, 110, 115)", EDGE = "rgb(230, 223, 210)", WHITE = "rgb(255, 255, 255)";
+const STRIPS = ["/404-page-that-is-not-there", "/about", "/contact", "/corporate-car-service-nyc", "/faq", "/fleet", "/rates", "/schedule"];
+const WHATSAPP = "https://wa.me/16467750556";
+async function pageParts(engine, browser) {
+  const view = async (width, height, path, extra = {}) => {
+    const { spaced, ...options } = extra;
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...(width < 600 && engine !== "firefox" ? { isMobile: true, hasTouch: true } : {}), ...options });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    const p = await ctx.newPage();
+    p.wrong = [];
+    p.on("pageerror", (e) => p.wrong.push(e.message));
+    await p.goto(base + path, { waitUntil: "load" });
+    if (spaced) await p.addStyleTag({ content: SPACING });
+    await p.waitForTimeout(options.javaScriptEnabled === false ? 400 : 300);
+    return p;
+  };
+  const settle = (p) => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  for (const width of [390, 320]) {
+    const got = [];
+    for (const path of STRIPS) {
+      const p = await view(width, 844, path);
+      got.push([path, ...(await p.evaluate(() => { const b = document.querySelector("main > .banner"), f = b.querySelector(".banner__photo").getBoundingClientRect(); return [Math.round(f.height), f.height / f.width, document.documentElement.scrollWidth - document.documentElement.clientWidth, b.classList.contains("banner--book")]; }))]);
+      await p.context().close();
+    }
+    await check(`${engine} ${width}px: the ${STRIPS.length} pages that open on a photo and no form show it as a short strip, at most half as tall as it is wide, with no sideways scroll`, () => {
+      assert.deepEqual(got.filter(([, h, ratio, wide, book]) => h < 60 || ratio > 0.5 || wide || book), []);
+      if (width === 390) assert.ok(got.every(([, h]) => h <= 168), JSON.stringify(got));
+    });
+  }
+  {
+    const p = await view(390, 844, "/rates");
+    const s = await p.evaluate(() => { const bar = document.querySelector(".actionbar").getBoundingClientRect().top, b = (s) => document.querySelector(s).getBoundingClientRect(); return { bar, lede: b(".banner .lede").bottom, btn: b(".banner .btn").bottom, chips: [...document.querySelectorAll(".jumps a")].map((a) => a.getBoundingClientRect().bottom), said: document.querySelector(".banner .lede").textContent }; });
+    await check(`${engine} 390x844 /rates: the lowest airport price, Book a car and all six jump chips are above the action bar on the first screen`, () => {
+      assert.match(s.said, /^Airport rides from \$[\d,.]+, with tolls and fees included\./);
+      assert.equal(s.chips.length, 6);
+      assert.ok([s.lede, s.btn, ...s.chips].every((y) => y > 0 && y <= s.bar), JSON.stringify(s));
+    });
+    await p.context().close();
+  }
+  for (const width of [390, 1440]) {
+    const p = await view(width, 900, "/fleet");
+    const line = () => p.evaluate(() => { const n = document.getElementById("fits-n"), s = getComputedStyle(n), a = n.querySelector("a"), q = document.querySelector("#fleet-all .fits").getBoundingClientRect(); return { text: n.textContent, live: [n.getAttribute("role"), s.display, s.position], h: n.getBoundingClientRect().height, link: a && [a.getAttribute("href"), a.textContent, getComputedStyle(a).color, getComputedStyle(a).whiteSpace], at: Math.round(q.top + scrollY) }; });
+    await check(`${engine} ${width}px /fleet: one line under Who is traveling counts the vehicles that fit, 15, 11, 5 and 3, with a link to the Sprinters once only they do, empties for All, and is a live region before its first words that never moves the chips`, async () => {
+      const load = await line();
+      const got = [];
+      for (const [value, words] of [["3", "1 to 3"], ["6", "4 to 6"], ["10", "7 to 10"], ["14", "11 to 14"], ["0", "All"]]) {
+        await p.click(`#fleet-all .fits label:has(input[value="${value}"])`);
+        await settle(p);
+        const fit = await p.evaluate((n) => [...document.querySelectorAll("#fleet-all .fleet-card")].filter((c) => Number(c.dataset.seats) >= n).length, Number(value));
+        got.push([words, fit, await line()]);
+      }
+      assert.deepEqual([load.text, load.live, load.h, load.link], ["", ["status", "block", "absolute"], 0, null]);
+      const see = ["#luxury-sprinter", "See all Luxury Sprinters", GOLD_700, "nowrap"];
+      assert.deepEqual(got.map(([, , n]) => [n.text, n.link]), [["15 vehicles fit 1 to 3 passengers.", null], ["11 vehicles fit 4 to 6 passengers.", null], ["5 vehicles fit 7 to 10 passengers. See all Luxury Sprinters", see], ["3 vehicles fit 11 to 14 passengers. See all Luxury Sprinters", see], ["", null]]);
+      assert.deepEqual(got.map(([, fit]) => fit).slice(0, 4), [15, 11, 5, 3], "the count follows the seats of the cards");
+      assert.deepEqual([...new Set([load, ...got.map(([, , n]) => n)].map((n) => n.at))].length, 1, "the chips move");
+      assert.deepEqual(p.wrong, []);
+    });
+    await check(`${engine} ${width}px /fleet: See all Luxury Sprinters opens the Luxury Sprinter tab`, async () => {
+      await p.click('#fleet-all .fits label:has(input[value="14"])');
+      await settle(p);
+      await p.click("#fits-n a", { timeout: 5000 });
+      await p.waitForFunction(() => location.hash === "#luxury-sprinter", null, { timeout: 5000 });
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll(".jumps--tabs [aria-current]")].map((a) => a.textContent.trim())), ["Luxury Sprinter"]);
+    });
+    await check(`${engine} ${width}px /fleet: going back to the page after another one keeps the chosen group with its count line and its link, and All keeps the line empty`, async () => {
+      const got = [];
+      for (const value of ["10", "3", "0"]) {
+        await p.goto(`${base}/fleet`, { waitUntil: "load" });
+        await p.click('#fleet-all .fits label:has(input[value="6"])');
+        await p.click(`#fleet-all .fits label:has(input[value="${value}"])`);
+        await settle(p);
+        await p.goto(`${base}/faq`, { waitUntil: "load" });
+        await p.goBack({ waitUntil: "load" });
+        await p.waitForTimeout(300);
+        const n = await line();
+        got.push([await p.evaluate(() => document.querySelector("#fleet-all .fits :checked").value), n.text, n.link && n.link[0]]);
+      }
+      assert.deepEqual(got, [["10", "5 vehicles fit 7 to 10 passengers. See all Luxury Sprinters", "#luxury-sprinter"], ["3", "15 vehicles fit 1 to 3 passengers.", null], ["0", "", null]]);
+      assert.deepEqual(p.wrong, []);
+    });
+    await p.context().close();
+  }
+  for (const [path, set] of [["/fleet", ".fits"], ["/rates", ".fits"], ["/locations/teterboro-airport", ".tpick"]]) {
+    const p = await view(390, 844, path);
+    const chips = () => p.evaluate((set) => [...document.querySelectorAll(`main ${set} label`)].map((l) => { const s = getComputedStyle(l); return { on: l.querySelector("input").checked, look: [s.backgroundColor, s.borderTopColor, s.borderTopWidth, /inset/.test(s.boxShadow) && s.boxShadow.includes("rgb(168, 133, 28)"), s.fontWeight], h: Math.round(l.getBoundingClientRect().height), ring: s.outlineStyle === "none" ? 0 : parseFloat(s.outlineWidth) }; }), set);
+    await p.evaluate((set) => { const f = document.querySelector(`main ${set}`); f.scrollIntoView({ block: "center" }); }, set);
+    const rest = await chips();
+    await p.evaluate((set) => document.querySelector(`main ${set} input:checked`).focus(), set);
+    await p.keyboard.press("ArrowRight");
+    await p.keyboard.press("ArrowRight");
+    await settle(p);
+    const keys = await chips();
+    const other = `main ${set} label:nth-of-type(2)`;
+    if (engine === "firefox") await p.click(other);
+    else await p.tap(other);
+    await settle(p);
+    const tapped = await chips();
+    await check(`${engine} 390px ${path}: the chosen chip fills gold-100 inside a 2px gold-650 edge and the others keep a plain edge, the arrow keys draw a 2px ring around the chosen chip, and a tap draws none`, () => {
+      for (const [when, list] of [["at load", rest], ["after the keys", keys], ["after a tap", tapped]]) {
+        assert.equal(list.filter((c) => c.on).length, 1, when);
+        for (const c of list) assert.deepEqual([c.look.slice(0, 3), c.look[4], c.h], [c.on ? [GOLD_100, GOLD_650, "1px"] : [WHITE, EDGE, "1px"], "500", engine === "firefox" ? 40 : 44], `${when} ${JSON.stringify(c)}`);
+        assert.ok(list.every((c) => c.look[3] === c.on), `${when}: the inner edge`);
+      }
+      assert.deepEqual([rest.findIndex((c) => c.on), keys.findIndex((c) => c.on), tapped.findIndex((c) => c.on)], [0, 2, 1]);
+      assert.deepEqual([rest.map((c) => c.ring), keys.map((c) => c.ring), tapped.map((c) => c.ring)], [rest.map(() => 0), keys.map((c) => (c.on ? 2 : 0)), tapped.map(() => 0)]);
+    });
+    await p.context().close();
+  }
+  for (const width of [390, 1440]) {
+    const p = await view(width, 900, "/faq");
+    const groups = () => p.evaluate(() => [...document.querySelectorAll(".toc a")].map((a) => { const s = getComputedStyle(a), g = document.querySelector(a.getAttribute("href")); return { name: a.textContent.replace(/ \(\d+\)$/, ""), n: Number(/\((\d+)\)$/.exec(a.textContent)?.[1]), open: [...g.querySelectorAll("details")].filter((d) => !d.hidden).length, off: [a.hasAttribute("data-off"), a.getAttribute("aria-disabled")], color: s.color, click: s.pointerEvents, line: s.textDecorationLine }; }));
+    const box = await p.evaluate(() => { const t = (s) => document.querySelector(s).getBoundingClientRect(); return { find: [t(".faq-find").left, t(".faq-find").top], toc: [t(".toc").left, t(".toc").top], first: t("main details").top, hint: document.getElementById("faq-q").placeholder }; });
+    const load = await groups();
+    await p.fill("#faq-q", "cancel");
+    await p.waitForTimeout(150);
+    const some = await groups();
+    await p.fill("#faq-q", "zzz");
+    await p.waitForTimeout(150);
+    const none = await groups();
+    const ask = await p.evaluate(() => { const n = document.getElementById("faq-n"), a = n.querySelector("a"); return [n.getAttribute("role"), n.textContent, a && [a.getAttribute("href"), a.target, a.rel]]; });
+    await p.fill("#faq-q", "");
+    await p.waitForTimeout(150);
+    const back = await groups();
+    await check(`${engine} ${width}px /faq: the search comes ${width < 1024 ? "before the question groups" : "beside the question groups, over the questions"} with words to try, each group counts its matches and returns to its total, a group with none is muted, disabled and takes no click, and with no match at all the hint offers WhatsApp`, () => {
+      assert.equal(box.hint, "Cancel, car seat, waiting");
+      if (width < 1024) assert.ok(box.find[1] < box.toc[1] && box.toc[1] < box.first, JSON.stringify(box));
+      else assert.ok(box.find[0] > box.toc[0] + 100 && Math.abs(box.find[1] - box.toc[1]) < 40 && box.find[1] < box.first, JSON.stringify(box));
+      assert.equal(load.length, 6);
+      for (const list of [load, some, none, back]) for (const g of list) {
+        assert.equal(g.n, g.open, `${g.name}: ${g.n} for ${g.open} shown`);
+        assert.deepEqual([g.off, g.click], g.open ? [[false, null], "auto"] : [[true, "true"], "none"], g.name);
+        if (!g.open) assert.deepEqual([g.color, g.line], [MUTED, "none"], g.name);
+      }
+      assert.ok(some.some((g) => g.open) && some.some((g) => !g.open) && none.every((g) => !g.open), JSON.stringify(some));
+      assert.deepEqual(back, load);
+      assert.deepEqual(ask, ["status", "No answers match. Ask us on WhatsApp", [WHATSAPP, "_blank", "noopener"]]);
+      assert.deepEqual(p.wrong, []);
+    });
+    await p.context().close();
+  }
+  for (const width of [390, 1440]) {
+    const p = await view(width, 900, "/locations");
+    await check(`${engine} ${width}px /locations: the ten jump chips sit ${width < 1024 ? "after the opening text and before the photo" : "under the text and the photo across the page"}, and New Jersey lands below the header`, async () => {
+      const m = await p.evaluate(() => { const b = (s) => { const q = document.querySelector(s).getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round); }; return { text: b(".band .prose"), nav: b(".band nav[aria-label='On this page']"), photo: b(".band .banner__photo"), grid: b(".band .grid12"), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+      await p.click('.jumps a[href="#new-jersey"]', { timeout: 5000 });
+      await p.waitForTimeout(700);
+      const at = await p.evaluate(() => { const h = document.querySelector("#new-jersey .eyebrow").getBoundingClientRect(), bar = document.querySelector(".site-header").getBoundingClientRect(); return [location.hash, h.top >= bar.bottom - 0.5 && h.top < innerHeight / 2]; });
+      assert.equal(m.wide, 0);
+      assert.ok(m.nav[1] >= m.text[3], JSON.stringify(m));
+      if (width < 1024) assert.ok(m.nav[3] <= m.photo[1], JSON.stringify(m));
+      else assert.ok(m.nav[1] >= m.photo[3] && m.nav[0] === m.grid[0] && m.nav[2] === m.grid[2] && m.photo[0] > m.text[2] - 40, JSON.stringify(m));
+      assert.deepEqual(at, ["#new-jersey", true]);
+    });
+    await p.context().close();
+  }
+  {
+    const p = await view(1440, 900, "/sprinters-and-coach-buses-nyc");
+    const m = await p.evaluate(() => { const a = getComputedStyle(document.querySelector(".band .jumps a")), e = getComputedStyle(document.querySelector(".band .eyebrow")); return { chip: [a.color, a.textDecorationLine], label: [e.fontWeight, e.fontSize, e.lineHeight, e.textTransform, e.color] }; });
+    await check(`${engine} 1440px /sprinters-and-coach-buses-nyc: jump chips inside running text keep the chip look, ink with no underline, and the band's label is the gold label of the photo banners`, () => assert.deepEqual(m, { chip: ["rgb(15, 19, 25)", "none"], label: ["600", "12px", "16px", "uppercase", GOLD_700] }));
+    await p.context().close();
+  }
+  {
+    const p = await view(1440, 900, "/fleet", { spaced: true });
+    const m = await p.evaluate(() => { const bar = document.querySelector(".jumps--tabs").getBoundingClientRect(), tabs = [...document.querySelectorAll(".jumps--tabs a")].map((a) => a.getBoundingClientRect()); const tracks = [...document.querySelectorAll(".jumps--tabs>li")].map((li) => { const q = li.getBoundingClientRect(), a = li.firstElementChild.getBoundingClientRect(); return /inset/.test(getComputedStyle(li).boxShadow) && Math.abs(q.bottom - a.bottom) < 0.5; }); return { out: tabs.filter((q) => q.right > bar.right + 0.5 || q.left < bar.left - 0.5 || q.bottom > bar.bottom + 0.5).length, n: tabs.length, rows: new Set(tabs.map((q) => Math.round(q.top))).size, tracks: tracks.every(Boolean), wide: document.querySelector(".jumps--tabs").scrollWidth - document.querySelector(".jumps--tabs").clientWidth }; });
+    await check(`${engine} 1440px /fleet with the WCAG 1.4.12 text spacing: all eight tabs are inside the bar on two rows, each row on its own line`, () => assert.deepEqual(m, { out: 0, n: 8, rows: 2, tracks: true, wide: 0 }));
+    await p.context().close();
+  }
+  const TILES = () => [...document.querySelectorAll(".jumps--tabs a")].map((a) => { const s = getComputedStyle(a), b = getComputedStyle(a, "::before"); return { name: a.textContent.trim(), fill: s.backgroundColor, edge: s.borderTopColor, line: s.borderTopStyle, w: s.borderTopWidth, h: Math.round(a.getBoundingClientRect().height), mark: b.content !== "none" && b.borderBottomStyle !== "none" ? b.borderBottomColor : b.content === "none" ? "" : b.backgroundColor }; });
+  for (const js of [true, false]) {
+    const p = await view(390, 844, "/fleet#luxury-sprinter", { javaScriptEnabled: js });
+    const tiles = await p.evaluate(TILES);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await check(`${engine} 390px /fleet#luxury-sprinter${js ? "" : ", without JavaScript"}: the tabs are tiles at least 44 px tall, and the Luxury Sprinter tile alone fills gold-100 inside a gold-650 edge`, () => {
+      assert.equal(tiles.length, 8);
+      assert.deepEqual([tiles.filter((t) => t.fill === GOLD_100 && t.edge === GOLD_650).map((t) => t.name), tiles.filter((t) => t.fill === WHITE && t.edge === EDGE).length, wide], [["Luxury Sprinter"], 7, 0], JSON.stringify(tiles));
+      assert.ok(tiles.every((t) => t.h >= 44 && t.w === "1px"), JSON.stringify(tiles));
+    });
+    await p.context().close();
+  }
+  if (engine === "chromium") for (const js of [true, false]) {
+    const p = await view(390, 844, "/fleet#luxury-sprinter", { javaScriptEnabled: js, forcedColors: "active" });
+    const m = await p.evaluate(() => [...document.querySelectorAll(".jumps--tabs a")].map((a) => { const s = getComputedStyle(a), b = getComputedStyle(a, "::before"); return [a.textContent.trim(), s.borderTopStyle, s.backgroundColor, b.content, b.backgroundColor, b.borderBottomColor, b.height]; }));
+    const on = m.find(([name]) => name === "Luxury Sprinter"), rest = m.filter(([name]) => name !== "Luxury Sprinter");
+    await check(`chromium 390px /fleet#luxury-sprinter in forced colors${js ? "" : ", without JavaScript"}: every tile keeps an edge and only the tab on show carries a marker of its own`, () => {
+      assert.ok(m.every(([, line]) => line === "solid"), JSON.stringify(m));
+      assert.equal(new Set(rest.map((t) => JSON.stringify(t.slice(1)))).size, 1, JSON.stringify(rest));
+      assert.notDeepEqual(on.slice(2), rest[0].slice(2), JSON.stringify([on, rest[0]]));
+      assert.notEqual(on[3], "none");
+    });
+    await p.context().close();
+  }
+}
+
 const chrome = await chromium.launch();
 await sweep("chromium", chrome);
 await maps("chromium", chrome);
@@ -451,6 +645,7 @@ await focusRows("chromium", chrome);
 await noJsMenu("chromium", chrome);
 await rateGaps("chromium", chrome);
 await deviceFixes("chromium", chrome);
+await pageParts("chromium", chrome);
 await chrome.close();
 for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   const b = await type.launch().catch(() => null);
@@ -467,6 +662,7 @@ for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
   await noJsMenu(engine, b);
   await rateGaps(engine, b);
   await deviceFixes(engine, b);
+  await pageParts(engine, b);
   await b.close();
 }
 
