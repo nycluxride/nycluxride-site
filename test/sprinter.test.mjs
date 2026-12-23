@@ -566,10 +566,9 @@ await test("every Sprinter Book link on the fleet, rates and limousine pages car
   assert.deepEqual(found, [...all("fleet.html", "one"), ...all("rates.html", "one"), ...all("rates.html", "hour"), "limousine-service-nyc.html White Limo Sprinter hour"]);
 });
 
-await test("each Sprinter photo shows the Sprinter its caption and alt name, as in PHOTOS.md after the owner's captions: every Sprinter, the Presidential included, has the owner's photo of it on its booking and fleet card, the forward seats and the luggage space are the Executive, the garage front and the render the Luxury Jet, the black van with purple lights and the black van in a lot the Limo and the white van the White Luxury Limo, the earlier card photos and the earlier Luxury Jet photos are gone and the older Jet photo is captioned only as a Luxury Sprinter", async () => {
+await test("each Sprinter photo shows the Sprinter its caption and alt name, as in PHOTOS.md after the owner's captions: every Sprinter, the Presidential included, has the owner's photo of it on its booking and fleet card, the forward seats are the Executive, the garage front and the render the Luxury Jet, the black van with purple lights and its lounge seen through the open door the Limo and the white van the White Luxury Limo, the earlier card photos and the earlier Luxury Jet photos are gone and the older Jet photo is captioned only as a Luxury Sprinter", async () => {
   const PHOTOS = {
     "sprinter-executive-seats": "Executive Luxury Sprinter",
-    "sprinter-shuttle-luggage": "Executive Luxury Sprinter",
     "sprinter-executive-lawn": "Executive Luxury Sprinter",
     "sprinter-executive-sunset-card": "Executive Luxury Sprinter",
     "sprinter-luxury-jet-street": "Jet Sprinter",
@@ -580,7 +579,7 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
     "sprinter-luxury-jet-front": "Jet Sprinter",
     "sprinter-limo-black-front": "Limo Sprinter",
     "sprinter-limo-black-front-card": "Limo Sprinter",
-    "sprinter-limo-black-door": "Limo Sprinter",
+    "sprinter-limo-black-lounge": "Limo Sprinter",
     "sprinter-limo-white": "White Limo Sprinter",
     "sprinter-white-limo-castle": "White Limo Sprinter",
     "sprinter-white-limo-castle-card": "White Limo Sprinter",
@@ -626,9 +625,11 @@ await test("each Sprinter photo shows the Sprinter its caption and alt name, as 
   assert.deepEqual([si.querySelector('meta[property="og:image"]').content, si.querySelector('meta[property="og:image:alt"]').content], ["https://www.nycluxride.com/fleet/sprinter-jet.webp", "Inside a Luxury Sprinter: two leather captain's chairs facing a screen"]);
   const row = fleet.querySelector(".fleet-photos");
   assert.deepEqual([row.getAttribute("role"), row.getAttribute("aria-labelledby"), flat(row.querySelector("#h-sprinter-photos").textContent)], ["group", "h-sprinter-photos", "Photos of our Sprinters"]);
-  assert.deepEqual([...row.querySelectorAll("figcaption b")].map((b) => flat(b.textContent)), ["Executive Luxury Sprinter", "Executive Luxury Sprinter", "Jet Sprinter", "Presidential Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
+  assert.deepEqual([...row.querySelectorAll("figcaption b")].map((b) => flat(b.textContent)), ["Executive Luxury Sprinter", "Jet Sprinter", "Presidential Sprinter", "Limo Sprinter, 14 passengers", "White Limo Sprinter"]);
+  assert.deepEqual([...row.querySelectorAll("img")].map((i) => [i.getAttribute("src"), i.alt]).filter(([src]) => src.includes("limo-black")), [["/fleet/sprinter-limo-black-lounge-400.webp", "Black lounge seats in the Limo Sprinter, seen through the open side door"]]);
+  assert.deepEqual(pages().filter((file) => /sprinter-shuttle-luggage|sprinter-limo-black-door/.test(readFileSync(SITE_ROOT + file, "utf8"))), [], "the empty luggage space and the dark door photo are off the site");
   const frames = [...fleet.querySelectorAll("#luxury-sprinter img")].map((i) => i.getAttribute("src").replace(/^\/fleet\/|-\d+\.webp$/g, ""));
-  assert.deepEqual(frames.filter((f) => f.startsWith("sprinter-limo-black")), ["sprinter-limo-black-front", "sprinter-limo-black-door"]);
+  assert.deepEqual(frames.filter((f) => f.startsWith("sprinter-limo-black")), ["sprinter-limo-black-front", "sprinter-limo-black-lounge"]);
   assert.deepEqual([...fleet.querySelectorAll("#luxury-sprinter article.fleet-card")].map((c) => [flat(c.querySelector("h3").textContent), c.querySelector("img") ? c.querySelector("img").getAttribute("src") : ""]), [["Jet Sprinter", "/fleet/sprinter-luxury-jet-street-600.webp"], ["Limo Sprinter, 10 passengers", "/fleet/sprinter-limo-card-400.webp"], ["Presidential Sprinter", "/fleet/sprinter-presidential-night-600.webp"], ["Executive Luxury Sprinter", "/fleet/sprinter-executive-lawn-600.webp"], ["Limo Sprinter, 14 passengers", "/fleet/sprinter-limo-black-front-600.webp"], ["White Limo Sprinter", "/fleet/sprinter-white-limo-castle-600.webp"]]);
   const book = dom("book.html");
   assert.deepEqual(Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter").map((k) => { const i = book.querySelector(`label[for="bk-c-${k}"] img`); return [k, i ? i.getAttribute("src").replace(/^\/fleet\/|-300\.webp$/g, "") : ""]; }), [["sprinter-luxury-jet", "sprinter-luxury-jet-street-card"], ["sprinter-limo-10", "sprinter-limo-card"], ["sprinter-presidential", "sprinter-presidential-night-card"], ["sprinter-executive", "sprinter-executive-sunset-card"], ["sprinter-limo", "sprinter-limo-black-front-card"], ["sprinter-white-limo", "sprinter-white-limo-castle-card"]]);

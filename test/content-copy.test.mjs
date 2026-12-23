@@ -112,7 +112,7 @@ const USED = {
 };
 
 const FAQ_TOLLS = "Airport rides to or from New York City include tolls, airport fees and the service fee. Tolls are in the price on one-way trips. Parking, and tolls on hourly trips, are charged to your card after the ride, with a receipt. Tips are optional, and 100% goes to your chauffeur.";
-const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and gratuity you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
+const TERMS_PAYMENTS = "Booking, pricing, invoicing and payments may be handled by third-party providers. Online bookings are paid on a Stripe payment page. The total shown at checkout is charged when you book. It includes the fare, the service fee, tolls and airport fees on airport rides to or from New York City, tolls on distance trips, and any stop fees, meet and greet, child seats, pets and tip you chose. Service animals ride free and are never charged as pets. Prices for each kind of trip are on our rates page. The card you pay with is saved for charges we only know after the ride, like extra waiting, stops added during the ride, parking and any tolls not in the price. Each charge comes with an itemized receipt.";
 const FAQ_OUTSIDE = "Yes. Outside New York City, one-way trips are priced when you book, with no distance limit, and you can pay online. Each stop adds a fee, or more if it takes the car out of the way. Canada trips book online too.";
 const FAQ_CANADA = "Yes. We drive to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. You see the price when you book, and you can pay online. We drive to Canada 24/7 in the Executive Sedan, Business SUV and Business Premium SUV. For a last-minute call, a car can be with you within an hour.";
 
@@ -351,7 +351,7 @@ check("the pets copy is plain: no em dash, en dash or semicolon in the booking f
   const book = pages.get("book.html").document;
   const texts = [book.getElementById("bk-pets").textContent, ERRORS.dogs.text, RATES_FACTS.Pets, TERMS_PAYMENTS, RATES_CANCELLATION, ...Object.values(CHECKOUT_COPY)];
   for (const text of texts) assert.doesNotMatch(text, /[\u2013\u2014;]/, text);
-  assert.ok(TERMS_PAYMENTS.includes("meet and greet, child seats, pets and gratuity you chose"));
+  assert.ok(TERMS_PAYMENTS.includes("meet and greet, child seats, pets and tip you chose"));
   assert.ok(TERMS_PAYMENTS.includes("you chose. Service animals ride free and are never charged as pets. Prices"));
   assert.ok(RATES_FACTS.Pets.includes("Service animals ride free"), RATES_FACTS.Pets);
 });
@@ -523,8 +523,9 @@ check("terms-of-service.html: the #payments section is exact and dated, with tol
   const text = parts.join(" ");
   assert.ok(text.includes(TERMS_PAYMENTS), text);
   const page = p.graph.find((n) => n["@type"] === "WebPage");
-  assert.equal(page.dateModified, "2026-11-21");
-  assert.ok(p.text.includes("Last Updated: November 21, 2026"));
+  assert.equal(page.dateModified, "2026-12-23");
+  assert.ok(p.text.includes("Last Updated: December 23, 2026"));
+  assert.ok(!p.text.includes("November 21, 2026"));
   assert.ok(!p.text.includes("November 17, 2026"));
   assert.ok(!p.text.includes("October 30, 2026"));
 });
@@ -895,9 +896,9 @@ check("the owner's seat names: no page, meta, json-ld or site copy offers a todd
   assert.ok(seatPage.includes("When you book, choose an infant seat for a baby, a child seat for a young child or a booster seat for an older child. The infant seat faces the rear and the child seat faces forward or rear. Both are the Nuna RAVA or the Safety 1st Grow and Go. The booster seat is the backless booster. Tell us which seat you'd like. We check it suits each child's age, weight and height."));
 });
 
-check("the SUV child seat rule is CHILD_LIMITS.suv word for word: the FAQ answer, its json-ld and llms.txt end with CHILD_LIMITS.sedan then CHILD_LIMITS.suv, the booking forms say only the REASONS lines, and no page, meta, json-ld or llms.txt line gives a Business SUV or Business Premium SUV another child seat count, says it takes only 2 or keeps the old passenger table", () => {
+check("the SUV child seat rule is CHILD_LIMITS.suv word for word: the FAQ answer, its json-ld and llms.txt end with CHILD_LIMITS.sedan then CHILD_LIMITS.suv, the booking forms say only the REASONS lines, and no page, meta, json-ld or llms.txt line gives an SUV another child seat count, names only the two Business SUVs in it, says it takes only 2 or keeps the old passenger table", () => {
   const { CHILD_LIMITS, REASONS } = COPY;
-  assert.equal(CHILD_LIMITS.suv, "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.");
+  assert.equal(CHILD_LIMITS.suv, "An SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.");
   const rule = `${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`;
   const llms = readFileSync(join(ROOT, "llms.txt"), "utf8");
   const faq = pages.get("faq.html");

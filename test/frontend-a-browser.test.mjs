@@ -11,6 +11,7 @@ const AIRPORTS = ["JFK", "Newark", "Teterboro", "LaGuardia"];
 
 let failures = 0;
 async function check(name, fn) {
+  if (process.env.ENGINE && !name.startsWith(process.env.ENGINE)) return;
   try {
     await fn();
     console.log(`  ok   ${name}`);

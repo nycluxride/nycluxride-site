@@ -18,7 +18,7 @@ const HEADER_NAV = ["/services", "/fleet", "/rates", "/locations", "/faq"];
 const PANEL_NAV = ["/services", "/fleet", "/rates", "/faq", "/blog", "/about", "/contact"];
 const PANEL_ORDER = ["/", "/book", "/services", "/fleet", "/rates", "/locations"];
 const AREAS = [...["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk-airport", "laguardia-airport", "newark-airport", "teterboro-airport", "long-island-city", "soho", "upper-east-side", "upper-west-side", "financial-district", "new-jersey", "long-island", "westchester-county"].map((a) => `/locations/${a}`), "/long-distance-car-service"];
-const FOOTER_AREAS = 14;
+const FOOTER_AREAS = ["/locations", ...["manhattan", "brooklyn", "queens", "bronx", "staten-island", "long-island-city", "jfk-airport", "laguardia-airport", "newark-airport", "teterboro-airport", "soho", "upper-east-side", "upper-west-side", "financial-district"].map((a) => `/locations/${a}`)];
 const BOOKING_PAGES = ["index.html", "book.html", "booking-confirmed.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...["jfk-airport", "laguardia-airport", "newark-airport", "manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city", "teterboro-airport", "westchester-airport", "hoboken"].map((a) => `locations/${a}.html`), "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
 const FOOTER = {
   Book: [BOOK, "/rates", "/fleet", "/schedule", "/card-authorization", "/car-service-with-car-seat-nyc"],
@@ -51,7 +51,6 @@ const NEW_SYMBOLS = [
 const FONT_PRELOADS = [
   '<link rel="preload" href="/assets/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>',
   '<link rel="preload" href="/assets/fonts/castoro-latin.woff2" as="font" type="font/woff2" crossorigin>',
-  '<link rel="preload" href="/assets/fonts/archivo-wordmark.woff2" as="font" type="font/woff2" crossorigin>',
 ];
 const fontPreload = (href) => href.replace(/\.[A-Za-z0-9_-]{6,}\.woff2$/, ".woff2");
 const REVIEWS = "https://www.google.com/maps?cid=15477906940128800338";
@@ -271,7 +270,7 @@ for (const file of FILES) {
     assert.equal(document.querySelectorAll('.site-footer use[href="#i-star"]').length, 0, "the footer still uses i-star");
   });
 
-  check(`${file}: theme-color is #0F1319 under 1024px, as the ink phone header, and #FBF8F2 otherwise, and the head preloads exactly the three fonts in order`, () => {
+  check(`${file}: theme-color is #0F1319 under 1024px, as the ink phone header, and #FBF8F2 otherwise, and the head preloads exactly the two fonts in order`, () => {
     assert.deepEqual([...document.querySelectorAll('meta[name="theme-color"]')].map((m) => [m.getAttribute("media"), m.getAttribute("content")]), [["(max-width: 1023px)", "#0F1319"], [null, "#FBF8F2"]]);
     const head = html.slice(0, html.indexOf("</head>"));
     const tags = [...head.matchAll(/<link rel="preload"[^>]*as="font"[^>]*>/g)].map((m) => m[0]);
@@ -296,7 +295,8 @@ for (const file of FILES) {
       const nav = [...document.querySelectorAll(".site-footer nav")].find((n) => n.querySelector("h2").textContent.trim() === title);
       assert.deepEqual([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href")), want, title);
     }
-    assert.equal(document.querySelectorAll(".site-footer nav .footer-links--cols a").length, FOOTER_AREAS);
+    assert.deepEqual(hrefs(".site-footer nav .footer-links--cols a"), FOOTER_AREAS);
+    assert.equal(document.querySelector('.site-footer a[href="/locations/teterboro-airport"]').textContent.trim(), "Teterboro Airport");
     assert.equal(document.querySelector('.site-footer a[href="/car-service-with-car-seat-nyc"]').textContent.trim(), "Child car seats");
     assert.equal(document.querySelector('.site-footer a[href="/rates"]').textContent.trim(), "Rates and policies");
     assert.equal(document.querySelector('.site-footer a[href="/locations/newark-airport"]').textContent.trim(), "Newark Airport");
@@ -306,6 +306,13 @@ for (const file of FILES) {
     assert.equal(document.querySelector(".site-footer__about").textContent.trim(), FOOTER_ABOUT);
     const org = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []).find((n) => n["@id"] === "https://www.nycluxride.com/#organization");
     assert.equal(org.description, FOOTER_ABOUT, "the LocalBusiness description is the footer line");
+  });
+
+  check(`${file}: the footer brand is the header's serif NYC LUX RIDE, named NYC LUX RIDE, home, and nothing on the page names the old wordmark font`, () => {
+    const brand = document.querySelector("footer.site-footer > .frame > .site-footer__top > a.site-footer__brand:first-child");
+    assert.equal(brand.innerHTML, '<span aria-hidden="true">NYC <span>LUX</span> RIDE</span><span class="sr-only">NYC LUX RIDE, home</span>');
+    assert.equal(brand.firstElementChild.innerHTML, document.querySelector(".site-header__brand .site-header__name").innerHTML);
+    assert.doesNotMatch(html, /archivo|wordmark/i);
   });
 
   check(`${file}: every booking link in the chrome and every a.btn to /book reads Book a car`, () => {

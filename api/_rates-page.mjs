@@ -15,6 +15,8 @@ const COLUMNS = ["jfk", "ewr", "teb", "lga"];
 const CITY_AIRPORT = "hpn";
 const SUVS = Object.keys(VEHICLES).filter((key) => VEHICLES[key].cls === "suv");
 const HOURLY_ROWS = ["suv", "premium", "vip", "first", "sedan", "electric"];
+const vanSeats = SPRINTERS.map((key) => VEHICLES[key].seats);
+const VAN_SEATS = `${Math.min(...vanSeats)} to ${Math.max(...vanSeats)}`;
 const FAQ_ORDER = ["suv", "sedan", "first", "premium"];
 const ARTICLE = { suv: "a ", premium: "a ", first: "", sedan: "an " };
 
@@ -108,14 +110,8 @@ function flatFoot(model) {
   return capital(`${list(phrases)} ${one ? "has" : "have"} one flat price for every address. `);
 }
 
-function cityLine(model) {
-  const row = (cls) => ({ name: CLASSES[cls].name, cents: CARS.includes(cls) ? model.air[cls][CITY_AIRPORT] : model.nyc[cls][CITY_AIRPORT] });
-  const prices = (rows) => list(order(rows).map((item) => `${nowrap(item.name)} ${money(item.cents)}`));
-  const others = CARS.filter((cls) => !model.flat(cls, CITY_AIRPORT));
-  const manhattan = CARS.filter((cls) => model.flat(cls, CITY_AIRPORT) && !model.city(cls, CITY_AIRPORT));
-  const fixed = [...CARS.filter((cls) => model.city(cls, CITY_AIRPORT)), "electric", ...CARD_KEYS];
-  return `${AIRPORT_NAMES[CITY_AIRPORT]} (HPN) to or from any address in ${nowrap("New York City")}, one way: ${prices(fixed.map(row))}, with tolls, airport fees and the service fee included.${manhattan.length ? ` From any Manhattan address, ${prices(manhattan.map(row))}.` : ""}${others.length ? ` From Times Square, ${prices(others.map(row))}.` : ""} Sprinters show their total before you pay.`;
-}
+const cityPrice = (model, cls) => money(CARS.includes(cls) ? model.air[cls][CITY_AIRPORT] : model.nyc[cls][CITY_AIRPORT]);
+const cityFrom = (model, cls) => (!CARS.includes(cls) || model.city(cls, CITY_AIRPORT) ? "" : `<small>From ${model.flat(cls, CITY_AIRPORT) ? "any Manhattan address" : "Times Square"}</small>`);
 
 const fieldLine = (model, field) => `${AIRPORT_NAMES[field]} (${field.toUpperCase()}) to or from any address in ${cardArea(CARD_KEYS[0], "or").replace("New York City", nowrap("New York City"))}, one way: ${list(CARD_KEYS.map((cls) => `${nowrap(CLASSES[cls].name)} ${money(model.nyc[cls][field])}`))}, with tolls, airport fees and the service fee included. Other classes show their total before you pay.`;
 
@@ -127,7 +123,7 @@ export function rateSlots(model) {
   const slots = {
     "lede-from": money(lowestAirport(model)),
     "flat-foot": flatFoot(model),
-    "city-airport": cityLine(model),
+    ...Object.fromEntries(HOURLY_ROWS.flatMap((cls) => [[`city.${cls}`, cityPrice(model, cls)], [`city-from.${cls}`, cityFrom(model, cls)]])),
     ...Object.fromEntries(FIELD_KEYS.map((field) => [`field-${field}`, fieldLine(model, field)])),
     "range.suv": range(SUVS.map((key) => model.hour[key].rate), ' <small class="unit">by vehicle</small>'),
     "three.suv": range(SUVS.map((key) => model.hour[key].fare)),
@@ -251,7 +247,9 @@ export function fillSlots(source, put) {
       return next;
     });
   }
-  out = once(out, /(<p class="prose" id="airport-hpn">)([^\n]*)(<\/p>)/, (_, a, text, b) => `${a}${put("city-airport", text)}${b}`);
+  for (const cls of HOURLY_ROWS) {
+    out = inRow(out, `${CITY_AIRPORT}-${cls}`, (body) => once(body, /^(<th scope="row">[^\n]*?<span class="fits-no">Seats \d+<\/span>)((?:<small>[^<]*<\/small>)?)(<\/th>\n<td class="num">)(\$[\d,.]+)(<\/td>)$/, (_, a, from, b, price, c) => `${a}${put(`city-from.${cls}`, from)}${b}${put(`city.${cls}`, price)}${c}`));
+  }
   for (const field of FIELD_KEYS) out = once(out, new RegExp(`(<p class="prose" id="airport-${field}">)([^\\n]*)(</p>)`), (_, a, text, b) => `${a}${put(`field-${field}`, text)}${b}`);
   out = once(out, /(Other addresses show their total before you pay\. )(The [^<]*? have one flat price for every address\. )(Electric Class and Luxury Sprinter have one flat price)/, (_, a, sentence, b) => `${a}${put("flat-foot", sentence)}${b}`);
   for (const [id, key] of Object.entries(SPRINTER_ROWS)) {
@@ -328,7 +326,7 @@ function liveText(source, model) {
     html = inRow(html, `pair-${cls}`, (body) => once(body, /(<td class="num">)\$[\d,.]+(<\/td>)/, (_, a, b) => `${a}${money(model.pairs[cls])}${b}`));
   }
   html = inRow(html, "pair-sprinter", (body) => once(body, /(<td class="num">)[^\n]*(<\/td>)/, (_, a, b) => `${a}${range(SPRINTERS.map((key) => model.pairs[key]))}${b}`));
-  for (const [id, seats] of [["airport-sprinter", model.seats.airport], ["pair-sprinter", model.seats.pair]]) html = once(html, new RegExp(`(<tr id="${id}" data-seats=")\\d+(">\\n<th scope="row">[^\\n]*?<span class="fits-no">Seats )\\d+(</span>)`), (_, a, b, c) => `${a}${seats}${b}${seats}${c}`);
+  for (const [id, seats] of [["airport-sprinter", model.seats.airport], ["pair-sprinter", model.seats.pair]]) html = once(html, new RegExp(`(<tr id="${id}" data-seats=")\\d+(">\\n<th scope="row">[^\\n]*?<span class="fits-no">Seats )\\d+ to \\d+(</span>)`), (_, a, b, c) => `${a}${seats}${b}${VAN_SEATS}${c}`);
   html = every(html, /\d+(?:\.\d+)?% service fee/, `${model.fee}% service fee`);
   html = every(html, /<dd>\d+(?:\.\d+)?% of the fare/, `<dd>${model.fee}% of the fare`);
   html = every(html, /Each stop adds \$[\d.]+,/, `Each stop adds ${money(extras.stop)},`);

@@ -40,11 +40,20 @@ const LUX_CSS = /assets\/lux\.[A-Za-z0-9_-]+\.css/g;
 const FOOTER = ["Fixed airport prices, cars by the hour across the five boroughs, and corporate accounts billed monthly.", "Fixed airport prices and cars by the hour across the five boroughs."];
 const CANADA_LINE = '<dt>Canada</dt><dd><a href="/long-distance-car-service#canada">We drive to Canada</a>, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online</dd>\n';
 const LIVE_RAW = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
-const LIVE_TEMPLATE = LIVE_RAW.replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
+const H_FONT = '<link rel="preload" href="/assets/fonts/archivo-wordmark.QzNMtliG.woff2" as="font" type="font/woff2" crossorigin>';
+const H_MARK = /<svg class="wordmark-foot"[^\n]*?<\/svg>/;
+const H_AREAS = '<li><a href="/locations/newark-airport">Newark Airport</a></li>\n<li><a href="/locations/soho">';
+const H_NEW = ['<span aria-hidden="true">NYC <span>LUX</span> RIDE</span>', H_AREAS.replace("\n", '\n<li><a href="/locations/teterboro-airport">Teterboro Airport</a></li>\n')];
+const LIVE_TEMPLATE = LIVE_RAW.replace(H_FONT, "").replace(H_MARK, H_NEW[0]).replace(H_AREAS, H_NEW[1]).replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const G_HEADS = ["JFK", "Newark", "Teterboro", "LaGuardia"];
+const H_CITY = /<div class="table-scroll" role="region" tabindex="0" aria-labelledby="hpn-caption">\n<table class="rate-table" id="airport-hpn">\n<caption id="hpn-caption">Westchester \(HPN\) to or from any address in <span class="nowrap">New York City<\/span>, one way\.<\/caption>\n<thead>\n<tr>\n<th scope="col">Class<\/th>\n<th scope="col">Price<\/th>\n<\/tr>\n<\/thead>\n<tbody>\n((?:<tr id="hpn-[a-z]+" data-seats="[36]">\n<th scope="row">[A-Za-z ]+<span class="fits-yes">Fits your group<\/span><span class="fits-no">Seats [36]<\/span><\/th>\n<td class="num">\$\d+<\/td>\n<\/tr>\n){6})<\/tbody>\n<tfoot>\n<tr>\n<td colspan="2">Tolls, airport fees and the service fee included\. Sprinters show their total before you pay\.<\/td>\n<\/tr>\n<\/tfoot>\n<\/table>\n<\/div>/g;
+const cityLine = (rows) => {
+  const cells = [...rows.matchAll(/<th scope="row">([A-Za-z ]+)<[\s\S]*?<td class="num">\$(\d+)<\/td>/g)].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]).map(([name, price]) => `<span class="nowrap">${name}</span> $${price}`);
+  return `<p class="prose" id="airport-hpn">Westchester (HPN) to or from any address in <span class="nowrap">New York City</span>, one way: ${cells.slice(0, -1).join(", ")} and ${cells.at(-1)}, with tolls, airport fees and the service fee included. Sprinters show their total before you pay.</p>`;
+};
 const fold = (html) => {
-  const count = { heads: 0, rows: 0, foot: 0, labels: 0 };
+  const count = { heads: 0, rows: 0, foot: 0, labels: 0, city: 0, seats: 0 };
   const seen = (name, value) => {
     count[name] += 1;
     return value;
@@ -54,8 +63,10 @@ const fold = (html) => {
     .replace(`<th scope="col">Sprinter</th>\n${G_HEADS.map((name) => `<th scope="col">${name}</th>\n`).join("")}`, () => seen("heads", '<th scope="col">Sprinter</th>\n<th scope="col">One-way totals</th>\n'))
     .replace(/(<tr id="sprinter-airport-[^\n]*>\n<th scope="row">[^\n]*?)(<a class="lnk lnk--row"[^\n]*?<\/a>)<\/th>\n((?:<td class="num" data-label="[A-Za-z]+">\$[\d,.]+<\/td>\n){4})<\/tr>/g, (_, head, link, cells) => seen("rows", `${head}</th>\n<td>${[...cells.matchAll(/data-label="([A-Za-z]+)">(\$[\d,.]+)</g)].map((m) => `<span class="nowrap">${m[1]} ${m[2]}</span>`).join(", ")}${link}</td>\n</tr>`))
     .replace('<td colspan="5">One-way totals in either direction, with tolls, airport fees and the service fee included.</td>', () => seen("foot", '<td colspan="2">One-way totals in either direction, with tolls, airport fees and the service fee included.</td>'))
-    .replace(/(<td(?: class="num")? role="cell") data-label="(?:Seats|Per hour|Three hours|Four hours)"/g, (_, cell) => seen("labels", cell));
-  assert.deepEqual(count, { heads: 1, rows: 6, foot: 1, labels: 36 });
+    .replace(/(<td(?: class="num")? role="cell") data-label="(?:Seats|Per hour|Three hours|Four hours)"/g, (_, cell) => seen("labels", cell))
+    .replace(/(<tr id="(?:airport|pair)-sprinter" data-seats="14">\n<th scope="row">Luxury Sprinter<span class="fits-yes">Fits your group<\/span><span class="fits-no">Seats )8 to 14(<\/span>)/g, (_, a, b) => seen("seats", `${a}14${b}`))
+    .replace(H_CITY, (_, rows) => seen("city", cityLine(rows)));
+  assert.deepEqual(count, { heads: 1, rows: 6, foot: 1, labels: 36, city: 1, seats: 2 });
   return out;
 };
 const moneyOf = (line) => line.match(/\$[\d,]+(\.\d\d)?|"(price|minPrice|maxPrice)":"[^"]*"/g) || [];
@@ -105,8 +116,10 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the lede with no every trip and with the lowest airport price, the Sprinter airport table with a column for each airport and the hourly cells with their labels, both folded back, and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's five rows, its table foot sentence, its Westchester price, its Morristown line and its nine offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the footer's serif name and its Teterboro Airport link with no third font, the lede with no every trip and with the lowest airport price, the Sprinter airport table with a column for each airport and the hourly cells with their labels, the Westchester table and the Seats 8 to 14 of the two Luxury Sprinter rows, all folded back, and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's five rows, its table foot sentence, its Westchester price, its Morristown line and its nine offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
+  assert.deepEqual([H_FONT, H_MARK, H_AREAS].map((part) => LIVE_RAW.split(part).length - 1), [1, 1, 1]);
+  assert.deepEqual([H_FONT, H_MARK, H_AREAS, ...H_NEW].map((part) => TEMPLATE.split(part).length - 1), [0, 0, 0, 1, 1]);
   assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
   const page = fold(TEMPLATE);
   const rendered = fold(await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK)));

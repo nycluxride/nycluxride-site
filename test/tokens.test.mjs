@@ -19,7 +19,7 @@ const DESKTOP = {
   "--shadow-card": "var(--shadow-1)", "--shadow-pop": "var(--shadow-3)", "--shadow-sheet": "var(--shadow-2-up)", "--focus-outer": "#0F1319",
   "--focus-inner": "#FFFFFF", "--radius-sm": "4px", "--radius-md": "8px", "--radius-lg": "16px", "--radius-pill": "999px", "--border-card-selected": "3px solid var(--gold-650)",
   "--border-tile-selected": "2px solid var(--gold-650)", "--control-xl": "52px", "--control-lg": "44px", "--control-md": "40px", "--control-sm": "32px", "--font-display": "\"Castoro\",\"Castoro Fallback\",Georgia,serif",
-  "--font-sans": "\"Geist\",\"Geist Fallback\",Arial,system-ui,sans-serif", "--font-logo": "\"Archivo\",\"Archivo Fallback\",Arial,sans-serif", "--type-display-lg": "104px/120px", "--type-display-md": "80px/96px", "--type-display-sm": "64px/72px", "--type-headline-lg": "48px/56px",
+  "--font-sans": "\"Geist\",\"Geist Fallback\",Arial,system-ui,sans-serif", "--type-display-lg": "104px/120px", "--type-display-md": "80px/96px", "--type-display-sm": "64px/72px", "--type-headline-lg": "48px/56px",
   "--type-headline-md": "32px/40px", "--type-headline-sm": "24px/32px", "--type-subhead-lg": "32px/40px", "--type-subhead-md": "28px/36px", "--type-subhead-sm": "24px/32px", "--type-body-lg": "18px/26px",
   "--type-body-md": "16px/24px", "--type-body-sm": "14px/20px", "--type-caption": "12px/16px", "--tracking-display": ".25px", "--tracking-body": ".15px", "--tracking-lg": ".25px",
   "--tracking-caption": ".5px", "--space-4xs": "2px", "--space-3xs": "4px", "--space-2xs": "8px", "--space-xs": "12px", "--space-sm": "16px",
@@ -52,7 +52,6 @@ const LINEAR = {
 const FACES = [
   "@font-face{font-family:\"Geist\";src:url(\"/assets/fonts/geist-latin.woff2\") format(\"woff2\");font-weight:400 600;font-style:normal;font-display:optional;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}",
   "@font-face{font-family:\"Castoro\";src:url(\"/assets/fonts/castoro-latin.woff2\") format(\"woff2\");font-weight:400;font-style:normal;font-display:optional;size-adjust:103%;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}",
-  "@font-face{font-family:\"Archivo\";src:url(\"/assets/fonts/archivo-wordmark.woff2\") format(\"woff2\");font-weight:700;font-style:normal;font-display:swap;unicode-range:U+0020,U+0043-0045,U+0049,U+004C,U+004E,U+0052,U+0055,U+0058-0059}",
   "@font-face{font-family:\"Geist Fallback\";src:local(\"Arial\"),local(\"Liberation Sans\");font-weight:400;size-adjust:102.16%;ascent-override:98.38%;descent-override:28.88%;line-gap-override:0%}",
   "@font-face{font-family:\"Geist Fallback\";src:local(\"Arial\"),local(\"Liberation Sans\");font-weight:500;size-adjust:104.78%;ascent-override:95.92%;descent-override:28.15%;line-gap-override:0%}",
   "@font-face{font-family:\"Geist Fallback\";src:local(\"Arial Bold\"),local(\"Arial-BoldMT\"),local(\"Liberation Sans Bold\");font-weight:600;size-adjust:100.96%;ascent-override:99.54%;descent-override:29.22%;line-gap-override:0%}",
@@ -61,7 +60,6 @@ const FACES = [
   "@font-face{font-family:\"Geist Fallback\";src:local(\"Helvetica Neue Bold\"),local(\"HelveticaNeue-Bold\");font-weight:600;size-adjust:100.85%;ascent-override:99.65%;descent-override:29.25%;line-gap-override:0%}",
   "@font-face{font-family:\"Castoro Fallback\";src:local(\"Times New Roman\"),local(\"Liberation Serif\");size-adjust:113.47%;ascent-override:68.53%;descent-override:22.24%;line-gap-override:29.96%}",
   "@font-face{font-family:\"Castoro Fallback\";src:local(\"Georgia\");size-adjust:103.9%;ascent-override:74.85%;descent-override:24.29%;line-gap-override:32.71%}",
-  "@font-face{font-family:\"Archivo Fallback\";src:local(\"Arial\"),local(\"Liberation Sans\");size-adjust:101.44%;ascent-override:86.56%;descent-override:20.7%;line-gap-override:0%}",
 ];
 
 let failures = 0;
@@ -256,7 +254,7 @@ for (const [name, fg, bg, min] of PAIRS) {
 
 const css = CSS.replace(/\.[A-Za-z0-9_-]{6,}\.woff2/g, ".woff2");
 const faces = css.match(/@font-face\{[^}]*\}/g) || [];
-check("the stylesheet holds exactly the twelve @font-face rules, in order, with a metric-matched Geist Fallback per weight", () => assert.deepEqual(faces, FACES));
+check("the stylesheet holds exactly the ten @font-face rules, in order, with a metric-matched Geist Fallback per weight", () => assert.deepEqual(faces, FACES));
 check("no length in lux.css uses ch, so measures keep their width when a fallback font is laid out first", () => assert.deepEqual(CSS.match(/[\d.]+ch\b/g), null));
 check("every backdrop-filter in lux.css also sets -webkit-backdrop-filter to the same value for Safari 17 and older", () => {
   const unpaired = [...CSS.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, , body]) => {
@@ -267,20 +265,22 @@ check("every backdrop-filter in lux.css also sets -webkit-backdrop-filter to the
   assert.deepEqual(unpaired, []);
 });
 check("no Source Serif 4 face is left", () => assert.ok(!/Source Serif|SourceSerif/.test(CSS)));
-check("Geist and Castoro use font-display optional, the wordmark swap", () => {
+check("Geist and Castoro use font-display optional, no face swaps in late and nothing names Archivo", () => {
   assert.match(faces[0] || "", /font-display:optional/);
   assert.match(faces[1] || "", /font-display:optional/);
-  assert.match(faces[2] || "", /font-display:swap/);
+  assert.doesNotMatch(faces.join(""), /font-display:swap/);
+  assert.doesNotMatch(CSS, /Archivo|wordmark|--font-logo/i);
 });
 const fonts = readdirSync(join(ROOT, "assets/fonts")).sort();
-check("assets/fonts holds exactly the Geist, Castoro and wordmark files and OFL.txt", () => {
+check("assets/fonts holds exactly the Geist and Castoro files and OFL.txt", () => {
   const kinds = fonts.map((f) => f.replace(/\.[A-Za-z0-9_-]{6,}\.woff2$/, ".woff2"));
-  assert.deepEqual(kinds.sort(), ["OFL.txt", "archivo-wordmark.woff2", "castoro-latin.woff2", "geist-latin.woff2"]);
+  assert.deepEqual(kinds.sort(), ["OFL.txt", "castoro-latin.woff2", "geist-latin.woff2"]);
 });
 const ofl = readFileSync(join(ROOT, "assets/fonts/OFL.txt"), "utf8");
-check("OFL.txt carries the Archivo, Geist and Castoro copyright lines and not the Adobe line", () => {
-  assert.ok(ofl.startsWith("Copyright 2020 The Archivo Project Authors"), "Archivo first");
-  assert.ok(ofl.includes("Copyright 2024 The Geist Project Authors"), "Geist");
+check("OFL.txt carries the Geist and Castoro copyright lines, once each, and not the Archivo or Adobe line", () => {
+  assert.ok(ofl.startsWith("Copyright 2024 The Geist Project Authors"), "Geist first");
+  assert.equal(ofl.split("SIL OPEN FONT LICENSE Version 1.1").length - 1, 2);
+  assert.ok(!ofl.includes("Archivo"), "the Archivo part is still there");
   assert.ok(ofl.includes("Copyright 2020 The Castoro Project Authors"), "Castoro");
   assert.ok(!ofl.includes("Adobe"), "the Source Serif 4 part is still there");
 });

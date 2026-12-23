@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T06:32:04.729Z",
+  "generatedAt": "2026-12-23T09:43:04.790Z",
   "generator": "scripts/images.mjs",
   "targetWidths": [
     300,
@@ -283,10 +283,10 @@
     "webp": "cwebp -q 80 -m 6 -sharp_yuv -af -pass 10 -quiet {tmp.png} -o {out.webp}"
   },
   "totals": {
-    "masters": 85,
-    "masterBytes": 27778502,
-    "variantCount": 895,
-    "variantBytes": 58625061,
+    "masters": 86,
+    "masterBytes": 27818042,
+    "variantCount": 903,
+    "variantBytes": 58725745,
     "cropCount": 0,
     "cropBytes": 0
   },
@@ -6964,6 +6964,87 @@
       "srcset": {
         "avif": "/fleet/sprinter-limo-black-lot-300.avif 300w, /fleet/sprinter-limo-black-lot-400.avif 400w, /fleet/sprinter-limo-black-lot-450.avif 450w",
         "webp": "/fleet/sprinter-limo-black-lot-300.webp 300w, /fleet/sprinter-limo-black-lot-400.webp 400w, /fleet/sprinter-limo-black-lot-450.webp 450w"
+      }
+    },
+    {
+      "slug": "sprinter-limo-black-lounge",
+      "master": {
+        "path": "fleet/sprinter-limo-black-lounge.webp",
+        "url": "/fleet/sprinter-limo-black-lounge.webp",
+        "width": 768,
+        "height": 512,
+        "bytes": 39540,
+        "aspectRatio": 1.5
+      },
+      "variants": [
+        {
+          "path": "fleet/sprinter-limo-black-lounge-300.avif",
+          "url": "/fleet/sprinter-limo-black-lounge-300.avif",
+          "format": "avif",
+          "width": 300,
+          "height": 200,
+          "bytes": 5384
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-300.webp",
+          "url": "/fleet/sprinter-limo-black-lounge-300.webp",
+          "format": "webp",
+          "width": 300,
+          "height": 200,
+          "bytes": 6968
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-400.avif",
+          "url": "/fleet/sprinter-limo-black-lounge-400.avif",
+          "format": "avif",
+          "width": 400,
+          "height": 267,
+          "bytes": 7669
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-400.webp",
+          "url": "/fleet/sprinter-limo-black-lounge-400.webp",
+          "format": "webp",
+          "width": 400,
+          "height": 267,
+          "bytes": 9816
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-600.avif",
+          "url": "/fleet/sprinter-limo-black-lounge-600.avif",
+          "format": "avif",
+          "width": 600,
+          "height": 400,
+          "bytes": 12995
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-600.webp",
+          "url": "/fleet/sprinter-limo-black-lounge-600.webp",
+          "format": "webp",
+          "width": 600,
+          "height": 400,
+          "bytes": 16582
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-768.avif",
+          "url": "/fleet/sprinter-limo-black-lounge-768.avif",
+          "format": "avif",
+          "width": 768,
+          "height": 512,
+          "bytes": 18730
+        },
+        {
+          "path": "fleet/sprinter-limo-black-lounge-768.webp",
+          "url": "/fleet/sprinter-limo-black-lounge-768.webp",
+          "format": "webp",
+          "width": 768,
+          "height": 512,
+          "bytes": 22540
+        }
+      ],
+      "srcset": {
+        "avif": "/fleet/sprinter-limo-black-lounge-300.avif 300w, /fleet/sprinter-limo-black-lounge-400.avif 400w, /fleet/sprinter-limo-black-lounge-600.avif 600w, /fleet/sprinter-limo-black-lounge-768.avif 768w",
+        "webp": "/fleet/sprinter-limo-black-lounge-300.webp 300w, /fleet/sprinter-limo-black-lounge-400.webp 400w, /fleet/sprinter-limo-black-lounge-600.webp 600w, /fleet/sprinter-limo-black-lounge-768.webp 768w"
       }
     },
     {

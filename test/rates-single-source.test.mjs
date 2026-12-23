@@ -161,14 +161,15 @@ for (const [file, p] of pages) {
 
 const ratesHtml = await renderRates(readFileSync(join(ROOT, RATES), "utf8"), FACTORY, pricingDay());
 const rates = read(RATES, ratesHtml);
-const cityText = read(RATES, ratesHtml.replace(/<p class="prose" id="airport-(?:hpn|mmu)">[^\n]*<\/p>\n/g, "")).text;
-const westchester = rates.document.getElementById("airport-hpn").textContent.replace(/\s+/g, " ");
+const HPN_TABLE = /<div class="table-scroll" role="region" tabindex="0" aria-labelledby="hpn-caption">\n<table class="rate-table" id="airport-hpn">\n[\s\S]*?\n<\/table>\n<\/div>\n/;
+const cityText = read(RATES, ratesHtml.replace(HPN_TABLE, "").replace(/<p class="prose" id="airport-mmu">[^\n]*<\/p>\n/, "")).text;
+const westchester = [...rates.document.querySelectorAll("#airport-hpn :is(caption, th, td)")].map((n) => n.textContent.replace(/\s+/g, " ")).join(" | ");
 const morristown = rates.document.getElementById("airport-mmu").textContent.replace(/\s+/g, " ");
 const offersWithout = (drop) => JSON.stringify(rates.ld.map((block) => ({ ...block, "@graph": (block["@graph"] || []).map((node) => (node["@type"] === "OfferCatalog" ? { ...node, itemListElement: node.itemListElement.filter((offer) => !offer.name.startsWith("Airport transfer, Westchester, ") && !drop(offer)) } : node)) })));
 const cityLd = offersWithout(() => false);
 const VIP = "VIP First Class SUV";
 const VIP_HOURLY = `Hourly and as directed, ${VIP}`;
-const restText = read(RATES, ratesHtml.replace(/<p class="prose" id="airport-hpn">[^\n]*<\/p>\n/, "").replace(/<tr id="vip-first-class-suv"[^>]*>\n[\s\S]*?\n<\/tr>\n/, "")).text;
+const restText = read(RATES, ratesHtml.replace(HPN_TABLE, "").replace(/<tr id="vip-first-class-suv"[^>]*>\n[\s\S]*?\n<\/tr>\n/, "")).text;
 const restLd = offersWithout((offer) => offer.name === VIP_HOURLY);
 const vanLd = offersWithout((offer) => offer.name.endsWith(`, ${VIP}`));
 if (rates) {
@@ -243,7 +244,7 @@ if (rates) {
     for (const block of rates.ld) walk(block, (k, v) => k === "@type" && types.push(...[].concat(v)));
     assert.ok(types.includes("OfferCatalog"), "no OfferCatalog");
   });
-  check(`${RATES}: the Luxury Sprinter airport totals come from api/_rates.mjs, from $450 in the class row and both rate questions, each Sprinter's own totals in the Sprinter table and its offer, and the retired $500 Sprinter total, $400 and $350 appear nowhere, apart from the VIP First Class SUV offers, which carry its own $350 totals, and the Westchester and Morristown lines`, () => {
+  check(`${RATES}: the Luxury Sprinter airport totals come from api/_rates.mjs, from $450 in the class row and both rate questions, each Sprinter's own totals in the Sprinter table and its offer, and the retired $500 Sprinter total, $400 and $350 appear nowhere, apart from the VIP First Class SUV offers, which carry its own $350 totals, the Westchester table and the Morristown line`, () => {
     const keys = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
     const far = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].jfk)) / 100;
     const teb = Math.min(...keys.map((k) => AIRPORT_TOTALS[k].teb)) / 100;
@@ -269,8 +270,10 @@ if (rates) {
     assert.equal(cityLd.split('"price":"400"').length - 1, 2, "the VIP Morristown offer is the one place outside Westchester the JSON-LD says 400");
     assert.equal(cityLd.split('"price":"350"').length - 1, 8, "the four VIP airport offers are the one place outside Westchester the JSON-LD says 350");
   });
-  check(`${RATES}: the Westchester (HPN) line and its offers carry the owner's prices for any New York City address, $250, $290, $325, $350, the VIP First Class SUV's $400 and $420, the Morristown line and its offer carry the VIP's $400, and those are the only places $350, $400 and $420 appear`, () => {
-    assert.equal(westchester, "Westchester (HPN) to or from any address in New York City, one way: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350, VIP First Class SUV $400 and First Class $420, with tolls, airport fees and the service fee included. Sprinters show their total before you pay.");
+  check(`${RATES}: the Westchester (HPN) table and its offers carry the owner's prices for any New York City address, $250, $290, $325, $350, the VIP First Class SUV's $400 and $420, the Morristown line and its offer carry the VIP's $400, and those are the only places $350, $400 and $420 appear`, () => {
+    const fits = (name, seats) => `${name}Fits your groupSeats ${seats}`;
+    assert.equal(westchester, ["Westchester (HPN) to or from any address in New York City, one way.", "Class", "Price", fits("Business SUV", 6), "$290", fits("Business Premium SUV", 6), "$325", fits(VIP, 6), "$400", fits("First Class", 3), "$420", fits("Executive Sedan", 3), "$250", fits("Electric Class", 3), "$350", "Tolls, airport fees and the service fee included. Sprinters show their total before you pay."].join(" | "));
+    assert.equal(ratesHtml.split(new RegExp(HPN_TABLE.source)).length - 1, 1);
     assert.equal(morristown, "Morristown (MMU) to or from any address in New York City, Hoboken, Jersey City or Bayonne, one way: VIP First Class SUV $400, with tolls, airport fees and the service fee included. Other classes show their total before you pay.");
     const offers = rates.ld.flatMap((b) => b["@graph"] || [b]).find((n) => n["@type"] === "OfferCatalog").itemListElement.filter((o) => o.name.startsWith("Airport transfer, Westchester, "));
     assert.deepEqual(offers.map((o) => [o.name.split(", ").at(-1), o.price, o.priceSpecification.price, o.areaServed.iataCode, o.url]), [["Business SUV", "290"], ["Business Premium SUV", "325"], [VIP, "400"], ["First Class", "420"], ["Executive Sedan", "250"], ["Electric Class", "350"]].map(([name, price]) => [name, price, price, "HPN", "https://www.nycluxride.com/rates#airport-hpn"]));

@@ -106,6 +106,8 @@ for (const [name, b] of ENGINES) {
         const seen = [];
         for (const [opener, id, focus] of [["#bk-from", "bk-from-pop", "bk-from"], ["#bk-to", "bk-to-pop", "bk-to"], ["#bk-date-btn", "bk-cal", "bk-date-btn"], ["#bk-time-btn", "bk-tm", "bk-time-btn"]]) {
           await fresh(page);
+          if (id === "bk-cal") await page.waitForFunction(() => { const [from, to, back] = ["bk-from", "bk-to", "bk-ret-f"].map((i) => document.getElementById(i)); return !from.value || !to.value || back.getClientRects().length > 0; });
+          await idle(page);
           const still = await page.evaluate(BOXES);
           await page.click(opener);
           if (id === "bk-to-pop" && !(await page.waitForFunction(() => !document.getElementById("bk-to-pop").hidden, null, { timeout: 600 }).catch(() => null))) await page.keyboard.type("grand");

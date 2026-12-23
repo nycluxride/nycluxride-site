@@ -183,7 +183,7 @@ await test("P4 tables: each of the owner's rows moves its trips and nothing else
   const split = structuredClone(P.tablesOf(book));
   split.FIELD_TOTALS.vip.mmu = 0;
   assert.deepEqual(P.tableProblems(B.deepFreeze(split)), [{ key: "nyc.vip.mmu", code: "split" }]);
-  assert.deepEqual(B.withTables(P.tablesOf(book), () => T.priceLeg("vip", "hpn")), { fare: 30111, fee: 3613, tolls: 1276, total: 35000 });
+  assert.deepEqual(B.withTables(P.tablesOf(book), () => T.priceLeg("vip", "hpn")), { fare: 31250, fee: 3750, tolls: 0, total: 35000 });
 });
 
 await test("P5 snapshot and pull: a 217, 224 or 230 key snapshot reads filled, the price pull takes each of them from the running site and writes 230 keys with the saved Westchester price or the factory's, and refuses an answer with three of the six, while release 32 refuses a 230 key answer", async () => {

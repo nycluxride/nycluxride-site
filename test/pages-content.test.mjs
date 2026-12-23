@@ -352,11 +352,12 @@ for (const file of BANNERS) {
     const grid = band.querySelector(":scope>div.frame>div.grid12");
     assert.ok(grid, "no div.frame>div.grid12");
     const text = grid.querySelector(":scope>div.prose");
-    assert.deepEqual(kids(text).slice(0, 4).map(tagOf), ["nav.crumbs", "p.eyebrow.eyebrow--lead", "h1", "p.lede"]);
+    assert.deepEqual(kids(text).slice(0, 3).map(tagOf), ["p.eyebrow.eyebrow--lead", "h1", "p.lede"]);
+    assert.deepEqual([tagOf(band.nextElementSibling), kids(band.nextElementSibling).map(tagOf)], ["div.frame", ["nav.crumbs"]]);
     assert.deepEqual([...document.querySelectorAll("h1")].map((h) => norm(h.textContent)), BASELINE["locations.html"].h1);
     assert.ok(grid.querySelector(":scope>figure.banner__photo.c7-12>img.plate__twin+picture>img[loading=eager][fetchpriority=high]"), "no header photo");
     assert.equal(band.getAttribute("data-photo"), "page-locations");
-    const pair = band.nextElementSibling.querySelector(":scope>div.frame>div.grid12.cm-pair.cm-pair--air");
+    const pair = band.nextElementSibling.nextElementSibling.querySelector(":scope>div.frame>div.grid12.cm-pair.cm-pair--air");
     assert.ok(pair, "no map pairing after the band");
     assert.deepEqual(kids(pair).map(tagOf), ["div.prose.c7-12", "figure.citymap.c1-6", "ul.c7-12"]);
     assert.deepEqual(kids(kids(pair)[0]).slice(0, 2).map((n) => norm(n.textContent)), ["Airports", "New York area airports"]);
@@ -375,26 +376,29 @@ for (const file of BANNERS) {
   check("blog.html: main starts with div.band.frame holding the eyebrow, h1 and lede", () => {
     const band = document.querySelector("main").firstElementChild;
     assert.equal(tagOf(band), "div.band.frame");
-    assert.deepEqual(kids(band.querySelector(".prose")).slice(0, 2).map(tagOf), ["nav.crumbs", "p.eyebrow.eyebrow--lead"]);
+    assert.deepEqual(kids(band.querySelector(".prose")).map(tagOf), ["p.eyebrow.eyebrow--lead", "h1"]);
+    assert.deepEqual([tagOf(band.nextElementSibling), kids(band.nextElementSibling).map(tagOf)], ["div.frame", ["nav.crumbs"]]);
     assert.ok(band.querySelector(".eyebrow"), "no eyebrow");
     assert.ok(band.querySelector("p.lede"), "no lede");
     assert.equal(band.querySelector("h1"), document.querySelector("h1"));
     assert.deepEqual([...document.querySelectorAll("h1")].map((h) => norm(h.textContent)), BASELINE["blog.html"].h1);
-    assert.equal(tagOf(band.nextElementSibling), "div.frame");
-    assert.ok(band.nextElementSibling.querySelector("article"), "the featured post does not follow the band");
+    assert.equal(tagOf(band.nextElementSibling.nextElementSibling), "div.frame");
+    assert.ok(band.nextElementSibling.nextElementSibling.querySelector("article"), "the featured post does not follow the crumbs");
   });
 }
 
 for (const file of POSTS) {
   const { document } = read(file);
-  check(`${file}: the article starts with section.band.frame holding the crumbs, h1, dates line and lede`, () => {
+  check(`${file}: the article starts with section.band.frame holding the h1, dates line and lede, then the crumbs, then the lead photo`, () => {
     const article = document.querySelector("main>article");
     assert.ok(article, "no main>article");
     const band = article.firstElementChild;
     assert.equal(tagOf(band), "section.band.frame");
     const rail = band.querySelector(":scope>div.rail");
-    assert.deepEqual(kids(rail).map(tagOf), ["nav.crumbs", "h1", "p", "p.lede"]);
-    assert.ok(rail.children[2].querySelector("time.note__date[datetime]"), "no dates line");
+    assert.deepEqual(kids(rail).map(tagOf), ["h1", "p", "p.lede"]);
+    assert.deepEqual(kids(article).slice(0, 3).map(tagOf), ["section.band.frame", "div.frame", "section.section--tight.frame"]);
+    assert.deepEqual(kids(article.children[1]).map(tagOf), ["nav.crumbs"]);
+    assert.ok(rail.children[1].querySelector("time.note__date[datetime]"), "no dates line");
     assert.deepEqual([...document.querySelectorAll("h1")].map((h) => norm(h.textContent)), BASELINE[file].h1);
   });
 }
@@ -411,6 +415,20 @@ for (const file of [...BANNERS, "locations.html", "blog.html", ...POSTS]) {
     assert.equal(navs.size, 1);
   });
 }
+
+check("every page with a trail has it in one place, the first thing in the frame right under the page's banner or band, and no banner or band holds one", () => {
+  const pages = (dir) => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (["test", "node_modules", "portal", "assets", "fleet", "api", "scripts"].includes(e.name) || e.name.startsWith(".") ? [] : pages(join(dir, e.name))) : e.name.endsWith(".html") ? [join(dir, e.name)] : []));
+  const seen = [];
+  for (const file of pages(".")) {
+    const { document } = read(file);
+    const nav = document.querySelector("main nav.crumbs");
+    if (!nav) continue;
+    const box = nav.parentElement, head = box.previousElementSibling;
+    assert.deepEqual([tagOf(box), box.firstElementChild === nav, Boolean(head?.matches(".banner, .band")), document.querySelectorAll(":is(.banner, .band) nav.crumbs").length], ["div.frame", true, true, 0], file);
+    seen.push(file);
+  }
+  assert.equal(seen.length, 114);
+});
 
 const BREAD = (document) => {
   for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {

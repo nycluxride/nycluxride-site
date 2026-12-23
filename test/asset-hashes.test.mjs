@@ -8,10 +8,10 @@ const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const HASHED = /^(.+)\.([A-Za-z0-9_-]{6,})\.(js|css|webp|webmanifest|woff2)$/;
 const REFERRERS = /\.(css|js|webmanifest)$/;
 const BUDGETS = [
-  [/^lux\..*\.css$/, 149900, true],
-  [/^book\..*\.css$/, 105700, true],
+  [/^lux\..*\.css$/, 150100, true],
+  [/^book\..*\.css$/, 108100, true],
   [/^lux\..*\.js$/, 14100, true],
-  [/^pay\..*\.js$/, 94700, true],
+  [/^pay\..*\.js$/, 97200, true],
   [/^pay2\..*\.js$/, 14100, true],
   [/^done\..*\.js$/, 14500, false],
   [/^map\..*\.js$/, 12400, true],
@@ -20,11 +20,11 @@ const BUDGETS = [
 ];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
 const BOOKING_PAGES = ["index.html", "book.html", "booking-confirmed.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/teterboro-airport.html", "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
-const BOOKING_CSS = 255600;
-const BOOK_SCRIPTS = 108800;
+const BOOKING_CSS = 258100;
+const BOOK_SCRIPTS = 111200;
 const SPECULATION_BYTES = 600;
-const FONT_FILES = 3;
-const FONT_BYTES = 60000;
+const FONT_FILES = 2;
+const FONT_BYTES = 37000;
 
 function htmlFiles(dir) {
   const out = [];

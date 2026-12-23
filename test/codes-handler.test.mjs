@@ -394,7 +394,7 @@ await test("D3: the mock store holds like code_hold: half of another customer's 
   delete process.env.CODES_MOCK;
 });
 
-await test("T3: a JavaScript Pay whose shown_cents differs answers 409 with fresh options, changed price or changed code and the text, and makes no hold and no Stripe session", async () => {
+await test("T3: a JavaScript Pay whose shown_cents differs answers 409 with fresh options, changed price or changed code and the text with the total shown and the new one, and makes no hold and no Stripe session", async () => {
   process.env.DISCOUNT_CODES = "on";
   fresh();
   const o = await options({ code: "WINTER10" });
@@ -412,13 +412,17 @@ await test("T3: a JavaScript Pay whose shown_cents differs answers 409 with fres
     prep();
     const r = await pay(extra);
     assert.equal(r.status, 409, JSON.stringify(extra));
-    assert.deepEqual([r.body.kind, r.body.changed, r.body.text], ["options", changed, CODE_COPY.guard[changed]]);
+    const [from, to] = [T.money(Number(extra.shown_cents)), T.money(r.body.price.total_cents)];
+    assert.notEqual(from, to);
+    assert.deepEqual([r.body.kind, r.body.changed, r.body.text], ["options", changed, T.fill(CODE_COPY.guard[changed], { from, to })]);
+    assert.equal(r.body.text, changed === "code" ? `This code changed. The price went from ${from} to ${to}.` : `The price changed from ${from} to ${to}.`);
     assert.ok(Array.isArray(r.body.classes) && r.body.price && r.body.codes === true);
     assert.equal(stripe.sessions.length, 0);
     assert.equal(codeCalls().filter((c) => c.fn === "code_hold").length, 0);
   }
   fresh();
   const tipped = await pay({ code: "WINTER10", tip: "20", shown_cents: String(shown + 1), code_cents: String(o.body.discount.cents), code_version: "3" });
+  assert.equal(tipped.body.text, `The price changed from ${T.money(shown + 1)} to ${T.money(tipped.body.price.untipped_cents + tipped.body.price.tips_cents[20])}.`, "both totals of a Pay with a tip carry it");
   const text = decodeURIComponent(tipped.body.whatsapp);
   assert.deepEqual([tipped.status, text.includes("\nCode: WINTER10"), text.includes("Tip"), text.includes(`\nTotal shown: ${T.money(shown)}\n`)], [409, true, false, true], `a 409 to a Pay with a tip gives the page texts of the trip as priced, with the code and no tip: ${text}`);
   fresh();

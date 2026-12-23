@@ -14,9 +14,9 @@ import { pricingDay } from "../api/_prices.mjs";
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const ORIGIN = "https://www.nycluxride.com";
 const URL_ = `${ORIGIN}/${SLUG}`;
-const LASTMOD = "2026-12-22";
-const LINKED = "2026-12-22";
-const RATES_DAY = "2026-12-22";
+const LASTMOD = "2026-12-23";
+const LINKED = "2026-12-23";
+const RATES_DAY = "2026-12-23";
 const SEE_ALL = "See every Sprinter on our Sprinters and coach buses page.";
 const served = new JSDOM(await renderRates(TEMPLATE, FACTORY, pricingDay())).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -101,7 +101,7 @@ check("each card shows the photo that the fleet page's card for that Sprinter sh
   });
 });
 
-check("the 8 and 10 seat Sprinters carry the two SUVs note, the 12 to 14 seat Sprinters the three SUVs note, once in each group and in the FAQ", () => {
+check("the 8 and 10 seat Sprinters carry the two SUVs note, the 14 seat Sprinters the three SUVs note, once in each group and in the FAQ", () => {
   const said = (id) => [...doc.getElementById(id).closest("section").querySelectorAll("p")].map((p) => p.textContent.replace(/\s+/g, " ").trim());
   assert.ok(said("seats-10").includes("The Jet Sprinter seats 8. The 10 passenger Limo Sprinter and the White Limo Sprinter seat 10. If a Sprinter is not available, we will send two SUVs."));
   assert.ok(said("seats-14").includes("The Presidential Sprinter, the Executive Luxury Sprinter and the 14 passenger Limo Sprinter seat 14 each. If a Sprinter is not available, we will send three SUVs."));
@@ -119,18 +119,18 @@ check("the 8 and 10 seat Sprinters carry the two SUVs note, the 12 to 14 seat Sp
   assert.deepEqual([lead(small), lead(big)].filter((t) => /Limo Sprinter, 1\d passengers/.test(t)), [], "a name that reads as a list of two inside a sentence");
   assert.equal(norm(doc.body.textContent).split(NOTES.two).length - 1, 1);
   assert.equal(norm(doc.body.textContent).split(NOTES.three).length - 1, 1);
-  assert.deepEqual(FAQ.find(([q]) => q === "What if no Sprinter is available?"), ["What if no Sprinter is available?", "For an 8 or 10 seat Sprinter, we will send two SUVs. For 12 to 14 seats, we will send three SUVs."]);
+  assert.deepEqual(FAQ.find(([q]) => q === "What if no Sprinter is available?"), ["What if no Sprinter is available?", "For an 8 or 10 seat Sprinter, we will send two SUVs. For a 14 seat Sprinter, we will send three SUVs."]);
 });
 
-check("the facts are the owner's: 3 hours ahead, a 4-hour minimum, the bags rule, extra luggage, inside pickup $80 in a Sprinter and tips optional with 100% to the chauffeur", () => {
+check("the facts are the owner's: 3 hours ahead, a 4-hour minimum, the bags rule, extra luggage, meet and greet $80 in a Sprinter and tips optional with 100% to the chauffeur", () => {
   const facts = [...doc.querySelectorAll("aside.rail .facts > div")].map((d) => [norm(d.querySelector("dt").textContent), norm(d.querySelector("dd").textContent)]);
-  assert.deepEqual(facts, [["Booking ahead", SPRINTER_AHEAD], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Inside pickup", `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`], ["Tips", `Optional, with ${TIP_SHARE.short}`]]);
+  assert.deepEqual(facts, [["Booking ahead", SPRINTER_AHEAD], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Meet and greet", `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`], ["Tips", `Optional, with ${TIP_SHARE.short}`]]);
   assert.equal(MEET_AND_GREET_SPRINTER, 8000);
   const bags = norm(doc.getElementById("h-bags").nextElementSibling.textContent);
   assert.equal(bags, "Each Sprinter takes 10 large and 2 small bags, or one small bag per seat for a full group. Extra luggage is welcome. Tell us about it in the notes when you book.");
   const text = norm(doc.querySelector("main").textContent);
   const prices = [...text.matchAll(/\$\s*[\d,.]+/g)].map((m) => m[0]);
-  assert.deepEqual(prices, ["$80", "$80"], "no price besides the inside pickup");
+  assert.deepEqual(prices, ["$80", "$80"], "no price besides meet and greet");
   assert.ok(!/\$\s*\d/.test(JSON.stringify(graph(doc).filter((n) => n["@type"] !== "FAQPage"))));
 });
 
@@ -213,7 +213,7 @@ check(`sitemap.xml lists the page with lastmod ${LASTMOD}, and the fleet page, t
   assert.equal(doc.querySelectorAll('main a[href="/sprinter-van-service-nyc"]').length, 1, "the page links the Sprinter van page back");
 });
 
-check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED}, when its White Limo Sprinter link stopped setting 4 hours, and the rates page ${RATES_DAY}, when the VIP First Class SUV got a price on every trip`, () => {
+check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED}, when its footer gained Teterboro Airport, and the rates page ${RATES_DAY}, when its Westchester prices became a table`, () => {
   const linkIn = (d, label) => {
     const links = [...d.querySelectorAll(`main a[href^="/${SLUG}"]`)];
     assert.deepEqual(links.map((a) => [a.getAttribute("href"), norm(a.textContent)]), [[`/${SLUG}`, "Sprinters and coach buses"]], label);

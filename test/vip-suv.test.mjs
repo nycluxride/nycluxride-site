@@ -119,7 +119,7 @@ const ENTRIES = {
   VEHICLES: { cls: "vip", model: "2026 or 2027 Cadillac Escalade ESV", hourly: 15000 },
   CLASS_DEFAULT_VEHICLE: "vip",
   AIRPORT_TOTALS: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 },
-  AIRPORT_FARES: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 },
+  AIRPORT_FARES: { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250, hpn: 35714 },
   CHILD_SEAT_LIMITS: { seats: 3, adults: 1, oneAdult: 2, byPassengers: { 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 0 } },
   WAIT_CENTS_PER_MINUTE: 180,
   NOTICE_MINUTES: 30,
@@ -151,11 +151,11 @@ await test("Order and constants: the VIP First Class SUV is class vip, third aft
   for (const [name, list] of Object.entries({ CANADA_SWAP_CLASSES: R.CANADA_SWAP_CLASSES, CODE_CLASSES: T.CODE_CLASSES, HPN_RATES: P.HPN_RATES })) assert.equal(list.includes("vip"), false, name);
 });
 
-await test("Order and constants: tollsAt gives 1276 at JFK, LaGuardia, Teterboro and Westchester and 2250 at Newark, priceLeg splits each airport price into today's tolls, $350 and $400 at Westchester, fixPrice gives the same fares back so tablesOf keeps them, and 3 hours cost 45000 plus 5400", () => {
-  assert.deepEqual(AIRPORTS.map((airport) => T.tollsAt("vip", airport)), [1276, 1276, 2250, 1276, 1276]);
-  assert.deepEqual(T.priceLeg("vip", "jfk"), { fare: 30111, fee: 3613, tolls: 1276, total: 35000 });
-  assert.deepEqual(T.priceLeg("vip", "ewr"), { fare: 29241, fee: 3509, tolls: 2250, total: 35000 });
-  assert.deepEqual(T.priceLeg("vip", "hpn"), { fare: 34575, fee: 4149, tolls: 1276, total: 40000 });
+await test("Order and constants: tollsAt gives 0 at all five airports, priceLeg splits each airport price into its fare and fee alone, $350 and $400 at Westchester, fixPrice gives the same fares back so tablesOf keeps them, and 3 hours cost 45000 plus 5400", () => {
+  assert.deepEqual(AIRPORTS.map((airport) => T.tollsAt("vip", airport)), [0, 0, 0, 0, 0]);
+  assert.deepEqual(T.priceLeg("vip", "jfk"), { fare: 31250, fee: 3750, tolls: 0, total: 35000 });
+  assert.deepEqual(T.priceLeg("vip", "ewr"), { fare: 31250, fee: 3750, tolls: 0, total: 35000 });
+  assert.deepEqual(T.priceLeg("vip", "hpn"), { fare: 35714, fee: 4286, tolls: 0, total: 40000 });
   for (const airport of AIRPORTS) assert.equal(T.fixPrice({ tolls: T.tollsAt("vip", airport) }, VIP_AIRPORTS[airport]).fare, R.AIRPORT_FARES.vip[airport], airport);
   assert.deepEqual(P.tablesOf(P.FACTORY_BOOK).AIRPORT_FARES.vip, R.AIRPORT_FARES.vip);
   assert.deepEqual(T.hourlyPrice("vip", 3), { fare: 45000, fee: 5400 });
@@ -185,13 +185,13 @@ await test("the start-up checks load the VIP as it is and stop every API functio
   const towns = 'export const FLAT_TOWNS = { vip: { state: "NJ", stateName: "New Jersey", towns: ["Hoboken", "Jersey City", "Bayonne"], zips: ["07002", "07030", ...JERSEY_CITY_ZIPS] } };';
   assert.equal(await loadWith((text) => text.replace(towns, () => towns.replace('state: "NJ"', 'state: ""'))), "card-config");
   assert.equal(await loadWith((text) => text.replace(towns, () => 'export const FLAT_TOWNS = { vip: { state: "NJ", stateName: "New Jersey", towns: [], zips: [] } };')), "card-config");
-  assert.equal(await loadWith((text) => text.replace("vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 }", "vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000 }").replace("vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 }", "vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111 }")), "card-config");
+  assert.equal(await loadWith((text) => text.replace("vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 }", "vip: { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000 }").replace("vip: { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250, hpn: 35714 }", "vip: { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250 }")), "card-config");
   assert.equal(await loadWith((text) => text.replace("premium: 27450, vip: 43300,", "premium: 27450,")), "card-config");
   assert.equal(await loadWith((text) => text.replace("  premium: { base: 9500, mile: 475, minute: 80, minimum: 9500 },\n", "  premium: { base: 9500, mile: 475, minute: 80, minimum: 9500 },\n  vip: { base: 9500, mile: 475, minute: 80, minimum: 9500 },\n")), "card-config");
   assert.equal(await loadWith((text) => text.replace("premium: 29000, vip: 45700,", "premium: 29000,")), "card-config");
 });
 
-await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the ten tables and the pair and route tables, each equal to the base once its vip entry is gone and in the same order, the four card tables are the only new exports, _copy.mjs gains only VIP_NOTE and, from release 31, TRACKING and the return ride lines of release31-lib, the factory tables gain only the VIP's fares, totals, vehicle, waiting rate, card, pair, routes and Morristown price, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
+await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the ten tables and the pair and route tables, each equal to the base once its vip entry is gone and in the same order, the four card tables are the only new exports, _copy.mjs gains only VIP_NOTE and, from releases 31 and 35, TRACKING and the lines of release31-lib, the factory tables gain only the VIP's fares, totals, vehicle, waiting rate, card, pair, routes and Morristown price, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
   assert.deepEqual(Object.keys(R).filter((name) => !Object.hasOwn(OLD_R, name)).sort(), CARD_EXPORTS);
   assert.deepEqual(Object.keys(OLD_R).filter((name) => !Object.hasOwn(R, name)), []);
   for (const name of Object.keys(OLD_R)) {
@@ -249,23 +249,24 @@ await test("Nothing else moved: the Times Square figures of every old class and 
   }
 });
 
-await test("Online prices: on 2026-12-23 through POST of api/book.mjs with the Google mock, Times Square to each of the five airports and back is 35000 in the VIP, 40000 at Westchester, with no reason and a round trip is twice that, a JFK payment sends Fare 30111, Service fee 3613 and Tolls 1276 with class vip and no vehicle, described from \"From JFK, VIP First Class SUV.\" to \"Extra waiting is $1.80 a minute.\" with no busy, Canada or Sprinter line, and Newark sends 29241, 3509 and 2250", async () => {
+await test("Online prices: on 2026-12-23 through POST of api/book.mjs with the Google mock, Times Square to each of the five airports and back is 35000 in the VIP, 40000 at Westchester, with no reason and a round trip is twice that, a JFK payment sends Fare 31250 and Service fee 3750 and no Tolls line with class vip and no vehicle, described from \"From JFK, VIP First Class SUV.\" to \"Extra waiting is $1.80 a minute.\" with no busy, Canada or Sprinter line, and Newark sends the same two", async () => {
   const [date] = DATES;
   for (const airport of AIRPORTS) {
     for (const row of [toAirport(MAN, airport), fromAirport(airport, MAN), { ...toAirport(MAN, airport), return: "1", return_time: "18:00" }]) {
       const { answer } = await ask(NEW, { ...onDate(row, date), class: "vip" }, "options");
       const legs = row.return ? 2 : 1;
       assert.deepEqual([answer.kind, answer.reason, answer.pay, vipOf(answer).total_cents, vipOf(answer).reason, answer.price.total_cents], ["options", "", true, VIP_AIRPORTS[airport] * legs, "", VIP_AIRPORTS[airport] * legs], `${airport} ${JSON.stringify(row)}`);
-      assert.deepEqual(answer.price.lines, [{ label: "Fare", cents: R.AIRPORT_FARES.vip[airport] * legs }, { label: "Service fee", cents: (VIP_AIRPORTS[airport] - R.AIRPORT_FARES.vip[airport] - T.tollsAt("vip", airport)) * legs }, { label: "Tolls", cents: T.tollsAt("vip", airport) * legs }], airport);
+      assert.deepEqual(answer.price.lines, [{ label: "Fare", cents: R.AIRPORT_FARES.vip[airport] * legs }, { label: "Service fee", cents: (VIP_AIRPORTS[airport] - R.AIRPORT_FARES.vip[airport]) * legs }], airport);
+      assert.deepEqual(answer.price.notes, [C.NOTES.flatTolled, C.POLICY.later.airport], airport);
     }
   }
-  for (const [airport, fare, fee, tolls] of [["jfk", 30111, 3613, 1276], ["ewr", 29241, 3509, 2250]]) {
+  for (const [airport, fare, fee] of [["jfk", 31250, 3750], ["ewr", 31250, 3750]]) {
     const { answer, call } = await ask(NEW, { ...onDate(fromAirport(airport, MAN), date), class: "vip" }, "pay");
     assert.equal(answer.kind, "pay", airport);
-    assert.deepEqual(lines(call), [["Fare", fare], ["Service fee", fee], ["Tolls", tolls]], airport);
+    assert.deepEqual(lines(call), [["Fare", fare], ["Service fee", fee]], airport);
     assert.equal(call.total, 35000, airport);
     const meta = metadataOf(call);
-    assert.deepEqual([meta.class, meta.vehicle || "", meta.total_cents], ["vip", "", "35000"], airport);
+    assert.deepEqual([meta.class, meta.vehicle || "", meta.total_cents, meta.tolls_cents], ["vip", "", "35000", "0"], airport);
     assert.ok(description(call).startsWith(`From ${airport === "jfk" ? "JFK" : "Newark Liberty (EWR)"}, VIP First Class SUV.`), description(call));
     assert.ok(description(call).endsWith("Extra waiting is $1.80 a minute."), description(call));
     const submit = call.form.get("custom_text[submit][message]");

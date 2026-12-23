@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { VIP_CARD, VIP_AIRPORTS, VIP_TOLLS, VIP_ADDED, vipCard, vipSplit, vipLines } from "./vip-lib.mjs";
+import { VIP_CARD, VIP_AIRPORTS, VIP_TOLLS, VIP_ADDED, vipCard, vipSplit, vipLines, oneAnswer, oneForm, oneLetter, hasTolls, tipShares } from "./vip-lib.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const DB = "http://127.0.0.1:54433";
@@ -89,6 +89,10 @@ async function ask(M, fields, action, nonce = `nonce-vipall-${String(++nonces).p
 const twice = async (fields, action) => {
   const nonce = `nonce-vipall-${String(++nonces).padStart(10, "0")}`;
   return [await ask(OLD, fields, action, nonce), await ask(NEW, fields, action, nonce)];
+};
+const pairAsk = async (fields, action) => {
+  const nonce = `nonce-vipall-${String(++nonces).padStart(10, "0")}`;
+  return [await ask(WAS, fields, action, nonce), await ask(NEW, fields, action, nonce)];
 };
 const vipOf = (answer) => (answer.classes || []).find((item) => item.class === "vip");
 const vipAsk = async (row, action = "options") => ask(NEW, { ...onDate(row, DATES[0]), class: "vip" }, action);
@@ -216,7 +220,7 @@ const wants = (answer, total, tolls, text, legs = 1) => {
   assert.deepEqual(answer.price.lines, vipLines(total / legs, tolls).map((item) => ({ ...item, cents: item.cents * legs })), text);
 };
 
-await test("V1 the constants: CARD_RATES, FLAT_TOWNS, AIRFIELDS and FIELD_TOTALS hold the VIP's card, its three New Jersey towns, Morristown and $400, the Newark and JFK pair is 45700 and the three routes 39600, 43300 and 157800, FLAT_ONLY is gone, RATE_KEYS and DRIVEN_KEYS are the base's, the VIP's airports are the base's with Westchester at 40000 as fare 34575, and _trip.mjs and _manual.mjs keep their own FIELDS lists", () => {
+await test("V1 the constants: CARD_RATES, FLAT_TOWNS, AIRFIELDS and FIELD_TOTALS hold the VIP's card, its three New Jersey towns, Morristown and $400, the Newark and JFK pair is 45700 and the three routes 39600, 43300 and 157800, FLAT_ONLY is gone, RATE_KEYS and DRIVEN_KEYS are the base's, the VIP's airports are the base's with Westchester at 40000, their fares 31250 and 35714 with no tolls beside them, and _trip.mjs and _manual.mjs keep their own FIELDS lists", () => {
   assert.deepEqual(R.CARD_RATES, { vip: VIP_CARD });
   assert.deepEqual(R.FLAT_TOWNS, { vip: { state: "NJ", stateName: "New Jersey", towns: ["Hoboken", "Jersey City", "Bayonne"], zips: ["07002", "07030", "07302", "07304", "07305", "07306", "07307", "07310", "07311"] } });
   assert.deepEqual(R.AIRFIELDS, { mmu: { state: "NJ", stateName: "New Jersey", towns: [], zips: ["07960"] } });
@@ -228,10 +232,11 @@ await test("V1 the constants: CARD_RATES, FLAT_TOWNS, AIRFIELDS and FIELD_TOTALS
   assert.deepEqual(T.RATE_KEYS, OLD_T.RATE_KEYS);
   assert.deepEqual(T.DRIVEN_KEYS, OLD_T.DRIVEN_KEYS);
   assert.deepEqual(R.AIRPORT_TOTALS.vip, { ...OLD_R.AIRPORT_TOTALS.vip, hpn: 40000 });
-  assert.deepEqual(R.AIRPORT_FARES.vip, { ...OLD_R.AIRPORT_FARES.vip, hpn: 34575 });
+  assert.deepEqual(R.AIRPORT_FARES.vip, { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250, hpn: 35714 });
+  assert.deepEqual(Object.keys(R.AIRPORT_FARES.vip), Object.keys(OLD_R.AIRPORT_FARES.vip));
   assert.deepEqual(OLD_R.AIRPORT_TOTALS.vip, { jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 35000 });
   assert.deepEqual(AIRPORTS.map((airport) => T.tollsAt("vip", airport)), AIRPORTS.map((airport) => VIP_TOLLS[airport]));
-  assert.deepEqual(T.priceLeg("vip", "hpn"), { fare: 34575, fee: 4149, tolls: 1276, total: 40000 });
+  assert.deepEqual(T.priceLeg("vip", "hpn"), { fare: 35714, fee: 4286, tolls: 0, total: 40000 });
   for (const name of ["_trip.mjs", "_manual.mjs"]) {
     const list = (text) => /\nconst FIELDS = ([\s\S]*?);\n/.exec(text)[1];
     assert.equal(list(readFileSync(new URL(`../api/${name}`, import.meta.url), "utf8")), list(readFileSync(`${BASE}/${name}`, "utf8")), name);
@@ -281,7 +286,7 @@ await test("V2 the start-up check card-config stops every API function for a VIP
     ["premium: 13393, sedan: 9821 }", "premium: 13393, sedan: 9821, vip: 17000 }"],
     [", vip: 45700", ""],
     [", vip: 157800", ""],
-    [", hpn: 40000 }", " }", ", hpn: 34575 }", " }"],
+    [", hpn: 40000 }", " }", ", hpn: 35714 }", " }"],
     ["FIELD_TOTALS = { vip: { mmu: 40000 } }", "FIELD_TOTALS = { vip: {} }"],
     ["FIELD_TOTALS = { vip: { mmu: 40000 } }", "FIELD_TOTALS = { vip: { mmu: 40000, xyz: 40000 } }"],
     ['zips: ["07002", "07030", ...JERSEY_CITY_ZIPS] } };\nexport const AIRFIELDS', 'zips: ["07002", "7030", ...JERSEY_CITY_ZIPS] } };\nexport const AIRFIELDS'],
@@ -292,7 +297,7 @@ await test("V2 the start-up check card-config stops every API function for a VIP
   for (const [from, to, also = "", other = ""] of cases) assert.equal(await loadWith((text) => text.replace(from, () => to).replace(also, () => other)), "card-config", from);
 });
 
-await test("V3 nothing else moved: every _rates.mjs export deep equals release 32's but the VIP entries of the pair and route tables, its Westchester price and fare and the four new exports, in the same key order, and _copy.mjs moves only VIP_NOTE beside release 33's own TRACKING block", () => {
+await test("V3 nothing else moved: every _rates.mjs export deep equals release 32's but the VIP entries of the pair and route tables, its Westchester price, its airport fares, which hold no tolls since release 35, and the four new exports, in the same key order, and _copy.mjs moves only VIP_NOTE beside release 33's own TRACKING block and the five lines of release 35", () => {
   assert.deepEqual(Object.keys(R).filter((name) => !Object.hasOwn(OLD_R, name)).sort(), ["AIRFIELDS", "CARD_RATES", "FIELD_TOTALS", "FLAT_TOWNS"]);
   assert.deepEqual(Object.keys(OLD_R).filter((name) => !Object.hasOwn(R, name)), ["FLAT_ONLY"]);
   const same = (now, was, name) => {
@@ -305,13 +310,16 @@ await test("V3 nothing else moved: every _rates.mjs export deep equals release 3
     else if (name === "AIRPORT_PAIRS") same(Object.fromEntries(Object.entries(R[name]).map(([pair, totals]) => [pair, drop(totals)])), OLD_R[name], name);
     else if (name === "ROUTE_CAPS") same(Object.fromEntries(Object.entries(R[name]).map(([route, rule]) => [route, { ...rule, totals: drop(rule.totals) }])), OLD_R[name], name);
     else if (name === "AIRPORT_TOTALS") same(back(R[name], 35000), OLD_R[name], name);
-    else if (name === "AIRPORT_FARES") same(back(R[name], 30111), OLD_R[name], name);
+    else if (name === "AIRPORT_FARES") same({ ...R[name], vip: OLD_R[name].vip }, OLD_R[name], name);
     else assert.deepEqual(R[name], OLD_R[name], name);
   }
   assert.deepEqual(Object.keys(C), Object.keys(OLD_C));
+  const before = L.copyBefore(C, L.COPY_35);
+  assert.equal(before.release31, undefined, JSON.stringify(before.release31));
+  assert.equal(L.COPY_35.length, 5);
   for (const name of Object.keys(OLD_C).filter((item) => !["VIP_NOTE", "TRACKING"].includes(item))) {
     if (typeof OLD_C[name] === "function") assert.equal(String(C[name]), String(OLD_C[name]), name);
-    else assert.deepEqual(C[name], OLD_C[name], name);
+    else assert.deepEqual(before[name], OLD_C[name], name);
   }
   assert.deepEqual([OLD_C.VIP_NOTE, C.VIP_NOTE], ["The latest model. Airport rides to and from Manhattan, or by the hour.", "The latest model."]);
 });
@@ -324,7 +332,8 @@ await test("V3 nothing else moved: FACTORY is release 32's plus CARD_RATES and F
   delete factory.AIRPORT_PAIRS["ewr-jfk"].vip;
   for (const rule of Object.values(factory.ROUTE_CAPS)) delete rule.totals.vip;
   factory.AIRPORT_TOTALS.vip.hpn = 35000;
-  factory.AIRPORT_FARES.vip.hpn = 30111;
+  assert.deepEqual(factory.AIRPORT_FARES.vip, R.AIRPORT_FARES.vip);
+  factory.AIRPORT_FARES.vip = OLD_B.FACTORY.AIRPORT_FARES.vip;
   assert.equal(JSON.stringify(factory), JSON.stringify(OLD_B.FACTORY));
   const books = [["factory", OLD_B.FACTORY, B.FACTORY], ["version 91", OLD_P.tablesOf(OWNER_224), P.tablesOf(P.fillBook(OWNER_224))], ...Array.from({ length: 20 }, (_, i) => randomBook(9100 + i)).map((book, i) => [`random ${i + 1}`, OLD_P.tablesOf(book), P.tablesOf(P.fillBook(book))])];
   for (const [name, was, now] of books) for (const date of DATES) {
@@ -354,18 +363,18 @@ function randomBook(seed) {
   return Object.fromEntries(OLD_P.KEYS.map((spec) => [spec.key, spec.nullable && rand() < 0.35 ? null : spec.min + Math.floor(rand() * (spec.max - spec.min + 1))]));
 }
 
-await test("V4 airport prices: Times Square and an address in Brooklyn, Queens, the Bronx and Staten Island to and from JFK, LaGuardia, Newark and Teterboro is 35000 and Westchester 40000, with the Fare, Service fee and Tolls lines of a flat airport ride and no reason, a round trip is twice that, and JFK, Newark and Westchester pay their exact lines described as an airport ride", async () => {
+await test("V4 airport prices: Times Square and an address in Brooklyn, Queens, the Bronx and Staten Island to and from JFK, LaGuardia, Newark and Teterboro is 35000 and Westchester 40000, with the Fare and Service fee lines and no Tolls line, the notes \"Tolls and airport fees are included.\" and the airport line and no reason, a round trip is twice that, and JFK, Newark and Westchester pay their exact lines described as an airport ride", async () => {
   for (const city of [MAN, ...BOROUGHS]) for (const airport of AIRPORTS) for (const row of [ride(city, at(airport)), ride(at(airport), city)]) {
     const text = `${city} ${airport} ${row.from_text === city ? "to" : "from"}`;
     const answer = await priced(row);
     wants(answer, VIP_AIRPORTS[airport], VIP_TOLLS[airport], text);
-    assert.deepEqual([answer.service, answer.price.notes], ["airport", [C.NOTES.included, C.POLICY.later.airport]], text);
+    assert.deepEqual([answer.service, answer.price.notes], ["airport", [C.NOTES.flatTolled, C.POLICY.later.airport]], text);
   }
   for (const airport of AIRPORTS) wants(await priced(ride(MAN, at(airport), { return: "1", return_time: "18:00" })), VIP_AIRPORTS[airport] * 2, VIP_TOLLS[airport], `round ${airport}`, 2);
-  for (const [airport, words, amounts] of [["jfk", "JFK", [30111, 3613, 1276]], ["ewr", "Newark Liberty (EWR)", [29241, 3509, 2250]], ["hpn", "Westchester (HPN)", [34575, 4149, 1276]]]) {
+  for (const [airport, words, amounts] of [["jfk", "JFK", [31250, 3750]], ["ewr", "Newark Liberty (EWR)", [31250, 3750]], ["hpn", "Westchester (HPN)", [35714, 4286]]]) {
     const { answer, call } = await vipAsk(ride(at(airport), BROOKLYN), "pay");
     assert.equal(answer.kind, "pay", airport);
-    assert.deepEqual(linesOf(call), ["Fare", "Service fee", "Tolls"].map((name, i) => ({ label: name, cents: amounts[i] })), airport);
+    assert.deepEqual(linesOf(call), ["Fare", "Service fee"].map((name, i) => ({ label: name, cents: amounts[i] })), airport);
     assert.equal(call.total, VIP_AIRPORTS[airport], airport);
     assert.deepEqual([metadataOf(call).class, metadataOf(call).service, metadataOf(call).total_cents], ["vip", "airport", String(VIP_AIRPORTS[airport])]);
     assert.ok(description(call).startsWith(`From ${words}, VIP First Class SUV.`), description(call));
@@ -397,12 +406,12 @@ await test("V4 the towns are only those three: North Bergen, Union City, Weehawk
   assert.equal((await basisFor(ride("12 Main St, Hoboken, GA 31542", at("jfk"))))[0].key, "trip.vip");
 });
 
-await test("V4 Westchester follows the live book: with nyc.vip.hpn at 35000 Times Square, Brooklyn and Hoboken cost 35000, at 45000 they cost 45000 with today's tolls from the boroughs and one total from Hoboken, and the owner's 217 key book, which has no VIP key, charges the factory 40000", async () => {
+await test("V4 Westchester follows the live book: with nyc.vip.hpn at 35000 Times Square, Brooklyn and Hoboken cost 35000, at 45000 they cost 45000, as one fare and fee with no tolls from the boroughs as from Hoboken, and the owner's 217 key book, which has no VIP key, charges the factory 40000", async () => {
   for (const [value, book] of [[35000, OWNER_224], [45000, { ...OWNER_224, "nyc.vip.hpn": 45000 }], [40000, OWNER_217]]) {
-    for (const city of [MAN, BROOKLYN]) wants(await priced(ride(city, at("hpn")), book), value, 1276, `${city} ${value}`);
+    for (const city of [MAN, BROOKLYN]) wants(await priced(ride(city, at("hpn")), book), value, 0, `${city} ${value}`);
     wants(await priced(ride(at("hpn"), HOBOKEN), book), value, 0, `Hoboken ${value}`);
   }
-  assert.deepEqual(vipSplit(40000, 1276), { fare: 34575, fee: 4149, tolls: 1276 });
+  assert.deepEqual([vipSplit(35000), vipSplit(40000), vipSplit(45000)], [{ fare: 31250, fee: 3750, tolls: 0 }, { fare: 35714, fee: 4286, tolls: 0 }, { fare: 40179, fee: 4821, tolls: 0 }]);
 });
 
 await test("V4 a Westchester FBO typed as a street address, so zone outside, is Westchester: Million Air at 240 Airport Road, White Plains 10604 to and from 350 5th Ave is 40000 as one total, and 35000 with nyc.vip.hpn at 35000", async () => {
@@ -422,7 +431,7 @@ await test("V4 Morristown: Times Square, 100 Court St and Hoboken to and from bo
     const [basis] = await basisFor(row);
     assert.deepEqual([basis.basis, basis.key, basis.offers], ["city-airport", "nyc.vip.mmu", []], text);
     const [was, now] = await twice({ ...onDate(row, DATES[0]), class: "suv", meet: "1" }, "options");
-    assert.deepEqual(strip(now.answer), strip(was.answer), text);
+    assert.deepEqual(strip(L.cardsLater(now.answer)), strip(L.cardsLater(was.answer, false)), text);
   }
 });
 
@@ -438,7 +447,7 @@ await test("V4 an address in Morristown with no airport words goes by distance: 
 await test("V4 a route and the Newark and JFK price always win: with nyc.vip.jfk at 40000 Times Square to JFK is 40000, JFK to 30 Hudson St 39600 with basis route.hudson.vip and JFK to North Bergen 39600, held at the route and not lifted to 40000, and with pair.ewr-jfk.vip at 32000 Newark to JFK is 32000 with basis pair, never 35000", async () => {
   const book = P.fillBook(OWNER_224);
   const jfk = { ...book, "nyc.vip.jfk": 40000 };
-  wants(await priced(ride(MAN, at("jfk")), jfk), 40000, 1276, "Times Square");
+  wants(await priced(ride(MAN, at("jfk")), jfk), 40000, 0, "Times Square");
   const hudson = ride(at("jfk"), JERSEY);
   const answer = await priced(hudson, jfk);
   wants(answer, 39600, 0, "30 Hudson St");
@@ -583,14 +592,14 @@ await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2
           const text = `${state} ${date} ${JSON.stringify(base)}`;
           const [was, now] = await twice({ ...row, ...PICKS[i % PICKS.length] }, "options");
           assert.equal(now.status, was.status, text);
-          assert.deepEqual(strip(now.answer), strip(was.answer), text);
+          assert.deepEqual(strip(L.cardsLater(now.answer)), strip(L.cardsLater(was.answer, false)), text);
           if (row.trip_type === "one") assert.ok(vipOf(now.answer).total_cents > 0 && vipOf(now.answer).reason === "", `${text} vip ${JSON.stringify(vipOf(now.answer))}`);
           const picks = full && date === DATES[0] ? PICKS : [PICKS[(i + compared) % PICKS.length]];
           for (const pick of picks) {
             const [paidWas, paidNow] = await twice({ ...row, ...pick }, "pay");
             const pickText = `${text} pay ${JSON.stringify(pick)}`;
             const [ref, oldRef] = [refOf(paidNow), refOf(paidWas)];
-            assert.deepEqual(mask([paidNow.status, strip(paidNow.answer)], ref), mask([paidWas.status, strip(paidWas.answer)], oldRef), pickText);
+            assert.deepEqual(mask([paidNow.status, strip(L.cardsLater(paidNow.answer))], ref), mask([paidWas.status, strip(L.cardsLater(paidWas.answer, false))], oldRef), pickText);
             assert.deepEqual(mask(stripeOf(paidNow.call), ref), mask(stripeOf(paidWas.call), oldRef), pickText);
             if (!paidNow.call) continue;
             paid += 1;
@@ -639,6 +648,9 @@ await test("V8 copy: VIP_NOTE, the labels of the six new keys, the trips lines, 
   const trips = P.SECTIONS.find((section) => section.id === "trips");
   const plain = (html) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
   const id = (name) => plain(new RegExp(`<p class="prose" id="${name}">([^\\n]*)</p>`).exec(page)[1]);
+  const hpn = /<table class="rate-table" id="airport-hpn">\n([\s\S]*?)\n<\/table>/.exec(page)[1];
+  const part = (name) => new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`).exec(hpn)[1];
+  const cells = (html) => [...html.matchAll(/<t([hd])\b[^>]*>([\s\S]*?)<\/t\1>/g)].map((cell) => plain(cell[2].replace(/<span class="fits-(?:yes|no)">[^<]*<\/span>/g, "")));
   const graph = [...page.matchAll(/<script type="application\/ld\+json">\n([^\n]*)\n<\/script>/g)].flatMap((found) => JSON.parse(found[1])["@graph"] || []);
   const offers = new Map(graph.find((node) => node["@type"] === "OfferCatalog").itemListElement.map((offer) => [offer.name, offer]));
   const area = "any address in New York City, Hoboken, Jersey City or Bayonne";
@@ -647,7 +659,10 @@ await test("V8 copy: VIP_NOTE, the labels of the six new keys, the trips lines, 
     [VIP_ADDED.map((key) => P.keyLabel(key)).join("|"), "VIP First Class SUV, Morristown and New York City|VIP First Class SUV, trips by distance|VIP First Class SUV, Newark and JFK|VIP First Class SUV, Hudson County, NJ|VIP First Class SUV, Westfield, NJ|VIP First Class SUV, Boston"],
     [trips.line, "Executive Sedan, Business SUV, Business Premium SUV, VIP First Class SUV and First Class, trips by distance. Tolls and fees are in the price. Set the price for one trip. Every trip for that car goes up or down by the same percent."],
     [trips.more, "This also moves airport rides priced by distance. Your own airport prices stay."],
-    [id("airport-hpn"), "Westchester (HPN) to or from any address in New York City, one way: Executive Sedan $250, Business SUV $290, Business Premium SUV $325, Electric Class $350, VIP First Class SUV $400 and First Class $420, with tolls, airport fees and the service fee included. Sprinters show their total before you pay."],
+    [plain(part("caption")), "Westchester (HPN) to or from any address in New York City, one way."],
+    [cells(part("thead")).join("|"), "Class|Price"],
+    [[...part("tbody").matchAll(/<tr id="hpn-([a-z]+)" data-seats="(\d)">([\s\S]*?)<\/tr>/g)].map(([, cls, seats, row]) => [cls, seats, ...cells(row)].join(" ")).join("|"), "suv 6 Business SUV $290|premium 6 Business Premium SUV $325|vip 6 VIP First Class SUV $400|first 3 First Class $420|sedan 3 Executive Sedan $250|electric 3 Electric Class $350"],
+    [cells(part("tfoot")).join("|"), "Tolls, airport fees and the service fee included. Sprinters show their total before you pay."],
     [id("airport-mmu"), `Morristown (MMU) to or from ${area}, one way: VIP First Class SUV $400, with tolls, airport fees and the service fee included. Other classes show their total before you pay.`],
     [/(The VIP First Class SUV has [^<]*?\.)/.exec(plain(page))[1], "The VIP First Class SUV has one flat price anywhere in New York City, Hoboken, Jersey City and Bayonne."],
     [offers.get("Airport transfer, Morristown, VIP First Class SUV").description, `Morristown Airport (MMU) to or from ${area}, one way, with tolls, airport fees and the service fee included.`],
@@ -662,10 +677,160 @@ await test("V8 copy: VIP_NOTE, the labels of the six new keys, the trips lines, 
     assert.doesNotMatch(now, /[—–;]/);
     assert.doesNotMatch(now, /2026\s*[-‐‑]\s*2027/);
   }
+  assert.equal(part("tbody").split("<tr").length - 1, 6, "six rows, each with its own id");
+  assert.equal(page.split('id="airport-hpn"').length - 1, 1);
   assert.deepEqual([offers.size, offers.get("Airport transfer, Morristown, VIP First Class SUV").price, offers.get("Airport transfer, Westchester, VIP First Class SUV").price], [61, "400", "400"]);
   assert.equal(offers.get("Fixed-price route, Newark Airport (EWR) to JFK, either direction, VIP First Class SUV").price, "457");
   assert.equal(offers.get("Fixed-price route, JFK, LaGuardia, Queens or Brooklyn and Jersey City, Hoboken, Bayonne, North Bergen or Union City, VIP First Class SUV").priceSpecification.maxPrice, "396");
   for (const text of ["Airport rides to and from Manhattan, or by the hour.", "for every Manhattan address, and we send a price for other addresses", "books online for airport rides to and from Manhattan", "We send a price for its other trips."]) for (const [name, body] of [["rates", page], ["fleet", fleet], ["llms", llms]]) assert.ok(!body.includes(text), `${name}: ${text}`);
+});
+
+const BASE_34 = "/Users/alghuman/nycluxride-work/release35-2026-12-22/base/api";
+const WAS = await import(`${BASE_34}/book.mjs`);
+const WAS_MAIL = await import(`${BASE_34}/_mail.mjs`);
+const bare = (answer, checked) => {
+  const out = Object.fromEntries(Object.entries(L.cardsLater(answer, checked)).filter(([key]) => !VOLATILE.includes(key)));
+  return out;
+};
+const LOOP = [ride(MAN, at("jfk"), { stop1_text: FIFTH, ...ROUND }), ride(at("ewr"), MAN, { stop1_text: "200 Park Ave, New York, NY 10166", ...ROUND }), ride(BROOKLYN, at("hpn"), { stop1_text: FIFTH, ...ROUND }), ride(HOBOKEN, at("jfk"), { stop1_text: FIFTH, ...ROUND })];
+
+await test("V9 against release 34, every trip of V6's grid under the factory book, version 91 and six random books: every class but the VIP answers its options, its payment, both emails, the text, the calendar and the confirmation as before to the byte", async () => {
+  let compared = 0;
+  let paid = 0;
+  try {
+    for (const [state, enter] of RUNS.slice(0, 9)) {
+      enter();
+      for (const [i, base] of [...ROWS, ...LOOP].entries()) {
+        const row = onDate(base, DATES[compared % 3]);
+        const pick = PICKS[(i + compared) % PICKS.length];
+        const text = `${state} ${JSON.stringify({ ...base, ...pick })}`;
+        const [was, now] = await pairAsk({ ...row, ...pick }, "options");
+        assert.deepEqual([now.status, bare(now.answer)], [was.status, bare(was.answer, false)], text);
+        const [paidWas, paidNow] = await pairAsk({ ...row, ...pick }, "pay");
+        const [ref, oldRef] = [refOf(paidNow), refOf(paidWas)];
+        assert.deepEqual(mask([paidNow.status, bare(paidNow.answer), stripeOf(paidNow.call)], ref), mask([paidWas.status, bare(paidWas.answer, false), stripeOf(paidWas.call)], oldRef), text);
+        compared += 1;
+        if (!paidNow.call) continue;
+        paid += 1;
+        const [session, oldSession] = [sessionOf(paidNow.call), sessionOf(paidWas.call)];
+        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession), beside(WAS_MAIL, oldSession)], text);
+        assert.deepEqual(beside(MAIL, session).slice(0, 1), beside(WAS_MAIL, session).slice(0, 1), text);
+        if (paid % 10 === 0) assert.deepEqual(await sessionAnswer(NEW, paidWas.call), await sessionAnswer(WAS, paidWas.call), text);
+      }
+    }
+  } finally {
+    offline();
+  }
+  assert.equal(compared, 9 * (ROWS.length + LOOP.length));
+  assert.ok(paid > compared / 2, `${paid} of ${compared} paid`);
+});
+
+await test("V9 against release 34, the VIP: on every trip of V6's grid, also with a stop and a return, the total before a tip, each ride's total, the rest of the answer, of the Stripe request, of its metadata, of both emails, of the text and the calendar times stay as they were, only the split of the ride changes, no trip has a Tolls line or tolls_cents above 0, a flat airport ride says \"Tolls and airport fees are included.\", and a trip that had no tolls before is the same to the byte", async () => {
+  let [flat, same, unpriced] = [0, 0, 0];
+  try {
+    for (const [state, enter] of RUNS.slice(0, 6)) {
+      enter();
+      for (const base of [...ROWS, ...LOOP].map((row) => (row.tip ? { ...row, tip: "custom", tip_amount: "40" } : row))) {
+        const row = { ...onDate(base, DATES[(flat + same + unpriced) % 3]), class: "vip" };
+        const text = `${state} ${JSON.stringify(base)}`;
+        const [was, now] = await pairAsk(row, "options");
+        assert.deepEqual([now.status, oneAnswer(bare(now.answer))], [was.status, oneAnswer(bare(was.answer, false))], text);
+        if (!now.answer.price) {
+          assert.deepEqual([bare(now.answer), row.trip_type], [bare(was.answer, false), "hour"], text);
+          unpriced += 1;
+          continue;
+        }
+        assert.ok(!now.answer.price.lines.some((item) => item.label === "Tolls"), text);
+        const tolled = hasTolls(was.answer);
+        const [paidWas, paidNow] = await pairAsk(row, "pay");
+        const [ref, oldRef] = [refOf(paidNow), refOf(paidWas)];
+        const [session, oldSession] = [sessionOf(paidNow.call), sessionOf(paidWas.call)];
+        assert.deepEqual(mask(oneForm(stripeOf(paidNow.call)), ref), mask(oneForm(stripeOf(paidWas.call)), oldRef), text);
+        assert.equal(paidNow.call.total, paidWas.call.total, text);
+        if (row.return) assert.equal(...tipShares(metadataOf(paidNow.call)), text);
+        assert.equal(metadataOf(paidNow.call).tolls_cents, "0", text);
+        assert.deepEqual(mask(beside(MAIL, session), ref), mask(beside(WAS_MAIL, oldSession), oldRef), `${text} text and calendar`);
+        const letters = lettersOf(MAIL, session).map(oneLetter);
+        const before = lettersOf(WAS_MAIL, oldSession).map(oneLetter);
+        const [mine, its] = [mask(letters.map((letter) => L.letterBefore(MAIL, letter, ref, SESSION)), ref), mask(before.map((letter) => L.letterBefore(MAIL, letter, oldRef, SESSION)), oldRef)];
+        assert.deepEqual(mine, its, `${text} emails`);
+        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession), beside(WAS_MAIL, oldSession)], `${text} booked before the release`);
+        const [seen, saw] = [await sessionAnswer(NEW, paidNow.call), await sessionAnswer(NEW, paidWas.call)];
+        assert.deepEqual(saw, await sessionAnswer(WAS, paidWas.call), `${text} the confirmation of a ride booked before the release`);
+        assert.deepEqual(seen.notes, now.answer.price.notes, text);
+        assert.ok(!seen.lines.some((item) => item.label === "Tolls"), text);
+        if (!tolled) {
+          assert.deepEqual([bare(now.answer), mask(stripeOf(paidNow.call), ref)], [bare(was.answer, false), mask(stripeOf(paidWas.call), oldRef)], text);
+          same += 1;
+          continue;
+        }
+        flat += 1;
+        assert.equal(now.answer.price.notes[0], C.NOTES.flatTolled, text);
+        assert.ok(saw.lines.some((item) => item.label === "Tolls") && Number(metadataOf(paidWas.call).tolls_cents) > 0, text);
+        const rides = now.answer.price.rides || [now.answer.price.lines.reduce((sum, item) => ({ cents: sum.cents + (["Fare", "Service fee"].includes(item.label) ? item.cents : 0), ...(item.label === "Fare" ? { fare: item.cents } : { fare: sum.fare }), tolls: 0 }), { cents: 0 })].map((item) => ({ ...item, fee: item.cents - item.fare }));
+        const table = process.env.PRICES_LIVE === "on" ? P.tablesOf(P.fillBook(db.book)) : B.FACTORY;
+        for (const item of rides) {
+          const { fare, fee, tolls } = B.withTables(table, () => T.fixPrice({ tolls: 0 }, item.cents));
+          assert.deepEqual([item.fare, item.fee, item.tolls], [fare, fee, tolls], text);
+          if (table.FEE_PERCENT === B.FACTORY.FEE_PERCENT) assert.deepEqual([fare, fee, tolls], Object.values(vipSplit(item.cents)), text);
+        }
+      }
+    }
+  } finally {
+    offline();
+  }
+  assert.ok(flat > 200 && same > 200 && unpriced < 40, `${flat} flat, ${same} by distance and ${unpriced} hours too few for a random book`);
+});
+
+await test("V9 the tip: 20% on a flat airport ride goes from 6022 to 6250 at JFK, LaGuardia and Teterboro, from 5848 to 6250 at Newark and from 6915 to 7143 at Westchester, every percent follows the fare, and no tip and a custom tip leave the total where it was", async () => {
+  for (const [airport, was20, now20] of [["jfk", 6022, 6250], ["lga", 6022, 6250], ["teb", 6022, 6250], ["ewr", 5848, 6250], ["hpn", 6915, 7143]]) {
+    const row = { ...onDate(ride(BROOKLYN, at(airport)), DATES[0]), class: "vip" };
+    const [was, now] = await pairAsk(row, "options");
+    assert.deepEqual([was.answer.price.tips_cents[20], now.answer.price.tips_cents[20]], [was20, now20], airport);
+    const { fare } = vipSplit(VIP_AIRPORTS[airport]);
+    assert.deepEqual(now.answer.price.tips_cents, Object.fromEntries([10, 15, 20, 25].map((rate) => [rate, Math.round((fare * rate) / 100)])), airport);
+    assert.deepEqual([was.answer.price.total_cents, now.answer.price.total_cents], [VIP_AIRPORTS[airport], VIP_AIRPORTS[airport]], airport);
+    const [customWas, customNow] = await pairAsk({ ...row, tip: "custom", tip_amount: "60" }, "pay");
+    assert.deepEqual([customWas.call.total, customNow.call.total], [VIP_AIRPORTS[airport] + 6000, VIP_AIRPORTS[airport] + 6000], airport);
+    const [paidWas, paidNow] = await pairAsk({ ...row, tip: "20" }, "pay");
+    assert.deepEqual([paidWas.call.total, paidNow.call.total], [VIP_AIRPORTS[airport] + was20, VIP_AIRPORTS[airport] + now20], airport);
+  }
+});
+
+await test("V9 Edit ride's price check of a VIP airport ride booked before this release: with no tip and with a custom tip the website's price is what he paid, and with a percent tip it is the new tip more, at most $5.03 a ride, 25% at Newark", async () => {
+  const { websitePrice } = await import("../api/_edits.mjs");
+  const { websitePrice: priceWas } = await import(`${BASE_34}/_edits.mjs`);
+  let most = 0;
+  for (const airport of AIRPORTS) for (const round of [{}, ROUND]) for (const tip of [{ tip: "0" }, { tip: "custom", tip_amount: "60" }, ...["10", "15", "20", "25"].map((rate) => ({ tip: rate }))]) {
+    const text = `${airport} ${JSON.stringify({ ...round, ...tip })}`;
+    const row = { ...onDate(ride(MAN, at(airport), round), DATES[0]), class: "vip", ...tip };
+    const { call } = await ask(WAS, row, "pay");
+    const session = sessionOf(call);
+    const [was, now] = [await priceWas(session), await websitePrice(session)];
+    const rides = round.return ? 2 : 1;
+    const percent = Number(tip.tip) || 0;
+    const more = Math.round((vipSplit(VIP_AIRPORTS[airport]).fare * rides * percent) / 100) - (percent ? Number(metadataOf(call).tip_cents) : 0);
+    assert.deepEqual([was.cents, now.cents], [call.total, call.total + more], text);
+    assert.equal(more > 0, percent > 0, text);
+    most = Math.max(most, more / rides);
+  }
+  assert.ok(most > 500 && most <= 503, `${most} cents a ride`);
+});
+
+await test("V9 the calendar: a VIP round trip with a stop on the way out keeps the drive time for the ride out and the flat ride's own time for the return, from the states of return_ride, on this release and on a booking made before it", async () => {
+  for (const base of LOOP.slice(0, 3)) {
+    const row = { ...onDate(base, DATES[0]), class: "vip" };
+    const [was, now] = await pairAsk(row, "pay");
+    const minutes = (M, call) => M.bookingEvents(sessionOf(call)).map((event) => (Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)) / 60000);
+    const drive = Number(metadataOf(now.call).minutes);
+    assert.equal(metadataOf(now.call).return_ride.slice(-2), "tf", JSON.stringify(base));
+    assert.ok(drive > 0 && drive !== 60, String(drive));
+    assert.deepEqual([minutes(MAIL, now.call), minutes(MAIL, was.call), minutes(WAS_MAIL, was.call)], [[drive, 60], [drive, 60], [drive, 60]], JSON.stringify(base));
+    for (const call of [now.call, was.call]) {
+      const { summary } = await sessionAnswer(NEW, call);
+      assert.ok(summary.endsWith((await sessionAnswer(WAS, was.call)).summary.split(". ").slice(-1)[0]), summary);
+    }
+  }
 });
 
 console.log(failures ? `\n${failures} failed` : "\nVIP everywhere: all passed");

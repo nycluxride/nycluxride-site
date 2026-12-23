@@ -35,6 +35,9 @@ const busy = () => json(429, { kind: "busy" });
 const length = (text) => Array.from(text).length;
 const raw = (value) => (typeof value === "string" ? value : "");
 const labelOf = (item) => (item.main + (item.secondary ? `, ${item.secondary}` : "")).replace(/, USA$/, "");
+const STREET_SHORT = { avenue: "ave", av: "ave", street: "st", road: "rd", boulevard: "blvd", place: "pl", drive: "dr", lane: "ln", court: "ct", terrace: "ter", parkway: "pkwy", expressway: "expy", highway: "hwy", turnpike: "tpke", square: "sq", circle: "cir", north: "n", south: "s", east: "e", west: "w" };
+const rowWords = (item) => labelOf(item).normalize("NFKC").toLowerCase().replace(/['\u2019]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((word) => (Object.hasOwn(STREET_SHORT, word) ? STREET_SHORT[word] : word)).join(" ");
+const firstRows = (items) => items.filter((item, i) => items.findIndex((other) => rowWords(other) === rowWords(item)) === i);
 const PRICED = ["jfk", "lga", "ewr", "teb", "hpn"];
 const OUTSIDE_OK = ["outside", "ewr", "teb", "hpn", "airport-other", "abroad"];
 const typedZone = (label) => {
@@ -68,7 +71,7 @@ async function suggest(request, data) {
     console.error("places-suggest", result.status);
     return json(200, { kind: "error", google: true, items: [], typed: asked });
   }
-  return json(200, { kind: "ok", google: true, items: result.items.map((item, i) => ({ ...item, proof: placeProof(item.id, labelOf(item)), ...(placeLevel(item.types, "outside") && { exact: false }), ...(ask && !i && clearMatch(input, item) && { match: true }) })), typed: asked });
+  return json(200, { kind: "ok", google: true, items: firstRows(result.items).map((item, i) => ({ ...item, proof: placeProof(item.id, labelOf(item)), ...(placeLevel(item.types, "outside") && { exact: false }), ...(ask && !i && clearMatch(input, item) && { match: true }) })), typed: asked });
 }
 
 async function pick(request, data) {

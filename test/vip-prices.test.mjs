@@ -143,8 +143,8 @@ await test("checkBook refuses a VIP price outside its bounds or empty, tablesOf 
     assert.deepEqual(problems.map((problem) => [problem.key, problem.code]), [[key, value === null || !Number.isInteger(value) ? "type" : "bounds"]], `${key} ${value}`);
   }
   const moved = P.tablesOf({ ...book, "nyc.vip.jfk": 40000, "hour.vip": 16000, "wait.vip": 200 });
-  assert.deepEqual([moved.AIRPORT_TOTALS.vip.jfk, moved.AIRPORT_FARES.vip.jfk, moved.VEHICLES.vip.hourly, moved.WAIT.vip], [40000, 34575, 16000, 200]);
-  assert.deepEqual(B.withTables(moved, () => T.priceLeg("vip", "jfk")), { fare: 34575, fee: 4149, tolls: 1276, total: 40000 });
+  assert.deepEqual([moved.AIRPORT_TOTALS.vip.jfk, moved.AIRPORT_FARES.vip.jfk, moved.VEHICLES.vip.hourly, moved.WAIT.vip], [40000, 35714, 16000, 200]);
+  assert.deepEqual(B.withTables(moved, () => T.priceLeg("vip", "jfk")), { fare: 35714, fee: 4286, tolls: 0, total: 40000 });
   assert.deepEqual(B.withTables(moved, () => T.hourlyPrice("vip", 3)), { fare: 48000, fee: 5760 });
   const fee = P.tablesOf({ ...book, "rule.fee": 1500 });
   for (const airport of ["jfk", "lga", "ewr", "teb", "hpn"]) {
@@ -178,19 +178,19 @@ const serve = (version, book) => {
 const MAN = "1535 Broadway, New York, NY 10036";
 const JFK = { trip_type: "one", from_text: localById("jfk").label, from_id: "jfk", to_text: MAN, class: "vip" };
 
-await test("with prices live and nyc.vip.jfk 40000, hour.vip 16000 and wait.vip 200 in the database, JFK charges 40000 as fare 34575, fee 4149 and tolls 1276, 3 hours 53760, and checkout says \"$2.00 a minute\", a 15% service fee keeps JFK at 35000, and a 217 key book from today's Prices screen prices the VIP at its factory $350 and $504", async () => {
+await test("with prices live and nyc.vip.jfk 40000, hour.vip 16000 and wait.vip 200 in the database, JFK charges 40000 as fare 35714 and fee 4286 with no tolls line, 3 hours 53760, and checkout says \"$2.00 a minute\", a 15% service fee keeps JFK at 35000, and a 217 key book from today's Prices screen prices the VIP at its factory $350 and $504", async () => {
   try {
     serve(40, { ...P.fillBook(OWNER), "nyc.vip.jfk": 40000, "hour.vip": 16000, "wait.vip": 200 });
     const jfk = await ask(JFK, "pay");
     assert.equal(jfk.answer.kind, "pay");
-    assert.deepEqual([0, 1, 2].map((i) => Number(jfk.call.form.get(`line_items[${i}][price_data][unit_amount]`))), [34575, 4149, 1276]);
+    assert.deepEqual([0, 1, 2].map((i) => jfk.call.form.get(`line_items[${i}][price_data][unit_amount]`)), ["35714", "4286", null]);
     assert.equal(jfk.call.total, 40000);
     assert.ok(jfk.call.form.get("line_items[0][price_data][product_data][description]").endsWith("Extra waiting is $2.00 a minute."));
     const hours = await ask({ trip_type: "hour", from_text: MAN, hours: "3", class: "vip" }, "options");
     assert.equal(hours.answer.price.total_cents, 53760);
     serve(41, { ...P.fillBook(OWNER), "rule.fee": 1500 });
     const fee = await ask(JFK, "options");
-    assert.deepEqual([fee.answer.price.total_cents, fee.answer.price.lines.map((line) => line.label)], [35000, ["Fare", "Service fee", "Tolls"]]);
+    assert.deepEqual([fee.answer.price.total_cents, fee.answer.price.lines.map((line) => line.label)], [35000, ["Fare", "Service fee"]]);
     serve(42, OWNER);
     const saved = await ask(JFK, "options");
     const hourly = await ask({ trip_type: "hour", from_text: MAN, hours: "3", class: "vip" }, "options");

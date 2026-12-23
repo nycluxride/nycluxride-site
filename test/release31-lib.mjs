@@ -34,6 +34,25 @@ export function metaLater(before, after) {
 
 const totalOf = (lines, label) => (lines.find((item) => item.label === label) || { cents: 0 }).cents;
 
+function cardRides(out, round) {
+  const problems = [];
+  for (const item of [out.classes, out.vehicles].flatMap((list) => (Array.isArray(list) ? list : []))) {
+    const [name, rides] = [item.vehicle || item.class, item.rides_cents];
+    const shaped = Array.isArray(rides) && rides.length === 2 && rides.every((cents) => Number.isInteger(cents) && cents > 0) && rides[0] + rides[1] === item.total_cents;
+    if (rides !== undefined && (!shaped || (out.kind === "options" && !round))) problems.push(`${name} rides_cents ${JSON.stringify(rides)} of ${item.total_cents}`);
+    if (round && Number.isInteger(item.total_cents) && rides === undefined) problems.push(`${name} has a total and no rides_cents`);
+    delete item.rides_cents;
+  }
+  return problems;
+}
+
+export function cardsLater(answer, checked = true) {
+  const out = structuredClone(answer);
+  const problems = cardRides(out, out.kind === "options" && out.legs === 2);
+  if (checked && problems.length) out.release35 = problems;
+  return out;
+}
+
 export function answerLater(answer, back = answer.legs === 2) {
   const out = structuredClone(answer);
   const problems = [];
@@ -49,13 +68,7 @@ export function answerLater(answer, back = answer.legs === 2) {
     }
     delete out.price.rides;
   }
-  for (const item of Array.isArray(out.classes) ? out.classes : []) {
-    const rides = item.rides_cents;
-    const shaped = Array.isArray(rides) && rides.length === 2 && rides.every((cents) => Number.isInteger(cents) && cents > 0) && rides[0] + rides[1] <= item.total_cents;
-    if (rides !== undefined && (!shaped || (out.kind === "options" && !round))) problems.push(`${item.class} rides_cents ${JSON.stringify(rides)} of ${item.total_cents}`);
-    if (round && Number.isInteger(item.total_cents) && rides === undefined) problems.push(`${item.class} has a total and no rides_cents`);
-    delete item.rides_cents;
-  }
+  problems.push(...cardRides(out, round));
   if (problems.length) out.release31 = problems;
   return out;
 }
@@ -103,6 +116,13 @@ function letterWithout(letter, blocks) {
 export const letterBefore = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks(M, ref, sessionId));
 export const letterBefore32 = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks32(M, ref, sessionId));
 
+export const COPY_35 = [
+  ["CODE_COPY.guard.code", "This code changed. Check your new price.", "This code changed. The price went from {from} to {to}."],
+  ["CODE_COPY.guard.price", "The price changed. Check the new total.", "The price changed from {from} to {to}."],
+  ["CHILD_LIMITS.suv", "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.", "An SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult."],
+  ["REASONS.one-adult.text", "With only 1 adult, a Business SUV or Business Premium SUV takes up to 2 child seats. Choose another car, or send us the trip.", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip."],
+  ["MAIL.pay.note", "This link works until {until} New York time. Stripe emails your receipt.", "Opens a Stripe payment page. This link works until {until} New York time. Stripe emails your receipt."],
+];
 export const COPY_CHANGES = [
   ["ERRORS.trip_type.text", "Choose One way or By the hour.", "Choose Return, One way or By the hour."],
   ["ERRORS.return-date.text", "Choose a return date and time after the pickup.", "Choose a return date and time after the pickup, or choose One way."],
@@ -120,13 +140,14 @@ export const COPY_CHANGES = [
   ["CHECKOUT.submitOutTolled", undefined, "You pay the total shown today, including tolls for the ride out. Tolls for the return and parking are charged to this card after the ride, with a receipt."],
   ["MAIL.routeReturnOwn", undefined, "{from} to {to}, return {rfrom} to {rto}, {when}"],
   ["MAIL.labels.backTo", undefined, "Return drop-off"],
+  ...COPY_35,
 ];
 export const COPY_ADDED = ["TRACKING"];
 
-export function copyBefore(C) {
+export function copyBefore(C, changes = COPY_CHANGES) {
   const out = structuredClone(Object.fromEntries(Object.entries(C).filter(([name]) => !COPY_ADDED.includes(name) && typeof C[name] !== "function")));
   const problems = [];
-  for (const [path, was, now] of COPY_CHANGES) {
+  for (const [path, was, now] of changes) {
     const keys = path.split(".");
     const last = keys.pop();
     const holder = keys.reduce((node, key) => (node && typeof node === "object" ? node[key] : undefined), out);

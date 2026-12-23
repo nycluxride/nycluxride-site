@@ -237,7 +237,7 @@ for (const [name, b] of ENGINES) {
     assert.deepEqual(hints, HOSTS.map(() => ['<p class="field__hint" id="bk-pax-x" hidden="">For more than 14, <a class="lnk" href="#bk-coach-mini">ask for a coach below</a>.</p>', false, "bk-pax-h"]));
   });
 
-  await check(`${name}: below 600 px the Mini coach photo is as tall as a car photo, its card is no taller than a Sprinter card, and its Email us and WhatsApp us start at the same left edge as the other two coach cards' buttons, side by side at 390`, async () => {
+  await check(`${name}: below 600 px the Mini coach photo is as tall as a car photo, its card is no taller than a Sprinter card, and its Email us and WhatsApp us start at the same left edge as the other two coach cards' buttons, side by side at 320 and 390`, async () => {
     for (const size of [[320, 568], [390, 844]]) {
       const page = await open(b, size, url());
       await options(page);
@@ -249,7 +249,7 @@ for (const [name, b] of ENGINES) {
       assert.equal(m.photo, m.car, size.join("x"));
       assert.ok(m.mini <= m.van + 0.5, `${size.join("x")} ${JSON.stringify(m)}`);
       assert.deepEqual([new Set(m.lefts).size, m.photoAbove], [1, true], `${size.join("x")} ${JSON.stringify(m)}`);
-      if (size[0] === 390) assert.equal(m.row, true, JSON.stringify(m));
+      assert.equal(m.row, true, `${size.join("x")} ${JSON.stringify(m)}`);
       await page.context().close();
     }
   });

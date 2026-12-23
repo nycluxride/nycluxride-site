@@ -1781,6 +1781,44 @@ for (const phone of [true, false]) {
   });
 }
 
+for (const phone of [true, false]) for (const late of [true, false]) {
+  await check(`M72 ${phone ? "390 phone" : "1440 desktop"} current location when Google refuses the map ${late ? "after" : "before"} the answer: the status goes from Finding your location to the pickup and no count of suggestions takes its place, the drop-off list that opened has no Choose on the map, and typing there says how many suggestions there are`, async () => {
+    const ctx = await context(M, { ...(phone ? PHONE : {}), ...LOCATED });
+    await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => {
+      const status = document.getElementById("bk-status");
+      window.__said = [];
+      new MutationObserver(() => window.__said.push(status.textContent)).observe(status, { childList: true, characterData: true, subtree: true });
+    }));
+    let answer;
+    const held = new Promise((resolve) => (answer = resolve));
+    await ctx.route((u) => u.pathname === "/api/places", async (route) => {
+      if (/"here"/.test(route.request().postData() || "")) await held;
+      return route.continue();
+    });
+    const refuse = () => p.evaluate(() => window.gm_authFailure());
+    const p = await open(ctx, M, "/book");
+    await start(p);
+    const row = p.locator("#bk-from-list [data-kind=here]");
+    await row.waitFor();
+    await p.evaluate(() => (window.__said.length = 0));
+    phone ? await row.tap() : await row.click();
+    await p.waitForFunction(() => window.__gmock.map && window.__said.length);
+    if (!late) await refuse();
+    await settle(p, 200);
+    answer();
+    await p.waitForFunction((l) => document.getElementById("bk-from").value === l, BEDFORD_LABEL);
+    await settle(p, 200);
+    if (late) await refuse();
+    await settle(p, 200);
+    assert.deepEqual(await p.evaluate(() => window.__said), ["Finding your location…", `Pickup set to ${BEDFORD_LABEL}.`]);
+    assert.deepEqual(await p.evaluate(() => [sessionStorage.getItem("nlr-map-off"), document.activeElement.id, document.getElementById("bk-to-pop").hidden, [...document.querySelectorAll("#bk-to-list [role=option]")].map((o) => o.dataset.kind)]), ["1", "bk-to", false, ["local", "local", "local", "local"]]);
+    await p.keyboard.type("newark");
+    await p.waitForFunction(() => /^\d+ suggestions?$/.test(document.getElementById("bk-status").textContent));
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  });
+}
+
 await check("M52 current location, permission denied, position unavailable, a timeout, a spot outside the United States, a browser with no geolocation: the row says what happened in the open list and the status, the pickup stays empty, and the row shows only in an empty pickup list", async () => {
   const DENIED = "Location access is off. Type the address.";
   const MISSED = "We couldn't find your location. Type the address.";

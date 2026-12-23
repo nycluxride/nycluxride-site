@@ -211,13 +211,14 @@ async function suite(api, named) {
           assert.deepEqual([lines[1].key, lines[1].note || ""], ["rule.fee", basis.every((item) => item.fixed) ? "Inside your fixed price" : ""], at);
           const rest = lines.slice(2).map((line) => [line.key, line.note || ""]);
           const expected = [
-            ...(price.service === "airport" || price.tolls ? [[null, "From the toll tables"]] : []),
+            ...((price.service === "airport" && cls !== "vip") || price.tolls ? [[null, "From the toll tables"]] : []),
             ...(price.meet ? [[cls === "sprinter" ? "extra.meet-sprinter" : "extra.meet", ""]] : []),
             ...(price.stops ? [["extra.stop", ""]] : []),
             ...(price.seats ? [["extra.seat", ""]] : []),
             ...R.DOG_SIZES.filter((size) => price.dogCents[size]).map((size) => [`extra.dog-${size}`, ""]),
           ];
           assert.deepEqual(rest, expected, at);
+          if (cls === "vip") assert.equal(price.tolls, 0, at);
           checked += 1;
         }
       }

@@ -79,13 +79,14 @@ check("the luggage, child seat and dog lines come from LUGGAGE_FITS, CHILD_SEAT_
   const [sedan, suv, van] = ["sedan", "suv", "sprinter"].map((k) => R.LUGGAGE_FITS[k][0]);
   assert.deepEqual(line("- Extra luggage:"), [`- Extra luggage: bags are free. An Executive Sedan, Electric Class or First Class car takes ${sedan.large} large and ${sedan.small} small bag, a Business SUV or Business Premium SUV ${suv.large} large and ${suv.small} small, and a Luxury Sprinter ${van.large} large and ${van.small} small. The booking form shows if your bags fit the car you pick.`]);
   const L = R.CHILD_SEAT_LIMITS;
-  assert.deepEqual([L.sedan.seats, L.electric.seats, L.first.seats, L.suv.seats, L.premium.seats, L.suv.byPassengers, L.premium.byPassengers], [1, 1, 1, 3, 3, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS]);
+  assert.deepEqual([L.sedan.seats, L.electric.seats, L.first.seats, L.suv.seats, L.premium.seats, L.vip.seats, L.suv.byPassengers, L.premium.byPassengers, L.vip.byPassengers], [1, 1, 1, 3, 3, 3, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS]);
+  assert.deepEqual([L.premium.oneAdult, L.vip.oneAdult, L.premium.adults, L.vip.adults], [L.suv.oneAdult, L.suv.oneAdult, L.suv.adults, L.suv.adults]);
   assert.deepEqual(line("- Child seats:"), [`- Child seats: child, infant and booster seats, chosen when you book and fitted before the car leaves. ${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`]);
   assert.ok(CHILD_LIMITS.sedan.endsWith(`takes ${L.sedan.seats} child seat.`) && CHILD_LIMITS.suv.includes(`takes up to ${L.suv.seats} child seats, or ${L.suv.oneAdult} with only ${L.suv.adults} adult.`));
   const most = Math.max(...Object.values(R.SEATS_BY_PASSENGERS));
   const fewer = Object.entries(R.SEATS_BY_PASSENGERS).filter(([, n]) => n < most).map(([p, n]) => `${n || "none"} with ${p}`);
   assert.deepEqual([most, fewer], [L.suv.seats, ["none with 6"]]);
-  assert.ok(line("- Child seats:")[0].endsWith(`A Business SUV or Business Premium SUV takes up to ${most} child seats, or ${L.suv.oneAdult} with only ${L.suv.adults} adult. It takes ${fewer.join(", ")} passengers. Every car needs at least ${L.suv.adults} adult.`));
+  assert.ok(line("- Child seats:")[0].endsWith(` takes 1 child seat. An SUV takes up to ${most} child seats, or ${L.suv.oneAdult} with only ${L.suv.adults} adult. It takes ${fewer.join(", ")} passengers. Every car needs at least ${L.suv.adults} adult.`));
   assert.deepEqual(line("- Dogs:"), [`- Dogs: up to ${R.MAX_DOGS} small and ${R.MAX_DOGS} large dogs on one booking, in any class. Service animals ride free.`]);
   const rates = readFileSync(join(ROOT, "rates.html"), "utf8");
   assert.ok(rates.includes("<dt>Bags</dt><dd>Free. We accommodate and help with extra luggage</dd>"), "the rates page still says bags are free");
@@ -106,7 +107,8 @@ check("the airports with a fixed price are the AIRPORT_PLACES, Westchester's is 
   assert.ok(!line("- Other airports and airfields:")[0].includes("Westchester"));
 });
 
-check("the Families and Holidays sections link their pages and carry no figure, since a build rewrites only the airport price section", () => {
+check("the Families and Holidays sections link their pages and carry no figure, since a build rewrites only the airport price section, and nothing names a closed street", () => {
+  assert.doesNotMatch(TXT, /\bclos(?:ed|ures?)\b|\bclose to cars\b/i);
   const section = (name) => { const at = TXT.indexOf(`\n## ${name}\n`); assert.ok(at > 0, name); return TXT.slice(at, TXT.indexOf("\n## ", at + 1)); };
   for (const [name, page] of [["Families", "family-airport-transportation-nyc"], ["Holidays", "holiday-car-service-nyc"]]) {
     const body = section(name);

@@ -14,7 +14,6 @@ export const BUSY_NOTES = { first: FIRST_BUSY };
 export const BUSY_LINES = { first: FIRST_BUSY };
 export const CANADA_SWAP = "On Canada trips, we may send a similar vehicle if this one isn't available.";
 export const VIP_NOTE = "The latest model.";
-const [SUV, PREMIUM] = [CLASSES.suv.name, CLASSES.premium.name];
 const { suv: SUV_SEATS, sedan: SEDAN_SEATS } = CHILD_SEAT_LIMITS;
 const seatCount = (n) => `${n} child seat${n === 1 ? "" : "s"}`;
 const SMALL_CARS = `${CLASSES.sedan.name}, ${CLASSES.electric.name} or ${CLASSES.first.name}`;
@@ -22,7 +21,7 @@ const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} an
 const FEWER = list(Object.entries(SUV_SEATS.byPassengers).filter(([, n]) => n < SUV_SEATS.seats).map(([p, n], i) => `${n || "none"} with ${p}${i ? "" : " passengers"}`));
 export const CHILD_LIMITS = {
   sedan: `An ${SMALL_CARS} car takes ${seatCount(SEDAN_SEATS.seats)}.`,
-  suv: `A ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER}. Every car needs at least ${SUV_SEATS.adults} adult.`,
+  suv: `An SUV takes up to ${seatCount(SUV_SEATS.seats)}, or ${SUV_SEATS.oneAdult} with only ${SUV_SEATS.adults} adult. It takes ${FEWER}. Every car needs at least ${SUV_SEATS.adults} adult.`,
 };
 
 export const TIP_SHARE = { field: "100% goes to your chauffeur", paid: "100% of any tip goes to your driver", short: "100% to your chauffeur", form: "100% goes to your driver" };
@@ -104,7 +103,7 @@ export const REASONS = {
   "electric-range": { group: "range", text: `${CLASSES.electric.name} is for trips under ${ELECTRIC_RANGE_MILES} miles. Choose another car to see its price and book online.` },
   "child-seats": { group: "phone", text: `An ${SMALL_CARS} takes ${seatCount(SEDAN_SEATS.seats)}, an SUV up to ${SUV_SEATS.seats}, ${FEWER}. Choose another car or send the trip.` },
   adult: { group: "phone", text: `Every car needs at least ${SUV_SEATS.adults} adult on board. Children count as passengers. Add an adult, or send us the trip.` },
-  "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, a ${SUV} or ${PREMIUM} takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
+  "one-adult": { group: "phone", text: `With only ${SUV_SEATS.adults} adult, an SUV takes up to ${seatCount(SUV_SEATS.oneAdult)}. Choose another car, or send us the trip.` },
   "sprinter-notice": { group: "sprinter", text: `We need ${SPRINTER_NOTICE_HOURS} hours to arrange a Sprinter. Choose a later pickup or another car, or send us the trip.` },
   "first-notice": { group: "first", text: `We need ${NOTICE_MINUTES.first} minutes to arrange ${CLASSES.first.name}. Choose a later pickup or another car, or send us the trip.` },
   paused: { group: "phone", text: "Online payment isn't available for this trip." },
@@ -170,7 +169,7 @@ export const CODE_COPY = {
     details: "Add your email and mobile number to use this code.",
   },
   trips: { airport: "airport rides only", city: "city rides only", hourly: "rides by the hour only", "airport city": "airport and city rides", "airport hourly": "airport rides and rides by the hour", "city hourly": "city rides and rides by the hour" },
-  guard: { code: "This code changed. Check your new price.", price: "The price changed. Check the new total." },
+  guard: { code: "This code changed. The price went from {from} to {to}.", price: "The price changed from {from} to {to}." },
 };
 const [FREE, LATE, LATER] = CANCEL_TIERS;
 const FREE_WAIT = `You get ${FREE_WAIT_MINUTES.domestic} minutes of free waiting after a domestic landing, ${FREE_WAIT_MINUTES.international} minutes after an international landing, and ${FREE_WAIT_MINUTES.local} minutes at any other pickup.`;
@@ -386,7 +385,7 @@ export const MAIL = {
     lead: "Your ride changed. The new price is {price}. You paid {paid}.",
     preheader: "Pay {owed} for trip {ref}",
     button: "Pay {owed}",
-    note: "This link works until {until} New York time. Stripe emails your receipt.",
+    note: "Opens a Stripe payment page. This link works until {until} New York time. Stripe emails your receipt.",
   },
   refund: {
     subject: "Refund for trip {ref}",

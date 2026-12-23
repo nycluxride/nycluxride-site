@@ -18,6 +18,7 @@ const ALL = ["suv", "premium", "first", "sedan", "electric", "sprinter"];
 const SEEDS = [
   { code: "WINTER10", kind: "percent", percent: 10 },
   { code: "SAVE20", kind: "amount", amount_cents: 2000 },
+  { code: "ODDCENT", kind: "amount", amount_cents: 3333 },
   { code: "ENDED1", kind: "percent", percent: 10, ends_on: "2020-01-01" },
   { code: "USEDUP", kind: "percent", percent: 10, max_uses: 1, uses: [{ ref: "40000001", state: "paid" }] },
   { code: "HELDUP", kind: "percent", percent: 10, max_uses: 1, uses: [{ ref: "40000002", state: "held", email: "someone@example.com" }] },
@@ -45,7 +46,6 @@ const TEXT = {
   tries: "Too many codes tried. Try again in an hour.",
   down: "Codes cannot be checked right now. Try again soon or book without the code.",
   changed: "This code changed. Check your new price.",
-  price: "The price changed. Check the new total.",
 };
 
 function freePort() {
@@ -260,6 +260,30 @@ for (const [engine, b] of ENGINES) {
       await ctx.close();
     });
 
+    await check(`U4 ${at}: on Return a code that leaves two equal rides one cent apart keeps each way on every car and in the bar, while the price card shows each ride to the cent`, async () => {
+      const { ctx, page } = await open(b, ON, width, `/book?${new URLSearchParams({ "trip-type": "return", pickup: "John F. Kennedy (JFK)", dropoff: "350 5th Ave, New York, NY 10118", date: DATE, time: "12:40" })}`);
+      await page.click("#bk-view");
+      await priced(page);
+      const read = () => page.evaluate(() => ({
+        cards: [...document.querySelectorAll(".bk-card__price")].map((c) => [c.id.slice(5), c.querySelector(".bk-scope").textContent, !!c.querySelector(".bk-ctag")]),
+        rides: ["Trip price", "Return trip"].map((k) => [...document.querySelectorAll("#price-lines tr")].find((r) => r.cells[0].textContent === k).cells[1].textContent),
+        bar: [...document.getElementById("bk-bar-total").childNodes].filter((n) => n.className !== "bk-delta").map((n) => n.textContent).join(""),
+      }));
+      const plain = await read();
+      assert.equal(plain.rides[0], plain.rides[1]);
+      assert.deepEqual(plain.cards.map((c) => c.slice(1)), Array(12).fill(["each way", false]));
+      await apply(page, "ODDCENT");
+      for (const cls of ["suv", "electric"]) {
+        if (cls === "electric") await requote(page, () => page.click('label[for="bk-c-electric"]'));
+        const now = await read();
+        assert.deepEqual(now.rides.map(cents).reduce((x, y) => x - y), 1, `${cls} ${now.rides}`);
+        assert.deepEqual(now.cards.map((c) => c.slice(1)), now.cards.map(([k]) => ["each way", k !== "vip"]), JSON.stringify(now.cards));
+        assert.equal(now.bar, `${now.rides[0]} each way`);
+      }
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+    });
+
     await check(`U4 ${at}: with a code and a tip the gold line's regular total carries the same tip as the total above it, a percent on the vehicle step or a custom amount in the dialog, so the saving adds up, and No tip or Back names it before the tip`, async () => {
       const { ctx, page } = await open(b, ON, width);
       await stepTwo(page);
@@ -415,7 +439,7 @@ for (const [engine, b] of ENGINES) {
       await ctx.close();
     });
 
-    await check(`U4 ${at}: both guard messages show above Pay when the total or the code changed, with fresh options and no payment`, async () => {
+    await check(`U4 ${at}: both guard messages, each with the total shown and the new one, show above Pay when the total or the code changed, with fresh options and no payment`, async () => {
       const { ctx, page } = await open(b, ON, width);
       await stepTwo(page);
       await apply(page, "WINTER10");
@@ -432,7 +456,7 @@ for (const [engine, b] of ENGINES) {
         return route.continue({ postData: JSON.stringify({ ...body, ...extra }) });
       });
       let press = 0;
-      for (const [field, extra, text] of [["shown_cents", { shown_cents: String(shown + 100) }, TEXT.price], ["code_cents", { shown_cents: String(shown + 100), code_cents: "1" }, TEXT.changed]]) {
+      for (const [field, extra, text] of [["shown_cents", { shown_cents: String(shown + 100) }, `The price changed from ${cash(shown + 100)} to ${cash(shown)}.`], ["code_cents", { shown_cents: String(shown + 100), code_cents: "1" }, `This code changed. The price went from ${cash(shown + 100)} to ${cash(shown)}.`]]) {
         tamper = extra;
         const [answer] = await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().postDataJSON().action === "pay"), press++ ? page.click("#bk-tipd-go") : payTip(page)]);
         assert.equal(answer.status(), 409, `${field} ${await answer.text()}`);

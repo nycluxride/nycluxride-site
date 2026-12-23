@@ -82,7 +82,7 @@ const ridesOf = (trip, price) => {
 };
 const rideCents = (trip, price) => {
   const rides = ridesOf(trip, price);
-  return rides ? { rides_cents: rides.map((item) => item.cents) } : {};
+  return rides ? { rides_cents: rides.map((item, i) => item.cents + price.seats / 2 + (i ? 0 : price.stops + price.meet + price.dogs)) } : {};
 };
 
 const withCode = (price, trip, rule) => {
@@ -108,8 +108,9 @@ function vehicleList(trip, now, rule = null) {
     .map((key) => {
       const priced = { ...trip, class: VEHICLES[key].cls, vehicle: key };
       const late = noticeReason(priced, priced.class, now);
-      const coded = rule && !classReason(priced, priced.class) ? withCode(priceTrip(rideOnly(priced)), priced, rule) : null;
-      return { vehicle: key, label: VEHICLES[key].name || VEHICLES[key].model, seats: VEHICLES[key].seats || CLASSES[VEHICLES[key].cls].seats, total_cents: classReason(priced, priced.class) ? null : priceTrip(rideOnly(priced)).total, ...(late && { reason: late }), ...coded };
+      const plain = classReason(priced, priced.class) ? null : priceTrip(rideOnly(priced));
+      const coded = rule ? withCode(plain, priced, rule) : null;
+      return { vehicle: key, label: VEHICLES[key].name || VEHICLES[key].model, seats: VEHICLES[key].seats || CLASSES[VEHICLES[key].cls].seats, total_cents: plain ? plain.total : null, ...rideCents(trip, plain), ...(late && { reason: late }), ...coded };
     });
 }
 
@@ -124,7 +125,7 @@ function quoteBody(trip, ref, reason, now, { field = "", scope = "trip", total, 
     heading: HEADINGS[group],
     text: map && draw && googleUp() ? map : google && googleUp() ? google : short && !hourly ? short : text,
     hourly,
-    field: ["unplaced", "county", "airport-zip"].includes(reason) ? field : "",
+    field: ["unplaced", "county", "airport-zip", "stop-address"].includes(reason) ? field : "",
     classes: classList(trip, scope === "trip" ? cause : "", now),
     tips: TIP_PERCENTS,
     tip_custom: TIP_RANGE,
@@ -398,7 +399,7 @@ async function handlePost(request, seen) {
     const showed = CENTS.test(fields.code_cents || "") ? Number(fields.code_cents) : 0;
     const changed = trip.code && (saving !== showed || (done && done.price && String(coded.rule.version) !== String(fields.code_version || ""))) ? "code" : "price";
     const untipped = { ...trip, tip: 0, tip_amount: "" };
-    return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), ...contactLinks(done && done.price ? { ...untipped, codeShown: coded.code } : untipped, ref, price.total - price.tip), changed, text: CODE_COPY.guard[changed] });
+    return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), ...contactLinks(done && done.price ? { ...untipped, codeShown: coded.code } : untipped, ref, price.total - price.tip), changed, text: CODE_COPY.guard[changed].replace("{from}", money(shown)).replace("{to}", money(price.total)) });
   }
   const until = new Date((Math.floor(Number(now) / 1000) + EXPIRES_AFTER_S) * 1000).toISOString();
   const hold = async (key) => {

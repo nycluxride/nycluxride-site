@@ -11,7 +11,7 @@ import { changeLetter, reminderLetter, moveChanges, bookingEvents, refundChanges
 import { moveEvents, updateEvents } from "../api/_calendar.mjs";
 import { overlay, viewLegs, letterId, planEdit, changeLines, changeRows, pairsOf, countsOf, tripFields, driverLines, driverLegs, rideWarnings, reuseOf, websitePrice } from "../api/_edits.mjs";
 import { signTicket, signRoute, routeRide, routeKey, freeKey } from "../api/_ticket.mjs";
-import { payLetter, refundLetter, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
+import { payLetter, refundLetter, rideLine, differenceParams, descriptorOf, refundedNow } from "../api/_price-steps.mjs";
 import { FLIGHT, readInput, resolveTrip, priceTrip, readSettings, bookingData, nycToUtc, placeMeta, pickupAt } from "../api/_trip.mjs";
 import { payOf, priceFor, confirmMessage, payMessage, riderTexts, planNew, manualView, newWarnings } from "../api/_manual.mjs";
 import { sessionParams } from "../api/_stripe.mjs";
@@ -402,6 +402,39 @@ await test("the pay letter and the refund letter say the new price, what was pai
   assert.equal(back.subject, "Refund for trip 36000001");
   assert.match(back.text, /We refunded \$30\.00 to the card you paid with\. Banks take 5 to 10 business days to show it\./);
   assert.doesNotMatch(back.text, new RegExp(MAIL.testNote[0]));
+});
+
+await test("the pay letter names the ride and its reference over the new price, its one button is the Stripe link in ink with cream text and 44 px tall, the line under it says the page is Stripe's, and a refund letter has no button", () => {
+  const booking = { ref: "36000001", pickup_at: "2026-12-21T17:40:00Z", from_text: "John F. Kennedy (JFK), Terminal 4", direction: "from-airport", airport: "jfk", ends: null };
+  assert.deepEqual([
+    booking,
+    { ...booking, from_text: "350 5th Ave, New York, NY 10118, USA", direction: "to-airport" },
+    { ...booking, from_text: "Teterboro (TEB), Signature Flight Support", direction: null, airport: null, ends: { from: { zone: "teb", place: "teb-signature" } } },
+    { ...booking, pickup_at: "2026-07-01T04:30:00Z" },
+  ].map(rideLine), [
+    "Mon, Dec 21, 12:40 PM from JFK. Reference 36000001.",
+    "Mon, Dec 21, 12:40 PM from 350 5th Ave. Reference 36000001.",
+    "Mon, Dec 21, 12:40 PM from Teterboro (TEB). Reference 36000001.",
+    "Wed, Jul 1, 12:30 AM from JFK. Reference 36000001.",
+  ]);
+  const pay = payLetter({ to: "ana.lopez@example.com", name: "Ana Lopez", test: false, ref: "36000001", ride: rideLine(booking), price: 29000, paid: 25000, owed: 4000, url: "https://checkout.stripe.com/c/pay/cs_test_abc", payment: 17, until: "2026-12-10T03:30:00.000Z" });
+  assert.deepEqual(pay.text.split("\n\n").slice(0, 5), [
+    "Pay the difference",
+    "Mon, Dec 21, 12:40 PM from JFK. Reference 36000001.",
+    "Your ride changed. The new price is $290.00. You paid $250.00.",
+    "Pay $40.00: https://checkout.stripe.com/c/pay/cs_test_abc",
+    "Opens a Stripe payment page. This link works until Wed, Dec 9, 10:30 PM New York time. Stripe emails your receipt.",
+  ]);
+  const button = /<table role="presentation" style="[^"]*"><tr><td style="([^"]*)"><a href="https:\/\/checkout\.stripe\.com\/c\/pay\/cs_test_abc" style="([^"]*)">Pay \$40\.00<\/a><\/td><\/tr><\/table>\n<p style="[^"]*">Opens a Stripe payment page\. This link works until /.exec(pay.html);
+  assert.ok(button, pay.html);
+  assert.ok(button[1].includes("background-color:#0F1319") && button[2].includes("color:#FBF8F2") && button[2].includes("text-decoration:none"), button.join(" | "));
+  assert.ok(button[2].includes("display:inline-block;padding:12px 24px;font-size:16px;line-height:20px"), "12 + 20 + 12 is 44 px");
+  assert.equal(pay.html.split("https://checkout.stripe.com/").length, 2, "the link once");
+  assert.doesNotMatch(pay.html, /<ul/);
+  const typed = payLetter({ to: "ana.lopez@example.com", name: "Ana Lopez", test: false, ref: "36000001", ride: rideLine({ ...booking, from_text: '<a href="https://x.example">5</a> Main St, Queens', direction: null, airport: null }), price: 29000, paid: 25000, owed: 4000, url: 'https://checkout.stripe.com/c/pay/cs_test_abc?a=1&b="><b>', payment: 17, until: "2026-12-10T03:30:00.000Z" }).html;
+  const safe = (text) => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  assert.ok(typed.includes(safe('from <a href="https://x.example">5</a> Main St. Reference 36000001.')) && typed.includes(`<a href="${safe('https://checkout.stripe.com/c/pay/cs_test_abc?a=1&b="><b>')}" style="`), typed.slice(typed.indexOf("<h1")));
+  assert.doesNotMatch(refundLetter({ to: "ana.lopez@example.com", ref: "36000001", amount: 3000, seed: "refund 9" }).html, /role="presentation"/);
 });
 
 await test("a difference Checkout Session pays only the difference by card, saves the card for later charges with the terms box of the main Checkout, and carries the booking's descriptor, the payment id in its metadata and a success page under the portal", () => {

@@ -148,6 +148,7 @@ const NEW_YORK = new Intl.DateTimeFormat("en-US", {
 const has = (object, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(object, key);
 const allIn = (key) => has(ALL_IN_RATES, key);
 const allInCard = (key) => allIn(key) || has(CARD_RATES, key);
+const tollLines = (key, tolls, flat) => (tolls || (flat && !has(CARD_RATES, key)) ? [line(LABELS.tolls, tolls)] : []);
 const PEAK_RAISE_CENTS = TRUE_NORTH_LESS_CENTS - PEAK_LESS_CENTS;
 const peakDate = (date) => PEAK_START_DATE !== null && validDate(date) && date >= PEAK_START_DATE && (PEAK_END_DATE === null || date <= PEAK_END_DATE);
 const peakLeg = (trip, item = {}) => peakDate(item.back ? trip.return_date : trip.date);
@@ -167,7 +168,7 @@ const tollsOf = (ride) => (ride && Number.isInteger(ride.tolls) ? { tolls: ride.
 
 export function laterNotes(service, flat, airport, tolled, fixed = false) {
   if (service === "hourly") return [POLICY.later.hourly];
-  if (service !== "distance") return [NOTES.included, POLICY.later.airport];
+  if (service !== "distance") return [fixed ? NOTES.flatTolled : NOTES.included, POLICY.later.airport];
   if (fixed) return [NOTES.flatTolled, airport ? POLICY.later.airport : POLICY.later.waiting];
   if (flat) return tolled ? [NOTES.flatTolled, POLICY.later.waiting] : flatNotes(flat);
   return [airport ? (tolled ? POLICY.later.waiting : POLICY.later.outside) : tolled ? POLICY.later.distance : POLICY.later.hourly];
@@ -741,7 +742,7 @@ function spatialReason(trip) {
   const ask = !unpriced || unpriced.reason === "street-address" ? askFor(trip, ends) : "";
   if (ask) return { reason: ask, field: "" };
   if (!unpriced) return (ends.stop1 || ends.stop2) && !legs.some((item) => item.stops) ? { reason: "stop-leg", field: "" } : null;
-  return { reason: (ends.stop1 || ends.stop2) && !ROUTE_REASONS.includes(unpriced.reason) ? "stop-leg" : unpriced.reason, field: "" };
+  return { reason: (ends.stop1 || ends.stop2) && !ROUTE_REASONS.includes(unpriced.reason) ? "stop-leg" : unpriced.reason, field: unpriced.reason === "stop-address" ? `${["stop1", "stop2"].find((name) => !exact(ends[name]))}_text` : "" };
 }
 
 function holdFor(trip, current, settings) {
@@ -911,7 +912,7 @@ const legacyLines = (tax, bcf) => [...(tax ? [line(LABELS.tax, tax)] : []), line
 
 export function legLines(key, airport) {
   const { fare, fee, tolls, total } = priceLeg(key, airport);
-  return { lines: [line(LABELS.fare, fare), ...feeLines(fee), line(LABELS.tolls, tolls)], total };
+  return { lines: [line(LABELS.fare, fare), ...feeLines(fee), ...tollLines(key, tolls, true)], total };
 }
 
 export function hourlyPrice(vehicle, hours, peak = false) {
@@ -1420,13 +1421,13 @@ export function ownTolls(input) {
   const key = rateKey(trip.class, trip.vehicle);
   const service = serviceOf(trip);
   const states = rideStates(input);
-  const fixed = service === "distance" && (allInCard(key) || [outOf(input), backOf(input)].every((sub) => fixedTrip(chargedTrip(sub))));
+  const fixed = service === "distance" ? allInCard(key) || [outOf(input), backOf(input)].every((sub) => fixedTrip(chargedTrip(sub))) : has(CARD_RATES, key);
   return { service, states, fixed, airport: airportDistance(trip), flat: states[1] === "f" ? "return" : states[0] === "f" ? "out" : "" };
 }
 
 export function ownNotes(own) {
   const [out, back] = own.states;
-  if (own.service !== "distance") return laterNotes(own.service, "", false, false);
+  if (own.service !== "distance") return laterNotes(own.service, "", false, false, own.fixed);
   if (out !== "x" && back !== "x") return laterNotes("distance", own.flat, own.airport, true, own.fixed);
   if (out === "x" && back === "x") return laterNotes("distance", "", own.airport, false);
   if (out === "f" || (out === "t" && own.airport)) return [NOTES.outFlat, POLICY.later.outFlat];
@@ -1461,8 +1462,7 @@ function ownPrice(trip, settings) {
   const dogs = DOG_SIZES.reduce((sum, k) => sum + dogCents[k], 0);
   const { stops, stopCount } = out;
   const tip = custom ? Number(trip.tip_amount) * 100 || 0 : tipPercent ? percentCents(fare, String(tipPercent)) : 0;
-  const lines = [line(LABELS.fare, fare), ...feeLines(fee)];
-  if (own.service === "airport" || tolls) lines.push(line(LABELS.tolls, tolls));
+  const lines = [line(LABELS.fare, fare), ...feeLines(fee), ...tollLines(rateKey(trip.class, trip.vehicle), tolls, own.service === "airport")];
   if (meet) lines.push(line(LABELS.meet, meet));
   if (stops) lines.push(line(stopLabel(stopCount, stops), stops));
   if (seats) lines.push(line(seatLabel(seatCount, seats, 2), seats));
@@ -1523,8 +1523,7 @@ export function priceTrip(input, settings) {
   const stopCount = hourly ? 0 : trip.legs.reduce((sum, item) => sum + (item.feeStops || 0), 0);
   const stops = stopCount * extraCents("stop");
   const tip = custom ? Number(trip.tip_amount) * 100 || 0 : tipPercent ? percentCents(fare, String(tipPercent)) : 0;
-  const lines = [line(hourly ? fill(LABELS.fareHours, { hours: trip.hours }) : LABELS.fare, fare), ...feeLines(fee)];
-  if (plain || tolls) lines.push(line(LABELS.tolls, tolls));
+  const lines = [line(hourly ? fill(LABELS.fareHours, { hours: trip.hours }) : LABELS.fare, fare), ...feeLines(fee), ...tollLines(key, tolls, plain)];
   if (meet) lines.push(line(LABELS.meet, meet));
   if (stops) lines.push(line(stopLabel(stopCount, stops), stops));
   if (seats) lines.push(line(seatLabel(seatCount, seats, seatRides), seats));
@@ -1554,7 +1553,7 @@ export function priceTrip(input, settings) {
     total: fare + fee + tolls + stops + meet + seats + dogs + tip,
     value: fare + stops + meet + seats + dogs,
     lines,
-    notes: laterNotes(service, flatPart(trip), airportDistance(trip), estimate !== null, fixedTrip(trip)),
+    notes: laterNotes(service, flatPart(trip), airportDistance(trip), estimate !== null, plain ? has(CARD_RATES, key) : fixedTrip(trip)),
     service,
   };
 }
@@ -1825,7 +1824,10 @@ export function receipt(metadata, settings, taxCents, created) {
   const paired = distance && !data.stop1_text && !data.stop2_text && PAIRED.has(`${pair} ${rateKey(data.class, data.vehicle)}`);
   const second = returnRide(data);
   const own = second && second.from !== null && !hourly ? { states: second.states, ends: returnEnds(data) } : null;
-  const flat = own ? (distance && own.states[1] === "f" ? "return" : distance && own.states[0] === "f" ? "out" : "") : distance && cents("tolls_cents") > cents("tolls_est_cents") ? (count === 2 ? "return" : "out") : "";
+  const carded = has(CARD_RATES, data.class);
+  const states = own ? own.states : carded && second && !hourly ? second.states : null;
+  const flat = states ? (distance && states[1] === "f" ? "return" : distance && states[0] === "f" ? "out" : "") : distance && cents("tolls_cents") > cents("tolls_est_cents") ? (count === 2 ? "return" : "out") : "";
+  const untolled = !hourly && !distance && carded && !cents("tolls_cents");
   const ownFixed = () => {
     const key = rateKey(data.class, data.vehicle);
     const back = PAIRED.has(`${[own.ends.from.zone, own.ends.to.zone].sort().join("-")} ${key}`);
@@ -1868,7 +1870,7 @@ export function receipt(metadata, settings, taxCents, created) {
     summary: !known ? "" : validDate(data.return_date || "") && TIME.test(data.return_time || "") ? fill(LABELS.summaryReturn, { date: formatDate(data.date), time: formatTime(data.time), rdate: formatDate(data.return_date), rtime: formatTime(data.return_time), service }) : fill(LABELS.summary, { date: formatDate(data.date), time: formatTime(data.time), service }),
     lines,
     value: cents("fare_cents") + cents("stops_cents") + cents("meet_cents") + cents("seats_cents") + dogCents,
-    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...(own ? ownNotes({ service: distance ? "distance" : "airport", states: own.states, fixed: ownFixed(), airport: AIRPORT_ZONES.includes(data.airport) || Boolean(own.ends.airport), flat }) : laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, (tolled && allInCard(data.class)) || paired))],
+    notes: [...(coded && known ? [fill(CODE_COPY.receipt, { saving: money(Number(coded[2])), code: coded[1] }), ...(cents("tip_percent") && cents("tip_cents") ? [fill(CODE_COPY.tipNote, { rate: cents("tip_percent") })] : [])] : []), ...(own ? ownNotes({ service: distance ? "distance" : "airport", states: own.states, fixed: untolled || ownFixed(), airport: AIRPORT_ZONES.includes(data.airport) || Boolean(own.ends.airport), flat }) : laterNotes(hourly ? "hourly" : distance ? "distance" : "airport", flat, AIRPORT_ZONES.includes(data.airport), tolled, untolled || (tolled && allInCard(data.class)) || paired))],
     ...(coded && known && { discount: { code: coded[1], cents: Number(coded[2]) } }),
   };
 }

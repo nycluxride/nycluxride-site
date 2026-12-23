@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { CONTACT, DESCRIPTOR_CODES } from "./_rates.mjs";
 import { MAIL, CHECKOUT } from "./_copy.mjs";
-import { fill, money } from "./_trip.mjs";
+import { fill, money, shortPlace } from "./_trip.mjs";
+import { zoneOf } from "./_edits.mjs";
 import { keyProblem, stripeKey, liveKey, encodeForm, createSession, createRefund, listRefunds, readList, retrieveSession, expireSession } from "./_stripe.mjs";
 import { mailLetter, mailOwners, textOf, htmlOf } from "./_mail.mjs";
 import { rpc } from "./_portal.mjs";
@@ -70,17 +71,19 @@ export function differenceParams({ ref, cents, price, paid, email, suffix, booki
 
 const letterId = (kind, seed) => `${kind}.${createHash("sha256").update(`${kind} ${seed}`).digest("hex").slice(0, 32)}`;
 
-function riderLetter(kind, { to, name, test, subject, preheader, heading, lead, links = [], note = "", seed }) {
+export const rideLine = (b) => fill(MAIL.lead, { when: UNTIL.format(new Date(b.pickup_at)), from: shortPlace(b.from_text, zoneOf(b, "from", b.ends || {})), ref: b.ref });
+
+function riderLetter(kind, { to, name, test, subject, preheader, heading, ride = "", lead, button = null, note = "", seed }) {
   const title = `${test ? MAIL.test : ""}${subject}`;
-  const blocks = [{ preheader }, ...(test ? [{ notice: MAIL.testNote }] : []), { h1: heading }, { p: lead }, ...(links.length ? [{ links }] : []), ...(note ? [{ p: note }] : []), { help: true }, { footer: true }];
+  const blocks = [{ preheader }, ...(test ? [{ notice: MAIL.testNote }] : []), { h1: heading }, ...(ride ? [{ lead: ride }] : []), { p: lead }, ...(button ? [{ button }] : []), ...(note ? [{ p: note }] : []), { help: true }, { footer: true }];
   return { kind, to: [{ name: name || "", address: to }], replyTo: { name: MAIL.brand, address: CONTACT.email }, subject: title, text: textOf(blocks), html: htmlOf(title, blocks), id: letterId(kind, seed) };
 }
 
-export function payLetter({ to, name, test, ref, price, paid, owed, url, payment, until }) {
+export function payLetter({ to, name, test, ref, ride, price, paid, owed, url, payment, until }) {
   const P = MAIL.pay;
   return riderLetter("pay", {
-    to, name, test, subject: fill(P.subject, { ref }), preheader: fill(P.preheader, { owed: money(owed), ref }), heading: P.heading,
-    lead: fill(P.lead, { price: money(price), paid: money(paid) }), links: [[fill(P.button, { owed: money(owed) }), url]], note: fill(P.note, { until: UNTIL.format(new Date(until)) }), seed: `pay ${payment}`,
+    to, name, test, subject: fill(P.subject, { ref }), preheader: fill(P.preheader, { owed: money(owed), ref }), heading: P.heading, ride,
+    lead: fill(P.lead, { price: money(price), paid: money(paid) }), button: [fill(P.button, { owed: money(owed) }), url], note: fill(P.note, { until: UNTIL.format(new Date(until)) }), seed: `pay ${payment}`,
   });
 }
 
@@ -130,7 +133,7 @@ export async function sendLink(settings, plan, send, { origin, now = Date.now() 
       await expireSession(made.body.id, key, STRIPE_MS);
       return { payment: send.payment, state: "replaced" };
     }
-    const mailed = plan.rider_email && plan.manual !== true ? await mailLetter(payLetter({ to: plan.rider_email, name: plan.rider_name, test: plan.livemode === false, ref: plan.ref, price: plan.price, paid: plan.paid, owed: send.cents, url: made.body.url, payment: send.payment, until: expires }), `pay-${send.payment}`) : "none";
+    const mailed = plan.rider_email && plan.manual !== true ? await mailLetter(payLetter({ to: plan.rider_email, name: plan.rider_name, test: plan.livemode === false, ref: plan.ref, ride: plan.ride, price: plan.price, paid: plan.paid, owed: send.cents, url: made.body.url, payment: send.payment, until: expires }), `pay-${send.payment}`) : "none";
     await service(settings, "price_mailed", { p_payment: send.payment, p_mailed: mailed });
     return { payment: send.payment, state: "open", url: made.body.url, mailed };
   }

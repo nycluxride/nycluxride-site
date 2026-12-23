@@ -399,19 +399,24 @@ async function deviceFixes(engine, browser) {
     await check(`${engine} ${width}px: no line starts with a comma or a full stop on /rates, /card-authorization and /privacy-policy, where the Child seats fact, the fraud report address and the two opt-out links end in one`, () => assert.deepEqual(bad, []));
     await ctx.close();
   }
-  for (const [path, width, height] of [["/private-jet-car-service-nyc", 1180, 820], ["/locations/jfk-airport", 1100, 900], ["/private-jet-car-service-nyc", 1199, 900], ["/private-jet-car-service-nyc", 1280, 900], ["/hotel-car-service-nyc", 1024, 800]]) {
+  for (const [path, width, ...heights] of [["/private-jet-car-service-nyc", 1180, 820, 965], ["/locations/jfk-airport", 1100, 900, 965], ["/private-jet-car-service-nyc", 1199, 900, 965], ["/private-jet-car-service-nyc", 1280, 900, 965], ["/hotel-car-service-nyc", 1024, 800, 965], ["/car-service-with-car-seat-nyc", 1024, 900, 965]]) for (const height of heights) {
     const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
     const p = await go(ctx, path);
     const r = await p.evaluate(async () => {
       const a = document.querySelector(".grid12 > .rail");
       scrollTo(0, a.getBoundingClientRect().top + scrollY + 400);
       await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-      const b = a.getBoundingClientRect();
+      const b = a.getBoundingClientRect(), over = a.scrollHeight - a.clientHeight;
       a.scrollTop = a.scrollHeight;
       await new Promise((ok) => requestAnimationFrame(ok));
       const last = [...a.querySelectorAll("a, button")].filter((e) => e.getClientRects().length).pop().getBoundingClientRect();
-      return { stuck: getComputedStyle(a).position === "sticky" && Math.abs(b.top - parseFloat(getComputedStyle(a).insetBlockStart)) < 1, bottom: Math.round(b.bottom), last: Math.round(last.bottom), vh: innerHeight };
+      return { stuck: getComputedStyle(a).position === "sticky" && Math.abs(b.top - parseFloat(getComputedStyle(a).insetBlockStart)) < 1, bottom: Math.round(b.bottom), last: Math.round(last.bottom), vh: innerHeight, at: getComputedStyle(a).position, over, foot: Math.round(b.bottom - last.bottom) };
     });
+    if (height <= 964) {
+      await check(`${engine} ${width}x${height} ${path}: the Before you book card scrolls with the page, whole, with its last link inside it and nothing to scroll in it`, () => assert.ok(r.at === "static" && r.over <= 0 && r.foot >= 8, JSON.stringify(r)));
+      await ctx.close();
+      continue;
+    }
     await check(`${engine} ${width}x${height} ${path}: the sticky Before you book card ends at least 8 px above the bottom of the screen and scrolls inside itself to its last link`, () => {
       assert.ok(r.stuck && r.bottom <= r.vh - 8 && r.last <= r.vh - 8, JSON.stringify(r));
     });
@@ -582,6 +587,31 @@ async function pageParts(engine, browser) {
     });
     await p.context().close();
   }
+  for (const width of [1023, 1024, 1112, 1199, 1200]) {
+    const p = await view(width, 768, "/faq");
+    const hit = () => p.evaluate(() => [...document.querySelectorAll(".toc a")].map((a) => {
+      a.scrollIntoView({ block: "center", behavior: "instant" });
+      const r = document.createRange();
+      r.selectNodeContents(a);
+      const b = r.getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      return Boolean(e) && (e === a || a.contains(e));
+    }));
+    const links = await hit();
+    const box = await p.evaluate(() => { const t = (s) => document.querySelector(s).getBoundingClientRect(), [f, n, q] = [t(".faq-find"), t(".toc"), t("main .grid12>.c5-12")]; return { below: n.top >= f.bottom && q.top >= n.bottom, beside: n.right <= f.left && n.right <= q.left, first: Math.round(t("main details").top + scrollY) }; });
+    await p.fill("#faq-q", "zzz");
+    await p.waitForTimeout(150);
+    const none = await p.evaluate(() => Math.round(document.querySelector("main .grid12>.c5-12").getBoundingClientRect().top + scrollY));
+    await p.fill("#faq-q", "");
+    await p.waitForTimeout(150);
+    const back = await p.evaluate(() => Math.round(document.querySelector("main .grid12>.c5-12").getBoundingClientRect().top + scrollY));
+    await check(`${engine} ${width}px /faq: each of the six question groups can be pressed and none lies under the questions${width < 1200 ? ", and the line about no matches moves nothing" : ""}`, () => {
+      assert.deepEqual(links, Array(6).fill(true));
+      assert.equal(width < 1200 ? box.below : box.beside, true, JSON.stringify(box));
+      if (width < 1200) assert.equal(none, back);
+      assert.deepEqual(p.wrong, []);
+    });
+    await p.context().close();
+  }
   for (const width of [390, 1440]) {
     const p = await view(width, 900, "/locations");
     await check(`${engine} ${width}px /locations: the ten jump chips sit ${width < 1024 ? "after the opening text and before the photo" : "under the text and the photo across the page"}, and New Jersey lands below the header`, async () => {
@@ -635,34 +665,200 @@ async function pageParts(engine, browser) {
   }
 }
 
-const chrome = await chromium.launch();
-await sweep("chromium", chrome);
-await maps("chromium", chrome);
-await mapFocus("chromium", chrome);
-await fleetTabs("chromium", chrome);
-await spacedHeader("chromium", chrome);
-await focusRows("chromium", chrome);
-await noJsMenu("chromium", chrome);
-await rateGaps("chromium", chrome);
-await deviceFixes("chromium", chrome);
-await pageParts("chromium", chrome);
-await chrome.close();
-for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
-  const b = await type.launch().catch(() => null);
+const HEADS = { plain: ["/rates", "/about", "/404-page-that-is-not-there", "/corporate-car-service-nyc", "/locations", "/blog", "/blog/jfk-lga-ewr-airport-transfer-guide-april-17", "/privacy-policy", "/card-authorization", "/sprinters-and-coach-buses-nyc", "/book"], card: ["/services", "/limousine-service-nyc", "/private-jet-car-service-nyc", "/locations/manhattan", "/locations/laguardia-airport"] };
+const HEAD = () => {
+  const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top + scrollY, r: r.right, b: r.bottom + scrollY }; };
+  const one = (s) => { const e = document.querySelector(s); return e && e.getClientRects().length ? box(e) : null; };
+  const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const back = (e) => { for (let n = e; n; n = n.parentElement) { const c = getComputedStyle(n).backgroundColor; if (!/, 0\)$|^transparent$/.test(c)) return c; } return "rgb(255, 255, 255)"; };
+  const h1 = document.querySelector("main h1"), cs = getComputedStyle(h1), head = document.querySelector("main .banner, main .band"), trail = document.querySelector("main nav.crumbs"), lede = document.querySelector(".banner--book .lede");
+  const rows = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top))).size; };
+  return {
+    h1: [cs.fontFamily.split(",")[0].replace(/"/g, ""), parseFloat(cs.fontSize), Math.round(parseFloat(cs.lineHeight) * 100) / 100],
+    labels: [...document.querySelectorAll("main .eyebrow")].filter((e) => e.getClientRects().length).map((e) => { const s = getComputedStyle(e), a = lum(s.color), b = lum(back(e)); return [e.textContent.trim(), s.fontWeight, s.fontSize, s.lineHeight, Math.round(parseFloat(s.letterSpacing) * 100) / 100, s.textTransform, s.color, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5]; }),
+    trail: trail && [Math.round(trail.querySelector("ol").getBoundingClientRect().top - head.getBoundingClientRect().bottom), Math.round(box(trail).l - box(h1).l), head.contains(trail)],
+    lede: lede && { ...box(lede), align: getComputedStyle(lede).textAlign, rows: rows(lede) },
+    title: box(h1), photo: one(".banner__photo"), card: one("#bk-search"),
+    wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  };
+};
+async function pageHeads(engine, browser) {
+  const view = async (width, height, path, fonts = true) => {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...(width < 600 && engine !== "firefox" ? { isMobile: true, hasTouch: true } : {}) });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    if (!fonts) await ctx.route(/\.woff2(\?|$)/, (r) => r.abort());
+    const p = await ctx.newPage();
+    p.fonts = [];
+    p.on("request", (r) => { if (r.resourceType() === "font") p.fonts.push(new URL(r.url()).pathname.replace(/^.*\/|\.[A-Za-z0-9_-]{6,}\.woff2$/g, "")); });
+    await p.goto(base + path, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    return p;
+  };
+  for (const [width, height, size, line] of [[390, 844, 32, 36.8], [768, 1024, 36, 40.32], [1280, 720, 48, 51.84], [1440, 900, 48, 51.84]]) {
+    const got = {};
+    for (const path of [...HEADS.plain, ...HEADS.card]) {
+      const p = await view(width, height, path);
+      got[path] = await p.evaluate(HEAD);
+      await p.context().close();
+    }
+    await check(`${engine} ${width}x${height}: every page head without a booking card has one title size, ${size}/${line}, and every head with one has one other, smaller size`, () => {
+      assert.deepEqual(HEADS.plain.filter((path) => got[path].h1.join() !== `Castoro,${size},${line}`).map((path) => [path, got[path].h1]), []);
+      const card = new Set(HEADS.card.map((path) => got[path].h1.join()));
+      assert.equal(card.size, 1, [...card].join(" "));
+      assert.ok(got["/services"].h1[1] <= size + 4 && (width >= 600 && width < 1024 || got["/services"].h1[1] < size), String(got["/services"].h1[1]));
+    });
+    await check(`${engine} ${width}x${height}: every small label over a title is Geist 600 12/16 gold capitals with 0.16em tracking, 4.5 to 1 or more on its ground`, () => {
+      const labels = Object.entries(got).flatMap(([path, g]) => g.labels.map((l) => [path, ...l]));
+      assert.ok(labels.length >= 40, String(labels.length));
+      assert.deepEqual(labels.filter(([, , ...l]) => l.join() !== `600,12px,16px,1.92,uppercase,${GOLD_700},true`), []);
+    });
+    await check(`${engine} ${width}x${height}: the trail sits ${width < 1024 ? 24 : 32}px under the page head on every page that has one, on the title's edge, and nothing scrolls sideways`, () => {
+      const trails = Object.entries(got).filter(([, g]) => g.trail);
+      assert.equal(trails.length, 14);
+      assert.deepEqual(trails.filter(([, g]) => g.trail.join() !== `${width < 1024 ? 24 : 32},0,false`).map(([path, g]) => [path, g.trail]), []);
+      assert.deepEqual(Object.entries(got).filter(([, g]) => g.wide).map(([path]) => path), []);
+    });
+    if (width >= 1280) await check(`${engine} ${width}x${height}: on a booking banner the opening sentence reads left under the title, beside the photo and above the card, which stays 40px under the photo`, () =>
+      assert.deepEqual(HEADS.card.filter((path) => { const g = got[path]; return g.lede.align !== "start" || Math.abs(g.lede.l - g.title.l) > 0.5 || Math.round(g.lede.t - g.title.b) !== 24 || g.lede.r > g.photo.l - 24 || g.lede.b > g.photo.b + 0.5 || Math.round(g.card.t - g.photo.b) !== 40; }).map((path) => [path, got[path]]), []));
+  }
+  for (const path of HEADS.card) {
+    const p = await view(1024, 768, path);
+    const g = await p.evaluate(HEAD);
+    await check(`${engine} 1024x768 ${path}: the opening sentence stands centered under the card, as the trust row over it, in four lines at most`, () => assert.ok(g.lede.align === "center" && Math.abs(g.lede.l + g.lede.r - g.card.l - g.card.r) <= 1 && g.lede.t > g.card.b && g.lede.rows <= 4, JSON.stringify(g)));
+    await p.context().close();
+  }
+  for (const fonts of [true, false]) for (const width of [280, 320, 360, 390, 768, 1024, 1440]) {
+    const p = await view(width, 800, "/about", fonts);
+    const m = await p.evaluate(() => { const r = document.createRange(), q = (s) => document.querySelector(s), t = q(".site-header__tag"); r.selectNodeContents(q(".site-header__name")); const n = r.getBoundingClientRect(); r.selectNodeContents(t); const b = r.getBoundingClientRect(), next = [...document.querySelectorAll(".site-header__lines, .site-nav")].find((e) => e.getClientRects().length); return { size: parseFloat(getComputedStyle(t).fontSize), lead: Math.round((n.left - b.left) * 10) / 10, end: Math.round((n.right - b.right) * 10) / 10, name: n.width, rows: new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size, over: Math.round(b.right - next.getBoundingClientRect().left), said: t.textContent, caps: getComputedStyle(t).textTransform, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    await check(`${engine} ${width}px${fonts ? "" : " with the fonts blocked"}: the header's second line reads Luxury transportation at ${width < 1024 ? 9 : 10}px or more on one line, starts where the name starts${fonts ? ` and ends within ${width < 320 ? 5 : 2}px of its end` : ", ends inside it"}, clear of the links beside it`, () => {
+      assert.deepEqual([m.said, m.caps, m.rows, m.wide], ["Luxury transportation", "none", 1, 0]);
+      assert.ok(m.size >= (width < 1024 ? 9 : 10) && m.over < 0 && Math.abs(m.lead) <= 1 && m.end >= -0.5 && (!fonts || m.end <= (width < 320 ? 5 : 2)), JSON.stringify(m));
+    });
+    await p.context().close();
+  }
+  for (const width of [320, 390, 1440]) {
+    const p = await view(width, 844, "/blog/jfk-lga-ewr-airport-transfer-guide-april-17");
+    const t = await p.evaluate(() => { const li = document.querySelector(".crumbs li:last-child"), h = document.querySelector("main h1"); return { rows: Math.round(document.querySelector(".crumbs ol").getBoundingClientRect().height), cut: li.scrollWidth > li.clientWidth, dots: getComputedStyle(li).textOverflow, same: li.textContent.trim() === h.textContent.trim(), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    await check(`${engine} ${width}px: on a post the trail takes one line, the title at its end is cut with an ellipsis where it does not fit and stays whole in the text`, () => assert.deepEqual(t, { rows: 24, cut: width < 600, dots: "ellipsis", same: true, wide: 0 }));
+    await p.context().close();
+  }
+  for (const width of [390, 1440]) {
+    const p = await view(width, 900, "/about");
+    const f = await p.evaluate(() => { const q = (s) => document.querySelector(s), c = (e) => getComputedStyle(e), brand = q(".site-footer__brand > span"), copy = q(".site-footer__bottom p"), at = {}; for (const a of document.querySelectorAll(".footer-links--cols a")) (at[Math.round(a.getBoundingClientRect().left)] ??= []).push(a.textContent); return { brand: [c(brand).fontFamily.split(",")[0].replace(/"/g, ""), c(brand).fontSize, c(brand.firstElementChild).color], copy: [c(copy).fontWeight, c(copy).fontSize, c(copy).lineHeight, c(copy).color], cols: Object.values(at) }; });
+    await check(`${engine} ${width}px: the footer shows the serif name with a gold LUX, a quiet copyright line and the areas in two columns with the four airports together, and the page asks for two fonts only`, () => {
+      assert.deepEqual(f, { brand: ["Castoro", "20px", GOLD_700], copy: ["400", "14px", "20px", MUTED], cols: [["All service areas", "Manhattan", "Brooklyn", "Queens", "The Bronx", "Staten Island", "Long Island City"], ["JFK Airport", "LaGuardia Airport", "Newark Airport", "Teterboro Airport", "SoHo", "Upper East Side", "Upper West Side", "Financial District"]] });
+      assert.deepEqual([...new Set(p.fonts)].sort(), ["castoro-latin", "geist-latin"]);
+    });
+    await p.context().close();
+  }
+}
+
+const RAILS = ["/locations/jfk-airport", "/locations/brooklyn", "/private-jet-car-service-nyc", "/locations/bergen-county-nj"];
+async function livePages(engine, browser) {
+  const view = async (width, height, path) => {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...(width < 600 && engine !== "firefox" ? { isMobile: true, hasTouch: true } : {}) });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    const p = await ctx.newPage();
+    await p.goto(base + path, { waitUntil: "load" });
+    await p.evaluate(() => document.fonts.ready);
+    return p;
+  };
+  {
+    const cut = [], held = [];
+    for (const path of RAILS) {
+      const p = await view(1440, 800, path);
+      for (const height of [799, 800, 860, 900, 964, 965]) {
+        await p.setViewportSize({ width: 1440, height });
+        const m = await p.evaluate(() => {
+          const rail = document.querySelector(".grid12 > .rail:has(> .facts--lead)"), btn = rail.querySelector(":scope > .btn");
+          btn.scrollIntoView({ block: "end" });
+          const r = rail.getBoundingClientRect(), b = btn.getBoundingClientRect();
+          const seen = [[(b.left + b.right) / 2, b.top + 2], [(b.left + b.right) / 2, b.bottom - 2], [b.left + 4, (b.top + b.bottom) / 2], [b.right - 4, (b.top + b.bottom) / 2]].every(([x, y]) => btn.contains(document.elementFromPoint(x, y)));
+          return { over: rail.scrollHeight - rail.clientHeight, inside: b.top >= r.top && b.bottom <= r.bottom + 0.5, seen, h: Math.round(b.height), at: getComputedStyle(rail).position, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        if (m.over > 0 || !m.inside || !m.seen || m.h < 40 || m.wide) cut.push([path, height, m]);
+        held.push([path, height, m.at]);
+      }
+      await p.context().close();
+    }
+    await check(`${engine} 1440 wide, 799 to 965 tall: the Before you book card of the JFK, Brooklyn, private jet and Bergen County pages shows its last button whole and never holds more than it shows`, () => assert.deepEqual(cut.map((c) => JSON.stringify(c)), []));
+    await check(`${engine} 1440 wide: that card stays in view beside the text only in a window over 964 px tall, where the tallest one fits`, () => assert.deepEqual(held.filter(([, height, at]) => at !== (height > 964 ? "sticky" : "static")), []));
+  }
+  const SETS = () => Object.fromEntries([...document.querySelectorAll(".fleet-sets > .fleet-set")].map((s) => {
+    const box = (e) => { if (!e || !e.checkVisibility()) return null; const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.right, r.bottom + scrollY].map((v) => Math.round(v * 10) / 10); };
+    return [s.id, { set: box(s), title: box(s.querySelector("h2")), text: box(s.querySelector(".prose > p")), card: box(s.querySelector(".fleet-card")), photo: box(s.querySelector(".fleet-card .plate")), name: box(s.querySelector("h3")), bags: box(s.querySelector(".fleet-card__specs")), hours: box(s.querySelector(".fleet-card__feats")), links: box(s.querySelector(".fleet-card__cta")), n: s.querySelectorAll(".fleet-card").length }];
+  }));
+  const PAIRS = [["business-premium-suv", "vip-first-class-suv"], ["executive-sedan", "electric-class"]];
+  for (const width of [1200, 1440]) {
+    const p = await view(width, 900, "/fleet");
+    const all = await p.evaluate(SETS);
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await check(`${engine} ${width}px /fleet: the four classes with one car stand two in a row, Business Premium SUV with VIP First Class SUV and Executive Sedan with Electric Class, each pair with its titles, cards, photos, names, bags, hours and links on the same lines, and nothing scrolls sideways`, () => {
+      assert.equal(wide, 0);
+      const line = all["business-suv"];
+      for (const [a, b] of PAIRS) {
+        const [l, r] = [all[a], all[b]];
+        assert.deepEqual([l.n, r.n], [1, 1]);
+        for (const part of ["title", "card", "photo", "name", "bags", "hours", "links"]) assert.ok(Math.abs(l[part][1] - r[part][1]) <= 0.5, `${a} and ${b}: ${part} ${l[part][1]} and ${r[part][1]}`);
+        assert.ok(Math.abs(l.card[3] - r.card[3]) <= 0.5 && Math.abs(l.photo[3] - r.photo[3]) <= 0.5, `${a} and ${b}: the feet`);
+        assert.ok(Math.abs(l.card[0] - line.card[0]) <= 0.5 && Math.abs(r.card[2] - line.set[2]) <= 0.5 && r.card[0] - l.card[2] >= 24, JSON.stringify([l.card, r.card, line.set]));
+        assert.ok(Math.abs(l.card[2] - l.card[0] - (r.card[2] - r.card[0])) <= 0.5);
+        for (const s of [l, r]) assert.ok(s.text[2] <= s.card[2] + 0.5 && s.text[3] <= s.card[1] - 16, JSON.stringify(s));
+      }
+      const order = ["business-suv", ...PAIRS[0], "first-class", ...PAIRS[1], "luxury-sprinter", "coach-bus"].map((id) => all[id].set[1]);
+      assert.deepEqual(order, [...order].sort((x, y) => x - y));
+    });
+    await p.click('.jumps--tabs a[href="#business-premium-suv"]');
+    await p.waitForFunction(() => location.hash === "#business-premium-suv");
+    await p.waitForTimeout(400);
+    const alone = await p.evaluate(SETS);
+    await check(`${engine} ${width}px /fleet: a class opened alone from the tabs keeps its card in the first of three columns under its text, as a card of a class with three`, () => {
+      assert.deepEqual(Object.keys(alone).filter((id) => alone[id].set), ["business-premium-suv"]);
+      const s = alone["business-premium-suv"], one = all["business-suv"];
+      assert.ok(Math.abs(s.card[0] - one.card[0]) <= 0.5 && Math.abs(s.card[2] - one.card[2]) <= 0.5, JSON.stringify([s.card, one.card]));
+      assert.ok(Math.abs(s.set[0] - one.set[0]) <= 0.5 && Math.abs(s.set[2] - one.set[2]) <= 0.5 && s.card[1] > s.text[3], JSON.stringify(s));
+    });
+    await p.context().close();
+  }
+  {
+    const p = await view(1199, 900, "/fleet");
+    const all = await p.evaluate(SETS);
+    await check(`${engine} 1199px /fleet: under 1200 px each class still takes a row of its own, in the page's order`, () => {
+      const rows = Object.values(all).map((s) => [s.set[0], s.set[1], s.set[2], s.set[3]]);
+      assert.equal(rows.length, 8);
+      rows.forEach((r, i) => assert.ok(!i || (r[1] >= rows[i - 1][3] && r[0] === rows[0][0] && r[2] === rows[0][2]), JSON.stringify(rows)));
+    });
+    await p.context().close();
+  }
+  {
+    const got = [];
+    for (const path of ["/about", "/book"]) for (const width of [280, 320, 390]) {
+      const p = await view(width, 844, path);
+      got.push([path, width, await p.evaluate(() => {
+        const a = document.querySelector('.site-footer__bottom a[href*="google.com/maps"]'), icon = a.querySelector(".icon").getBoundingClientRect(), text = a.firstChild, r = document.createRange();
+        r.setStart(text, text.data.lastIndexOf(" ") + 1);
+        r.setEnd(text, text.data.length);
+        const word = r.getBoundingClientRect(), box = a.getBoundingClientRect(), all = document.createRange(), copy = document.createRange();
+        all.selectNodeContents(text);
+        copy.selectNodeContents(document.querySelector(".site-footer__bottom p"));
+        return { gap: Math.round((icon.left - word.right) * 10) / 10, mid: Math.round(Math.abs((icon.top + icon.bottom) / 2 - (word.top + word.bottom) / 2) * 10) / 10, h: Math.round(box.height), rows: new Set([...all.getClientRects()].map((q) => Math.round(q.top))).size, edge: Math.round((all.getBoundingClientRect().left - copy.getBoundingClientRect().left) * 10) / 10, in: icon.right <= document.documentElement.clientWidth - 16, wide: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+      })]);
+      await p.context().close();
+    }
+    await check(`${engine} 280, 320 and 390px: in the footer the new tab icon follows the last word of Read the reviews on Google Maps, 8px after it on its line, and the link starts on the copyright line's edge, takes one line at 390px and stays at least 40px tall`, () =>
+      assert.deepEqual(got.filter(([, width, m]) => m.rows !== (width < 390 ? 2 : 1) || Math.abs(m.edge) > 0.5 || m.gap < 7 || m.gap > 9.5 || m.mid > 3 || m.h < 40 || !m.in || m.wide), []));
+  }
+}
+
+const PARTS = { sweep, maps, mapFocus, fleetTabs, spacedHeader, focusRows, noJsMenu, rateGaps, deviceFixes, pageParts, pageHeads, livePages };
+const WANT = process.env.PARTS ? process.env.PARTS.split(",") : Object.keys(PARTS);
+for (const [engine, type] of [["chromium", chromium], ["webkit", webkit], ["firefox", firefox]].filter(([name]) => !process.env.ENGINE || process.env.ENGINE === name)) {
+  const b = engine === "chromium" ? await type.launch() : await type.launch().catch(() => null);
   if (!b) {
     console.log(`  ..   ${engine} is not installed here, its class card sweep is skipped`);
     continue;
   }
-  await sweep(engine, b);
-  await maps(engine, b);
-  await mapFocus(engine, b);
-  await fleetTabs(engine, b);
-  await spacedHeader(engine, b);
-  await focusRows(engine, b);
-  await noJsMenu(engine, b);
-  await rateGaps(engine, b);
-  await deviceFixes(engine, b);
-  await pageParts(engine, b);
+  for (const name of WANT) await PARTS[name](engine, b);
   await b.close();
 }
 

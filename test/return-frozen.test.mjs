@@ -39,7 +39,7 @@ const { placeProof } = await import("../api/_ticket.mjs");
 const { TRACKING } = await import("../api/_copy.mjs");
 const { trackLink, trackToken } = await import("../api/_tracking.mjs");
 const L = await import("./release31-lib.mjs");
-const { VIP_AIRPORTS, vipWant } = await import("./vip-lib.mjs");
+const { VIP_AIRPORTS, vipWant, oneAnswer, oneForm, oneLetter, hasTolls, tipShares } = await import("./vip-lib.mjs");
 const OLD = await import(`${BASE}/book.mjs`);
 const OLD_T = await import(`${BASE}/_trip.mjs`);
 const OLD_P = await import(`${BASE}/_prices.mjs`);
@@ -212,6 +212,10 @@ async function compareRow(row, picks, label, counted) {
     const others = await twice({ ...row, class: "premium" }, "options");
     assert.deepEqual(noVip(L.answerLater(strip(others[1].answer), Boolean(row.return))), noVip(strip(others[0].answer)), `${label} in the Business Premium SUV`);
     assert.deepEqual([now.answer.kind, now.answer.reason], ["options", vipOf(now.answer).reason], label);
+  } else if (row.class === "vip" && hasTolls(was.answer)) {
+    assert.deepEqual(oneAnswer(noVip(L.answerLater(strip(now.answer), Boolean(row.return)))), oneAnswer(noVip(strip(was.answer))), `${label} the VIP apart from the split of its ride`);
+    assert.equal(hasTolls(now.answer), false, label);
+    counted.split += 1;
   } else assert.deepEqual(noVip(L.answerLater(strip(now.answer), Boolean(row.return))), noVip(strip(was.answer)), label);
   if (row.trip_type === "one" && now.answer.kind === "options") {
     const limit = now.answer.classes.find((item) => item.class === "premium").reason;
@@ -243,6 +247,26 @@ async function compareRow(row, picks, label, counted) {
     assert.deepEqual(mask([paidNow.status, noVip(strip(L.answerLater(paidNow.answer, Boolean(row.return))))], b), mask([paidWas.status, noVip(strip(paidWas.answer))], a), `${label} pay ${JSON.stringify(pick)}`);
     if (!paidNow.call) continue;
     counted.paid += 1;
+    if (pick.class === "vip" && Number(metadataOf(paidWas.call).tolls_cents) > 0) {
+      const [was30, now35] = [mask(stripeOf(paidWas.call), a), mask(stripeOf(paidNow.call), b)];
+      assert.deepEqual(oneForm(now35), oneForm(L.paramsLater(was30, now35)), `${label} stripe, the VIP apart from the split of its ride`);
+      const [meta30, meta35] = [metadataOf(paidWas.call), metadataOf(paidNow.call)];
+      assert.deepEqual([meta35.tolls_cents, paidNow.call.total - Number(meta35.tip_cents || 0)], ["0", paidWas.call.total - Number(meta30.tip_cents || 0)], label);
+      assert.equal(Number(meta35.tip_cents || 0), Number(meta35.tip_percent) > 0 ? Math.round((Number(meta35.fare_cents) * Number(meta35.tip_percent)) / 100) : Number(meta30.tip_cents || 0), `${label} the tip`);
+      if (row.return) {
+        counted.round += 1;
+        const bare = (line) => { const [fare, fee, tolls, share, ...others] = line.split(" "); return [Number(fare) + Number(fee) + Number(tolls), ...others]; };
+        assert.deepEqual(bare(meta35.return_ride), bare(await oldRide(fields, meta30)), `${label} return_ride`);
+        assert.equal(...tipShares(meta35), `${label} the return's share of the tip`);
+      }
+      if (!(Number(meta35.tip_percent) > 0)) {
+        const [session30, session35] = [sessionOf(paidWas.call), sessionOf(paidNow.call)];
+        const flat = ([letters, ...others]) => [letters.map(oneLetter), ...others];
+        assert.deepEqual(flat(mask(mask(mails(MAIL, session35), b), a)), flat(mask(mask(mailsLater(OLD_MAIL, b, mails(OLD_MAIL, session30)), a), b)), `${label} emails ${JSON.stringify(pick)}`);
+      }
+      counted.split += 1;
+      continue;
+    }
     const before = mask(stripeOf(paidWas.call), a);
     const after = mask(stripeOf(paidNow.call), b);
     assert.deepEqual(after, L.paramsLater(before, after), `${label} stripe ${JSON.stringify(pick)}`);
@@ -262,8 +286,8 @@ async function compareRow(row, picks, label, counted) {
   }
 }
 
-await test("Every trip shape that exists today keeps its figures: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, the owner's latest book and 20 random valid books, for one way trips to and from each airport, the borough samples, Newark to JFK, long, Hamptons, Greenwich, Brooklyn and Toronto trips, a stop, reversed round trips at each airport with and without stops, with flights, the Electric toll fixture and Hoboken, and 3, 5 and 12 hours, plain and with seats, dogs, bags, meet and greet and each tip, every class and the six Sprinters, with the VIP's trips that release 33 prices anew checked at the VIP's own price, the options answer equals release 30 apart from the ride prices it adds, the Return tab sends the same trip as One way with return=1, and every payment sends release 30's Stripe request with only pickup_at and return_at gone and return_ride in return_at's place, its value worked from release 30's own legs, with the same emails apart from the tracking paragraph and link, the same text, calendar events and receipt, and the ride back link ending in trip-type=one", async () => {
-  const counted = { rows: 0, paid: 0, round: 0, vip: 0, vipPaid: 0 };
+await test("Every trip shape that exists today keeps its figures: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, the owner's latest book and 20 random valid books, for one way trips to and from each airport, the borough samples, Newark to JFK, long, Hamptons, Greenwich, Brooklyn and Toronto trips, a stop, reversed round trips at each airport with and without stops, with flights, the Electric toll fixture and Hoboken, and 3, 5 and 12 hours, plain and with seats, dogs, bags, meet and greet and each tip, every class and the six Sprinters, with the VIP's trips that release 33 prices anew checked at the VIP's own price and its flat airport rides, which have no tolls line since release 35, compared apart from the split of the ride, its note and a percent tip, the options answer equals release 30 apart from the ride prices it adds, the Return tab sends the same trip as One way with return=1, and every payment sends release 30's Stripe request with only pickup_at and return_at gone and return_ride in return_at's place, its value worked from release 30's own legs, with the same emails apart from the tracking paragraph and link, the same text, calendar events and receipt, and the ride back link ending in trip-type=one", async () => {
+  const counted = { rows: 0, paid: 0, round: 0, vip: 0, vipPaid: 0, split: 0 };
   try {
     for (const [state, enter, full] of STATES) {
       enter();
@@ -281,6 +305,7 @@ await test("Every trip shape that exists today keeps its figures: on 2026-12-23,
   assert.equal(counted.rows, STATES.length * DATES.length * ROWS.length);
   assert.ok(counted.paid >= counted.rows, `${counted.paid} payments compared`);
   assert.ok(counted.round >= 1000, `${counted.round} round trip payments compared`);
+  assert.ok(counted.split >= 100, `${counted.split} flat VIP airport rides compared apart from their split`);
   assert.ok(counted.vip >= counted.rows / 2 && counted.vipPaid >= 100, `${counted.vip} VIP totals and ${counted.vipPaid} new VIP payments checked`);
 });
 

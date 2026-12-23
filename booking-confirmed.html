@@ -10,10 +10,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" media="(max-width: 1023px)" content="#0F1319">
 <meta name="theme-color" content="#FBF8F2">
-<link rel="preload" href="/assets/fonts/geist-latin.UHM4kO1b.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/castoro-latin.Ph7vz0VB.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/archivo-wordmark.QzNMtliG.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/lux.G4T2NeTA.css">
-<link rel="stylesheet" href="/assets/book.W4ZM9CdS.css">
-<script defer src="/assets/lux.I0BNWZ6A.js"></script><script defer blocking="render" src="/assets/done.NzXtyPb9.js"></script><script defer src="/assets/gtag.js"></script><script defer src="/assets/tracking.js"></script>
+<link rel="preload" href="/assets/fonts/geist-latin.UHM4kO1b.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/castoro-latin.Ph7vz0VB.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/lux.63nOsko1.css">
+<link rel="stylesheet" href="/assets/book.8bTah7bb.css">
+<script defer src="/assets/lux.uvlzVP4l.js"></script><script defer blocking="render" src="/assets/done.Pn4rXAAh.js"></script><script defer src="/assets/gtag.js"></script><script defer src="/assets/tracking.js"></script>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="NYC LUX RIDE">
 <meta property="og:title" content="Your ride is booked | NYC LUX RIDE">
@@ -159,6 +159,8 @@
 <h1 id="cf-h" data-missing="We couldn't find this payment" data-none="We can't show a booking in this tab">Your ride is booked</h1>
 <div class="notice" id="cf-test" role="status" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-shield"></use></svg><span><b>Test booking.</b> No real payment was taken.</span></div>
 <p class="bk-ref" id="cf-refrow" hidden><span>Reference</span><b id="cf-ref"><span class="bk-sk" aria-hidden="true">...</span></b><button class="lnk-btn" id="cf-copy" type="button" aria-label="Copy the reference" aria-disabled="true">Copy</button></p>
+<p class="bk-paid" id="cf-paid" hidden>Paid <b id="cf-amt"><span class="bk-sk" aria-hidden="true">...</span></b></p>
+<div class="notice" id="cf-fail" role="status" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"></use></svg><span>We couldn't load your booking details. Your reference is on your Stripe receipt.</span><button class="btn btn--sm btn--ghost" id="cf-retry" type="button">Try again</button></div>
 <p id="cf-noref">Your reference is on your Stripe receipt.</p>
 <p id="cf-missing" hidden>We'll check your booking when you <a href="tel:+16467750556">call</a> or <a href="https://wa.me/16467750556" target="_blank" rel="noopener">message us</a>.</p>
 <div id="cf-none" hidden><p>This page shows your booking right after payment, in the tab you paid in. Your reference is on your Stripe receipt.</p><p class="btn-row"><a class="btn" href="/book">Book a car</a></p></div>
@@ -171,13 +173,12 @@
 <p class="bk-quiet" id="cf-quiet" hidden><a class="lnk" id="cf-gcal" href="https://calendar.google.com/calendar/render?action=TEMPLATE" target="_blank" rel="noopener" aria-disabled="true">Add to Google <span class="nowrap">Calendar<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-external"></use></svg></span><span class="sr-only"> (opens in a new tab)</span></a><button class="lnk-btn" id="cf-share" type="button" aria-disabled="true">Share trip details</button><a class="lnk" id="cf-wa" href="https://wa.me/16467750556" target="_blank" rel="noopener">Message on <span class="nowrap">WhatsApp<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-external"></use></svg></span><span class="sr-only"> (opens in a new tab)</span></a><button class="lnk-btn" id="cf-print" type="button">Print or save as PDF</button></p>
 <section id="cf-receipt" class="bk-price" aria-labelledby="cf-receipt-h" hidden>
 <h2 id="cf-receipt-h">Your payment</h2>
-<div class="notice" id="cf-fail" role="status" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"></use></svg><span>We couldn't load your booking details. Your reference is on your Stripe receipt.</span><button class="btn btn--sm btn--ghost" id="cf-retry" type="button">Try again</button></div>
 <table class="bk-lines"><tbody id="cf-lines"></tbody><tfoot><tr><th scope="row">Paid</th><td id="cf-total"></td></tr></tfoot></table>
 <p id="cf-tip">100% of any tip goes to your driver.</p>
 <ul class="bk-later" id="cf-notes" data-airport="Tolls, airport fees and the service fee are included.|Extra waiting, stops added during the ride and parking are charged to your card after the ride." data-hourly="Tolls and parking are charged to your card after the ride." data-outside="Extra waiting, tolls and parking are charged to your card after the ride."></ul>
 <p id="cf-summary"></p>
 </section>
-<section class="bk-car" id="cf-car" hidden><div class="bk-car__map" id="cf-car-m"></div><p id="cf-car-t"></p><p id="cf-car-w"></p><p class="sr-only" id="cf-car-s" role="status"></p></section>
+<section class="bk-car" id="cf-car" hidden><div id="cf-car-l"><p id="cf-car-t"></p><p id="cf-car-w"></p></div><div class="bk-car__map" id="cf-car-m"></div><p class="sr-only" id="cf-car-s" role="status"></p></section>
 <p class="bk-helpline" id="cf-help">Call <a class="tel" href="tel:+16467750556">+1 (646) 775-0556</a> or message us on <a href="https://wa.me/16467750556" target="_blank" rel="noopener">WhatsApp</a>. We answer calls and messages <span class="nowrap">24 hours</span> a day, every day.</p>
 <p><a class="lnk" id="cf-home" href="/">Back to the homepage<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow"></use></svg></a></p>
 <section class="bk-track" id="cf-track" aria-labelledby="cf-track-h" hidden><h2 id="cf-track-h">Car location</h2><p id="cf-track-t"></p><a class="btn btn--sm" id="cf-track-a" hidden></a><button class="btn btn--ghost btn--sm" id="cf-track-b" type="button" hidden></button><p class="sr-only" id="cf-track-s" role="status"></p></section>
@@ -188,7 +189,7 @@
 <footer class="site-footer site-footer--slim">
 <div class="frame">
 <div class="site-footer__top">
-<a class="site-footer__brand" href="/"><svg class="wordmark-foot" viewBox="0 0 108 18" aria-hidden="true" focusable="false"><rect class="wordmark__accent" x="0" y="8" width="13" height="2"/><text x="19" y="13.6" textLength="89" lengthAdjust="spacingAndGlyphs" font-family="Archivo, 'Archivo Fallback', Arial, sans-serif" font-size="13" font-weight="700" fill="currentColor">NYC LUX RIDE</text></svg><span class="sr-only">NYC LUX RIDE, home</span></a>
+<a class="site-footer__brand" href="/"><span aria-hidden="true">NYC <span>LUX</span> RIDE</span><span class="sr-only">NYC LUX RIDE, home</span></a>
 <p class="site-footer__about">Black car and SUV service with a chauffeur in New York City. Fixed airport prices and cars by the hour across the five boroughs.</p>
 <p class="site-footer__contact"><a class="tel" href="tel:+16467750556"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-phone"></use></svg>+1 (646) 775-0556</a> <a class="tel" href="mailto:info@nycluxride.com"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-mail"></use></svg>info@nycluxride.com</a> <a class="tel tel--wa" href="https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20ride." target="_blank" rel="noopener" data-wa><svg class="icon icon--fill" aria-hidden="true" focusable="false"><use href="#i-whatsapp"></use></svg>WhatsApp</a></p>
 </div>

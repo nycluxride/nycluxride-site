@@ -84,7 +84,7 @@ await test("every constant price of the five existing ids is exactly today's: ai
   assert.deepEqual(drop(R.ROUTE_CAPS.boston.totals, "AIRPORT_TOTALS"), OLD.ROUTE_CAPS.boston.totals);
   assert.deepEqual([R.AIRPORT_PAIRS["ewr-jfk"].vip, R.ROUTE_CAPS.boston.totals.vip], [45700, 157800]);
   assert.deepEqual(Object.fromEntries(Object.entries(VEHICLES).filter(([k]) => k !== "sprinter-limo-10" && k !== "vip").map(([k, v]) => [k, v.hourly])), Object.fromEntries(Object.entries(OLD.VEHICLES).map(([k, v]) => [k, v.hourly])));
-  assert.deepEqual([R.AIRPORT_TOTALS.vip, R.AIRPORT_FARES.vip, R.WAIT_CENTS_PER_MINUTE.vip, VEHICLES.vip.hourly], [{ jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 }, { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 }, 180, 15000]);
+  assert.deepEqual([R.AIRPORT_TOTALS.vip, R.AIRPORT_FARES.vip, R.WAIT_CENTS_PER_MINUTE.vip, VEHICLES.vip.hourly], [{ jfk: 35000, lga: 35000, ewr: 35000, teb: 35000, hpn: 40000 }, { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250, hpn: 35714 }, 180, 15000]);
 });
 
 await test("the new Limo Sprinter, 10 passengers has factory prices JFK $575, LaGuardia $550, Newark $605, Teterboro $595 and $215 an hour, with its pair, distance, long and Boston prices copied from today's sprinter-luxury-jet constants", () => {

@@ -66,7 +66,8 @@ await test("the page leads with the airport prices per car between Manhattan and
   assert.ok(at("airport-hpn").compareDocumentPosition(at("pair-rates")) & 4);
   assert.equal(squash(at("airport-caption").textContent), "One way airport transfers to or from Times Square in Manhattan, per car, by vehicle class.");
   assert.deepEqual([...at("airport-rates").querySelectorAll("thead th")].slice(1).map((th) => squash(th.textContent)), COLUMNS.map((ap) => NAMES[ap]));
-  assert.ok(squash(at("airport-hpn").textContent).startsWith("Westchester (HPN) to or from any address in New York City, one way: "));
+  assert.equal(squash(at("airport-hpn").querySelector("caption#hpn-caption").textContent), "Westchester (HPN) to or from any address in New York City, one way.");
+  assert.deepEqual([at("airport-hpn").tagName, at("airport-hpn").closest(".table-scroll").getAttribute("aria-labelledby"), ...[...at("airport-hpn").querySelectorAll("thead th")].map((th) => squash(th.textContent))], ["TABLE", "hpn-caption", "Class", "Price"]);
 });
 
 await test("the Newark and JFK table names its route in the caption, in every row and in the section text, so no row reads as a price for every trip", () => {

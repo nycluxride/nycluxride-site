@@ -139,10 +139,11 @@ check("schedule.html carries POLICY.cancel and POLICY.howTo as the value of its 
 });
 
 for (const f of FULL) {
-  check(`${f}: before payment the form links the cancellation, no-show and waiting terms at /rates#policies in the consent line by the pay button and under the price, #bk-terms by the pay button opens with the full cancellation policy and how to cancel, and the form names no phone number`, () => {
+  check(`${f}: before payment the form links the cancellation, no-show and waiting terms at /rates#policies in the consent line by the pay button and under the price, #bk-terms by the pay button is titled with the first sentence of the cancellation policy and opens with the full policy and how to cancel, and the form names no phone number`, () => {
     const d = doc(f);
     const terms = d.getElementById("bk-terms"), first = terms.querySelector(":scope > p");
-    assert.deepEqual([terms.tagName, terms.parentElement.id, terms.previousElementSibling.id, nt(terms.querySelector(":scope > summary").textContent)], ["DETAILS", "bk-go", "bk-consent", "Cancellation and terms"]);
+    assert.deepEqual([terms.tagName, terms.parentElement.id, terms.previousElementSibling.id, nt(terms.querySelector(":scope > summary").textContent)], ["DETAILS", "bk-go", "bk-consent", POLICY.cancel.split(". ")[0]]);
+    assert.equal(POLICY.cancel.split(". ")[0], "Free cancellation up to 24 hours before pickup");
     assert.deepEqual([first.children.length, nt(first.textContent)], [0, `${POLICY.cancel} ${POLICY.howTo}`]);
     const policy = d.getElementById("bk-policy");
     assert.ok(nt(policy.textContent).startsWith(POLICY.cancelShort + " "), nt(policy.textContent));

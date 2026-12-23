@@ -142,7 +142,7 @@ for (const route of PAGES) {
     return {
       h1s: [...document.querySelectorAll("h1")].map((n) => n.textContent.trim()),
       ld: [...document.querySelectorAll('script[type="application/ld+json"]')].map((n) => n.textContent),
-      fontsOk: ['400 16px "Geist"', '500 16px "Geist"', '400 48px "Castoro"', '700 13px "Archivo"'].map((f) => [f, document.fonts.check(f)]),
+      fontsOk: ['400 16px "Geist"', '500 16px "Geist"', '400 48px "Castoro"'].map((f) => [f, document.fonts.check(f)]),
       loadedFaces: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family),
       bodyFont: styleOf("body", "fontFamily"),
       h1Font: styleOf("h1", "fontFamily"),
@@ -208,6 +208,7 @@ for (const route of PAGES) {
   });
   check(`${route}: Geist and Castoro render`, () => {
     assert.deepEqual(s.fontsOk.filter(([, ok]) => !ok).map(([f]) => f), []);
+    assert.ok(!s.loadedFaces.some((name) => /Archivo/.test(name)), s.loadedFaces.join(", "));
     assert.match(s.h1Font, /^"?Castoro/);
     assert.match(s.bodyFont, /^"?Geist/);
   });
@@ -1497,7 +1498,7 @@ async function engineChecks(engine, b) {
 }
 
 await engineChecks("chromium", browser);
-for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
+for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]].filter(([name]) => !process.env.ENGINE || process.env.ENGINE === name)) {
   const b = await type.launch().catch(() => null);
   if (!b) {
     console.log(`  ..   ${engine} is not installed here, its engine checks are skipped`);

@@ -171,14 +171,14 @@ await test("done.js holds every TRACKING string exactly once as a literal apart 
   assert.ok(done.includes("history.state"), "a reload keeps the view");
 });
 
-await test("the confirmation page names the regions of the tracking state and of the car with role status, holds the map box and its two lines, and keeps the receipt free of the tokens", () => {
+await test("the confirmation page names the regions of the tracking state and of the car with role status, holds its two lines and the map under them, and keeps the receipt free of the tokens", () => {
   const page = readFileSync(new URL("../booking-confirmed.html", import.meta.url), "utf8");
   assert.ok(page.includes('id="cf-track"'), "the block holder");
   assert.match(page, /id="cf-track-s"[^>]*role="status"|role="status"[^>]*id="cf-track-s"/);
   assert.ok(!page.includes("tracking="));
   assert.ok(!page.includes("car="));
   assert.match(page, /<p id="cf-track-t"><\/p><a class="btn btn--sm" id="cf-track-a" hidden><\/a><button class="btn btn--ghost btn--sm" id="cf-track-b"/);
-  assert.ok(page.includes('<section class="bk-car" id="cf-car" hidden><div class="bk-car__map" id="cf-car-m"></div><p id="cf-car-t"></p><p id="cf-car-w"></p><p class="sr-only" id="cf-car-s" role="status"></p></section>'), "the car block");
+  assert.ok(page.includes('<section class="bk-car" id="cf-car" hidden><div id="cf-car-l"><p id="cf-car-t"></p><p id="cf-car-w"></p></div><div class="bk-car__map" id="cf-car-m"></div><p class="sr-only" id="cf-car-s" role="status"></p></section>'), "the car block");
 });
 
 console.error = quiet;

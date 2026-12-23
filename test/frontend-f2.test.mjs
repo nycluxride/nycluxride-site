@@ -253,8 +253,8 @@ await check("owner request 6: each Sprinter card on the six forms and each Sprin
     assert.ok(MANIFEST.images.some((m) => m.slug === WIDE[key]));
   }
   const row = [...fleet.querySelectorAll(".fleet-photos img")].map((i) => i.getAttribute("src"));
-  assert.equal(row.length, 6);
-  assert.equal(new Set(row).size, 6);
+  assert.equal(row.length, 5);
+  assert.equal(new Set(row).size, 5);
   assert.ok(row.includes("/fleet/sprinter-presidential-lounge-400.webp"));
   for (const gone of ["sprinter-luxury-jet-render", "sprinter-limo-black-lot", "sprinter-limo-castle"]) assert.ok(!row.some((s) => s.includes(gone)), `${gone} is on a card now`);
 });

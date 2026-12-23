@@ -92,7 +92,7 @@ const LAYOUT = () => {
   return out;
 };
 
-for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
+for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]].filter(([name]) => !process.env.ENGINE || process.env.ENGINE === name)) {
   const browser = await type.launch();
   for (const width of WIDTHS) {
     await check(`${engine} ${width}: the page fits the screen, no button or chip label wraps, every target is at least 24 px, and nothing errors`, async () => {

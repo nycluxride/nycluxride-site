@@ -81,7 +81,7 @@ await test("Westchester (HPN) and each of its three FBOs to and from every borou
               assert.deepEqual([price.total, price.fare + price.fee + price.tolls, price.tolls, price.service, price.lines.map((line) => line.label)], [HPN[cls], HPN[cls], 1276, "airport", [C.LABELS.fare, C.LABELS.fee, C.LABELS.tolls]], `${cls} ${from.text} to ${to.text} google ${google}`);
               assert.equal(price.fee, T.feeOf(price.fare), cls);
             }
-            assert.deepEqual([prices.vip.total, prices.vip.fare, prices.vip.fee, prices.vip.tolls, prices.vip.service], [40000, 34575, 4149, 1276, "airport"], `vip ${from.text} to ${to.text} google ${google}`);
+            assert.deepEqual([prices.vip.total, prices.vip.fare, prices.vip.fee, prices.vip.tolls, prices.vip.service, prices.vip.lines.map((line) => line.label), prices.vip.notes], [40000, 35714, 4286, 0, "airport", [C.LABELS.fare, C.LABELS.fee], [C.NOTES.flatTolled, C.POLICY.later.airport]], `vip ${from.text} to ${to.text} google ${google}`);
           }
         }
       }

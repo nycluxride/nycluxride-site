@@ -342,33 +342,37 @@ const WIDGET = BANNERS.filter((f) => /<section class="banner banner--book[ "]/.t
 const FOLD = [[1280, 720], [1366, 768], [1440, 900], [1536, 864], [1680, 1050], [1920, 1080], [2560, 1440], [1024, 768], [820, 1180], [390, 844], [375, 667], [390, 664], [360, 800], [375, 812], [384, 832], [412, 839], [360, 780], [390, 800], [393, 786], [412, 915], [430, 932], [393, 659], [360, 660], [768, 954], [768, 1024], [600, 960], [810, 1080], [834, 1112]];
 await check(`every widget banner page is found (${WIDGET.length})`, () => assert.equal(WIDGET.length, 84, WIDGET.join(", ")));
 
-const chrome = await chromium.launch();
-await sweep("chromium", chrome, BANNERS, VIEWPORTS);
-await fold("chromium", chrome, WIDGET, FOLD);
-await fold("chromium", chrome, WIDGET, [[375, 548], [320, 568], [360, 600], [360, 640], [375, 600], [375, 620], [414, 622]], false);
-await pixels("chromium", chrome, BANNERS, [390, 844, 3]);
-for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768], [375, 667]]) {
-  const ctx = await chrome.newContext({ viewport: { width, height } });
-  await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
-  for (const f of ["services.html", "locations/bronx.html", "black-car-service-brooklyn.html", "chauffeur-service-nyc.html", "car-service-with-car-seat-nyc.html", "locations/jfk-airport.html", "locations/newark-airport.html", "about.html", "faq.html"]) {
-    await check(`${f} at ${width}: the banner loads with no layout shift`, async () => {
-      const p = await ctx.newPage();
-      await p.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true }); });
-      await p.goto(base + route(f), { waitUntil: "load" });
-      await p.evaluate(() => document.fonts.ready);
-      await p.waitForTimeout(800);
-      assert.equal(await p.evaluate(() => window.__cls), 0);
-      await p.close();
-    });
+const run = (engine) => !process.env.ENGINE || process.env.ENGINE === engine;
+const part = (name) => !process.env.PARTS || process.env.PARTS.split(",").includes(name);
+if (run("chromium")) {
+  const chrome = await chromium.launch();
+  if (part("sweep")) await sweep("chromium", chrome, BANNERS, VIEWPORTS);
+  if (part("fold")) await fold("chromium", chrome, WIDGET, FOLD);
+  if (part("fold")) await fold("chromium", chrome, WIDGET, [[375, 548], [320, 568], [360, 600], [360, 640], [375, 600], [375, 620], [414, 622]], false);
+  if (part("pixels")) await pixels("chromium", chrome, BANNERS, [390, 844, 3]);
+  if (part("shift")) for (const [width, height] of [[1440, 900], [1366, 768], [1024, 768], [375, 667]]) {
+    const ctx = await chrome.newContext({ viewport: { width, height } });
+    await ctx.route((u) => !u.href.startsWith(base), (r) => r.fulfill({ status: 204, body: "" }));
+    for (const f of ["services.html", "locations/bronx.html", "black-car-service-brooklyn.html", "chauffeur-service-nyc.html", "car-service-with-car-seat-nyc.html", "locations/jfk-airport.html", "locations/newark-airport.html", "about.html", "faq.html"]) {
+      await check(`${f} at ${width}: the banner loads with no layout shift`, async () => {
+        const p = await ctx.newPage();
+        await p.addInitScript(() => { window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__cls += e.value; }).observe({ type: "layout-shift", buffered: true }); });
+        await p.goto(base + route(f), { waitUntil: "load" });
+        await p.evaluate(() => document.fonts.ready);
+        await p.waitForTimeout(800);
+        assert.equal(await p.evaluate(() => window.__cls), 0);
+        await p.close();
+      });
+    }
+    await ctx.close();
   }
-  await ctx.close();
+  if (part("readable")) await readable("chromium", chrome, ["services.html", "black-car-service-brooklyn.html", "chauffeur-service-nyc.html", "car-service-with-car-seat-nyc.html", "limousine-service-nyc.html", "locations/jfk-airport.html", "locations/newark-airport.html", "locations/manhattan.html", "fleet.html", "rates.html", "404.html"], [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1920, 1080]]);
+  if (part("readable")) await readable("chromium", chrome, ["services.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "limousine-service-nyc.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/manhattan.html", "fleet.html"], [[375, 667], [390, 844]]);
+  await chrome.close();
 }
-await readable("chromium", chrome, ["services.html", "black-car-service-brooklyn.html", "chauffeur-service-nyc.html", "car-service-with-car-seat-nyc.html", "limousine-service-nyc.html", "locations/jfk-airport.html", "locations/newark-airport.html", "locations/manhattan.html", "fleet.html", "rates.html", "404.html"], [[1024, 768], [1280, 720], [1280, 800], [1366, 768], [1440, 900], [1920, 1080]]);
-await readable("chromium", chrome, ["services.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "limousine-service-nyc.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/manhattan.html", "fleet.html"], [[375, 667], [390, 844]]);
-await chrome.close();
 
 const SAMPLE = ["services.html", "locations/bronx.html", "locations/jfk-airport.html", "about.html", "faq.html", "404.html"];
-for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]]) {
+for (const [engine, type] of [["webkit", webkit], ["firefox", firefox]].filter(([name]) => run(name))) {
   const b = await type.launch().catch(() => null);
   if (!b) {
     console.log(`  ..   ${engine} is not installed here, its banner sweep is skipped`);

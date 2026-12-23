@@ -321,7 +321,7 @@ for (const [engine, browser] of ENGINES) {
     await close(q);
   });
 
-  await check(`TD5 ${engine}: a 409 price changed answer keeps the dialog open with the choice, writes the guard text and the new total to its status line, and the next Continue to payment reaches the payment page with the shown total equal to the amount paid`, async () => {
+  await check(`TD5 ${engine}: a 409 price changed answer keeps the dialog open with the choice, writes the guard text with both totals and the new total to its status line, and the next Continue to payment reaches the payment page with the shown total equal to the amount paid`, async () => {
     const p = await open(browser, P, "/book");
     await toDetails(p);
     let first = true;
@@ -336,10 +336,12 @@ for (const [engine, browser] of ENGINES) {
     const answer = p.waitForResponse((r) => r.url().endsWith("/api/book") && r.request().method() === "POST");
     await p.click("#bk-tipd-go");
     assert.equal((await answer).status(), 409);
-    await p.waitForFunction((t) => document.getElementById("bk-tipd-s").textContent.startsWith(t), CODE_COPY.guard.price);
+    const guard = `The price changed from ${cash(RIDE + TIPS[20] + 1)} to ${cash(RIDE + TIPS[20])}.`;
+    assert.equal(guard, CODE_COPY.guard.price.replace("{from}", cash(RIDE + TIPS[20] + 1)).replace("{to}", cash(RIDE + TIPS[20])));
+    await p.waitForFunction((t) => document.getElementById("bk-tipd-s").textContent.startsWith(t), guard);
     const s = await state(p);
-    assert.deepEqual([s.open, s.checked, s.status.replace(/\s+/g, " "), s.total.replace(/\s+/g, " ")], [true, ["20"], `${CODE_COPY.guard.price} Total ${cash(RIDE + TIPS[20])}`, `Total ${cash(RIDE + TIPS[20])}`]);
-    assert.deepEqual(await p.evaluate(() => { const g = document.getElementById("bk-tipd-g"), d = document.getElementById("bk-tipd").getBoundingClientRect(), r = g.getBoundingClientRect(); return [g.textContent, g.checkVisibility(), r.top >= d.top && r.bottom <= d.bottom, document.getElementById("bk-tipd-t").getBoundingClientRect().top >= r.bottom]; }), [CODE_COPY.guard.price, true, true, true], "the dialog shows why the total changed, above the total");
+    assert.deepEqual([s.open, s.checked, s.status.replace(/\s+/g, " "), s.total.replace(/\s+/g, " ")], [true, ["20"], `${guard} Total ${cash(RIDE + TIPS[20])}`, `Total ${cash(RIDE + TIPS[20])}`]);
+    assert.deepEqual(await p.evaluate(() => { const g = document.getElementById("bk-tipd-g"), d = document.getElementById("bk-tipd").getBoundingClientRect(), r = g.getBoundingClientRect(); return [g.textContent, g.checkVisibility(), r.top >= d.top && r.bottom <= d.bottom, document.getElementById("bk-tipd-t").getBoundingClientRect().top >= r.bottom]; }), [guard, true, true, true], "the dialog shows why the total changed, above the total");
     const b = await box(p);
     assert.deepEqual([tipLines(b), b.total], [[["Tip (20%)", cash(TIPS[20])]], cash(RIDE + TIPS[20])], "the price box counts the tip once");
     await Promise.all([p.waitForURL(/\/booking-confirmed\?session_id=cs_mock_/), p.click("#bk-tipd-go")]);
@@ -366,7 +368,7 @@ for (const [engine, browser] of ENGINES) {
     await p.click("#bk-tipd-go");
     await p.waitForFunction(() => document.getElementById("q-error").classList.contains("is-on"));
     await shut(p);
-    assert.equal(await p.evaluate(() => document.activeElement.id), "q-mail", "focus goes to Email us as before");
+    assert.deepEqual(await p.evaluate(() => [document.activeElement.id, document.activeElement.textContent]), ["bk-fix", "Try again"], "focus goes to Try again");
     assert.deepEqual([tipLines(await box(p)), (await box(p)).total], [[["Tip", "$30.00"]], cash(RIDE + 3000)], "the price box keeps the tip the rider chose for Try again");
     await p.click("#q-retry");
     await opened(p);

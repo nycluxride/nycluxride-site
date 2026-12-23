@@ -203,7 +203,7 @@ await test("every priced ride shows one Service fee line of 12% of each ride's f
   }
 });
 
-await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.50 at Newark, $22.49 in First Class, Executive Sedan and Electric Class where a 12% fee to the cent cannot land on $22.50, and by the hour the owner's own rates take the fee on top with no credit", () => {
+await test("flat airport totals are the AIRPORT_TOTALS values, split into the AIRPORT_FARES fare, its 12% fee and $12.76 of tolls and airport fees in every class at JFK, LaGuardia and Teterboro and $22.50 at Newark, $22.49 in First Class, Executive Sedan and Electric Class where a 12% fee to the cent cannot land on $22.50, apart from the VIP First Class SUV, whose split is its fare and fee alone with no tolls line, and by the hour the owner's own rates take the fee on top with no credit", () => {
   assert.deepEqual(AIRPORT_TOTALS, {
     suv: { jfk: 18500, lga: 16700, ewr: 19500, teb: 19700, hpn: 24070 },
     premium: { jfk: 22800, lga: 19800, ewr: 24300, teb: 23000, hpn: 27868 },
@@ -224,8 +224,8 @@ await test("flat airport totals are the AIRPORT_TOTALS values, split into the AI
   for (const [key, row] of Object.entries(AIRPORT_TOTALS)) {
     for (const [airport, total] of Object.entries(row)) {
       const split = priceLeg(key, airport);
-      assert.deepEqual(split, { fare: AIRPORT_FARES[key][airport], fee: fee(AIRPORT_FARES[key][airport]), tolls: airport === "ewr" ? (["first", "sedan", "electric", "premium"].includes(key) ? 2249 : 2250) : 1276, total }, `${key} ${airport}`);
-      assert.deepEqual(legLines(key, airport).lines.map((item) => item.label), [LABELS.fare, LABELS.fee, LABELS.tolls], `${key} ${airport}`);
+      assert.deepEqual(split, { fare: AIRPORT_FARES[key][airport], fee: fee(AIRPORT_FARES[key][airport]), tolls: key === "vip" ? 0 : airport === "ewr" ? (["first", "sedan", "electric", "premium"].includes(key) ? 2249 : 2250) : 1276, total }, `${key} ${airport}`);
+      assert.deepEqual(legLines(key, airport).lines.map((item) => item.label), key === "vip" ? [LABELS.fare, LABELS.fee] : [LABELS.fare, LABELS.fee, LABELS.tolls], `${key} ${airport}`);
     }
   }
   for (const vehicle of Object.keys(VEHICLES)) {
@@ -263,7 +263,7 @@ await test("a percent gratuity on a flat airport trip is that percent of the Far
   assert.deepEqual(["jfk", "lga", "ewr"].map((airport) => priceTrip(airportTrip("suv", airport, { tip: 25 }), ON).total), [22345, 20143, 22739]);
   assert.deepEqual(["sedan", "first"].map((cls) => priceTrip(airportTrip(cls, "jfk", { tip: 20 }), ON).total), [17000 + 2808, 31000 + 5308]);
   assert.deepEqual(["suv", "premium", "sedan"].map((cls) => priceTrip(airportTrip(cls, "ewr", { tip: 20 }), ON).total), [19000 + 2991, 22500 + 3616, 17500 + 2723]);
-  assert.deepEqual(["sedan", "suv", "premium", "vip", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 40000 + 6915, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
+  assert.deepEqual(["sedan", "suv", "premium", "vip", "electric", "first"].map((cls) => priceTrip(airportTrip(cls, "hpn", { tip: 20 }), ON).total), [25000 + 4236, 29000 + 4951, 32500 + 5576, 40000 + 7143, 35000 + 6022, 42000 + 7272], "the owner's Westchester prices plus a 20% gratuity of the Fare line");
 });
 
 await test("Stripe gets the lines of the price box, Fare, Service fee, Tolls and the extras, summing to the total, with the fee in tax_cents, no bcf_cents and no new metadata key, and the receipt, both emails, the text, the calendar and the reminder rebuild it with no tax wording", () => {

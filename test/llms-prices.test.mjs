@@ -110,9 +110,9 @@ await test("each airport line is one way per car to or from Manhattan, and its p
     assert.equal(shown[R.CLASSES.vip.name], cell("airport-vip", column[airport]), `${name} vip`);
     assert.equal(shown[R.CLASSES.sprinter.name], cell("airport-sprinter", column[airport]), `${name} sprinter`);
   }
-  const hpn = squash(document.getElementById("airport-hpn").textContent);
-  for (const [cls, price] of Object.entries(pricesOf(lineOf(block, "Westchester (HPN)")[0]))) assert.ok(hpn.includes(`${cls} ${price}`), cls);
-  assert.ok(hpn.includes(`, ${R.CLASSES.vip.name} ${pricesOf(lineOf(block, "Westchester (HPN)")[0])[R.CLASSES.vip.name]} and `) && !hpn.includes("From any Manhattan address"), hpn);
+  const hpn = Object.fromEntries([...document.querySelectorAll("#airport-hpn tbody tr")].map((tr) => [tr.querySelector("th").firstChild.textContent, tr.querySelector("td.num").textContent]));
+  const west = pricesOf(lineOf(block, "Westchester (HPN)")[0]);
+  assert.deepEqual([Object.keys(west).length, Object.fromEntries(Object.entries(hpn).sort()), document.querySelectorAll("#airport-hpn small").length], [6, Object.fromEntries(Object.entries(west).sort()), 0]);
   const field = lineOf(block, "Morristown (MMU)");
   assert.deepEqual([field.length, Object.keys(pricesOf(field[0]))], [1, [R.CLASSES.vip.name]]);
   assert.ok(squash(document.getElementById("airport-mmu").textContent).includes(`one way: ${R.CLASSES.vip.name} ${pricesOf(field[0])[R.CLASSES.vip.name]}, with tolls`));

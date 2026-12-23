@@ -212,6 +212,19 @@ check("the holiday page is about Christmas and New Year's Eve only, with no year
   assert.doesNotMatch(lights.join(" "), /Sprinter/i);
 });
 
+check("the New Year's Eve text of the holiday page, the hotel page and llms.txt says where the chauffeur drops riders and gives no notice of closed streets, in the pages, their JSON-LD and llms.txt", () => {
+  const holiday = load("holiday-car-service-nyc.html");
+  const night = [];
+  for (let n = holiday.getElementById("new-years-eve").nextElementSibling; n && n.tagName !== "H2"; n = n.nextElementSibling) night.push(norm(n.textContent));
+  assert.equal(night[1], "For Times Square, your chauffeur drops you a short walk away.");
+  assert.equal(night[2], "The Times Square Alliance New Year's Eve FAQ (opens in a new tab) lists the ways in. Our hotel car service page covers pickups at the hotels around Times Square.");
+  assert.equal(norm(holiday.querySelector("#q-hol-times-square .acc__body").textContent), "Close by. Your chauffeur drops you a short walk away. The Times Square Alliance lists the ways in on its website.");
+  const hotel = [...load("hotel-car-service-nyc.html").querySelectorAll("main p")].map((p) => norm(p.textContent)).filter((t) => t.includes("New Year"));
+  assert.deepEqual(hotel, ["For New Year's Eve, see our holiday car service page."]);
+  for (const file of ["holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "llms.txt"]) assert.doesNotMatch(read(file), /\bclosed\b|closure|close to cars|\bblocked\b/i, file);
+  assert.equal(read("llms.txt").split("\n").filter((l) => l.includes("New Year's Eve")).length, 1);
+});
+
 if (failures) {
   console.error(`\n${failures} SEO page test(s) failed`);
   process.exit(1);

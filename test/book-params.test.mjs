@@ -3916,7 +3916,9 @@ await test("handler: a stop that names only a borough on a trip priced over the 
   stripe = (url, init) => (url.startsWith("https://routes.googleapis.com/") ? (sent.push(url), new Response("{}", { status: 503 })) : STRIPE_OK(url, init));
   const fields = trip({ trip_type: "one", from_text: "LaGuardia (LGA)", from_id: "lga", stop1_text: "Brooklyn", to_text: CHURCH, passengers: "2", class: "suv", tip: "0", ...ME, reach: "phone" });
   const body = await readJson(await post({ ...fields, action: "options" }), 200);
-  assert.deepEqual([body.kind, body.reason, body.text, body.field, body.classes.every((c) => c.total_cents === null && c.reason === "stop-address")], ["quote", "stop-address", REASONS["stop-address"].google, "", true]);
+  assert.deepEqual([body.kind, body.reason, body.text, body.field, body.classes.every((c) => c.total_cents === null && c.reason === "stop-address")], ["quote", "stop-address", REASONS["stop-address"].google, "stop1_text", true]);
+  const second = await readJson(await post({ ...fields, stop1_text: "26 Ann St, New York, NY 10038", stop2_text: "Brooklyn", action: "options" }), 200);
+  assert.deepEqual([second.reason, second.field], ["stop-address", "stop2_text"], "the answer names the stop to finish");
   assertRedirect(await formPost(fields), "/book#q-stop-address");
   assert.deepEqual(sent, []);
 });

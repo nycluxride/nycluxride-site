@@ -67,6 +67,9 @@ const STYLE = {
   list: "margin:12px 0;padding:0 0 0 24px",
   item: "margin:0 0 10px",
   link: "color:#0b4fa8;text-decoration:underline",
+  button: "margin:20px 0;border-spacing:0",
+  buttonCell: "padding:0;background-color:#0F1319;border-radius:999px;mso-padding-alt:12px 24px",
+  buttonLink: "display:inline-block;padding:12px 24px;font-size:16px;line-height:20px;font-weight:bold;color:#FBF8F2;text-decoration:none",
   preheader: "display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#ffffff",
   band: "margin:0 0 24px;padding:18px 16px;background-color:#0F1319;border-bottom:3px solid #C9A227;color:#FBF8F2;text-align:center;font-size:14px;line-height:1.2;font-weight:bold;letter-spacing:4px",
   lead: "margin:0 0 16px;font-size:18px;line-height:1.4",
@@ -259,7 +262,7 @@ export function textOf(blocks) {
     else if (block.p || block.lead) out.push(block.p || block.lead, "");
     else if (block.change) out.push(block.change, `WhatsApp: ${CONTACT.whatsapp}`);
     else if (block.links) out.push(...block.links.map(row), "");
-    else if (block.go) out.push(row(block.go), "");
+    else if (block.go || block.button) out.push(row(block.go || block.button), "");
     else if (block.list) out.push(...block.list.map(([label, value], i) => `${i + 1}. ${label}\n   ${value}`), "");
     else if (block.footer) out.push(...(out.at(-1) === "" ? [] : [""]), MAIL.brand, CONTACT.phone, SITE_ORIGIN);
   }
@@ -290,6 +293,7 @@ export function htmlOf(title, blocks) {
     else if (block.change) parts.push(`<p style="${STYLE.p}">${whatsapp(esc(block.change).replace(CONTACT.email, link(`mailto:${CONTACT.email}`, CONTACT.email)))}</p>`);
     else if (block.links) parts.push(`<ul style="${STYLE.list}">${block.links.map(([label, href]) => `<li style="${STYLE.item}">${link(href, label)}</li>`).join("")}</ul>`);
     else if (block.go) parts.push(`<p style="${STYLE.p}">${link(block.go[1], block.go[0])}</p>`);
+    else if (block.button) parts.push(`<table role="presentation" style="${STYLE.button}"><tr><td style="${STYLE.buttonCell}"><a href="${esc(block.button[1])}" style="${STYLE.buttonLink}">${esc(block.button[0])}</a></td></tr></table>`);
     else if (block.list) parts.push(`<ol style="${STYLE.list}">${block.list.map(([label, value]) => `<li style="${STYLE.item}"><strong>${esc(label)}</strong><br>${esc(value)}</li>`).join("")}</ol>`);
     else if (block.footer) parts.push(`<p style="${STYLE.foot}">${esc(MAIL.brand)}<br>${link(CONTACT.tel, CONTACT.phone)}<br>${link(SITE_ORIGIN, SITE_ORIGIN.replace("https://", ""))}</p>`);
   }
@@ -550,7 +554,8 @@ function legMinutes(b) {
     return [out || !left ? EVENT_MINUTES : left, back || !second.minutes ? EVENT_MINUTES : second.minutes];
   }
   const legs = whole(f("legs")) || 2;
-  const flat = whole(f("tolls_cents")) > whole(f("tolls_est_cents")) ? (legs === 2 ? "return" : "out") : "";
+  const rides = f("class") === "vip" ? returnRide(b.data) : null;
+  const flat = rides ? (rides.states[1] === "f" ? "return" : rides.states[0] === "f" ? "out" : "") : whole(f("tolls_cents")) > whole(f("tolls_est_cents")) ? (legs === 2 ? "return" : "out") : "";
   if (flat === "return") return [drive, EVENT_MINUTES];
   if (flat === "out") return [EVENT_MINUTES, drive];
   const back = Math.max(1, Math.round(drive / legs));

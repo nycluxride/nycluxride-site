@@ -515,7 +515,7 @@ export function lineKeys(price, basis) {
   const keys = [
     { key: basis.every((item) => item.key === first.key) ? first.key : null },
     { key: "rule.fee", ...(basis.every((item) => item.fixed) && { note: "Inside your fixed price" }) },
-    ...(price.service === "airport" || price.tolls ? [{ key: null, note: "From the toll tables" }] : []),
+    ...(price.lines.some((item) => item.label.startsWith("Tolls")) ? [{ key: null, note: "From the toll tables" }] : []),
     ...(price.meet ? [{ key: sprinter ? "extra.meet-sprinter" : "extra.meet" }] : []),
     ...(price.stops ? [{ key: "extra.stop" }] : []),
     ...(price.seats ? [{ key: "extra.seat" }] : []),

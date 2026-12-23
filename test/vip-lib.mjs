@@ -8,7 +8,7 @@ export const VIP_ADDED = ["nyc.vip.mmu", "trip.vip", "pair.ewr-jfk.vip", "route.
 export const VIP_ADDED_FACTORY = [VIP_FIELD, VIP_TRIP, VIP_PAIR, VIP_ROUTES.hudson, VIP_ROUTES.westfield, VIP_ROUTES.boston];
 export const VIP_SEVEN = ["nyc.vip.jfk", "nyc.vip.lga", "nyc.vip.ewr", "nyc.vip.teb", "nyc.vip.hpn", "hour.vip", "wait.vip"];
 export const VIP_SEVEN_FACTORY = [35000, 35000, 35000, 35000, 40000, 15000, 180];
-export const VIP_TOLLS = { jfk: 1276, lga: 1276, ewr: 2250, teb: 1276, hpn: 1276 };
+export const VIP_TOLLS = { jfk: 0, lga: 0, ewr: 0, teb: 0, hpn: 0 };
 
 const feeOf = (fare) => Math.round((fare * 120000) / 1000000);
 
@@ -31,6 +31,52 @@ export const vipLines = (total, tolls = 0) => {
   const { fare, fee } = vipSplit(total, tolls);
   return [{ label: "Fare", cents: fare }, { label: "Service fee", cents: fee }, ...(tolls ? [{ label: "Tolls", cents: tolls }] : [])];
 };
+const [INCLUDED, FLAT_NOTE] = ["Tolls, airport fees and the service fee are included.", "Tolls and airport fees are included."];
+const RIDE_PARTS = ["Fare", "Service fee", "Tolls"];
+const PERCENT_TIP = /^Tip for your driver \(\d+%\)$/;
+const ONE_TEXT = /Fare: (\$[\d,.]+)\nService fee: (\$[\d,.]+)\n(?:Tolls: (\$[\d,.]+)\n)?/g;
+const htmlRow = (name) => `<tr><th [^>]*>${name}</th><td [^>]*>(\\$[\\d,.]+)</td></tr>`;
+const ONE_HTML = new RegExp(`${htmlRow("Fare")}${htmlRow("Service fee")}(?:${htmlRow("Tolls")})?`, "g");
+const addUp = (found, ...parts) => `Ride: ${parts.slice(0, 3).reduce((sum, part) => sum + Math.round(Number((part || "$0").replace(/[$,]/g, "")) * 100), 0)}\n`;
+export const oneText = (text) => text.replace(ONE_TEXT, addUp).replace(ONE_HTML, addUp).replaceAll(INCLUDED, FLAT_NOTE);
+export const oneLetter = (letter) => ({ ...letter, text: oneText(letter.text), html: oneText(letter.html) });
+export const oneLines = (list) => {
+  const parts = list.filter((item) => RIDE_PARTS.includes(item.label));
+  return parts.length ? [{ label: "Ride", cents: parts.reduce((sum, item) => sum + item.cents, 0) }, ...list.filter((item) => !parts.includes(item))] : list;
+};
+export const hasTolls = (answer) => Boolean(answer.price) && answer.price.lines.some((item) => item.label === "Tolls");
+export function oneAnswer(answer) {
+  if (!answer.price) return answer;
+  const { tips_cents, rides, notes, lines, ...rest } = answer.price;
+  const tip = lines.find((item) => PERCENT_TIP.test(item.label));
+  const said = (link) => (tip ? link.replace(/(Total%20shown%3A%20%24)(?:[\d.]|%2C)+/, "$1") : link);
+  return { ...answer, whatsapp: said(answer.whatsapp), mailto: said(answer.mailto), price: { ...rest, total_cents: rest.total_cents - (tip ? tip.cents : 0), lines: oneLines(lines.filter((item) => item !== tip)), notes: notes.map(oneText), ...(rides && { rides: rides.map((item) => item.cents) }) } };
+}
+export function oneForm(entries) {
+  const [items, rest, sums] = [[], [], {}];
+  const read = new Map(entries);
+  for (const [key, value] of entries) {
+    const [, i, part] = /^line_items\[(\d+)\](.*)$/.exec(key) || [];
+    const [, where, name] = /^((?:payment_intent_data\[)?metadata\]?)\[(fare_cents|tax_cents|tolls_cents|return_ride|tip_cents|total_cents)\]$/.exec(key) || [];
+    const percent = where && Number(read.get(`${where}[tip_percent]`)) > 0;
+    if (i) (items[i] ||= {})[part] = value;
+    else if (name === "return_ride") {
+      const [fare, fee, tolls, share, ...others] = value.split("\n")[0].split(" ");
+      rest.push([key, [Number(fare) + Number(fee) + Number(tolls), ...others, ...value.split("\n").slice(1)]]);
+    } else if (name === "tip_cents" || name === "total_cents") rest.push([key, percent ? Number(value) - Number(read.get(`${where}[tip_cents]`)) : Number(value)]);
+    else if (name) sums[where] = (sums[where] || 0) + Number(value);
+    else rest.push([key, value]);
+  }
+  const [cents, title] = ["[price_data][unit_amount]", "[price_data][product_data][name]"];
+  const ride = items.filter((item) => RIDE_PARTS.includes(item[title]));
+  for (const item of ride.slice(1)) if (Object.keys(item).sort().join() !== ["[quantity]", "[price_data][currency]", cents, title].sort().join()) throw new Error(`a ride line with more than its name and amount: ${JSON.stringify(item)}`);
+  const first = ride.length ? [{ ...ride[0], [title]: "Ride", [cents]: ride.reduce((sum, item) => sum + Number(item[cents]), 0) }] : [];
+  return { items: [...first, ...items.filter((item) => !ride.includes(item) && !PERCENT_TIP.test(item[title]))], rest, sums };
+}
+export function tipShares(metadata) {
+  const [fare, , , share] = metadata.return_ride.split("\n")[0].split(" ").map(Number);
+  return [share, Math.round((Number(metadata.tip_cents || 0) * fare) / Number(metadata.fare_cents))];
+}
 export const withoutVip = (rows, key = "class") => rows.filter((item) => item[key] !== "vip");
 
 const CITY = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];

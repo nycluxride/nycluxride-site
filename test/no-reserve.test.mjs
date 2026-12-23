@@ -57,7 +57,7 @@ check("pay.js never promises to confirm a booking before payment, and a state an
   assert.ok(PAY.includes('QZ=()=>{let y=!!fc(+PA.value);Z("#q-seats>p,#q-child-seats>p,#q-one-adult>p",e=>(e.dataset.t||(e.dataset.t=e.textContent),tc(e,y?e.dataset.t.replace(/,? or send (us )?the trip( for a price)?\\./,"."):e.dataset.t)),Q)}'));
   const d = form("book.html");
   const strip = (id) => d.querySelector(`#${id} p`).textContent.replace(/,? or send (us )?the trip( for a price)?\./, ".");
-  assert.deepEqual(["q-seats", "q-child-seats", "q-one-adult"].map(strip), ["This car doesn't seat that many people. Choose a larger car.", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers. Choose another car.", "With only 1 adult, a Business SUV or Business Premium SUV takes up to 2 child seats. Choose another car."]);
+  assert.deepEqual(["q-seats", "q-child-seats", "q-one-adult"].map(strip), ["This car doesn't seat that many people. Choose a larger car.", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers. Choose another car.", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car."]);
 });
 
 check("the new copy is short and plain: no em dash, en dash or semicolon", () => {

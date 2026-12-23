@@ -144,7 +144,7 @@ function phoneOf(value, field) {
   return e164;
 }
 
-function zoneOf(b, end, saved) {
+export function zoneOf(b, end, saved) {
   if (has(saved, end) && saved[end] && saved[end].zone) return saved[end].zone;
   if (end === "from" && b.direction === "from-airport" && b.airport) return b.airport;
   if (end === "to" && b.direction === "to-airport" && b.airport) return b.airport;

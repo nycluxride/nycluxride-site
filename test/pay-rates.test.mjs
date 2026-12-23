@@ -90,7 +90,7 @@ const leg = (cls, airport) => {
 };
 const fitsTolls = (key, airport) => {
   const { fare, fee, tolls, total } = leg(key, airport);
-  assert.deepEqual([tolls, fare + fee + tolls], [airport === "ewr" ? (["first", "sedan", "electric", "premium"].includes(key) ? 2249 : 2250) : 1276, total], `${key} ${airport}: $12.76 of tolls and airport fees in every class, $22.50 at Newark, $22.49 where a 12% fee to the cent cannot land on $22.50`);
+  assert.deepEqual([tolls, fare + fee + tolls], [key === "vip" ? 0 : airport === "ewr" ? (["first", "sedan", "electric", "premium"].includes(key) ? 2249 : 2250) : 1276, total], `${key} ${airport}: no tolls line in the VIP First Class SUV, whose fare and fee are the whole price, $12.76 of tolls and airport fees in every other class, $22.50 at Newark, $22.49 where a 12% fee to the cent cannot land on $22.50`);
 };
 const airportTotal = AIRPORT_TOTALS.suv.jfk;
 const ownerAt = (cls, airport) => (Object.hasOwn(OWNER_FLATS, cls) && Object.hasOwn(OWNER_FLATS[cls], airport) ? OWNER_FLATS[cls][airport] : 0);
@@ -456,7 +456,7 @@ test("the airport section says that a trip between JFK, LaGuardia, Newark or Tet
 
 test("every $ figure in the rate tables, the waiting table included, is reproducible from the config", () => {
   const tables = [...page.querySelectorAll("table.rate-table")];
-  assert.equal(tables.length, 7);
+  assert.equal(tables.length, 8);
   const legs = [...CAR_KEYS, ...SPRINTER_KEYS].flatMap((key) => Object.keys(AIRPORT_TOTALS[key]).map((airport) => leg(key, airport)));
   const known = new Set([
     ...legs.flatMap((l) => [l.fare, l.fee, l.tolls, l.total]),

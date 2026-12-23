@@ -17,7 +17,7 @@ import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon,
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, driveWanted, driveMinutes, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
-import { pricesOn, readiness, descriptorOf, sendPlan, closeLink, probe } from "./_price-steps.mjs";
+import { pricesOn, readiness, descriptorOf, rideLine, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
 import { CODE_CLASSES, readInput, resolveTrip, checkTrip, classReason, noticeReason, priceTrip, legBasis, rateKey, hourlyStart, minHoursOf } from "./_trip.mjs";
@@ -1365,7 +1365,7 @@ async function priceBooking(ctx, id) {
   return b;
 }
 
-const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b), ...(b.source === "manual" && { manual: true }) });
+const planOf = (b, result) => ({ ...result, suffix: descriptorOf(b), ride: rideLine(b), ...(b.source === "manual" && { manual: true }) });
 const priceAnswer = async (ctx, id, extra = {}) => {
   const booking = await bookingView(ctx, id);
   return { booking, price: booking.money.price, ...extra };

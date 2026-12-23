@@ -60,7 +60,7 @@ export const OWNER_PLACES = { jfk: ["manhattan"], lga: ["manhattan"], ewr: ["man
 export const AIRPORT_FARES = {
   suv: { jfk: 15379, lga: 13771, ewr: 15402, teb: 16450, hpn: 20352 },
   premium: { jfk: 19218, lga: 16539, ewr: 19688, teb: 19396, hpn: 23743 },
-  vip: { jfk: 30111, lga: 30111, ewr: 29241, teb: 30111, hpn: 34575 },
+  vip: { jfk: 31250, lga: 31250, ewr: 31250, teb: 31250, hpn: 35714 },
   first: { jfk: 25557, lga: 21807, ewr: 25760, teb: 25021, hpn: 31767 },
   sedan: { jfk: 13682, lga: 11629, ewr: 14242, teb: 14218, hpn: 17254 },
   electric: { jfk: 21182, lga: 18057, ewr: 20313, teb: 21182, hpn: 30111 },

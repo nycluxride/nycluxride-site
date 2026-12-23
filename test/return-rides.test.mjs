@@ -417,6 +417,47 @@ await test("Mail on an own route: the confirmation's Return row is the return pi
   assert.ok(changed.text.includes(`Pickup: ${SEC}\nDrop-off: ${JFK}\n`), changed.text);
 });
 
+await test("R18: every class and every Sprinter of an options answer carries what each ride costs with its own extras: the ride out is what One way asks for the same car, with its stops, its dogs and its child seats, the return keeps its own child seats alone, the two add up to the card's total, a code comes off the ride it covers, and One way, By the hour and an unpriced car carry none", async () => {
+  const cards = (answer) => Object.fromEntries([...answer.classes, ...answer.vehicles].map((item) => [item.vehicle || item.class, item]));
+  const seat = B.FACTORY.EXTRAS.seat;
+  let compared = 0;
+  for (const base of [OUT, EX2]) for (const extra of [{}, { passengers: "3", toddler_seats: "1", infant_seats: "1" }, { small_dogs: "1", large_dogs: "1" }, { stop1_text: BED }, { meet: "1" }]) {
+    const fields = { ...base, ...LIVE, ...extra };
+    const seats = "toddler_seats" in extra ? 2 * seat : 0;
+    const [both, one, back] = [(await ask(fields, "options")).answer, (await ask({ ...fields, trip_type: "one" }, "options")).answer, (await ask({ ...OUT, date: LIVE.return_date, time: OUT.return_time, trip_type: "one", from_text: base === OUT ? MAN : SEC, from_id: "", to_text: JFK, to_id: "jfk" }, "options")).answer].map(cards);
+    assert.equal(Object.keys(both).length, 13);
+    for (const [key, item] of Object.entries(both)) {
+      const label = `${key} ${JSON.stringify(extra)}`;
+      assert.equal(one[key].rides_cents, undefined, label);
+      if (item.total_cents === null) {
+        assert.deepEqual([one[key].total_cents, item.rides_cents], [null, undefined], label);
+        continue;
+      }
+      assert.deepEqual(item.rides_cents, [one[key].total_cents, back[key].total_cents + seats], label);
+      assert.equal(item.rides_cents[0] + item.rides_cents[1], item.total_cents, label);
+      compared += 1;
+    }
+  }
+  assert.equal(compared, 124);
+  const hourly = cards((await ask({ ...OUT, ...LIVE, trip_type: "hour", hours: "4" }, "options")).answer);
+  assert.ok(Object.values(hourly).every((item) => !("rides_cents" in item)));
+  const small = cards((await ask({ ...OUT, ...LIVE, passengers: "5" }, "options")).answer);
+  assert.deepEqual([small.sedan.total_cents, "rides_cents" in small.sedan, small.suv.rides_cents], [null, false, [18500, 18500]]);
+  const CITY = { ...OUT, return_from_text: BED, return_to_text: MAN };
+  Object.assign(process.env, { DISCOUNT_CODES: "on", BOOK_MOCK: "true", CODES_MOCK: JSON.stringify([{ code: "AIR10", kind: "percent", percent: 10, trips: ["airport"] }]) });
+  try {
+    const coded = cards((await ask({ ...CITY, ...LIVE, code: "AIR10" }, "options")).answer);
+    const plain = cards((await ask({ ...CITY, ...LIVE }, "options")).answer);
+    for (const key of ["suv", "sprinter-limo"]) {
+      assert.equal(coded[key].rides_cents[0], plain[key].rides_cents[0] - Math.round(plain[key].rides_cents[0] / 10), key);
+      assert.equal(coded[key].rides_cents[1], plain[key].rides_cents[1], key);
+      assert.equal(coded[key].rides_cents[0] + coded[key].rides_cents[1], coded[key].total_cents, key);
+    }
+  } finally {
+    for (const name of ["DISCOUNT_CODES", "BOOK_MOCK", "CODES_MOCK"]) delete process.env[name];
+  }
+});
+
 console.error = quiet;
 if (failures) {
   console.error(`\n${failures} test(s) failed`);

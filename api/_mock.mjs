@@ -211,6 +211,33 @@ const FIXTURES = [
     kinds: ["street_address"],
     components: [part(["street_number"], "1501"), part(["route"], "Broadway"), state("NY", "New York"), county("New York County"), borough("Manhattan"), zip("10036"), US],
   },
+  {
+    trigger: "twin rows",
+    item: { id: "mock-twin-bk", main: "350 5th Avenue", secondary: "Brooklyn, NY, USA", types: ["street_address"] },
+    address: "350 5th Ave, Brooklyn, NY 11215, USA",
+    at: [40.670601, -73.985442],
+    reach: -1,
+    kinds: ["street_address"],
+    components: [part(["street_number"], "350"), part(["route"], "5th Avenue", "5th Ave"), state("NY", "New York"), county("Kings County"), borough("Brooklyn"), zip("11215"), US],
+  },
+  {
+    trigger: "twin rows",
+    item: { id: "mock-twin-ny", main: "350 5th Avenue", secondary: "New York, NY, USA", types: ["premise"] },
+    address: "350 5th Ave, New York, NY 10118, USA",
+    at: [40.748441, -73.985664],
+    reach: -1,
+    kinds: ["premise"],
+    components: [part(["street_number"], "350"), part(["route"], "5th Avenue", "5th Ave"), state("NY", "New York"), county("New York County"), borough("Manhattan"), zip("10118"), US],
+  },
+  {
+    trigger: "twin rows",
+    item: { id: "mock-twin-ny-2", main: "350 5th Ave", secondary: "New York, NY, USA", types: ["street_address"] },
+    address: "350 5th Ave, New York, NY 10118, USA",
+    at: [40.748441, -73.985664],
+    reach: -1,
+    kinds: ["street_address"],
+    components: [part(["street_number"], "350"), part(["route"], "5th Avenue", "5th Ave"), state("NY", "New York"), county("New York County"), borough("Manhattan"), zip("10118"), US],
+  },
 ];
 const mapSvg = (w, h) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#e6e6e6"/><path d="M${Math.round(w / 10)} ${Math.round(h * 0.8)}L${Math.round(w * 0.9)} ${Math.round(h * 0.2)}" stroke="#111111" stroke-width="6" fill="none"/></svg>`;

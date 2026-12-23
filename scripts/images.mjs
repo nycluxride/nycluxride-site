@@ -16,6 +16,7 @@ const EXTRA_WIDTHS = { 'page-about': [1450], 'page-black-car-service-brooklyn': 
 const HERO_WIDTHS = { 'home-hero-phone-v3': [1200], 'home-hero-v3': [2528] };
 const SIZED = { logo: [64, 96, 128, 192], 'home-hero': [1400], 'cadillac-escalade-card': [300, 400], 'vip-escalade-card': [300, 400], 'cadillac-lyriq-card': [300, 400], 'chevrolet-suburban-card': [300, 400], 'mercedes-e-class-studio-card': [300, 400], 'mercedes-s-class-card': [300, 400], 'sprinter-executive-studio-card': [300, 400], 'sprinter-limo-black-studio-card': [300, 400], 'sprinter-limo-card': [300, 400], 'sprinter-luxury-jet-studio-card': [300, 400], 'sprinter-presidential-studio-card': [300, 400], 'sprinter-white-limo-studio-card': [300, 400], 'sprinter-executive-sunset-card': [300, 400], 'sprinter-luxury-jet-street-card': [300, 400], 'sprinter-presidential-night-card': [300, 400], 'sprinter-limo-black-front-card': [300, 400], 'sprinter-white-limo-castle-card': [300, 400], 'coach-bus-card': [300, 400] };
 const LEAD_WIDTHS = [1800, 2400];
+const NOT_LEADS = ['mercedes-e-class-studio'];
 const CROPS = {};
 const FORCE = process.argv.includes('--force');
 const PRUNE = process.argv.includes('--prune');
@@ -36,6 +37,10 @@ function sh(cmd, args) {
 }
 
 function probe(file) {
+  if (file.endsWith('.avif')) {
+    const m = /Resolution\s*:\s*(\d+)x(\d+)/.exec(sh('avifdec', ['--info', file]));
+    return { width: Number(m[1]), height: Number(m[2]), bytes: statSync(file).size };
+  }
   const out = sh('magick', ['identify', '-format', '%w %h', `${file}[0]`]).trim().split(/\s+/);
   return { width: Number(out[0]), height: Number(out[1]), bytes: statSync(file).size };
 }
@@ -79,6 +84,7 @@ for (const page of htmlPages(ROOT)) {
     if (f.startsWith('<figure class="banner__photo')) BANNERS.add(m[1]);
   }
 }
+for (const slug of NOT_LEADS) LEADS.delete(slug);
 const webps = readdirSync(FLEET).filter((f) => f.endsWith('.webp'));
 const isDerivative = (f) => {
   const m = /^(.+)-(\d+)\.webp$/.exec(f);

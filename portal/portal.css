@@ -1184,9 +1184,10 @@ body:has(.edit__foot) .toast:not(.toast--top){inset-block-end:calc(var(--tabbar)
 .event__lines{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:2px 0 0;padding:0;list-style:none;font-size:14px;line-height:20px;color:var(--ink-2)}
 .event__lines li{overflow-wrap:anywhere}
 .paid{display:grid;gap:12px}
-.paid__lead{font-size:16px;line-height:24px;color:var(--ink-2)}
+.paid__lead{text-wrap:balance;font-size:16px;line-height:24px;color:var(--ink-2)}
 .paid__help{padding-block-start:16px;border-block-start:1px solid var(--line-soft);color:var(--muted);font-size:14px;line-height:20px}
-.paid__help a{color:var(--gold-700)}
+.paid a{color:var(--gold-700);white-space:nowrap;text-underline-offset:4px}
+.paid__home{display:inline-flex;align-items:center;justify-self:start;min-block-size:44px;font:500 14px/20px var(--font-sans)}
 .check-form{margin-block-start:16px}
 .seg.seg--trip{display:grid;grid-template-columns:repeat(3,1fr);inline-size:100%}
 .seg--trip button{padding-inline:8px}

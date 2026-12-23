@@ -508,6 +508,29 @@ await test("suggest with a key: the exact request, field mask and body, the key 
   assert.ok(![...res.headers.keys()].some((name) => name.startsWith("access-control")));
 });
 
+const row = (placeId, main, secondary, types = ["street_address"]) => ({ placePrediction: { placeId, structuredFormat: { mainText: { text: main, matches: [{ endOffset: 3 }] }, secondaryText: { text: secondary } }, types } });
+await test("suggest drops a row whose address is an earlier row's once case, punctuation, the country and the street words are the same, and keeps the first one in Google's order with its own id, proof and match, while another unit, house number, city or state is a row of its own", async () => {
+  process.env.GOOGLE_MAPS_SERVER_KEY = SERVER_KEY;
+  const ask = async (input, rows) => {
+    reply = answer(200, { suggestions: rows });
+    return (await call(suggest(input))).body.items;
+  };
+  const twice = await ask("350 5th Ave", [row("ChIJbk", "350 5th Avenue", "Brooklyn, NY, USA"), row("ChIJny1", "350 5th Avenue", "New York, NY, USA", ["premise"]), row("ChIJny2", "350 5th Ave", "New York, NY, USA"), row("ChIJpel", "350 5th Avenue", "Pelham, NY, USA"), row("ChIJnj", "350 5th Avenue", "Newark, NJ, USA")]);
+  assert.deepEqual(twice.map((item) => [item.id, item.main, item.secondary]), [["ChIJbk", "350 5th Avenue", "Brooklyn, NY, USA"], ["ChIJny1", "350 5th Avenue", "New York, NY, USA"], ["ChIJpel", "350 5th Avenue", "Pelham, NY, USA"], ["ChIJnj", "350 5th Avenue", "Newark, NJ, USA"]]);
+  assert.deepEqual(twice, proofed(twice.map(({ proof, ...item }) => item)), "each row that stays carries the proof of its own id and words");
+  assert.deepEqual(twice.map((item) => Boolean(item.match)), [true, false, false, false], "the match stays on the first row");
+  const same = [["12 Main St", "Fort Lee, NJ, USA", "12 MAIN STREET", "Fort Lee NJ"], ["1 W. 57th St.", "New York, NY, USA", "1 West 57th Street", "New York, NY"], ["9 Ocean Pkwy", "Brooklyn, NY", "9 Ocean Parkway", "Brooklyn, NY, USA"], ["20 Hudson Blvd E", "Weehawken, NJ", "20 Hudson Boulevard East", "Weehawken, NJ"], ["5 Sutton Pl", "New York, NY", "5 Sutton Place", "New York, NY"], ["3 Shore Rd", "Bronx, NY", "3 Shore Road", "Bronx, NY"], ["7 Oak Dr", "Alpine, NJ", "7 Oak Drive", "Alpine, NJ"], ["8 Elm Ln", "Rye, NY", "8 Elm Lane", "Rye, NY"], ["2 Tudor City Ct", "New York, NY", "2 Tudor City Court", "New York, NY"], ["St. Regis New York", "New York, NY", "St Regis New York", "New York, NY"]];
+  for (const [main, secondary, other, next] of same) for (const pair of [[main, secondary, other, next], [other, next, main, secondary]]) {
+    const items = await ask("zzz", [row("ChIJone", pair[0], pair[1]), row("ChIJtwo", pair[2], pair[3])]);
+    assert.deepEqual(items.map((item) => [item.id, item.main]), [["ChIJone", pair[0]]], pair.join(" | "));
+  }
+  const apart = [["350 5th Ave #5", "New York, NY", "350 5th Ave", "New York, NY"], ["350 5th Ave Apt 5", "New York, NY", "350 5th Ave Apt 6", "New York, NY"], ["10-50 Jackson Ave", "Queens, NY", "1050 Jackson Ave", "Queens, NY"], ["350 5th Ave", "New York, NY", "350 5th St", "New York, NY"], ["350 5th Ave", "Brooklyn, NY", "350 5th Ave", "New York, NY"], ["1 Main St", "Springfield, NJ", "1 Main St", "Springfield, NY"], ["1 E 57th St", "New York, NY", "1 W 57th St", "New York, NY"], ["東京", "New York, NY", "大阪", "New York, NY"]];
+  for (const [main, secondary, other, next] of apart) assert.deepEqual((await ask("zzz", [row("ChIJone", main, secondary), row("ChIJtwo", other, next)])).map((item) => item.id), ["ChIJone", "ChIJtwo"], `${main} | ${other}`);
+  delete process.env.GOOGLE_MAPS_SERVER_KEY;
+  process.env.GOOGLE_MOCK = "true";
+  assert.deepEqual((await call(suggest("twin rows"))).body.items.map((item) => [item.id, item.main, item.secondary]), [["mock-twin-bk", "350 5th Avenue", "Brooklyn, NY, USA"], ["mock-twin-ny", "350 5th Avenue", "New York, NY, USA"]], "the mock's twin row goes too");
+});
+
 await test("suggest without a key answers google false with the typed area and never calls fetch", async () => {
   const res = await call(suggest("350 5th Ave, 10118"));
   assert.deepEqual(res.body, { kind: "ok", google: false, items: [], typed: { zone: "manhattan", area: "Manhattan" } });

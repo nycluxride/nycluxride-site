@@ -975,6 +975,19 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
     });
     await ctx.close();
   }
+  for (const path of ["/book", "/locations/manhattan"]) for (const [width, k] of [[1024, 1], [1024, 1.5], [1024, 2], [1280, 2], [1440, 1.25], [1440, 1.5], [1440, 2], [1440, "spaced"]]) {
+    const spaced = k === "spaced";
+    const { ctx, p } = await page({ viewport: { width, height: 900 } }, spaced ? 1 : k, path);
+    if (spaced) await p.addStyleTag({ content: SPACING });
+    await p.waitForTimeout(100);
+    const s = await p.evaluate(() => {
+      const row = document.getElementById("bk-assure"), form = document.getElementById("book-form").getBoundingClientRect(), g = document.createRange();
+      const out = [...row.children, document.getElementById("bk-view"), document.getElementById("bk-addstop")].filter((e) => { g.selectNodeContents(e); return [...g.getClientRects()].some((q) => q.width > 1 && (q.right > form.right + 0.5 || q.left < form.left - 0.5)); }).map((e) => e.textContent.trim());
+      return { wide: document.documentElement.scrollWidth - document.documentElement.clientWidth, items: [...row.children].filter((e) => e.getClientRects().length).length, out };
+    });
+    await check(`${engine} ${width}px ${path} ${spaced ? "with the WCAG text spacing" : `with text at ${k * 100} percent`}: the row under the booking card wraps its lines, and the page does not scroll sideways`, () => assert.deepEqual(s, { wide: 0, items: 4, out: [] }));
+    await ctx.close();
+  }
   for (const path of ["/about", "/card-authorization"]) for (const [width, k] of [[1440, 1], [390, 1], [1440, 2], [390, 2]]) {
     const { ctx, p } = await page({ viewport: { width, height: 900 } }, k, path);
     const steps = await p.evaluate(() => [...document.querySelectorAll("main .steps > li")].map((li, i) => {

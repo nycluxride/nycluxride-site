@@ -166,7 +166,7 @@ for (const [engine, b] of ENGINES) {
       await options(page);
       const vans = (await cards(page)).filter((c) => c.cls === "sprinter");
       assert.deepEqual(vans.map((c) => c.k), VANS);
-      assert.ok(vans.every((c) => /^\$[\d,]+\.\d\dboth rides$/.test(c.price)), JSON.stringify(vans.map((c) => c.price)));
+      assert.ok(vans.every((c) => /^\$[\d,]+\.\d\deach way$/.test(c.price)), JSON.stringify(vans.map((c) => c.price)));
       assert.deepEqual(page.errors, []);
       await page.context().close();
     });

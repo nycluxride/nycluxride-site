@@ -83,7 +83,7 @@ const without = (answer, ...keys) => ({ ...answer, body: { ...answer.body, data:
 
 async function open(engine, width, first, { clock = true, base = S.base } = {}) {
   const ctx = await browsers[engine].newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: "reduce", timezoneId: "America/New_York", locale: "en-US" });
-  Object.assign(ctx, { answer: first, asks: [], images: [], outside: [], mapDown: false, hold: null });
+  Object.assign(ctx, { answer: first, asks: [], images: [], outside: [], mapDown: false, hold: null, still: null });
   await ctx.route((url) => !url.href.startsWith(S.base), async (route) => {
     const req = route.request();
     if (base === WWW && req.url().startsWith(`${WWW}/`)) {
@@ -93,6 +93,7 @@ async function open(engine, width, first, { clock = true, base = S.base } = {}) 
     ctx.outside.push(`${req.url()} ${req.postData() || ""} ${JSON.stringify(req.headers())}`);
     if (!req.url().startsWith("https://maps.googleapis.com/")) return route.fulfill({ status: 204, body: "" });
     ctx.images.push(req.url());
+    if (ctx.still) await ctx.still;
     return ctx.mapDown ? route.fulfill({ status: 403, body: "" }) : route.fulfill({ status: 200, contentType: "image/png", body: PIXEL });
   });
   await ctx.route("**/assets/gtag.js", async (route) => {
@@ -109,8 +110,10 @@ async function open(engine, width, first, { clock = true, base = S.base } = {}) 
   });
   await ctx.addInitScript(() => {
     window.__cls = 0;
+    window.__lines = 0;
+    const still = (node) => [...document.querySelectorAll("#cf-h, #cf-car, footer")].some((e) => e.contains(node));
     try {
-      new PerformanceObserver((list) => list.getEntries().forEach((e) => e.hadRecentInput || (window.__cls += e.value))).observe({ type: "layout-shift", buffered: true });
+      new PerformanceObserver((list) => list.getEntries().forEach((e) => e.hadRecentInput || ((window.__cls += e.value), (window.__lines += e.sources.filter((s) => still(s.node)).length)))).observe({ type: "layout-shift", buffered: true });
     } catch {}
   });
   const page = await ctx.newPage();
@@ -162,7 +165,10 @@ async function quiet(page, ms) {
 const view = (page) => page.evaluate(() => {
   const g = (i) => document.getElementById(i);
   const img = g("cf-car-i");
-  const box = g("cf-car-m").getBoundingClientRect();
+  const drawn = [...g("cf-car").querySelectorAll("*")].filter((e) => {
+    const s = getComputedStyle(e);
+    return e.getClientRects().length > 0 && (parseFloat(s.borderTopWidth) > 0 || s.backgroundColor !== "rgba(0, 0, 0, 0)");
+  });
   return {
     shown: !g("cf-car").hidden && getComputedStyle(g("cf-car")).visibility === "visible",
     h1: document.querySelector("h1").textContent,
@@ -172,10 +178,13 @@ const view = (page) => page.evaluate(() => {
     status: g("cf-car-s").textContent,
     map: img && !img.hidden && img.getClientRects().length > 0 ? img.getAttribute("src") : null,
     src: img ? img.getAttribute("src") : null,
-    box: [Math.round((box.width / box.height) * 100) / 100, box.width > 250],
+    boxes: drawn.map((e) => {
+      const r = e.getBoundingClientRect();
+      return [e.id, Math.round((r.width / r.height) * 100) / 100, r.width > 250];
+    }),
   };
 });
-const rest = (page) => page.evaluate(() => ["cf-receipt", "cf-trip", "cf-next", "cf-policy", "cf-noref", "cf-none", "cf-missing", "cf-refrow", "cf-track", "cf-acts", "cf-quiet"].filter((i) => document.getElementById(i).getClientRects().length > 0));
+const rest = (page) => page.evaluate(() => ["cf-receipt", "cf-trip", "cf-next", "cf-policy", "cf-noref", "cf-none", "cf-missing", "cf-refrow", "cf-paid", "cf-fail", "cf-track", "cf-acts", "cf-quiet"].filter((i) => document.getElementById(i).getClientRects().length > 0));
 const hide = (page, hidden) => page.evaluate((h) => {
   for (const [name, value] of [["hidden", h], ["visibilityState", h ? "hidden" : "visible"]]) Object.defineProperty(document, name, { configurable: true, get: () => value });
   document.dispatchEvent(new Event("visibilitychange"));
@@ -194,7 +203,7 @@ async function paid() {
 for (const engine of RUN) for (const width of [390, 1440]) {
   const tag = `${engine} ${width}`;
 
-  await check(`${tag}: 1 each answer shows its two lines, its map and its status line under Track your driver for trip {ref}, alone on the page, and a broken token sends nothing`, async () => {
+  await check(`${tag}: 1 each answer shows its two lines, its map and its status line under Track your driver for trip {ref}, alone on the page, an answer with no map shows no box at all, and a broken token sends nothing`, async () => {
     const rows = [
       [OK({ state: "wait" }), "Your car shows here when your driver is on the way.", "", null],
       [live(), "Omar is on the way to the pickup.", "Updated 3:12 PM.", mapOf(57).src],
@@ -221,7 +230,7 @@ for (const engine of RUN) for (const width of [390, 1440]) {
       await first(page);
       if (map) await page.waitForFunction(() => !document.getElementById("cf-car-i").hidden);
       const label = JSON.stringify(answer).slice(0, 120);
-      assert.deepEqual(await view(page), { shown: true, h1: `Track your driver for trip ${REF}`, title: `Track your driver for trip ${REF} | NYC LUX RIDE`, line, when, status: line, map, src: map, box: [1.78, true] }, label);
+      assert.deepEqual(await view(page), { shown: true, h1: `Track your driver for trip ${REF}`, title: `Track your driver for trip ${REF} | NYC LUX RIDE`, line, when, status: line, map, src: map, boxes: map ? [["cf-car-i", 1.78, true]] : [] }, label);
       assert.deepEqual(page.context().asks, [{ op: "rider-car", token: TOKEN }], label);
       assert.deepEqual(await rest(page), [], label);
     }
@@ -232,19 +241,27 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     for (const token of [`c1.${REF}.short`, `t1.${REF}.${MAC}`, ""]) {
       await visit(fresh, token);
       await settle(fresh);
-      const { line, when, h1, title, src } = await view(fresh);
-      assert.deepEqual([line, when, h1, title, src], ["We can't find this booking. Call or WhatsApp us.", "", "Track your driver", "Track your driver | NYC LUX RIDE", null], token);
+      const { line, when, h1, title, src, boxes } = await view(fresh);
+      assert.deepEqual([line, when, h1, title, src, boxes], ["We can't find this booking. Call or WhatsApp us.", "", "Track your driver", "Track your driver | NYC LUX RIDE", null, []], token);
       assert.deepEqual(await fresh.evaluate(() => [location.search, sessionStorage.getItem("nlr-car")]), ["", null], token);
     }
     assert.deepEqual(page.context().asks, []);
     fine(page);
   });
 
-  await check(`${tag}: 2 the map image has the answer's address, its words and its size, loads again only when the address changes, leaves with the live state, and one that fails to load is hidden while the lines stay`, async () => {
+  await check(`${tag}: 2 the map image has the answer's address, its words and its size, loads again only when the address changes, leaves with the live state, and one still loading or failed shows no box while the lines stay`, async () => {
     const page = await open(engine, width, live());
     const { images } = page.context();
+    let load;
+    page.context().still = new Promise((resolve) => (load = resolve));
     await first(page);
     await until("image", () => images.length === 1);
+    let now = await view(page);
+    assert.deepEqual([now.line, now.when, now.map, now.boxes], ["Omar is on the way to the pickup.", "Updated 3:12 PM.", null, []], "the image is still loading");
+    load();
+    page.context().still = null;
+    await page.waitForFunction(() => !document.getElementById("cf-car-i").hidden);
+    assert.deepEqual((await view(page)).boxes, [["cf-car-i", 1.78, true]]);
     assert.deepEqual(await page.evaluate(() => {
       const i = document.getElementById("cf-car-i");
       return [i.getAttribute("src"), i.alt, i.getAttribute("width"), i.getAttribute("height"), i.decoding, i.parentNode.id];
@@ -260,22 +277,22 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     page.context().answer = live({ at: "2026-12-23T20:15:10.000Z", map: mapOf(66) });
     await after(page, 60000);
     await page.waitForFunction(() => document.getElementById("cf-car-i").hidden);
-    let now = await view(page);
-    assert.deepEqual([now.line, now.when, now.map], ["Omar is on the way to the pickup.", "Updated 3:15 PM.", null]);
+    now = await view(page);
+    assert.deepEqual([now.line, now.when, now.map, now.boxes], ["Omar is on the way to the pickup.", "Updated 3:15 PM.", null, []]);
     page.context().mapDown = false;
     await after(page, 60000);
     await page.waitForFunction(() => !document.getElementById("cf-car-i").hidden);
     page.context().answer = without(live(), "at", "old", "map", "driver");
     await after(page, 60000);
     now = await view(page);
-    assert.deepEqual([now.map, now.src, now.when], [null, null, NONE], "Stop sharing takes the place away");
+    assert.deepEqual([now.map, now.src, now.when, now.boxes], [null, null, NONE, []], "Stop sharing takes the place away");
     page.context().answer = live();
     await after(page, 60000);
     await page.waitForFunction(() => !document.getElementById("cf-car-i").hidden);
     page.context().answer = OK({ state: "over" });
     await after(page, 60000);
     now = await view(page);
-    assert.deepEqual([now.map, now.src, now.when, now.line], [null, null, "", "This trip is over."]);
+    assert.deepEqual([now.map, now.src, now.when, now.line, now.boxes], [null, null, "", "This trip is over.", []]);
     fine(page);
   });
 
@@ -444,21 +461,44 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     fine(page);
   });
 
-  await check(`${tag}: 8 nothing shifts from the empty page through wait, live, old, no place and over, and a long name keeps inside the page`, async () => {
+  await check(`${tag}: 8 the heading and the first line never move from the empty page through wait, live, old, no place and over, Updated follows right under the first line, the map comes in 16 px under them, only the helpline and the link under it make room, the footer and the page length stay, and a long name keeps inside the page`, async () => {
     const page = await open(engine, width, OK({ state: "off" }));
     await first(page);
-    const size = () => page.evaluate(() => ["cf-car-m", "cf-car-t", "cf-car-w", "cf-help"].map((i) => {
-      const r = document.getElementById(i).getBoundingClientRect();
-      return [Math.round(r.top + scrollY), Math.round(r.height)];
-    }));
+    const size = () => page.evaluate(() => Object.fromEntries(["#cf-h", "#cf-car-l", "#cf-car-i", "#cf-help", "#cf-home", "footer", "html"].map((i) => {
+      const e = document.querySelector(i);
+      const r = e.getBoundingClientRect();
+      return [i, e.getClientRects().length > 0 ? [Math.round(r.top + scrollY), Math.round(r.height)] : null];
+    })));
     const was = await size();
+    assert.equal(was["#cf-car-i"], null);
+    const tall = await page.evaluate(() => Math.round((document.getElementById("cf-car").getBoundingClientRect().width * 9) / 16));
+    const under = was["#cf-car-l"][0] + was["#cf-car-l"][1] + 16;
+    const words = () => page.evaluate(() => ["cf-car-t", "cf-car-w"].map((i) => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById(i));
+      const l = [...r.getClientRects()];
+      return l.length ? [Math.round(l[0].top + scrollY), Math.round(l.at(-1).bottom + scrollY)] : null;
+    }));
+    const [start] = await words();
+    const lower = ([top, height]) => [top + tall + 16, height];
+    let had = false;
     for (const [answer, gap] of [[OK({ state: "wait" }), 300000], [live(), 300000], [live({ old: true }), 60000], [live({ status: "onboard", map: mapOf(61) }), 60000], [without(live(), "at", "old", "map", "driver"), 60000], [live(), 60000], [OK({ state: "over" }), 60000]]) {
+      const label = JSON.stringify(answer).slice(0, 100);
+      const has = Boolean(answer.body.data.map);
       page.context().answer = answer;
       await after(page, gap);
+      await page.waitForFunction((map) => document.getElementById("cf-car-i").hidden !== map, has);
       await page.waitForTimeout(150);
-      assert.deepEqual(await size(), was, JSON.stringify(answer).slice(0, 100));
+      assert.deepEqual(await size(), has ? { ...was, "#cf-car-i": [under, tall], "#cf-help": lower(was["#cf-help"]), "#cf-home": lower(was["#cf-home"]) } : was, label);
+      const [line, when] = await words();
+      assert.equal(line[0], start[0], `${label} the first line keeps its place`);
+      if (when) assert.ok(when[0] - line[1] >= 8 && when[0] - line[1] <= 16 && when[1] <= was["#cf-car-l"][0] + was["#cf-car-l"][1], `${label} ${JSON.stringify([line, when])}`);
+      const [shift, lines] = await page.evaluate(() => [window.__cls, window.__lines]);
+      assert.equal(lines, 0, `${label} no shift takes the heading, a line or the footer`);
+      if (has === had) assert.equal(shift, 0, `${label} nothing shifts while the map stays or stays away`);
+      await page.evaluate(() => (window.__cls = 0));
+      had = has;
     }
-    assert.equal(await page.evaluate(() => window.__cls), 0);
     fine(page);
     await page.context().close();
     const long = await open(engine, width, live({ driver: "Maximilianalexanderconstantinopolouswashington" }));
