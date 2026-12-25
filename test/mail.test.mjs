@@ -538,7 +538,7 @@ await test("one way trip, live: both emails' headers, the whole plain text and t
   assert.deepEqual(customer.to, [{ name: "Ana Lopez", address: "ana.lopez@example.com" }]);
   assert.deepEqual(owner.to, OWNERS.map((address) => ({ name: "", address })));
   assert.deepEqual(owner.replyTo, { name: "Ana Lopez", address: "ana.lopez@example.com" });
-  const steps = ["What happens next", "Paid: Stripe emails your receipt with your reference.", "Confirmed in writing: We confirm your car and driver in writing before your ride.", "", "Where to meet your driver", "Your driver comes to the pickup address. You get 15 minutes of free waiting from the pickup time.", ""];
+  const steps = ["What happens next", "Paid: Stripe emails your receipt with your reference.", "Your driver: Your driver's name and phone number come by email 1 to 2 hours before pickup.", "", "Where to meet your driver", "Your driver comes to the pickup address. You get 15 minutes of free waiting from the pickup time.", ""];
   const trip = ["Reference: 83558982", "Trip: One way", "Pickup: 253 West 72nd Street, New York, NY 10023", "Drop-off: Newark Liberty (EWR)", "Date: Sun, Nov 8, 2026", "Time: 10:00 AM, New York time", "Passengers: 2", "Vehicle: Business SUV", ""];
   const pay = ["Fare: $149.55", "Service fee: $17.95", "Tolls: $22.50", "Paid: $190.00", "", NOTES.included, "", POLICY.later.airport, "", "Sun, Nov 8, 2026, 10:00 AM. To Newark Liberty (EWR), Business SUV.", ""];
   const change = ["Free cancellation up to 24 hours before pickup. Under 24 hours, the charge is 25% of the price. Under 12 hours, it's 50%. Under 2 hours, it's the full price.", "", "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference 83558982.", "WhatsApp: https://wa.me/16467750556", "Terms of service: https://www.nycluxride.com/terms-of-service", "Cancellation, no-show and waiting terms: https://www.nycluxride.com/rates#policies"];
@@ -555,7 +555,7 @@ await test("one way trip, live: both emails' headers, the whole plain text and t
   assert.deepEqual(tripTable(doc)[0][1], trip.slice(0, -1).map((line) => line.split(": ")));
   assert.deepEqual(tripTable(doc)[1][1], [["Fare", "$149.55"], ["Service fee", "$17.95"], ["Tolls", "$22.50"], ["Paid", "$190.00"]]);
   assert.deepEqual([session.metadata.fare_cents, session.metadata.tax_cents, session.metadata.bcf_cents], ["14955", "1795", undefined], "the 12% service fee rides in tax_cents and no bcf_cents key is written");
-  assert.deepEqual([...doc.querySelectorAll("ol li")].map((li) => [li.querySelector("strong").textContent, li.textContent.slice(li.querySelector("strong").textContent.length)]), [["Paid", "Stripe emails your receipt with your reference."], ["Confirmed in writing", "We confirm your car and driver in writing before your ride."]]);
+  assert.deepEqual([...doc.querySelectorAll("ol li")].map((li) => [li.querySelector("strong").textContent, li.textContent.slice(li.querySelector("strong").textContent.length)]), [["Paid", "Stripe emails your receipt with your reference."], ["Your driver", "Your driver's name and phone number come by email 1 to 2 hours before pickup."]]);
   const where = [...doc.querySelectorAll("h2")].find((h) => h.textContent === "Where to meet your driver").nextElementSibling;
   assert.deepEqual([where.tagName, where.innerHTML], ["P", "Your driver comes to the pickup address. You get 15 minutes of free waiting from the pickup time."]);
   const odoc = checkHtml(owner, { stripeLink: `https://dashboard.stripe.com/payments/${session.payment_intent}` });
@@ -840,15 +840,15 @@ await test("a short-notice booking: the email promises what the confirmation pag
   assert.equal(MAIL.stepsSoon[1][1], soon);
   assert.deepEqual([MAIL.stepsSoon[0], MAIL.stepsSoon[1][0]], [MAIL.steps[0], MAIL.steps[1][0]]);
   const [customer, owner] = bookingLetters(paid(ROUND, { metadata: { short_notice: "1" } }), SETTINGS);
-  assert.ok(customer.text.includes(`\nConfirmed in writing: ${soon}\n`), customer.text);
+  assert.ok(customer.text.includes(`\nYour driver: ${soon}\n`), customer.text);
   assert.ok(!customer.text.includes(MAIL.steps[1][1]));
-  assert.ok(owner.text.includes(`\nConfirmed in writing: ${soon}\n`));
+  assert.ok(owner.text.includes(`\nYour driver: ${soon}\n`));
   assert.equal(owner.subject, "[TEST] Soon: New booking 83558982: Thu Nov 12, 7:30 AM, Business Premium SUV, JFK to 350 5th Ave, return Sun Nov 15, 6:00 PM");
   assert.equal(customer.subject, "[TEST] Booked: Thu Nov 12, 7:30 AM, JFK to 350 5th Ave, return Sun Nov 15, 6:00 PM, ref 83558982");
   checkHtml(customer);
   checkHtml(owner, { stripeLink: owner.html.match(/https:\/\/dashboard\.stripe\.com\/[^"]+/)[0] });
   const [usual, usualOwner] = bookingLetters(paid(ROUND), SETTINGS);
-  assert.ok(usual.text.includes(`\nConfirmed in writing: ${MAIL.steps[1][1]}\n`) && !usual.text.includes(soon));
+  assert.ok(usual.text.includes(`\nYour driver: ${MAIL.steps[1][1]}\n`) && !usual.text.includes(soon));
   assert.ok(usualOwner.subject.startsWith("[TEST] New booking 83558982: "));
 });
 
@@ -941,7 +941,7 @@ await test("an airport pickup, or a return pickup at an airport, with no flight 
   for (const [fix, where] of [[NO_FLIGHT, [["", `${MAIL.where.curb} ${MAIL.day.bags}`], ["", ask]]], [NO_RETURN_FLIGHT, [["Ride out", MAIL.day.pickup], ["Return ride", `${MAIL.where.curb} ${MAIL.day.bags}`], ["", askReturn]]]]) {
     const session = paid(fix);
     const [customer, owner] = bookingLetters(session, SETTINGS);
-    const steps = [`Paid: ${MAIL.steps[0][1]}`, `Confirmed in writing: ${MAIL.steps[1][1]}`];
+    const steps = [`Paid: ${MAIL.steps[0][1]}`, `Your driver: ${MAIL.steps[1][1]}`];
     const lines = where.map(([label, value]) => (label ? `${label}: ${value}` : value));
     assert.deepEqual(sectionOf(customer.text, "What happens next"), steps);
     assert.deepEqual(sectionOf(owner.text, "What the customer email says"), steps);
@@ -1101,7 +1101,7 @@ await test("the email wording is the confirmation page's wording, word for word,
   assert.equal(fill(MAIL.day.hourly, { who: MAIL.day.them }), "The same car and driver stay with them for the hours you booked.");
   assert.ok(done.includes('"Your driver contacts "+(f.pname||"the passenger")+" on the day of the ride. Your confirmation, receipt and any changes go to your email."'));
   assert.equal(fill(MAIL.other, { name: MAIL.thePassenger }), "Your driver contacts the passenger on the day of the ride. Your confirmation, receipt and any changes go to your email.");
-  assert.equal(CHECKOUT.afterSubmit, `${MAIL.steps[1][1]} ${MAIL.change}`);
+  assert.equal(CHECKOUT.afterSubmit, `We confirm your car and driver in writing before your ride. ${MAIL.change}`);
   assert.equal(MAIL.change, "To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference {ref}.");
 });
 

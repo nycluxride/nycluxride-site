@@ -251,6 +251,25 @@ export async function geocodePlace(id) {
   return location ? { ok: true, location } : { ok: false, status: 0 };
 }
 
+const SPOT_FIELDS = ["location", "granularity", "types", "viewport", "bounds"];
+
+function boxSize(box) {
+  const low = box && spot(box.low);
+  const high = box && spot(box.high);
+  if (!low || !high) return 0;
+  return Math.hypot((high.lat - low.lat) * 111195, (high.lng - low.lng) * 111195 * Math.cos((low.lat * Math.PI) / 180)) / 2;
+}
+
+export async function locateSpot(place, text) {
+  if (googleMock()) return { ...mockLocate(place || text), granularity: "ROOFTOP", types: [], size: 0 };
+  const result = await (place ? geocode(`places/${encodeURIComponent(place)}`, SPOT_FIELDS.join()) : geocode(`address/${encodeURIComponent(text)}`, SPOT_FIELDS.map((name) => `results.${name}`).join()));
+  if (!result.ok) return result;
+  const found = place ? result.body : result.body && Array.isArray(result.body.results) ? result.body.results[0] : null;
+  const location = found && spot(found.location);
+  if (!location) return { ok: false, status: 0 };
+  return { ok: true, location, granularity: String(found.granularity || ""), types: Array.isArray(found.types) ? found.types.map(String) : [], size: boxSize(found.bounds) || boxSize(found.viewport) };
+}
+
 export function signUrl(url, secret) {
   const resource = url.slice(url.indexOf("/", url.indexOf("//") + 2));
   const key = Buffer.from(String(secret).replace(/-/g, "+").replace(/_/g, "/"), "base64");
@@ -277,6 +296,16 @@ export function pointMapUrl(point, size, scale = 2, zoom = 15) {
   if (!key || !secret || !point || !size) return "";
   const at = `${coordinate(point.lat)},${coordinate(point.lng)}`;
   return signUrl(`${STATIC_URL}?size=${size.width}x${size.height}&scale=${scale}&format=png&center=${at}&zoom=${zoom}&markers=size:mid%7C${at}&key=${encodeURIComponent(key)}`, secret);
+}
+
+export function carMapUrl(car, pickup, size, scale = 2, zoom = 14) {
+  const place = String(pickup || "").trim().slice(0, 200);
+  if (!place) return pointMapUrl(car, size, scale, zoom);
+  const key = browserKey();
+  const secret = signingSecret();
+  if (!key || !secret || !car || !size) return "";
+  const at = `${coordinate(car.lat)},${coordinate(car.lng)}`;
+  return signUrl(`${STATIC_URL}?size=${size.width}x${size.height}&scale=${scale}&format=png&markers=size:mid%7Ccolor:blue%7Clabel:P%7C${encodeURIComponent(place)}&markers=size:mid%7C${at}&key=${encodeURIComponent(key)}`, secret);
 }
 
 export function routeMap(results, size) {

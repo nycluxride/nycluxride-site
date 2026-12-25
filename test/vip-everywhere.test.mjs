@@ -297,7 +297,7 @@ await test("V2 the start-up check card-config stops every API function for a VIP
   for (const [from, to, also = "", other = ""] of cases) assert.equal(await loadWith((text) => text.replace(from, () => to).replace(also, () => other)), "card-config", from);
 });
 
-await test("V3 nothing else moved: every _rates.mjs export deep equals release 32's but the VIP entries of the pair and route tables, its Westchester price, its airport fares, which hold no tolls since release 35, and the four new exports, in the same key order, and _copy.mjs moves only VIP_NOTE beside release 33's own TRACKING block and the five lines of release 35", () => {
+await test("V3 nothing else moved: every _rates.mjs export deep equals release 32's but the VIP entries of the pair and route tables, its Westchester price, its airport fares, which hold no tolls since release 35, and the four new exports, in the same key order, and _copy.mjs moves only VIP_NOTE beside release 33's own TRACKING block, the five lines of release 35 and the seven of release 36, with TEXTS as its one new export", () => {
   assert.deepEqual(Object.keys(R).filter((name) => !Object.hasOwn(OLD_R, name)).sort(), ["AIRFIELDS", "CARD_RATES", "FIELD_TOTALS", "FLAT_TOWNS"]);
   assert.deepEqual(Object.keys(OLD_R).filter((name) => !Object.hasOwn(R, name)), ["FLAT_ONLY"]);
   const same = (now, was, name) => {
@@ -313,10 +313,11 @@ await test("V3 nothing else moved: every _rates.mjs export deep equals release 3
     else if (name === "AIRPORT_FARES") same({ ...R[name], vip: OLD_R[name].vip }, OLD_R[name], name);
     else assert.deepEqual(R[name], OLD_R[name], name);
   }
-  assert.deepEqual(Object.keys(C), Object.keys(OLD_C));
-  const before = L.copyBefore(C, L.COPY_35);
+  assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TEXTS"]);
+  assert.deepEqual(Object.keys(C).filter((name) => name !== "TEXTS"), Object.keys(OLD_C));
+  const before = L.copyBefore(C, [...L.COPY_35, ...L.COPY_36]);
   assert.equal(before.release31, undefined, JSON.stringify(before.release31));
-  assert.equal(L.COPY_35.length, 5);
+  assert.deepEqual([L.COPY_35.length, L.COPY_36.length], [5, 7]);
   for (const name of Object.keys(OLD_C).filter((item) => !["VIP_NOTE", "TRACKING"].includes(item))) {
     if (typeof OLD_C[name] === "function") assert.equal(String(C[name]), String(OLD_C[name]), name);
     else assert.deepEqual(before[name], OLD_C[name], name);
@@ -580,7 +581,7 @@ const RUNS = [
   ...RANDOM.map((book, i) => [`random book ${i + 1} from the database`, () => live(book), false]),
 ];
 
-await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, version 91 and 20 random 224 key books, every trip of V4 and V5 and release 30's grid, plain and with extras, answers its options without the VIP entry as release 32 does, and a payment in each old class and each Sprinter sends the same Stripe parameters, metadata, both emails, text, calendar entries and confirmation answer, while the VIP has a price on every trip", async () => {
+await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, version 91 and 20 random 224 key books, every trip of V4 and V5 and release 30's grid, plain and with extras, answers its options without the VIP entry as release 32 does, and a payment in each old class and each Sprinter sends the same Stripe parameters, metadata, both emails, text, calendar entries and confirmation answer, with release 36's step about the driver in both emails, while the VIP has a price on every trip", async () => {
   let compared = 0;
   let paid = 0;
   try {
@@ -694,7 +695,7 @@ const bare = (answer, checked) => {
 };
 const LOOP = [ride(MAN, at("jfk"), { stop1_text: FIFTH, ...ROUND }), ride(at("ewr"), MAN, { stop1_text: "200 Park Ave, New York, NY 10166", ...ROUND }), ride(BROOKLYN, at("hpn"), { stop1_text: FIFTH, ...ROUND }), ride(HOBOKEN, at("jfk"), { stop1_text: FIFTH, ...ROUND })];
 
-await test("V9 against release 34, every trip of V6's grid under the factory book, version 91 and six random books: every class but the VIP answers its options, its payment, both emails, the text, the calendar and the confirmation as before to the byte", async () => {
+await test("V9 against release 34, every trip of V6's grid under the factory book, version 91 and six random books: every class but the VIP answers its options, its payment, both emails, the text, the calendar and the confirmation as before to the byte, with release 36's step about the driver in both emails", async () => {
   let compared = 0;
   let paid = 0;
   try {
@@ -713,7 +714,7 @@ await test("V9 against release 34, every trip of V6's grid under the factory boo
         if (!paidNow.call) continue;
         paid += 1;
         const [session, oldSession] = [sessionOf(paidNow.call), sessionOf(paidWas.call)];
-        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession), beside(WAS_MAIL, oldSession)], text);
+        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession).map(L.stepLater), beside(WAS_MAIL, oldSession)], text);
         assert.deepEqual(beside(MAIL, session).slice(0, 1), beside(WAS_MAIL, session).slice(0, 1), text);
         if (paid % 10 === 0) assert.deepEqual(await sessionAnswer(NEW, paidWas.call), await sessionAnswer(WAS, paidWas.call), text);
       }
@@ -725,7 +726,7 @@ await test("V9 against release 34, every trip of V6's grid under the factory boo
   assert.ok(paid > compared / 2, `${paid} of ${compared} paid`);
 });
 
-await test("V9 against release 34, the VIP: on every trip of V6's grid, also with a stop and a return, the total before a tip, each ride's total, the rest of the answer, of the Stripe request, of its metadata, of both emails, of the text and the calendar times stay as they were, only the split of the ride changes, no trip has a Tolls line or tolls_cents above 0, a flat airport ride says \"Tolls and airport fees are included.\", and a trip that had no tolls before is the same to the byte", async () => {
+await test("V9 against release 34, the VIP: on every trip of V6's grid, also with a stop and a return, the total before a tip, each ride's total, the rest of the answer, of the Stripe request, of its metadata, of both emails, of the text and the calendar times stay as they were, only the split of the ride changes, no trip has a Tolls line or tolls_cents above 0, a flat airport ride says \"Tolls and airport fees are included.\", and a trip that had no tolls before is the same to the byte, with release 36's step about the driver in both emails", async () => {
   let [flat, same, unpriced] = [0, 0, 0];
   try {
     for (const [state, enter] of RUNS.slice(0, 6)) {
@@ -751,10 +752,10 @@ await test("V9 against release 34, the VIP: on every trip of V6's grid, also wit
         assert.equal(metadataOf(paidNow.call).tolls_cents, "0", text);
         assert.deepEqual(mask(beside(MAIL, session), ref), mask(beside(WAS_MAIL, oldSession), oldRef), `${text} text and calendar`);
         const letters = lettersOf(MAIL, session).map(oneLetter);
-        const before = lettersOf(WAS_MAIL, oldSession).map(oneLetter);
+        const before = lettersOf(WAS_MAIL, oldSession).map(L.stepLater).map(oneLetter);
         const [mine, its] = [mask(letters.map((letter) => L.letterBefore(MAIL, letter, ref, SESSION)), ref), mask(before.map((letter) => L.letterBefore(MAIL, letter, oldRef, SESSION)), oldRef)];
         assert.deepEqual(mine, its, `${text} emails`);
-        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession), beside(WAS_MAIL, oldSession)], `${text} booked before the release`);
+        assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession).map(L.stepLater), beside(WAS_MAIL, oldSession)], `${text} booked before the release`);
         const [seen, saw] = [await sessionAnswer(NEW, paidNow.call), await sessionAnswer(NEW, paidWas.call)];
         assert.deepEqual(saw, await sessionAnswer(WAS, paidWas.call), `${text} the confirmation of a ride booked before the release`);
         assert.deepEqual(seen.notes, now.answer.price.notes, text);

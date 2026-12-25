@@ -192,7 +192,7 @@ function airportOf(spot, zone) {
   return code === "airport-other" ? "other" : code;
 }
 
-function whereText(b, leg) {
+export function whereText(b, leg) {
   const W = MAIL.where;
   const D = MAIL.day;
   const f = b.field;
@@ -272,7 +272,7 @@ export function textOf(blocks) {
 export function htmlOf(title, blocks) {
   const link = (href, label) => `<a href="${esc(href)}" style="${STYLE.link}">${esc(label)}</a>`;
   const whatsapp = (html) => html.replace("WhatsApp", link(CONTACT.whatsapp, "WhatsApp"));
-  const cells = (label, value, style = STYLE.td) => `<tr><th scope="row" style="${STYLE.th}">${esc(label)}</th><td style="${style}">${esc(value).replace(/\n/g, "<br>")}</td></tr>`;
+  const cells = (label, value, style = STYLE.td, href = "") => `<tr><th scope="row" style="${STYLE.th}">${esc(label)}</th><td style="${style}">${href ? link(href, value) : esc(value).replace(/\n/g, "<br>")}</td></tr>`;
   const parts = [];
   const pre = blocks.find((block) => block.preheader);
   if (pre) parts.push(`<div style="${STYLE.preheader}">${esc(pre.preheader)}${"&#847;&zwnj;&nbsp;".repeat(90)}</div>`);
@@ -281,7 +281,7 @@ export function htmlOf(title, blocks) {
     if (block.notice) parts.push(`<p style="${STYLE.notice}"><strong>${esc(block.notice[0])}</strong> ${esc(block.notice[1])}</p>`);
     else if (block.h1) parts.push(`<h1 style="${STYLE.h1}">${esc(block.h1)}</h1>`);
     else if (block.h2) parts.push(`<h2 style="${STYLE.h2}">${esc(block.h2)}</h2>`);
-    else if (block.rows) parts.push(`<table style="${STYLE.table}">${block.rows.map(([label, value]) => cells(label, value)).join("")}</table>`);
+    else if (block.rows) parts.push(`<table style="${STYLE.table}">${block.rows.map(([label, value, href]) => cells(label, value, STYLE.td, href)).join("")}</table>`);
     else if (block.prices) {
       const total = block.total ? `<tr><th scope="row" style="${STYLE.th};${STYLE.rule}">${esc(block.total[0])}</th><td style="${STYLE.amount};${STYLE.rule};font-weight:bold">${esc(block.total[1])}</td></tr>` : "";
       parts.push(`<table style="${STYLE.table}">${block.prices.map(([label, value]) => cells(label, value, STYLE.amount)).join("")}${total}</table>`);
@@ -444,6 +444,7 @@ export function reminderLetter(session, legs, car = false) {
     ...(night ? [{ p: night }] : []),
     ...whereBlocks(b, legs, false),
     ...(b.other ? [{ p: fill(R.other, { name: f("passenger_name") || MAIL.thePassenger }) }] : []),
+    { p: R.driver },
     { h2: MAIL.trip },
     { rows: reminderRows(b, legs) },
     ...(car ? trackingBlocks(b, session) : []),
@@ -714,7 +715,8 @@ async function deliver(settings, letters, ref) {
   });
   const sent = letters.filter((letter, i) => results[i].ok).map((letter) => letter.kind);
   if (sent.length) console.log("mail-sent", ref, sent.join(" "));
-  return { sent, reached: results.some((result) => !result.ok && DATA_STAGES.includes(result.stage)) };
+  const late = results.filter((result) => !result.ok && DATA_STAGES.includes(result.stage));
+  return { sent, reached: late.length > 0, unsure: late.some((result) => typeof result.code !== "number") };
 }
 
 function leftOf(metadata) {
@@ -901,18 +903,19 @@ export function mailSoon(promise, ms) {
 
 const CHANGED_AT = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
 
-export async function mailOwners({ kind, subject, who, at, lines, ref }) {
+export async function mailOwners({ kind, subject, who, at, lines, ref, rows = null, foot = "" }) {
   const settings = mailSettings();
   if (settings.off || settings.bad || !settings.owners.length) {
     console.error("mail-owners", kind, settings.off ? "off" : "config");
     return "off";
   }
-  const blocks = [{ h1: subject }, { rows: [["Who", who], ["When", CHANGED_AT.format(new Date(at))]] }, ...lines.map((line) => ({ p: line })), { footer: true }];
+  const said = lines.map((line) => (Array.isArray(line) ? { go: line } : { p: line }));
+  const blocks = [{ h1: subject }, ...(rows ? [...said, { rows }, { p: foot }] : [{ rows: [["Who", who], ["When", CHANGED_AT.format(new Date(at))]] }, ...said]), { footer: true }];
   const id = `${kind}.${createHash("sha256").update(`${kind} ${ref}`).digest("hex").slice(0, 32)}`;
   const letter = { kind, to: settings.owners.map((address) => ({ name: "", address })), replyTo: null, subject, text: textOf(blocks), html: htmlOf(subject, blocks), id };
   try {
-    const { sent } = await deliver(settings, [letter], ref);
-    return sent.length ? "sent" : "failed";
+    const { sent, unsure } = await deliver(settings, [letter], ref);
+    return sent.length ? "sent" : unsure ? "unsure" : "failed";
   } catch {
     console.error("mail-fail", ref, kind);
     return "failed";

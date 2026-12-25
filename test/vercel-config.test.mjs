@@ -265,26 +265,27 @@ test(".vercelignore does not exclude api/", () => {
   assert.deepEqual(lines.filter((l) => /^\/?api(\/.*)?$/.test(l)), []);
 });
 
-test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, rates-page, ride-reminders, route, seo-weekly and stripe-webhook", () => {
-  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "rates-page.mjs", "ride-reminders.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs"]);
+test("the files in api/ without a leading underscore are exactly book, flight, places, portal, portal-sweep, rates-page, ride-reminders, ride-watch, route, seo-weekly, stripe-webhook and track", () => {
+  assert.deepEqual(readdirSync(join(ROOT, "api")).filter((f) => !f.startsWith("_")).sort(), ["book.mjs", "flight.mjs", "places.mjs", "portal-sweep.mjs", "portal.mjs", "rates-page.mjs", "ride-reminders.mjs", "ride-watch.mjs", "route.mjs", "seo-weekly.mjs", "stripe-webhook.mjs", "track.mjs"]);
 });
 
 test("every api route answers no-store through the /api rule", () => {
-  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders", "/api/portal", "/api/portal-sweep"]) {
+  for (const path of ["/api/book", "/api/places", "/api/route", "/api/flight", "/api/stripe-webhook", "/api/seo-weekly", "/api/ride-reminders", "/api/portal", "/api/portal-sweep", "/api/ride-watch", "/api/track"]) {
     const values = (config.headers || []).filter((h) => pathToRegexp(h.source).test(path)).flatMap((h) => h.headers.filter((x) => x.key === "Cache-Control").map((x) => x.value));
     assert.deepEqual(values, ["no-store"], path);
   }
 });
 
-test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 20:00, 21:00 and 22:00 UTC every day, so the 4 PM New York run has a 5 PM catch-up in winter and in summer, the portal sweep at minute 15 of every hour, and their routes exist", () => {
+test("the crons are the weekly search email at 13:00 UTC on Monday, 8 AM in New York in winter and 9 AM in summer, the ride reminders at 20:00, 21:00 and 22:00 UTC every day, so the 4 PM New York run has a 5 PM catch-up in winter and in summer, the portal sweep at minute 15 of every hour, the ride watch every 2 minutes, and their routes exist", () => {
   assert.deepEqual(config.crons, [
     { path: "/api/seo-weekly", schedule: "0 13 * * 1" },
     { path: "/api/ride-reminders", schedule: "0 20 * * *" },
     { path: "/api/ride-reminders", schedule: "0 21 * * *" },
     { path: "/api/ride-reminders", schedule: "0 22 * * *" },
     { path: "/api/portal-sweep", schedule: "15 * * * *" },
+    { path: "/api/ride-watch", schedule: "*/2 * * * *" },
   ]);
-  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
+  for (const route of ["seo-weekly.mjs", "ride-reminders.mjs", "portal-sweep.mjs", "ride-watch.mjs"]) assert.ok(existsSync(join(ROOT, "api", route)), route);
 });
 
 test("the one-time owner update email is gone: no route, no cron, no test file and no run-all entry, while the search email and the ride reminders stay", () => {
@@ -296,9 +297,9 @@ test("the one-time owner update email is gone: no route, no cron, no test file a
   for (const name of ["seo-weekly", "ride-reminders", "search-fixes", "quotes"]) assert.ok(runAll.includes(`"${name}",`), name);
 });
 
-test("every cron fits the Pro plan: at most 100 jobs, each with a fixed minute, the site's own crons at a fixed hour so they run at most once a day, and the portal sweep once an hour", () => {
+test("every cron fits the Pro plan: at most 100 jobs, each with a fixed minute, the site's own crons at a fixed hour so they run at most once a day, the portal sweep once an hour, and the ride watch every 2 minutes", () => {
   assert.ok(config.crons.length <= 100);
-  for (const { path, schedule } of config.crons) assert.match(schedule, path === "/api/portal-sweep" ? /^\d{1,2} \* \* \* \*$/ : /^\d{1,2} \d{1,2} \* \* [\d*]$/, schedule);
+  for (const { path, schedule } of config.crons) assert.match(schedule, path === "/api/ride-watch" ? /^\*\/2 \* \* \* \*$/ : path === "/api/portal-sweep" ? /^\d{1,2} \* \* \* \*$/ : /^\d{1,2} \d{1,2} \* \* [\d*]$/, schedule);
 });
 
 const shippedText = (() => {
@@ -359,7 +360,7 @@ test("the old Limo Sprinter photo and its sizes, which the live homepage named, 
 });
 
 test("the portal function may run 300 seconds, the Vercel default with fluid compute, so STOP can wait up to 8 seconds for Vercel and then up to 8 for its email after the password check, inside the screen's 20 second wait", () => {
-  assert.deepEqual(config.functions, { "api/portal.mjs": { maxDuration: 300 } });
+  assert.deepEqual(config.functions, { "api/portal.mjs": { maxDuration: 300 }, "api/ride-watch.mjs": { maxDuration: 300 } });
   assert.match(readFileSync(join(ROOT, "api", "_site-stop.mjs"), "utf8"), /\nconst PAUSE_MS = 8000;\nconst MAIL_MS = 8000;\n/);
   assert.match(readFileSync(join(ROOT, "portal", "portal.js"), "utf8"), /\nconst API_MS = 20000;\n/);
 });

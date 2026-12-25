@@ -217,10 +217,10 @@ await test("the privacy policy names the Book a car, View prices and funnel even
   const doc = new JSDOM(PRIVACY).window.document;
   const tag = [...doc.querySelectorAll("main p")].map((p) => p.textContent.replace(/\s+/g, " ").trim()).find((t) => t.startsWith("Every page loads the Google Ads tag"));
   assert.ok(tag.includes("in your browser's local storage. The tag also sends each page view to Google Analytics, and an event when you tap Book a car or View prices, tap to call, message us on WhatsApp or email us. In the booking form it also sends Google Analytics an event when the prices show, when you continue to your details and when you press pay. These events carry no name, email, phone number or trip details. When you pay for a booking, Google gets a count of paid bookings with the booking reference, not the amount. Google Analytics sets the _ga and _ga_9MT2ZW7LPV cookies on this site. Third-party vendors"), tag);
-  assert.deepEqual([...doc.querySelectorAll("main p")].map((p) => p.textContent.trim()).filter((t) => t.startsWith("Last Updated:")), ["Last Updated: December 23, 2026"]);
+  assert.deepEqual([...doc.querySelectorAll("main p")].map((p) => p.textContent.trim()).filter((t) => t.startsWith("Last Updated:")), ["Last Updated: December 25, 2026"]);
   const page = [...doc.querySelectorAll('script[type="application/ld+json"]')].flatMap((s) => JSON.parse(s.textContent)["@graph"] || []).find((n) => n["@type"] === "WebPage");
-  assert.equal(page.dateModified, "2026-12-23");
-  assert.match(SITEMAP, /<loc>https:\/\/www\.nycluxride\.com\/privacy-policy<\/loc>\s*<lastmod>2026-12-23<\/lastmod>/);
+  assert.equal(page.dateModified, "2026-12-25");
+  assert.match(SITEMAP, /<loc>https:\/\/www\.nycluxride\.com\/privacy-policy<\/loc>\s*<lastmod>2026-12-25<\/lastmod>/);
   assert.doesNotMatch(tag, /[—–;]/);
 });
 
@@ -229,15 +229,19 @@ await test("the privacy policy says live tracking is on unless you turn it off, 
   const words = (node) => node.textContent.replace(/\s+/g, " ").trim();
   const use = doc.getElementById("how-we-use").nextElementSibling;
   assert.ok(words(use).startsWith("We use personal information to provide and coordinate chauffeur services"));
-  assert.equal(use.nextElementSibling.outerHTML, "<p>Live location tracking is on for every ride unless you turn it off. From the time your driver heads to your pickup until drop-off, dispatch can see where the car is. You, and anyone you share your Track your driver link with, can see the driver's first name and, on a map image from Google, the car's last location. If you book for someone else, you and anyone you share the link with can see the car during their ride. It helps with safety, on-time pickups and service coordination. To turn it off, tap Turn off tracking in your confirmation or reminder email or on the confirmation page, or ask us.</p>");
-  assert.equal(words(use.nextElementSibling.nextElementSibling), "The day after your first ride, we may send you one email asking for a Google review.");
+  assert.equal(use.nextElementSibling.outerHTML, "<p>Live location tracking is on for every ride unless you turn it off. From the time your driver heads to your pickup until drop-off, dispatch can see where the car is. Our drivers must use a tracker app on their phone, unless we let a ride go without it. The location comes from that app or from our driver page. You, and anyone you share your Track your driver link with, can see the driver's first name and, on a map image from Google, the car's last location. If you book for someone else, you and anyone you share the link with can see the car during their ride. It helps with safety, on-time pickups, service coordination and checking how long a ride took. To turn it off, tap Turn off tracking in your confirmation or reminder email or on the confirmation page, or ask us.</p>");
+  const maps = use.nextElementSibling.nextElementSibling;
+  assert.equal(maps.outerHTML, "<p>We also use Google Maps to check that the car is at your pickup and to show our dispatch team the car and the pickup on a map.</p>");
+  assert.equal(words(maps.nextElementSibling), "The day after your first ride, we may send you one email asking for a Google review.");
+  const messages = maps.nextElementSibling.nextElementSibling;
+  assert.equal(words(messages), "We email you when your driver is on the way and when the car is at your pickup. We may send the same messages by text to the mobile number on the booking, and to the passenger's when you book for someone else. Message and data rates may apply. Reply STOP to end the texts or HELP for help. We never share mobile numbers, or your agreement to get texts, with anyone for their marketing.");
   const years = doc.getElementById("data-retention").nextElementSibling.nextElementSibling;
   assert.equal(words(years), "Trip and payment records are kept for 7 years after the ride.");
-  assert.equal(years.nextElementSibling.outerHTML, "<p>The car's route on a ride is deleted after 90 days. The places where the driver arrived, picked you up and dropped you off stay with the trip record. If you turn tracking off, the car's locations for that booking are deleted within an hour.</p>");
+  assert.equal(years.nextElementSibling.outerHTML, "<p>The car's route on a ride is deleted after 90 days. The places where the driver arrived, picked you up and dropped you off stay with the trip record. So do the distance between the car and your pickup when the driver arrived and the time we first saw it there. If you turn tracking off, the car's locations for that booking are deleted within an hour.</p>");
   assert.equal(years.nextElementSibling.nextElementSibling.id, "international-transfers");
   const page = words(doc.querySelector("main"));
   for (const gone of ["During an active trip", "authorized dispatch", "may be unchecked", "tracking preference", "retention and deletion are explained"]) assert.ok(!page.includes(gone), gone);
-  for (const node of [use.nextElementSibling, years.nextElementSibling]) assert.doesNotMatch(node.textContent, /[—–;]/);
+  for (const node of [use.nextElementSibling, messages, years.nextElementSibling]) assert.doesNotMatch(node.textContent, /[—–;]/);
   assert.equal(doc.querySelectorAll("nav.toc a").length, 14);
 });
 

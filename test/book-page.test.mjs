@@ -177,7 +177,7 @@ check("booking-confirmed.html static copy works without javascript: seal, H1, th
   assert.ok($("cf-other-nojs", cf).matches("p.bk-mrow__x.bk-nojs:not([hidden])") && norm($("cf-other-nojs", cf).textContent) === norm($("bk-other-h").querySelector(".bk-nojs").textContent + $("bk-other-h").querySelector(".bk-cc-h").previousSibling.textContent), "without javascript the page repeats the step 3 sentence for someone else riding");
   assert.ok($("cf-trip", cf).matches("section.bk-trip[hidden]") && $("cf-route", cf).matches("ol.bk-trip__route.bk-route") && $("cf-rows", cf).matches("dl.bk-trip__rows") && !$("cf-route", cf).children.length && !$("cf-rows", cf).children.length);
   assert.ok($("cf-next", cf).matches('ol.next[role="list"]'));
-  assert.deepEqual([...$("cf-next", cf).children].map((li) => [li.id, li.hidden, norm(li.querySelector("b").textContent), norm(li.querySelector("span").textContent)]), [["", false, "Paid", "Stripe emails your receipt with your reference."], ["", false, "Confirmed in writing", "We confirm your car and driver in writing before your ride."], ["cf-day", true, "On the day", ""]]);
+  assert.deepEqual([...$("cf-next", cf).children].map((li) => [li.id, li.hidden, norm(li.querySelector("b").textContent), norm(li.querySelector("span").textContent)]), [["", false, "Paid", "Stripe emails your receipt with your reference."], ["", false, "Your driver", "Your driver's name and phone number come by email 1 to 2 hours before pickup."], ["cf-day", true, "On the day", ""]]);
   assert.ok($("cf-policy", cf).matches("p.bk-policy") && norm($("cf-policy", cf).textContent) === `${POLICY.cancelShort} ${POLICY.howTo} See the ${POLICY.link.toLowerCase()}.`);
   assert.equal($("cf-policy", cf).querySelector("a").getAttribute("href"), "/rates#policies");
   assert.equal($("cf-policy", cf).dataset.cal, `${POLICY.cancelShort} ${POLICY.howTo} ${POLICY.link}: ${SITE_ORIGIN}/rates#policies`, "the calendar event carries the free cancellation line, how to cancel and the full address of the terms");
@@ -493,8 +493,8 @@ check("the time picker (owner request 1) lives in the booking layer with the dat
 check("a short-notice payment tells the rider on the confirmation page that the car is confirmed shortly", () => {
   const s = $("cf-confirm", confirmed.document);
   assert.ok(s && s.matches("#cf-next > li > span"), "no #cf-confirm in the next steps");
-  assert.equal(s.textContent, "We confirm your car and driver in writing before your ride.");
-  assert.equal(s.dataset.soon, "Your pickup is soon. We'll confirm your car and driver in writing shortly.");
+  assert.equal(s.textContent, "Your driver's name and phone number come by email 1 to 2 hours before pickup.");
+  assert.equal(s.dataset.soon, "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned.");
   assert.match(DONE, /C=i=>\$\("cf-"\+i\),T=\(i,v\)=>C\(i\)\.textContent=v,/);
   assert.match(DONE, /s\.short_notice&&T\("confirm",C\("confirm"\)\.dataset\.soon\)/);
 });

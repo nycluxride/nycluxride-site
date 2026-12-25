@@ -9,8 +9,8 @@ const GUEST = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const ACTIONS = [
-  { status: "on_the_way", label: "On the Way", hint: "Leaving for the pickup now" },
-  { status: "arrived", label: "On location", hint: "Waiting at the pickup spot" },
+  { status: "on_the_way", label: "On the Way", hint: "Tap this 1 hour before pickup. If you do not, dispatch calls you." },
+  { status: "arrived", label: "On location", hint: "Tap this when you are at the pickup." },
   { status: "onboard", label: "Passenger Onboard", hint: "Rider is in the car" },
   { status: "completed", label: "Ride Completed", hint: "Rider is out, ends the steps" },
 ];
@@ -26,12 +26,16 @@ const REFRESH_MS = 60000;
 const TICK_MS = 30000;
 const TIMEOUT_MS = 15000;
 const HOLD_MS = 1200;
+const AGAIN_MS = 15000;
+const SPAN_MIN_MS = 300000;
 const LINK_DAYS = 6;
 const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
 const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
-const NOTICE_VERSION = 2;
+const NOTICE_VERSION = 4;
+const PERM_MS = 5000;
+const PERM_AGE_MS = 3600000;
 const SHARE_MS = 30000;
 const STILL_MS = 120000;
 const MOVE_M = 50;
@@ -45,28 +49,126 @@ const STEP_MS = 20000;
 const LAST_STEP_MS = 8000;
 const STEP_OLD_MS = 45000;
 const LATE_MS = 90000;
+const CHECK_MS = 8000;
+const CHECK_TRY_MS = 250;
+const CHECK_OLD_MS = 15000;
+const CHECK_ACC = 100;
+const TOLD_MS = 5000;
+const FAR_MS = 300000;
+const FAR_M = 200;
 const FLUSH_MS = 8000;
 const FLUSH_TRY_MS = 2000;
 const ROUGH_M = 1000;
 const MAX_ACC = 10000;
+const GAP_MS = 180000;
+const TRACK_OLD_MS = 180000;
+const TRACK_POLL_MS = 5000;
+const TRACK_WAIT_MS = 120000;
+const TRACK_HELP_MS = 60000;
+const TRACK_FIRST_MS = 90000;
+const TRACK_EARLY_MS = 10800000;
+const TRACK_APP = "org.traccar.client";
 const SHARING = ["on_the_way", "arrived", "onboard"];
 const SHARE_STOP = ["not-sharing", "no-notice", "gps-off", "rider-off"];
 const REMIND_TEXT = "Before you drive, share your WhatsApp live location with dispatch for this ride.";
+const REMIND_BOTH = "Before you drive, also share your WhatsApp live location. It keeps working when you use Google Maps. Stop it when the ride is completed.";
 const RIDER_OFF_TEXT = "The rider turned off location tracking. Do not share your live location for this ride.";
-const NOTICE_TEXT = "From On the Way until Ride Completed, this page shares your location with dispatch while it is open on your screen. It keeps the screen on, so keep the phone on a charger. Dispatch uses it to follow the ride, to check that it went as booked and to answer questions about the trip, and may open it in Google Maps. The rider, and anyone they send their link to, also sees the car's last location and your first name, but never within half a mile of where you tap On the Way. The route is deleted after 90 days. The places where you tap On location, Passenger Onboard and Ride Completed are kept 7 years, as long as the trip record. If you tap Not now, or Stop sharing later, the ride works as usual, dispatch sees that location is off, and the rider sees only the ride's step.";
+const STATEMENT_TITLE = "Your location is shared on this ride";
+const STATEMENT = [
+  ["When.", "From On the Way until Ride Completed, or until this link closes. This page shares it while it is open on your screen. The tracker app shares it also when you use another app or lock the phone. If dispatch marks On the Way for you, sharing starts then. If you forget Ride Completed, the app's places stop counting soon after the drop-off, at the latest 3 hours after Passenger Onboard, 6 on a long trip, or 2 hours after the booked hours. If you forget Passenger Onboard too, they stop 3 hours after the pickup time or the last step, whichever is later, plus any booked hours."],
+  ["The tracker app.", "It is required, unless dispatch turns this rule off or lets a ride go without it. You set it up once, and again when this page asks you to. You start it before On the Way. On the Way opens when the app sends. Until then dispatch only sees that it works, and no place is stored. Another company makes the app. After you connect it, it sends your location only to dispatch. It sends its maker usage and error reports."],
+  ["Who sees it.", "Dispatch sees the car and may open it in Google Maps. The rider, and anyone with their link, sees your first name and the car's last location, never within half a mile of where you tap On the Way."],
+  ["What it is for.", "To follow the ride and answer questions about it, to check that the car is at the pickup, and to check the ride time against the booked hours and the hours you report."],
+  ["What is kept.", "90 days: the route, and when location was off or this page was closed. 7 years: your tap times, also when On location did not count or you tapped I am at the pickup, how far the car was from the pickup or the drop-off then, when it was first seen at the pickup, the places of On location, Passenger Onboard and Ride Completed, that you read this, and when the tracker app was set up, turned off or used for another company, with the kind of phone. The time the app last sent is kept until 90 days after it is turned off. Outside a ride no place is stored."],
+  ["What you do.", "Allow location when your phone asks. Without it the steps are locked, unless the tracker app sends the location of this ride. This page has no button to stop it. The tracker app sends until you tap Stop the tracker, and you can stop it at any time. Dispatch sees when location is off, this page is closed or the app stopped."],
+];
 const SHARE_LINES = {
-  assigned: "Location sharing starts when you tap On the Way.",
+  ask: "Your phone asks for your location. Tap Allow.",
+  iphone: "Your phone asks for your location. Tap Allow While Using App if you see it, then Allow. Do not pick Allow Once.",
+  android: "Your phone asks for your location. Tap Allow while visiting the site.",
+  off: "Location is off for this page, so the steps are locked.",
+  none: "This browser cannot share location, so the steps are locked. Ask dispatch for a new link and open it in Safari or Chrome.",
+  unsent: "Your tap did not reach dispatch yet, so the steps are locked. It sends by itself.",
+  assigned: "Location is on. Sharing starts when you tap On the Way.",
   finding: "Finding your location.",
   slow: "Still finding your location. If this stays, open the link in Safari or Chrome, not inside another app.",
   failed: "No signal. Your location is sent when the signal is back.",
   rough: "Your phone shares only an approximate location. Turn on precise location for your browser.",
-  blocked: "Location is blocked for this page. Allow location for this website in your phone's settings, then tap Try again.",
   lost: "Your phone cannot find its location. It keeps trying.",
-  paused: "Sharing is paused. Tap Resume sharing when the car is stopped.",
-  declined: "You chose not to share location on this ride.",
+};
+const KEEP_OPEN = "Keep this page open until Ride Completed, with the phone in a mount and on a charger. If you use another app, come back when the car is stopped.";
+const KEEP_AWAKE = "Tap this page once when the car is stopped, so the screen stays on.";
+const KEEP_PLUGGED = "Your phone does not keep the screen on. Plug it in, and turn off Low Power Mode or battery saver.";
+const SPLIT = "To see Google Maps and this page at the same time, open recent apps while parked, tap the icon above this page and choose Split screen. Then choose Google Maps.";
+const CAR_STOPPED = "Do this only when the car is stopped. Dispatch can mark your steps.";
+const REACH = DISPATCH_PHONE ? "Call dispatch." : "Message dispatch in the chat where you got this link.";
+const AGENT = navigator.userAgent;
+const ANDROID = /android/i.test(AGENT);
+const IOS = /iphone|ipad|ipod/i.test(AGENT);
+const OLD_IOS = IOS && Number((/ OS (\d+)_/.exec(AGENT) || [])[1]) < 18;
+const APP_BROWSER = /fxios|edgios|opios|gsa\/|ddg\/|fban|fbav|instagram|whatsapp|; wv\)/i.test(AGENT) || (IOS && !/safari\//i.test(AGENT));
+const HOW_ON = {
+  safari: `open Settings, Privacy & Security, Location Services. Turn it on, tap Safari or Safari Websites and choose While Using the App. Then open Settings, ${OLD_IOS ? "" : "Apps, "}Safari, Location and choose Allow.`,
+  chrome: `open Settings, ${OLD_IOS ? "" : "Apps, "}Chrome, Location and choose While Using the App.`,
+  android: "turn on Location in the phone's settings. In Chrome, tap the three dots, then Site controls, Location, and allow it.",
 };
 
 document.documentElement.classList.add("rd-js");
+const TRACK_PHONE = ANDROID ? "android" : IOS || (/macintosh/i.test(AGENT) && navigator.maxTouchPoints > 1) ? "iphone" : "";
+const STORE = ANDROID ? { name: "Google Play", href: `https://play.google.com/store/apps/details?id=${TRACK_APP}` } : { name: "the App Store", href: "https://apps.apple.com/app/id843156974" };
+const appLink = (action) => (ANDROID ? `intent://action/${action}#Intent;scheme=${TRACK_APP};package=${TRACK_APP};S.browser_fallback_url=${encodeURIComponent(STORE.href)};end` : `${TRACK_APP}://action/${action}`);
+const TRACK_START = appLink("start");
+const TRACK_STOP = appLink("stop");
+const TRACK = {
+  must: "This ride needs the tracker app. On the Way stays locked until the app sends. It is free and keeps your location on when you use Google Maps or lock the phone. The setup takes about 5 minutes, while parked.",
+  lead: "Your location stops when you open Google Maps or lock the phone. A free app keeps it going. The setup takes about 5 minutes, while parked.",
+  other: "Do you already use Traccar Client for another company? Then do not connect it here. It works for one company at a time.",
+  otherMust: "Tell dispatch. They can let this ride go without it.",
+  elsewhere: "You use Traccar Client for another company. On the Way stays locked until dispatch lets this ride go without it.",
+  free: "Dispatch let this ride go without the tracker app.",
+  browser: "The tracker app cannot be set up from this browser. Ask dispatch for a new link and open it in Safari or Chrome.",
+  desk: "Set up the tracker app on the phone you drive with. Ask dispatch for a new link and open it there.",
+  start: "Start the tracker app now. On the Way opens when it sends.",
+  startLater: "You have the tracker app. Start it before you leave. On the Way opens when it sends.",
+  startHand: "Open Traccar Client on your phone and turn on Continuous tracking. On the Way opens when it sends.",
+  laterBoth: "You have the tracker app. Start it before you leave, and turn on location for this page.",
+  both: "Start the tracker app too. On the Way needs both.",
+  works: "The tracker app works. Tap On the Way when you leave.",
+  worksBoth: "The tracker app works. Turn on location for this page too, then tap On the Way.",
+  worksOnly: "The tracker app works.",
+  busy: "The tracker app works. Leave it on for the ride you drive now.",
+  opens: "Or start the tracker app. It opens the steps too.",
+  drive: "Start the tracker app now, before you drive. Without it your location stops when you use Google Maps.",
+  waiting: "Waiting for the app.",
+  nothing: "Nothing from the tracker app yet.",
+  first: "The tracker app works. Waiting for the first location.",
+  blind: "The app sends, but no location of this ride came. Is location on for Traccar Client?",
+  stopped: "The tracker app stopped. When the car is stopped, open Traccar Client and turn Continuous tracking off, then on.",
+  on: "The tracker app is on. Dispatch gets your location also when you use Google Maps or lock the phone. Come back here for each step.",
+  riderOff: "The rider turned off location for this ride. Stop the tracker.",
+  unused: "The tracker app is not used now. Stop it.",
+  over: "The ride is over, so no new place is stored. Stop the tracker. Leave it on only if your next ride starts now.",
+  open: "This ride is still open, and no new location counts. Is it over? Tap your last steps.",
+  look: "Look in Traccar Client. Continuous tracking must be off.",
+  again: "Did you install the app again? Connect it first.",
+  reconnect: "Your tracker app must be connected again. Tap Connect the app, then OK in the app.",
+  reconnectMust: "On the Way stays locked until it sends.",
+  d1: "Do not turn on tracking until it starts with d1.",
+  done: "It works. The tracker app is set up.",
+};
+const TRACK_STEPS = {
+  iphone: {
+    connect: "Tap the button. Allow notifications. If the app asks you to rate it, tap No thanks or Not Now first. Then tap OK on Apply new configuration. Come back here.",
+    start: "Tap the button. When your iPhone asks for location, leave Precise on and tap Allow While Using App. Do not pick Allow Once. Then come back here.",
+    help: "Settings, Apps, Traccar Client, Location. Pick While Using the App and turn on Precise Location. On iOS 17 or older the app is in the list of Settings itself.",
+  },
+  android: {
+    connect: "Tap the button. Tap Allow for notifications. Without it the tracker stops when you open Google Maps. If the app asks you to rate it, tap No thanks or Not Now first. Then tap OK on Apply new configuration. Come back here.",
+    start: "Tap the button. Allow location while using the app, precise, and activity. On the next screen pick Allow all the time and go back. When a list of apps shows, find Traccar Client and turn off battery limits for it. Then come back here.",
+    help: "Do you see the Location tracking notification at the top? If not, open Settings, Apps, Traccar Client. Allow Notifications, Location all the time and precise, and set the battery to Unrestricted.",
+  },
+};
+const TRACK_ONLY = "Tap OK on Apply new configuration only right after you tapped Connect here. At any other time tap Cancel and tell dispatch.";
 const app = document.getElementById("app");
 const say = document.getElementById("say");
 const fmt = {
@@ -77,7 +179,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "", lockTimer: 0, stale: false };
+const state = { ride: null, timeline: [], told: {}, far: null, said: false, view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "", lockTimer: 0, stale: false };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -354,6 +456,8 @@ const MESSAGES = {
   config: "The driver page is not set up yet. Call dispatch.",
   "drivers-off": "Driver links are not on yet. Call dispatch.",
   page: "This page hit a problem. Close it and open the ride link again.",
+  "tracker-needed": "The tracker app did not send in the last 2 minutes. Start it and try again.",
+  "tracker-limit": `Too many tries today. ${REACH}`,
 };
 const CODES = { network: "NETWORK", offline: "OFFLINE", timeout: "TIMEOUT", "slow-down": "BUSY", auth: "SIGNIN", database: "DATABASE", server: "SERVER", off: "OFF", config: "SETUP", "drivers-off": "LINKS-OFF", page: "PAGE" };
 const failureOf = (err) => (err instanceof Failure ? err : new Failure("page", 0));
@@ -687,14 +791,15 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
   return close;
 }
 
-const awake = { view: false, share: false, lock: null };
+const awake = { view: false, share: false, lock: null, refused: false, hard: false };
 
-function wakeUp() {
+function wakeUp(tapped = false) {
   if (!(awake.view || awake.share) || awake.lock || !navigator.wakeLock || document.visibilityState !== "visible") return null;
   let asked;
   try {
     asked = navigator.wakeLock.request("screen");
   } catch {
+    wakeRefused(true, tapped);
     return null;
   }
   awake.lock = asked;
@@ -704,13 +809,23 @@ function wakeUp() {
       return;
     }
     awake.lock = lock;
+    wakeRefused(false);
     if (lock && lock.addEventListener) lock.addEventListener("release", () => {
       if (awake.lock === lock) awake.lock = null;
     });
   }, () => {
-    if (awake.lock === asked) awake.lock = null;
+    if (awake.lock !== asked) return;
+    awake.lock = null;
+    wakeRefused(true, tapped);
   });
   return asked;
+}
+
+function wakeRefused(refused, tapped = false) {
+  const hard = refused && (tapped || awake.hard);
+  if (awake.refused === refused && awake.hard === hard) return;
+  Object.assign(awake, { refused, hard });
+  shareShow();
 }
 
 function wakeEnd(reason = "view") {
@@ -1043,14 +1158,27 @@ function showSign(name, opener = null) {
   }
 }
 
-const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, lostTimer: 0, fix: null, sent: null, held: [], steps: [], asks: new Set(), waiting: "", sending: false, polling: false, locking: false,
-  tapped: false, resume: false, declined: false, blocked: false, busy: false, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, lateUntil: 0, rough: null, refused: "" };
+const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, lostTimer: 0, fix: null, sent: null, held: [], steps: [], asks: new Set(), waiting: "", sending: false, polling: false,
+  perm: "", asking: 0, permission: null, read: "", reading: false, readTimer: 0, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, lateUntil: 0, rough: null, refused: "", hidAt: 0, gap: null };
+const TRACK_NONE = { at: 0, open: false, had: false, link: "", busy: false, error: "", sure: false, no: false, went: 0, since: 0, until: 0, timer: 0, stopped: 0, sig: "", read: false };
+const track = { ...TRACK_NONE };
 
 const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
-const agreedNow = (ride) => Boolean(noticeOf(ride)) && ride.location.notice === "agreed" && Number(ride.location.version) >= NOTICE_VERSION && !share.declined;
+const seenOf = (ride) => Number(ride.location.seen === undefined ? ride.location.version : ride.location.seen) || 0;
+const agreedNow = (ride) => Boolean(noticeOf(ride)) && seenOf(ride) >= NOTICE_VERSION;
+const unread = (ride) => Boolean(noticeOf(ride)) && !agreedNow(ride) && share.read !== guestId();
+const trackerOf = (ride) => (noticeOf(ride) && ride.location.tracker && typeof ride.location.tracker === "object" ? ride.location.tracker : null);
+const trackerFresh = () => Date.now() - track.at < TRACK_OLD_MS;
+const trackerOn = (ride) => Boolean((trackerOf(ride) || {}).on) && trackerFresh();
+const trackerHeard = (ride) => Boolean((trackerOf(ride) || {}).heard) && trackerFresh();
+const trackerRule = (ride) => Boolean((trackerOf(ride) || {}).required) && !trackerOf(ride).free;
+const trackerNeeded = (ride) => trackerRule(ride) && ride.status === "assigned" && !trackerHeard(ride);
+const trackerEarly = (ride) => toDate(ride.starts_at).getTime() - Date.now() > TRACK_EARLY_MS;
+const stepsLocked = (ride) => Boolean(noticeOf(ride)) && (share.perm === "unsent" || (share.perm !== "on" && !trackerOn(ride)));
+const notOnboard = (ride) => Boolean(noticeOf(ride)) && STEPS.indexOf(ride.status) < STEPS.indexOf("onboard");
 const shareWanted = () => state.view === "ride" && agreedNow(state.ride) && SHARING.includes(state.ride.status) && document.visibilityState === "visible";
 const round6 = (value) => Math.round(value * 1e6) / 1e6;
-const shareKey = (ride) => (ride ? `${ride.status} ${noticeOf(ride) ? `${ride.location.notice} ${ride.location.version}` : ""}` : "");
+const shareKey = (ride) => (ride ? `${ride.status} ${noticeOf(ride) ? seenOf(ride) : ""}` : "");
 
 function meters(a, b) {
   const rad = (value) => (value * Math.PI) / 180;
@@ -1081,7 +1209,7 @@ function askFix(options) {
 }
 
 function stepFix(timeout = STEP_MS) {
-  if (!navigator.geolocation || !agreedNow(state.ride)) return null;
+  if (!navigator.geolocation || !agreedNow(state.ride) || share.perm !== "on") return null;
   const tapped = Date.now();
   const ask = { fix: null, last: share.fix, failed: false, tapped, since: tapped - STEP_OLD_MS, until: tapped + LATE_MS };
   ask.asked = new Promise((resolve) => {
@@ -1096,6 +1224,7 @@ function stepFix(timeout = STEP_MS) {
   share.asks.add(ask);
   askFix({ enableHighAccuracy: true, maximumAge: 10000, timeout }).then(ask.settle, (err) => {
     ask.failed = true;
+    if (err && err.code === 1) permOff();
     if (!share.watching || (err && err.code === 1) || (ask.last && ask.last.got >= ask.since)) ask.settle(ask.last);
   });
   return ask;
@@ -1104,18 +1233,28 @@ function stepFix(timeout = STEP_MS) {
 const stepPlaced = (ask) => Boolean(ask.fix) && ask.fix.got >= ask.since;
 const stepAhead = (fix) => share.steps.some(({ ask }) => stepPlaced(ask) && fix.got >= ask.tapped && fix.got <= ask.until);
 
+async function placeNow(ask) {
+  const end = Date.now() + CHECK_MS;
+  for (;;) {
+    const now = Date.now();
+    const fix = [ask.fix, share.fix].filter((item) => item && now - item.got <= CHECK_OLD_MS && item.acc <= MAX_ACC).sort((a, b) => a.acc - b.acc)[0] || null;
+    if ((fix && fix.acc <= CHECK_ACC) || now >= end) return fix;
+    await Promise.race(share.asks.has(ask) ? [ask.asked, pause(CHECK_TRY_MS)] : [pause(CHECK_TRY_MS)]);
+  }
+}
+
 const pointOf = (fix, now) => ({ lat: fix.lat, lng: fix.lng, acc: fix.acc, age: Math.max(0, Math.round(now - fix.got)) });
 
 function remindLine(ride) {
   if (ride.remind === false) return h("p", { class: "rd-remind rd-remind--off" }, icon("pin"), h("span", {}, RIDER_OFF_TEXT));
-  return ride.remind === true ? h("p", { class: "rd-remind" }, icon("whatsapp", "rd-icon--fill"), h("span", {}, REMIND_TEXT)) : null;
+  if (ride.remind !== true || (noticeOf(ride) && ride.status !== "assigned") || trackerRule(ride) || trackerHeard(ride)) return null;
+  return h("p", { class: "rd-remind" }, icon("whatsapp", "rd-icon--fill"), h("span", {}, noticeOf(ride) ? REMIND_BOTH : REMIND_TEXT));
 }
 
 function shareLine(ride) {
-  if (share.declined || ride.location.notice === "declined") return { text: SHARE_LINES.declined, declined: true };
+  if (stepsLocked(ride)) return { text: SHARE_LINES[share.perm !== "ask" ? share.perm : ANDROID ? "android" : IOS ? "iphone" : "ask"], warn: share.perm !== "ask", lock: true };
   if (!SHARING.includes(ride.status)) return { text: SHARE_LINES.assigned };
-  if (share.resume) return { text: SHARE_LINES.paused, warn: true };
-  if (share.blocked) return { text: SHARE_LINES.blocked, warn: true };
+  if (trackerOn(ride)) return { text: TRACK.on };
   if (share.denied === 2) return { text: SHARE_LINES.lost, warn: true };
   if (share.fix && share.fix.acc > ROUGH_M) return { text: SHARE_LINES.rough, warn: true };
   if (share.failed) return { text: SHARE_LINES.failed, warn: true };
@@ -1124,23 +1263,38 @@ function shareLine(ride) {
   return { text: SHARE_LINES.finding };
 }
 
+function howOn() {
+  if (APP_BROWSER) return ["Tap Try again. If your phone asks, tap Allow.", "Still off? This browser is not Safari or Chrome. Ask dispatch for a new link and open it there."];
+  const ways = ANDROID ? ["android"] : IOS ? [/crios/i.test(AGENT) ? "chrome" : "safari"] : ["safari", "android"];
+  return ["Tap Try again. If your phone asks, tap Allow.",
+    ...ways.map((way) => `If it does not ask${ways.length > 1 ? (way === "android" ? " on Android" : " on iPhone") : ""}, ${HOW_ON[way]} Then tap Try again.`),
+    `Still off? ${REACH} Dispatch can mark your steps.`];
+}
+
+const gapText = (ride) => (share.gap && !(trackerOf(ride) || {}).was ? `Dispatch had no location from ${time(share.gap.from)} to ${time(share.gap.to)}. It is on again.` : "");
+
 function shareCard(ride) {
-  const asked = noticeOf(ride);
-  if (!asked) return null;
-  const head = h("div", { class: "rd-card__head" }, h("h2", { id: "share-title" }, "Location on this ride"));
-  const button = (label, value, kind) => h("button", { class: `rd-btn ${kind} rd-btn--block rd-btn--tall`, type: "button", "data-share": value, disabled: share.busy, "aria-busy": share.busy ? "true" : null }, label);
-  if (!share.declined && asked.notice !== "declined" && !agreedNow(ride)) {
-    return h("section", { class: "rd-card rd-share", "aria-labelledby": "share-title" }, head, h("p", { class: "rd-share__text" }, NOTICE_TEXT),
-      h("div", { class: "rd-share__actions" }, button("I agree", "agree", "rd-btn--dark"), button("Not now", "decline", "rd-btn--quiet")));
-  }
+  if (!noticeOf(ride)) return null;
   const line = shareLine(ride);
   const live = SHARING.includes(ride.status);
-  return h("section", { class: `rd-card rd-share${line.warn ? " rd-share--warn" : ""}`, "aria-labelledby": "share-title" }, head,
+  const off = line.lock && ["off", "none"].includes(share.perm);
+  const over = off && ride.status === "onboard";
+  const overAt = over && ride.location.over_at;
+  const more = overAt ? [] : off || (line.lock && share.perm === "ask") ? [live ? CAR_STOPPED : ""] : live && !line.lock && !trackerOn(ride) ? [gapText(ride), KEEP_OPEN, ANDROID ? SPLIT : "", awake.hard ? KEEP_PLUGGED : awake.refused ? KEEP_AWAKE : ""] : [];
+  const opens = live && line.lock && !overAt && TRACK_PHONE && (trackerOf(ride) || {}).set && !trackerHeard(ride);
+  const actions = [
+    off && DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
+    over && !overAt ? h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button", "data-share": "over" }, "The ride is over") : null,
+  ].filter(Boolean);
+  return h("section", { class: `rd-card rd-share${line.warn ? " rd-share--warn" : ""}`, "aria-labelledby": "share-title" },
+    h("div", { class: "rd-card__head" }, h("h2", { id: "share-title" }, "Location on this ride")),
     h("p", { class: "rd-share__line", role: "status" }, line.text),
-    h("div", { class: "rd-share__actions" }, line.declined ? button("Share location", "agree", "rd-btn--ghost") : [
-      share.blocked && live ? button("Try again", "again", "rd-btn--dark") : null,
-      share.resume && live ? button("Resume sharing", "resume", "rd-btn--dark") : null,
-      button("Stop sharing", "decline", "rd-btn--quiet")]));
+    more.some(Boolean) ? h("div", { class: "rd-share__more" }, more.filter(Boolean).map((text) => h("p", {}, text))) : null,
+    share.perm === "off" && line.lock && !overAt ? h("ol", { class: "rd-share__steps" }, howOn().map((text) => h("li", {}, text))) : null,
+    opens ? h("div", { class: "rd-share__more" }, h("p", {}, TRACK.opens)) : null,
+    overAt ? h("p", { class: "rd-share__over" }, `Dispatch has your time, ${time(overAt)}. They end the ride for you.`) : null,
+    actions.length ? h("div", { class: "rd-share__actions" }, actions) : null,
+    h("button", { class: "rd-share__read", type: "button", "data-share": "read" }, "Read the location statement"));
 }
 
 function shareShow() {
@@ -1174,7 +1328,6 @@ function shareStop(drop = true) {
   share.slow = false;
   share.denied = 0;
   share.marked = 0;
-  share.resume = false;
   if (drop) {
     share.held = [];
     share.sent = null;
@@ -1189,7 +1342,10 @@ function shareStop(drop = true) {
 
 function shareReset() {
   shareStop(true);
-  Object.assign(share, { tapped: false, declined: false, blocked: false, busy: false, waiting: "", sentAt: 0, refused: "" });
+  clearTimeout(share.readTimer);
+  Object.assign(share, { perm: "", asking: 0, read: "", reading: false, readTimer: 0, waiting: "", sentAt: 0, refused: "", hidAt: 0, gap: null });
+  clearInterval(track.timer);
+  Object.assign(track, TRACK_NONE);
 }
 
 function takeFix(fix) {
@@ -1206,16 +1362,14 @@ function takeFix(fix) {
   share.marked = 0;
   shareDue();
   shareShow();
+  farSweep();
 }
 
 function fixFailed(err) {
   if (!share.watching) return;
   const code = err && err.code;
-  if (code === 1) {
-    shareStop(false);
-    share.blocked = true;
-    shareSend({ mark: "denied", code: 1 });
-  } else if (code === 2) {
+  if (code === 1) return permOff();
+  if (code === 2) {
     share.denied = 2;
     if (share.marked !== 2 && !share.lostTimer) share.lostTimer = setTimeout(lostMark, LOST_MS);
   } else {
@@ -1234,9 +1388,11 @@ function lostMark() {
 
 function watchStart() {
   if (share.watching || !navigator.geolocation) return;
-  awake.share = true;
-  wakeUp();
-  Object.assign(share, { watching: true, startedAt: Date.now(), lastFixAt: 0, fix: null, slow: false, denied: 0, marked: 0, blocked: false, resume: false });
+  if (!trackerOn(state.ride)) {
+    awake.share = true;
+    wakeUp();
+  }
+  Object.assign(share, { watching: true, startedAt: Date.now(), lastFixAt: 0, fix: null, slow: false, denied: 0, marked: 0 });
   if (!share.waiting) share.sent = null;
   try {
     share.watch = navigator.geolocation.watchPosition((position) => {
@@ -1257,35 +1413,98 @@ function watchStart() {
   shareShow();
 }
 
+function trackerAwake(ride) {
+  if (!share.watching) return;
+  if (trackerOn(ride)) return void (awake.share && wakeEnd("share"));
+  if (awake.share) return;
+  awake.share = true;
+  wakeUp();
+}
+
 function shareSync() {
   if (!shareWanted()) {
-    if (share.watching || share.resume) shareStop(true);
+    if (share.watching) shareStop(true);
     return;
   }
-  if (share.watching || share.locking || share.resume || share.blocked || share.refused === shareKey(state.ride)) return;
-  if (share.tapped || !navigator.wakeLock) return watchStart();
-  share.locking = true;
-  awake.share = true;
-  const asked = wakeUp() || awake.lock;
-  Promise.resolve(asked).then((lock) => Boolean(lock), () => false).then((held) => {
-    share.locking = false;
-    if (!shareWanted() || share.watching) return;
-    if (held) {
-      share.tapped = true;
-      watchStart();
-      return;
-    }
-    wakeEnd("share");
-    share.resume = true;
-    shareShow();
-    shareSend({ mark: "paused" });
+  if (!share.watching && share.perm === "on" && share.refused !== shareKey(state.ride)) watchStart();
+}
+
+function permSet(value) {
+  if (share.perm === value) return;
+  share.perm = value;
+  if (value !== "on" && share.watching) shareStop(false);
+  if (state.view !== "ride" || !state.ride) return;
+  if (sheetClose) {
+    state.stale = true;
+    return;
+  }
+  draw();
+  if (value === "off") window.scrollTo(0, 0);
+}
+
+function permOff() {
+  if (share.perm === "off") return;
+  if (state.view === "ride") {
+    if (noticeOf(state.ride)) state.ride.location.blocked = true;
+    shareSend({ mark: "denied", code: 1 });
+  }
+  permSet("off");
+}
+
+function permTell(ride) {
+  if (share.perm !== "on" || ride.status !== "assigned" || !noticeOf(ride) || !ride.location.blocked) return;
+  ride.location.blocked = false;
+  shareSend({ mark: "allowed" });
+}
+
+function permAsk() {
+  if (share.asking || share.perm === "unsent" || !noticeOf(state.ride)) return;
+  if (!navigator.geolocation) return permSet("none");
+  const turn = Date.now();
+  share.asking = turn;
+  askFix({ enableHighAccuracy: false, maximumAge: PERM_AGE_MS, timeout: PERM_MS }).then(() => 0, (err) => (err && err.code) || 0).then((code) => {
+    if (share.asking !== turn) return;
+    share.asking = 0;
+    if (code === 1) permOff();
+    else permSet("on");
   });
+}
+
+function permChanged() {
+  if (!noticeOf(state.ride) || share.perm === "unsent") return;
+  const now = share.permission.state;
+  if (now === "granted") return permSet("on");
+  if (now === "denied") return permOff();
+  if (share.perm === "on") permSet("ask");
+  if (document.visibilityState === "visible") permAsk();
+}
+
+function permStart() {
+  let asked = null;
+  try {
+    asked = navigator.permissions && navigator.permissions.query({ name: "geolocation" });
+  } catch {}
+  Promise.resolve(asked).then((permission) => {
+    if (permission && !share.permission) {
+      share.permission = permission;
+      permission.onchange = permChanged;
+    }
+    if (permission && permission.state === "granted") permSet("on");
+    else permAsk();
+  }, permAsk);
+}
+
+function permBack() {
+  if (state.view === "ride" && share.perm && !share.watching) permAsk();
 }
 
 function shareHide() {
   if (!share.watching) return;
+  const fix = share.fix;
+  const fresh = fix && fix.acc <= MAX_ACC && !(share.sent && share.sent.got === fix.got) && !stepAhead(fix) && !(fix.got <= share.lateUntil && fix.acc > ROUGH_M);
+  Object.assign(share, { hidAt: Date.now(), gap: null });
   shareStop(false);
-  shareSend({ mark: "paused", keepalive: true });
+  shareSend({ point: fresh ? { ...fix, got: Math.min(fix.got, Date.now() - 1) } : null, mark: "paused", keepalive: true });
 }
 
 function shareTick() {
@@ -1336,6 +1555,10 @@ async function shareSend({ point = null, step = "", mark = "", code = 0, keepali
     await api("ride-location", body, { keepalive });
     share.failed = false;
     if (point) share.sentAt = now;
+    if (point && !mark && share.hidAt) {
+      share.gap = now - share.hidAt >= GAP_MS ? { from: share.hidAt, to: now } : null;
+      share.hidAt = 0;
+    }
   } catch (err) {
     const failure = failureOf(err);
     if (!failure.status || failure.status === 429 || failure.status >= 500) {
@@ -1422,47 +1645,339 @@ async function stepCall(entry) {
   }
 }
 
-async function shareTap(kind) {
+const tapLink = (kind, label, href, look = "rd-btn--dark") => h("a", { class: `rd-btn ${look} rd-btn--block rd-btn--tall`, href, "data-track": kind }, label);
+const tapButton = (kind, label, look = "rd-btn--ghost", more = {}) => h("button", { class: `rd-btn ${look} rd-btn--block rd-btn--tall`, type: "button", "data-track": kind, ...more }, label);
+const startLink = (look) => (TRACK_PHONE ? tapLink("start", "Start the tracker", TRACK_START, look) : null);
+const stopLink = (look) => (TRACK_PHONE ? tapLink("stop", "Stop the tracker", TRACK_STOP, look) : null);
+const connectTool = (look = "rd-btn--dark") => (track.link ? tapLink("connect", "Connect the app", track.link, look) : tapButton("link", track.busy ? "One moment" : "Connect the app again", look, { disabled: track.busy }));
+const trackerHelp = (ride) => Boolean(track.went) && Date.now() - track.since >= TRACK_HELP_MS && !trackerHeard(ride);
+const tapAt = (status) => toDate((state.timeline.find((entry) => entry.status === status) || {}).at || "").getTime();
+const trackerBlind = (ride) => LIVE.includes(ride.status) && trackerHeard(ride) && !trackerOn(ride) && !(Date.now() - tapAt("on_the_way") < TRACK_FIRST_MS);
+const trackerSig = (ride) => [trackerNeeded(ride), trackerOn(ride), trackerHeard(ride), trackerHelp(ride), trackerBlind(ride)].join();
+const trackerDone = (ride) => trackerOn(ride) || (ride.status === "assigned" && trackerHeard(ride));
+const mayStop = (text) => [h("p", { class: "rd-track__line", role: "status" }, track.stopped ? TRACK.look : text), stopLink(track.stopped ? "rd-btn--ghost" : "rd-btn--dark") || (track.stopped ? null : h("p", {}, TRACK.look))];
+
+function trackerFrame(title, kids, warn = false) {
+  return h("section", { class: `rd-card rd-track${warn ? " rd-share--warn" : ""}`, "aria-labelledby": "track-title" },
+    h("div", { class: "rd-card__head" }, h("h2", { id: "track-title", tabindex: "-1" }, title)), kids,
+    track.error ? h("p", { class: "rd-error", role: "alert" }, track.error) : null);
+}
+
+function helpList(ride, tools = true) {
+  return [h("p", { class: "rd-track__line", role: "status" }, "Nothing came yet. Open the Traccar Client app and look at each line."),
+    h("ol", { class: "rd-share__steps rd-track__help" }, [
+      `Device identifier starts with d1? If not, turn Continuous tracking off and tap Connect the app. ${TRACK.d1}`,
+      `Server URL says ${ride.track_url}? If not, turn Continuous tracking off and tell dispatch.`,
+      (TRACK_STEPS[TRACK_PHONE] || TRACK_STEPS.iphone).help,
+      "Turn Continuous tracking off, then on.",
+      `Still nothing? ${REACH} Do not send a picture of the app, it shows your private code.`,
+    ].map((text) => h("li", {}, text))),
+    tools ? [connectTool("rd-btn--ghost"), startLink("rd-btn--dark")] : null];
+}
+
+function setupCard(ride) {
+  const text = TRACK_STEPS[TRACK_PHONE];
+  const step = (title, ...kids) => h("li", {}, h("b", {}, title), ...kids);
+  const again = Boolean((trackerOf(ride) || {}).again);
+  return trackerFrame(again ? "Connect the tracker app again" : "Set up the tracker app", h("ol", { class: "rd-setup" },
+    step("Get the app", h("p", {}, again ? "Is Traccar Client still on this phone? Go to the next step. If not, install it." : "It is called Traccar Client. Install it, then come back here."), h("a", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", href: STORE.href, target: "_blank", rel: "noopener noreferrer", "data-track": "store" }, `Open ${STORE.name}`)),
+    step("Connect the app", h("p", {}, text.connect), track.no ? h("p", { class: "rd-track__no", role: "status" }, `Tap Connect the app again. ${TRACK.d1}`) : null, connectTool(track.sure ? "rd-btn--ghost" : "rd-btn--dark"), h("p", { class: "rd-small rd-muted" }, TRACK_ONLY)),
+    step("Look", h("p", {}, "In the app, look at Device identifier, the line under the title. Does it start with d1?"),
+      track.sure ? null : [tapButton("yes", "Yes, it starts with d1"), tapButton("no", "No, it is a number", "rd-btn--quiet")]),
+    track.sure ? step("Start the tracker", h("p", {}, text.start), startLink()) : null,
+    track.went ? step("Check", trackerHelp(ride) ? helpList(ride, false) : h("p", { role: "status" }, TRACK.waiting)) : null));
+}
+
+function inviteCard(ride, t) {
+  const needed = trackerNeeded(ride);
+  const able = TRACK_PHONE && !APP_BROWSER;
+  const setup = tapButton("open", track.busy ? "One moment" : t.again ? "Connect the app" : "Set up the tracker app", needed && !t.other ? "rd-btn--dark" : "rd-btn--ghost", { disabled: track.busy });
+  if (t.other || t.free) return ride.status === "assigned" ? trackerFrame("Tracker app", [h("p", { class: "rd-track__line" }, t.free ? TRACK.free : `${TRACK.elsewhere} ${REACH}`), able ? setup : null], needed) : null;
+  if (t.again) return trackerFrame("Connect the tracker app again", [
+    h("p", { class: "rd-track__line" }, [TRACK.reconnect, needed ? ` ${TRACK.reconnectMust}` : ""].join("")),
+    able ? setup : h("p", {}, TRACK_PHONE ? TRACK.browser : TRACK.desk),
+    able || needed ? tapButton("other", "I use it for another company", "rd-btn--quiet") : null,
+  ], needed);
+  return trackerFrame(needed ? "Set up the tracker app" : "Keep your location on", [
+    h("p", { class: "rd-track__line" }, needed ? TRACK.must : TRACK.lead),
+    h("p", {}, able ? [TRACK.other, needed ? ` ${TRACK.otherMust}` : ""].join("") : TRACK_PHONE ? TRACK.browser : TRACK.desk),
+    able ? setup : null,
+    able || needed ? tapButton("other", "I use it for another company", "rd-btn--quiet") : null,
+  ], needed);
+}
+
+function trackerCard(ride) {
+  if (share.perm === "unsent") return null;
+  const t = trackerOf(ride);
+  const live = LIVE.includes(ride.status);
+  const line = (text) => h("p", { class: "rd-track__line", role: "status" }, text);
+  if (!t) return ride.tracker_sending ? trackerFrame("Tracker app", mayStop(ride.remind === false ? TRACK.riderOff : TRACK.unused), true) : null;
+  if (live && trackerOn(ride)) return null;
+  if (track.open && TRACK_PHONE) return setupCard(ride);
+  if (!t.set) return inviteCard(ride, t);
+  const connect = TRACK_PHONE && !APP_BROWSER ? [h("p", { class: "rd-small rd-muted" }, TRACK.again), tapButton("open", track.busy ? "One moment" : "Connect the app again", "rd-btn--quiet", { disabled: track.busy })] : null;
+  if (live && t.over) return trackerFrame("Tracker app", trackerHeard(ride) && !t.busy ? mayStop(`${TRACK.open} Then stop the tracker.`) : line(TRACK.open), true);
+  if (trackerHelp(ride)) return trackerFrame("Tracker app", helpList(ride), true);
+  const locked = stepsLocked(ride);
+  if (!live) {
+    const early = trackerEarly(ride);
+    if (trackerNeeded(ride)) {
+      const text = track.went ? TRACK.waiting : early ? (locked ? TRACK.laterBoth : TRACK.startLater) : locked ? TRACK.both : TRACK_PHONE ? TRACK.start : TRACK.startHand;
+      return trackerFrame("Tracker app", [line(text), track.went ? startLink("rd-btn--ghost") : early ? startLink("rd-btn--quiet") : locked ? startLink() : null, connect], !early);
+    }
+    if (!trackerHeard(ride)) return null;
+    if (early && t.busy) return trackerFrame("Tracker app", line(TRACK.busy));
+    if (!early) return trackerFrame("Tracker app", line(!locked ? TRACK.works : share.perm === "none" ? TRACK.worksOnly : TRACK.worksBoth));
+    return trackerFrame("Tracker app", mayStop(`The tracker app works. This ride is ${midDay(ride.starts_at)} at ${time(ride.starts_at)}, so stop the tracker now. Start it again before you leave.`));
+  }
+  if (trackerHeard(ride)) return trackerBlind(ride) ? trackerFrame("Tracker app", [line(TRACK.blind), h("p", {}, (TRACK_STEPS[TRACK_PHONE] || TRACK_STEPS.iphone).help)], true) : trackerFrame("Tracker app", line(TRACK.first));
+  if (t.was) return trackerFrame("Tracker app", [line(TRACK.stopped), startLink("rd-btn--ghost")], true);
+  return trackerFrame("Tracker app", [line(track.went ? TRACK.nothing : TRACK.drive), track.went ? startLink("rd-btn--ghost") : locked ? startLink() : null, connect], true);
+}
+
+function trackerBar(ride) {
+  const t = trackerOf(ride);
+  if (!t || share.perm === "unsent") return null;
+  const needed = trackerNeeded(ride);
+  const start = () => h("a", { class: "rd-btn rd-btn--tall rd-bar__go", href: TRACK_START, "data-track": "start" }, "Start the tracker");
+  if (needed && t.set && !track.open && TRACK_PHONE) return trackerEarly(ride) ? "none" : start();
+  if (needed && !t.set && !t.other && !track.open && TRACK_PHONE && !APP_BROWSER) return h("button", { class: "rd-btn rd-btn--tall rd-bar__go", type: "button", "data-track": "open", disabled: track.busy }, t.again ? "Connect the tracker app" : "Set up the tracker app");
+  if (needed) return "none";
+  return LIVE.includes(ride.status) && t.set && !trackerHeard(ride) && !trackerOn(ride) && !t.was && !track.went && !track.open && TRACK_PHONE ? start() : null;
+}
+
+function trackerSave() {
+  history.replaceState({ ...history.state, rdTrack: track.open ? { guest: guestId(), sure: track.sure, had: track.had } : null }, "", location.href);
+}
+
+function trackerRestore() {
+  if (track.read) return;
+  track.read = true;
+  const { guest, sure, had } = (history.state && history.state.rdTrack) || {};
+  if (guest && guest === guestId()) Object.assign(track, { open: true, sure, had });
+}
+
+function trackerSettle(ride) {
+  trackerRestore();
+  const t = trackerOf(ride);
+  if (!track.open || (t && !(t.set && (!track.had || (track.went && trackerHeard(ride)))))) return;
+  Object.assign(track, { open: false, link: "", sure: false, no: false, error: "" });
+  trackerSave();
+  if (t) setTimeout(() => toast(TRACK.done), 0);
+}
+
+function trackerTick() {
+  if (state.view === "ride" && state.ride && !sheetClose && track.sig !== trackerSig(state.ride)) draw();
+}
+
+function trackerWait() {
+  clearInterval(track.timer);
+  track.since = Date.now();
+  track.until = track.since + TRACK_WAIT_MS;
+  track.timer = setInterval(() => {
+    if (state.view !== "ride" || !state.ride || Date.now() > track.until || trackerDone(state.ride)) {
+      clearInterval(track.timer);
+      return trackerTick();
+    }
+    if (document.visibilityState === "visible") refresh().then(trackerTick);
+  }, TRACK_POLL_MS);
+}
+
+function trackerBack() {
+  if (state.view === "ride" && state.ride && track.went && !trackerDone(state.ride)) trackerWait();
+}
+
+async function trackerOpen() {
+  if (track.busy || !trackerOf(state.ride)) return;
+  const guest = guestId();
+  const had = trackerOf(state.ride).set;
+  Object.assign(track, { busy: true, error: "" });
+  draw();
+  try {
+    const { link } = await api("ride-tracker", { guest, phone: TRACK_PHONE });
+    if (guest !== guestId()) return;
+    Object.assign(track, track.open ? { link } : { link, open: true, had, sure: false, no: false, went: 0 });
+    trackerSave();
+  } catch (err) {
+    if (guest !== guestId()) return;
+    if (closedFailure(err)) return void closedNotice(true);
+    track.error = `${message(err)} Error code ${codeOf(err)}.`;
+    if (["tracker-off", "no-notice"].includes(err.code)) refresh();
+  } finally {
+    track.busy = false;
+  }
+  if (state.view !== "ride" || !state.ride) return;
+  draw();
+  const card = document.querySelector(".rd-track");
+  if (card && track.link) {
+    (((trackerOf(state.ride) || {}).again && card.querySelector(".rd-setup li:nth-child(2)")) || card).scrollIntoView({ block: "start" });
+    card.querySelector("h2").focus({ preventScroll: true });
+  }
+}
+
+function trackerElsewhere() {
+  const yes = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button" }, "Yes, for another company");
+  const no = h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, "No");
+  const close = sheet({ title: "Do you use Traccar Client for another company?", body: h("p", { class: "rd-muted" }, "Dispatch sees your answer. The app then does not work for our rides."), actions: [yes, no] });
+  no.addEventListener("click", () => close());
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    no.disabled = true;
+    try {
+      await api("ride-tracker-other", { guest: guestId() });
+      close();
+      refresh();
+    } catch (err) {
+      close();
+      if (closedFailure(err)) return closedNotice(true);
+      toast(`${message(err)} Error code ${codeOf(err)}.`, "rd-toast--warn");
+    }
+  });
+}
+
+function trackerTap(kind) {
+  const later = () => setTimeout(() => (state.view === "finished" ? redraw() : !sheetClose && draw()), 300);
+  if (kind === "stop") {
+    track.stopped = Date.now();
+    return later();
+  }
+  if (state.view !== "ride" || !state.ride) return;
+  if (kind === "open" || kind === "link") return void trackerOpen();
+  if (kind === "other") return trackerElsewhere();
+  if (kind === "yes" || kind === "no") {
+    Object.assign(track, { sure: kind === "yes", no: kind === "no" });
+    trackerSave();
+    return draw();
+  }
+  if (kind !== "start") return;
+  Object.assign(track, { went: Date.now(), stopped: 0 });
+  trackerWait();
+  later();
+}
+
+const statementRows = () => h("dl", { class: "rd-read" }, STATEMENT.map(([label, text]) => h("div", {}, h("dt", {}, label), " ", h("dd", {}, text))));
+
+function statementView() {
+  stopTimers();
+  closeSheet();
   const ride = state.ride;
-  if (!noticeOf(ride) || share.busy) return;
-  share.refused = "";
-  if (kind === "again" || kind === "resume") {
-    Object.assign(share, { blocked: false, resume: false, tapped: true });
-    awake.share = true;
-    wakeUp();
-    watchStart();
-    shareShow();
+  const error = h("p", { class: "rd-error", role: "alert" });
+  const button = h("button", { class: "rd-btn rd-btn--dark rd-btn--tall rd-bar__go", type: "button" }, "Open my ride");
+  button.addEventListener("click", () => readStatement(button, error));
+  show("statement", gate("statement", [
+    h("p", { class: "rd-eyebrow" }, "Read this first"),
+    h("h1", { tabindex: "-1" }, STATEMENT_TITLE),
+    h("p", { class: "rd-muted" }, `Trip ${ride.ref}, ${midDay(ride.starts_at)} at ${time(ride.starts_at)}.`),
+    statementRows(),
+    h("p", { class: "rd-gate__foot" }, icon("shield"), "When you tap Open my ride, dispatch sees that you read this."),
+  ], "rd-gate__card--read"));
+  document.body.append(h("div", { class: "rd-bar rd-bar--read", role: "region", "aria-label": "Open the ride" }, error, h("div", { class: "rd-bar__inner" }, button)));
+  document.body.classList.add("rd-has-bar");
+  window.scrollTo(0, 0);
+  app.querySelector("h1").focus({ preventScroll: true });
+}
+
+function showStatement() {
+  const done = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, "Close");
+  const close = sheet({ title: STATEMENT_TITLE, body: statementRows(), actions: [done] });
+  done.addEventListener("click", () => close());
+}
+
+const waits = (failure) => !failure.status || failure.status === 429 || failure.status >= 500;
+
+async function sendStatement(guest) {
+  try {
+    const result = await api("ride-notice", { guest, answer: "agree", version: NOTICE_VERSION });
+    if (guest === guestId() && noticeOf(state.ride)) Object.assign(state.ride.location, { notice: result.notice, version: result.version, seen: result.seen === undefined ? result.version : result.seen });
+    return null;
+  } catch (err) {
+    return failureOf(err);
+  }
+}
+
+async function readStatement(button, error) {
+  if (state.busy) return;
+  const guest = guestId();
+  error.textContent = "";
+  state.busy = true;
+  button.disabled = true;
+  button.textContent = "Opening";
+  awake.share = SHARING.includes(state.ride.status);
+  wakeUp();
+  const failure = await sendStatement(guest);
+  state.busy = false;
+  if (guest !== guestId()) return;
+  if (failure && !waits(failure)) {
+    wakeEnd("share");
+    if (closedFailure(failure)) return closedNotice(true);
+    if (SHARE_STOP.includes(failure.code)) return start();
+    button.disabled = false;
+    button.textContent = "Open my ride";
+    error.textContent = `${message(failure)} Error code ${codeOf(failure)}.`;
     return;
   }
-  const agree = kind === "agree";
-  if (agree && SHARING.includes(ride.status)) {
-    share.tapped = true;
-    awake.share = true;
-    wakeUp();
+  if (failure) {
+    Object.assign(share, { read: guest, perm: "unsent" });
+    statementLater();
   }
-  if (!agree) {
-    share.declined = true;
-    shareStop(true);
-  }
-  share.busy = true;
-  shareShow();
+  draw();
+  startTimers();
+  window.scrollTo(0, 0);
+  const title = document.querySelector(".rd-hero__time");
+  title.setAttribute("tabindex", "-1");
+  title.focus({ preventScroll: true });
+}
+
+function statementLater() {
+  clearTimeout(share.readTimer);
+  share.readTimer = setTimeout(statementAgain, AGAIN_MS);
+}
+
+async function statementAgain() {
+  if (share.perm !== "unsent" || share.reading || !state.ride) return;
+  clearTimeout(share.readTimer);
   const guest = guestId();
-  try {
-    const result = await api("ride-notice", { guest, answer: agree ? "agree" : "decline", version: NOTICE_VERSION });
-    share.busy = false;
-    if (guest !== guestId()) return;
-    if (agree) share.declined = false;
-    if (state.ride && result && typeof result.notice === "string") state.ride.location = { notice: result.notice, version: result.version };
-    if (state.view === "ride" && state.ride) draw();
-    if (agree && state.ride && !SHARING.includes(state.ride.status) && navigator.geolocation) askFix({ enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }).catch(() => {});
-  } catch (err) {
-    share.busy = false;
-    if (!share.watching) wakeEnd("share");
-    if (closedFailure(err)) return closedNotice(true);
-    shareShow();
-    if (SHARE_STOP.includes(failureOf(err).code)) return refresh();
-    toast(`${message(err)} Dispatch did not get your answer. Error code ${codeOf(err)}.`, "rd-toast--warn");
+  share.reading = true;
+  const failure = await sendStatement(guest);
+  share.reading = false;
+  if (guest !== guestId() || share.perm !== "unsent") return;
+  if (failure && waits(failure)) return statementLater();
+  Object.assign(share, { read: "", perm: "" });
+  if (!failure && sheetClose) {
+    state.stale = true;
+    return;
   }
+  if (!failure) return redraw();
+  if (closedFailure(failure)) return closedNotice(true);
+  start();
+}
+
+function rideOver() {
+  if (state.busy) return;
+  const yes = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, icon("check"), "Yes, the ride is over");
+  const no = h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button" }, "Not yet");
+  const close = sheet({
+    title: "Is the ride over?",
+    body: h("p", { class: "rd-muted" }, "Press this only when the rider is out of the car. Dispatch gets the time and ends the ride for you."),
+    actions: [yes, no],
+  });
+  no.addEventListener("click", () => close());
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    no.disabled = true;
+    yes.lastChild.textContent = "Sending";
+    try {
+      const result = await api("ride-location", { guest: guestId(), points: [], step: "completed", mark: "denied", code: 1 });
+      if (noticeOf(state.ride)) state.ride.location.over_at = result.over_at;
+      close();
+      shareShow();
+      toast("Dispatch has your time");
+    } catch (err) {
+      close();
+      if (closedFailure(err)) return closedNotice(true);
+      toast(`${message(err)} The time was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
+    }
+  });
 }
 
 function confirmFinish() {
@@ -1477,6 +1992,7 @@ function confirmFinish() {
   no.addEventListener("click", () => close());
   yes.addEventListener("click", async () => {
     if (state.busy) return;
+    if (stepsLocked(state.ride)) return close();
     const asked = stepFix(LAST_STEP_MS);
     const guest = guestId();
     state.busy = true;
@@ -1501,13 +2017,70 @@ function confirmFinish() {
   });
 }
 
-async function mark(action, button) {
-  if (state.busy) return;
-  if (action.status === "completed") return confirmFinish();
+const CHECKING = "Checking your location";
+const VIA = { email: "email", text: "text message" };
+const farText = (meters) => `${(meters / 1609.344).toFixed(1)} mi`;
+
+function toldText(ride, step) {
+  const told = state.told[step];
+  if (!told) return null;
+  const passenger = ride.passenger || ride.rider || "the passenger";
+  if (told.state === "sent") {
+    const via = (told.via || []).map((name) => VIA[name]).filter(Boolean);
+    if (!via.length) return { text: "Dispatch told the passenger" };
+    if (ride.passenger && ride.passenger !== ride.rider && !(told.to || []).includes("passenger")) return { text: `${ride.rider || "The person"}, who booked, was notified by ${listWords(via)}. Call or text ${passenger} too.` };
+    return { text: `Passenger notified by ${listWords(via)}` };
+  }
+  if (told.state === "sending") return { text: "Notifying the passenger" };
+  if (told.state === "held" && told.why === "far") return { text: "You were too far from the pickup, so the passenger was not notified. Call or text them.", warn: true };
+  if (told.state === "held") return { text: `Your phone gave ${told.why === "rough" ? "only a rough" : "no"} location, so the passenger was not notified. Call or text them.`, warn: true };
+  if (told.why === "no-answer") return { text: "The message may not have gone out. Call or text the passenger.", warn: true };
+  if (told.state === "failed") return { text: "The message did not go out, so the passenger was not notified. Call or text them.", warn: true };
+  if (told.why === "no-email") return { text: "No email on this booking, so the passenger was not notified. Call or text them.", warn: true };
+  return told.why === "early" ? { text: "It is too early, so the passenger was not notified" } : null;
+}
+
+function toldTake(told, ride) {
+  const was = state.told;
+  state.told = told || {};
+  const step = ["arrived", "on_the_way"].find((name) => state.told[name] && was[name] && was[name].state !== state.told[name].state && was[name].state === "sending");
+  return step ? toldText(ride, step) : null;
+}
+
+function toldLine(ride, step) {
+  const line = toldText(ride, step);
+  return line ? h("small", { class: `rd-go__told${line.warn ? " rd-go__told--warn" : ""}` }, line.text) : null;
+}
+
+const PORTS = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro Airport", hpn: "Westchester County Airport", isp: "Long Island MacArthur Airport", swf: "New York Stewart Airport", frg: "Republic Airport" };
+const farPlace = (airport) => (!PORTS[airport] ? "the pickup" : ["jfk", "lga", "ewr"].includes(airport) ? `the ${PORTS[airport]} terminals` : PORTS[airport]);
+const farOver = () => Boolean(state.far) && (Date.now() - state.far.at >= FAR_MS || Boolean(state.far.fix && share.fix && meters(state.far.fix, share.fix) >= FAR_M));
+
+function farCard(ride) {
+  if (ride.status !== "on_the_way") return null;
+  if (state.said) return h("div", { class: "rd-far", role: "alert" }, icon("pin"), h("div", {},
+    h("b", {}, "Dispatch sees that you say you are at the pickup."),
+    h("p", {}, "The passenger was not notified, so call or text them. When they are in the car, tap Passenger Onboard.")));
+  if (!state.far) return null;
+  return h("div", { class: "rd-far", role: "alert" }, icon("pin"), h("div", {},
+    h("b", {}, `At ${time(state.far.at)} you were ${farText(state.far.meters)} from ${farPlace(state.far.airport)}.`),
+    h("p", {}, "Drive there and tap On location again. The passenger was not notified."),
+    h("p", {}, "Already there?"),
+    h("button", { class: "rd-btn rd-btn--ghost rd-btn--sm", type: "button", "data-sure": "" }, "I am at the pickup")));
+}
+
+function farSweep() {
+  if (!farOver() || state.view !== "ride" || state.busy) return;
+  state.far = null;
+  draw();
+}
+
+async function mark(action, button, sure = false) {
+  if (state.busy || stepsLocked(state.ride) || (action.status === "on_the_way" && trackerNeeded(state.ride))) return;
+  if (action.status === "completed") return notOnboard(state.ride) ? undefined : confirmFinish();
   const asked = stepFix();
   const guest = guestId();
   if (action.status === "on_the_way" && agreedNow(state.ride)) {
-    share.tapped = true;
     awake.share = true;
     wakeUp();
   }
@@ -1516,10 +2089,31 @@ async function mark(action, button) {
   const buttons = document.querySelectorAll("[data-status]");
   for (const el of buttons) if (el.dataset.status === action.status) el.setAttribute("aria-busy", "true");
   if (button) button.disabled = true;
+  state.far = null;
   try {
+    let at = null;
+    if (action.status === "arrived" && asked) {
+      for (const el of document.querySelectorAll('.rd-go [data-status="arrived"] small, .rd-bar__go')) el.textContent = CHECKING;
+      announce(CHECKING);
+      const fix = await placeNow(asked);
+      if (fix) at = pointOf(fix, Date.now());
+    }
     await stepsFlush();
-    const result = await api("ride-status", { guest: guestId(), status: action.status });
+    const result = await api("ride-status", { guest: guestId(), status: action.status, ...(at && { at }), ...(sure && { sure }) });
     state.seen = Date.now();
+    if (result && result.far !== undefined) {
+      state.busy = false;
+      state.unsent = "";
+      state.said = Boolean(result.said);
+      state.far = { meters: result.far, airport: result.airport, at: Date.now(), fix: at || share.fix };
+      if (button) button.disabled = false;
+      draw();
+      for (const el of buttons) el.removeAttribute("aria-busy");
+      const card = document.querySelector(".rd-far");
+      if (card) card.scrollIntoView({ block: "center" });
+      return;
+    }
+    if (result && result.told) state.told = { ...state.told, ...result.told };
     const mine = state.unsent === action.status && result && result.status === action.status;
     state.unsent = "";
     if (result && result.unchanged && CHIP[result.status] && !mine) return passed(result.status);
@@ -1532,14 +2126,20 @@ async function mark(action, button) {
     state.hold = Date.now() + HOLD_MS;
     if (navigator.vibrate) navigator.vibrate(12);
     draw();
-    toast(`${action.label} sent to dispatch`);
+    const line = state.ride && toldText(state.ride, reached);
+    toast([`${action.label} sent to dispatch`, line && line.text].filter(Boolean).join(". "), line && line.warn ? "rd-toast--warn" : "");
+    if (state.told[reached] && state.told[reached].state === "sending") setTimeout(refresh, TOLD_MS);
     shareStep(reached, asked, guest);
+    if (reached === "on_the_way" && (trackerOf(state.ride) || {}).set) trackerWait();
   } catch (err) {
     state.busy = false;
     if (!share.watching) wakeEnd("share");
     if (closedFailure(err)) return closedNotice(true);
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
+    if (err.code === "tracker-needed" && trackerOf(state.ride)) state.ride.location.tracker.heard = false;
+    if (action.status === "arrived" || err.code === "tracker-needed") draw();
+    if (err.code === "tracker-needed") setTimeout(refresh, 0);
     state.unsent = action.status;
     toast(`${message(err)} ${action.label} was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
   }
@@ -1552,7 +2152,9 @@ async function passed(status) {
     if (fresh && fresh.state === "finished") return showFinished(fresh);
     if (!fresh || fresh.state !== "live") return closedNotice();
     state.ride = fresh.ride;
+    track.at = Date.now();
     state.timeline = Array.isArray(fresh.timeline) ? fresh.timeline : [];
+    Object.assign(state, { told: fresh.told || {}, said: fresh.said === true });
   } catch (err) {
     state.busy = false;
     if (closedFailure(err)) return closedNotice();
@@ -1569,6 +2171,17 @@ function sheetEnded() {
   if (state.view === "finished") notice("ended");
 }
 
+const spanText = (ms) => {
+  const minutes = Math.round(ms / 60000);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+};
+
+function rideTime(timeline) {
+  const at = (status) => toDate((timeline.find((entry) => entry.status === status) || {}).at || "").getTime();
+  const ms = at("completed") - at("onboard");
+  return ms >= SPAN_MIN_MS ? spanText(ms) : "";
+}
+
 function finishedPage() {
   const f = state.finished;
   const trip = sheetOf(f.ride, f.timeline);
@@ -1581,9 +2194,12 @@ function finishedPage() {
       h("h1", { id: "done-title", tabindex: "-1" }, "Ride completed"),
       h("p", { class: "rd-muted" }, `${dispatch ? "Dispatch marked this ride completed." : `Thank you${name ? `, ${name}` : ""}.`} This link now shows only the trip sheet.`),
       trip.completed ? h("p", { class: "rd-done__ref" }, `Dropped off ${actual(trip.completed)}`) : null,
+      rideTime(f.timeline) ? h("p", { class: "rd-done__ref", "data-ride-time": "" }, `Ride time ${dispatch ? "up to " : ""}${rideTime(f.timeline)}`) : null,
+      f.ride.tracker_sending ? h("div", { class: "rd-track rd-track--done" }, mayStop(TRACK.over)) : null,
       h("div", { class: "rd-done__sheet" },
         h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
-        h("p", { class: "rd-small rd-muted" }, "For the police or TLC. It stays here until ", nowrap(midDay(f.ends)), " at ", nowrap(time(f.ends)), "."), openLine(f.ride))),
+        h("p", { class: "rd-small rd-muted" }, "For the police or TLC. It stays here until ", nowrap(midDay(f.ends)), " at ", nowrap(time(f.ends)), "."), openLine(f.ride)),
+      noticeOf(f.ride) && seenOf(f.ride) >= NOTICE_VERSION ? h("button", { class: "rd-share__read", type: "button", "data-share": "read" }, "Read the location statement") : null),
     h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
 }
 
@@ -1713,7 +2329,7 @@ function statusTime(status) {
 function directions(ride) {
   const stops = [ride.stop1, ride.stop2].filter(Boolean);
   const onboard = STEPS.indexOf(ride.status) >= STEPS.indexOf("onboard");
-  const params = new URLSearchParams({ api: "1", travelmode: "driving" });
+  const params = new URLSearchParams({ api: "1", travelmode: "driving", dir_action: "navigate" });
   if (onboard && ride.to) {
     params.set("destination", ride.to);
     if (stops.length) params.set("waypoints", stops.join("|"));
@@ -1832,20 +2448,24 @@ function detailsCard(ride) {
 
 function goButtons(ride) {
   const reached = STEPS.indexOf(ride.status);
+  const locked = stepsLocked(ride);
+  const needed = trackerNeeded(ride);
   return h("section", { class: "rd-update", "aria-labelledby": "update-title" },
     h("h2", { id: "update-title", class: "rd-update__title" }, "Update dispatch"),
+    farCard(ride),
     h("div", { class: "rd-go", role: "group", "aria-label": "Ride status buttons" }, ACTIONS.map((action, i) => {
       const index = i + 1;
       const done = index <= reached;
       const next = index === reached + 1;
-      const later = !done && !next && action.status !== "completed";
+      const waiting = needed && index === 1;
+      const later = !done && (locked || waiting || (!next && !(state.said && action.status === "onboard" && ride.status === "on_the_way") && (action.status !== "completed" || notOnboard(ride))));
       const at = done ? statusTime(action.status) : "";
-      const note = done ? (at ? `Done at ${at}` : "Done") : later ? `After ${ACTIONS[i - 1].label}` : action.hint;
-      const cls = ["rd-go__btn", done ? "is-done" : "", next ? "is-next" : "", later ? "is-later" : "", action.status === "completed" ? "is-final" : ""].filter(Boolean).join(" ");
+      const note = done ? (at ? `Done at ${at}` : action.status === "arrived" && state.said ? "Not confirmed" : "Done") : locked ? (share.perm === "unsent" ? "Waiting for dispatch" : "Turn on location first") : waiting ? (trackerOf(ride).set ? "Start the tracker app first" : trackerOf(ride).again ? "Connect the tracker app first" : "Set up the tracker app first") : later ? `After ${ACTIONS[i - 1].label}` : action.hint;
+      const cls = ["rd-go__btn", done ? "is-done" : "", next && !locked && !waiting ? "is-next" : "", later ? "is-later" : "", action.status === "completed" ? "is-final" : ""].filter(Boolean).join(" ");
       return h("button", { class: cls, type: "button", disabled: done || later, "data-status": action.status, "aria-current": next ? "step" : null },
         h("span", { class: "rd-go__n", "aria-hidden": "true" }, done ? icon("check") : String(index)),
-        h("span", { class: "rd-go__text" }, h("span", { class: "rd-go__label" }, action.label), h("small", {}, note)),
-        next ? h("span", { class: "rd-go__tag", "aria-hidden": "true" }, "Next") : null);
+        h("span", { class: "rd-go__text" }, h("span", { class: "rd-go__label" }, action.label), h("small", {}, note), done ? toldLine(ride, action.status) : null),
+        next && !locked && !waiting ? h("span", { class: "rd-go__tag", "aria-hidden": "true" }, "Next") : null);
     })));
 }
 
@@ -1853,27 +2473,47 @@ function nextBar(ride) {
   const reached = STEPS.indexOf(ride.status);
   const action = ACTIONS[reached];
   if (!action) return null;
-  const phone = ride.passenger_phone || ride.rider_phone;
-  const button = h("button", { class: `rd-btn rd-btn--tall rd-bar__go${action.status === "completed" ? " rd-btn--dark" : ""}`, type: "button", "data-status": action.status }, action.label);
+  const locked = stepsLocked(ride);
+  if (locked && share.perm === "none") return null;
+  const tracker = locked ? null : trackerBar(ride);
+  if (tracker === "none") return null;
+  const phone = locked ? "" : ride.passenger_phone || ride.rider_phone;
+  const button = tracker || (locked
+    ? h("button", { class: "rd-btn rd-btn--tall rd-bar__go", type: "button", "data-share": share.perm === "unsent" ? "send" : "again" }, "Try again")
+    : h("button", { class: `rd-btn rd-btn--tall rd-bar__go${action.status === "completed" ? " rd-btn--dark" : ""}`, type: "button", "data-status": action.status }, action.label));
   return h("div", { class: "rd-bar", role: "region", "aria-label": "Next step" },
     h("div", { class: "rd-bar__inner" },
       phone ? h("a", { class: "rd-bar__call", href: `tel:${phone}`, "aria-label": "Call the rider" }, icon("phone")) : null,
+      locked && DISPATCH_PHONE ? h("a", { class: "rd-bar__call", href: dispatchHref(), "aria-label": "Call dispatch" }, icon("phone")) : null,
       button));
 }
 
 function draw() {
   const ride = state.ride;
   if (!ride) return;
+  keepSheet(sheetOf(ride, state.timeline), liveEnd(ride));
+  if (unread(ride)) return statementView();
+  if (share.perm === "unsent" && agreedNow(ride)) share.perm = "";
+  const fresh = Boolean(noticeOf(ride)) && !share.perm;
+  if (fresh) share.perm = "ask";
+  trackerSettle(ride);
+  if (trackerHeard(ride)) track.went = 0;
+  track.sig = trackerSig(ride);
+  const lock = stepsLocked(ride);
+  const first = lock ? Boolean((trackerOf(ride) || {}).set) && !trackerHeard(ride) : trackerNeeded(ride);
   state.drawn = dayKey(Date.now());
   const scroll = window.scrollY;
   const focusStatus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.status : "";
   const bar = nextBar(ride);
   const page = h("main", { class: `rd-ride${bar ? " rd-ride--bar" : ""}` },
     h("header", { class: "rd-top" }, brand(), h("span", { class: "rd-chip rd-chip--ref" }, `#${ride.ref}`)),
+    lock ? shareCard(ride) : null,
+    first ? trackerCard(ride) : null,
     changedBanner(ride),
     hero(ride),
     remindLine(ride),
-    shareCard(ride),
+    lock ? null : shareCard(ride),
+    first ? null : trackerCard(ride),
     tripCard(ride),
     messageCard(ride),
     routeCard(ride),
@@ -1897,7 +2537,6 @@ function draw() {
   }
   document.body.classList.toggle("rd-has-bar", Boolean(bar));
   window.scrollTo(0, scroll);
-  keepSheet(sheetOf(ride, state.timeline), liveEnd(ride));
   const wait = state.hold - Date.now();
   const held = wait > 0 ? [...document.querySelectorAll(".rd-bar__go, .rd-go .is-next")] : [];
   for (const el of held) el.disabled = true;
@@ -1917,10 +2556,15 @@ function draw() {
   }, wait);
   armLock();
   shareSync();
+  permTell(ride);
+  trackerAwake(ride);
+  if (fresh) permStart();
 }
 
 function tick() {
   if (state.view === "ride" && state.ride && !sheetClose && newDay()) return draw();
+  farSweep();
+  trackerTick();
   const el = document.querySelector("[data-rel]");
   if (el && state.ride) el.textContent = relative(state.ride.starts_at);
 }
@@ -1940,18 +2584,23 @@ async function refresh() {
       pdfOff(result.ride);
       return unlockSync(result.ride);
     }
-    const before = JSON.stringify([state.ride, state.timeline]);
+    const before = JSON.stringify([state.ride, state.timeline, state.told, state.said]);
     const was = state.ride ? state.ride.status : "";
     const wasChanged = changedOf(state.ride);
     const wasOpen = openUntil(state.ride);
     state.ride = result.ride;
+    track.at = Date.now();
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
-    if ((JSON.stringify([state.ride, state.timeline]) !== before || newDay()) && state.view === "ride") {
+    const news = toldTake(result.told, state.ride);
+    state.said = result.said === true;
+    if (was !== state.ride.status) state.far = null;
+    if ((JSON.stringify([state.ride, state.timeline, state.told, state.said]) !== before || newDay() || track.sig !== trackerSig(state.ride)) && state.view === "ride") {
       draw();
       const nowChanged = changedOf(state.ride);
       const nowOpen = openUntil(state.ride);
       if (nowChanged && (!wasChanged || wasChanged.at !== nowChanged.at)) toast("Dispatch changed this ride");
       else if (nowOpen !== wasOpen) toast(nowOpen ? unlockText(nowOpen) : LOCKED_TEXT);
+      else if (news) toast(news.text, news.warn ? "rd-toast--warn" : "");
       if (was && was !== state.ride.status && CHIP[state.ride.status]) announce(`Dispatch marked ${CHIP[state.ride.status]}`);
     }
   } catch (err) {
@@ -1983,9 +2632,11 @@ async function start() {
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
     state.ride = result.ride;
+    track.at = Date.now();
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
+    Object.assign(state, { told: result.told || {}, said: result.said === true });
     draw();
-    startTimers();
+    if (state.view === "ride") startTimers();
   } catch (err) {
     if (guest !== guestId()) return;
     if (err.code === "drivers-off") return notice("off");
@@ -1999,10 +2650,12 @@ async function start() {
 }
 
 document.addEventListener("click", (event) => {
-  if (awake.share && !awake.lock) wakeUp();
-  const target = event.target.closest ? event.target.closest("[data-status], [data-sign], [data-trip], [data-ok], [data-pdf], [data-share]") : null;
+  if (awake.share && !awake.lock) wakeUp(true);
+  const target = event.target.closest ? event.target.closest("[data-status], [data-sure], [data-sign], [data-trip], [data-ok], [data-pdf], [data-share], [data-track]") : null;
   if (!target || target.disabled) return;
   if (target.hasAttribute("data-pdf")) return savePdf(target);
+  if (target.dataset.share === "read") return showStatement();
+  if (target.hasAttribute("data-track")) return trackerTap(target.dataset.track);
   if (target.hasAttribute("data-ok")) {
     state.okAt = target.dataset.ok;
     draw();
@@ -2019,8 +2672,11 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (state.view !== "ride") return;
-  if (target.hasAttribute("data-share")) return shareTap(target.dataset.share);
+  if (target.dataset.share === "over") return rideOver();
+  if (target.dataset.share === "send") return statementAgain();
+  if (target.hasAttribute("data-share")) return location.reload();
   if (target.hasAttribute("data-sign")) return showSign(target.dataset.sign, target);
+  if (target.hasAttribute("data-sure")) return void mark(ACTIONS.find((item) => item.status === "arrived"), target, true);
   const action = ACTIONS.find((item) => item.status === target.dataset.status);
   if (action) mark(action, target);
 });
@@ -2034,18 +2690,23 @@ document.addEventListener("visibilitychange", () => {
   codeCheck();
   retrySaved();
   shareSync();
+  permBack();
+  trackerBack();
+  statementAgain();
 });
 const crashed = () => {
   if (!state.view) failed(new Failure("page", 0));
 };
 window.addEventListener("error", crashed);
 window.addEventListener("unhandledrejection", crashed);
+window.addEventListener("online", statementAgain);
 window.addEventListener("online", () => (state.view === "error" ? start() : state.view === "saved" ? retrySaved() : refresh()));
 window.addEventListener("hashchange", () => {
   clearTimeout(state.lockTimer);
   state.lockTimer = 0;
   state.stale = false;
   state.ride = null;
+  Object.assign(state, { told: {}, far: null, said: false });
   shareReset();
   closeSheet();
   forgetFinished();

@@ -1099,7 +1099,7 @@ for (const width of [390, 1440]) {
     await p.waitForFunction(() => /\d/.test(document.getElementById("cf-total").textContent), null, { timeout: 15000 });
     assert.equal(await p.textContent("#cf-total"), cash(jfkTotal("suv")));
     await p.waitForFunction(() => document.getElementById("cf-confirm").textContent === document.getElementById("cf-confirm").dataset.soon);
-    assert.equal(await p.textContent("#cf-confirm"), "Your pickup is soon. We'll confirm your car and driver in writing shortly.");
+    assert.equal(await p.textContent("#cf-confirm"), "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned.");
     assert.deepEqual(p.errors, []);
     await p.context().close();
   });

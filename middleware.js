@@ -1,4 +1,4 @@
-import { DRIVER_API, DRIVER_FILES, driverName, onDriverHost } from "./api/_driver-host.mjs";
+import { DRIVER_API, DRIVER_FILES, DRIVER_TRACK, driverName, onDriverHost } from "./api/_driver-host.mjs";
 
 const HEADERS = {
   "Content-Type": "text/plain; charset=utf-8",
@@ -17,7 +17,7 @@ function gate(request) {
   const { pathname } = new URL(request.url);
   const read = request.method === "GET" || request.method === "HEAD";
   if (read && DRIVER_FILES.includes(pathname)) return undefined;
-  if (request.method === "POST" && pathname === DRIVER_API) return undefined;
+  if (request.method === "POST" && [DRIVER_API, DRIVER_TRACK].includes(pathname)) return undefined;
   if (read && pathname === "/robots.txt") return new Response(ROBOTS, { status: 200, headers: HEADERS });
   return notFound();
 }

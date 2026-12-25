@@ -874,6 +874,15 @@ await test("a reminder opens with a hidden preheader that says when and where, t
   assert.ok(!reminderLetter(paid(JFK), ["a"]).text.includes("Tomorrow at 3:30 PM"), "the preheader is only in the HTML");
 });
 
+await test("the reminder says once when the driver's name and phone come, after the meeting place and before the trip, for the ride out, the return and both", () => {
+  const line = "Your driver's name and phone number come by email 1 to 2 hours before pickup.";
+  for (const [fix, legs] of [[JFK, ["a"]], [ROUND_HOME, ["b"]], [ROUND_HOME, ["a", "b"]]]) {
+    const { text, html } = reminderLetter(paid(fix), legs);
+    assert.deepEqual([text.split(line).length, html.split(line.replace("'", "&#39;")).length], [2, 2], legs.join(""));
+    assert.ok(text.indexOf(MAIL.where.heading) < text.indexOf(line) && text.indexOf(line) < text.indexOf(`\n${MAIL.trip}\n`), text);
+  }
+});
+
 await test("the 12 hour cutoff is set from 4 PM, so the 4 PM run and the 5 PM catch-up agree: a booking made 11.5 hours before 4 PM is counted recent by both, and one made 12 hours before is reminded once", async () => {
   setEnv(liveEnv());
   const four = RealDate.parse("2026-11-21T21:00:00.000Z") / 1000;

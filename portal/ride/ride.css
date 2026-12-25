@@ -190,6 +190,13 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-go__btn.is-done{background:var(--cream);border-color:var(--line-soft);color:var(--ink-2);box-shadow:none;cursor:default}
 .rd-go__btn.is-done .rd-go__n{border-color:var(--gold-500);background:var(--gold-500);color:var(--ink);animation:rd-pop .35s var(--ease)}
 .rd-go__btn.is-done small{color:var(--gold-700)}
+.rd-go__btn .rd-go__told{margin-block-start:2px;color:var(--ink-2);font-weight:500}
+.rd-go__btn .rd-go__told.rd-go__told--warn{margin-block-start:6px;padding:8px 12px;border:1px solid var(--warning-line);border-radius:var(--radius-md);background:var(--warning-bg);color:var(--warning-ink);font-size:15px;line-height:21px}
+.rd-far{display:flex;gap:12px;padding:14px 16px;border:1px solid var(--warning-line);border-radius:var(--radius-lg);background:var(--warning-bg);color:var(--warning-ink)}
+.rd-far .rd-icon{flex:none;margin-block-start:2px}
+.rd-far b{font:600 17px/24px var(--font-sans)}
+.rd-far p{font-size:15px;line-height:22px}
+.rd-far .rd-btn{margin-block-start:8px}
 .rd-go__btn.is-later{background:var(--cream);border-style:dashed;box-shadow:none;color:var(--ink-2);cursor:not-allowed}
 .rd-go__btn.is-later .rd-go__n{border-style:dashed}
 .rd-go__btn.is-next{border-color:var(--gold-500);background:linear-gradient(180deg,#FFFFFF,var(--gold-50));box-shadow:0 0 0 3px var(--gold-100),var(--shadow-2)}
@@ -260,11 +267,36 @@ html:not(.rd-js) .rd-late{display:block;visibility:hidden;animation:rd-late 0s 2
 .rd-remind{display:flex;align-items:flex-start;gap:10px;padding:12px 16px;border-radius:var(--radius-lg);background:var(--white);border:1px solid var(--line-soft);color:var(--ink-2);font:500 15px/22px var(--font-sans)}
 .rd-remind .rd-icon{margin-block-start:1px;color:#25D366}
 .rd-remind--off .rd-icon{color:var(--ink-2)}
-.rd-share__text{color:var(--ink-2);font-size:15px;line-height:22px}
+.rd-share__more{display:grid;gap:8px;color:var(--ink-2);font-size:15px;line-height:22px}
 .rd-share__line{font:500 17px/24px var(--font-sans);color:var(--ink)}
 .rd-share__actions{display:grid;gap:10px}
+.rd-share__steps{display:grid;gap:8px;margin:0;padding-inline-start:22px;list-style:decimal;color:var(--warning-ink);font-size:15px;line-height:22px}
+.rd-share__steps li{padding-inline-start:4px}
+.rd-share__steps li::marker{font-weight:600}
+.rd-track__line{font:500 17px/24px var(--font-sans);color:var(--ink)}
+.rd-share--warn .rd-track__line{color:var(--warning-ink)}
+.rd-track__no{color:var(--warning-ink);font-weight:500}
+.rd-track__help{color:inherit}
+.rd-track--done{display:grid;gap:10px;inline-size:100%;margin-block-start:8px}
+.rd-setup{display:grid;gap:20px;margin:0;padding:0;list-style:none;counter-reset:setup}
+.rd-setup>li{display:grid;gap:10px;counter-increment:setup}
+.rd-setup>li>b{font:600 17px/24px var(--font-sans);color:var(--ink)}
+.rd-setup>li>b::before{content:counter(setup) ". "}
+.rd-setup p{font-size:15px;line-height:22px}
+.rd-share__over{color:var(--ink);font:500 15px/22px var(--font-sans)}
+.rd-share__read{justify-self:start;min-block-size:44px;margin-block:-6px -10px;padding:0;border:0;background:none;color:var(--ink-2);font:500 14px/20px var(--font-sans);text-decoration:underline;text-decoration-color:var(--gold-500);text-underline-offset:4px;cursor:pointer}
+.rd-done .rd-share__read{justify-self:center;margin-block:0}
 .rd-share--warn{border-color:var(--warning-line);background:var(--warning-bg)}
-.rd-share--warn .rd-share__line{color:var(--warning-ink)}
+.rd-share--warn .rd-share__line,.rd-share--warn .rd-share__more{color:var(--warning-ink)}
+.rd-gate__card--read{inline-size:min(520px,100%)}
+body.rd-has-bar .rd-gate{padding-block-end:calc(116px + var(--safe-b))}
+.rd-bar--read .rd-error{inline-size:min(520px,100%);margin:0 auto 8px;padding:10px 14px;border-radius:var(--radius-lg);background:var(--white);box-shadow:var(--shadow-2)}
+.rd-bar--read .rd-error:empty{display:none}
+.rd-gate__card--read>.rd-brand{margin-block-end:18px}
+.rd-gate__card--read h1{font-size:28px;line-height:34px}
+.rd-read{display:grid;gap:10px;margin-block:14px 16px;color:var(--ink-2);font-size:15px;line-height:22px}
+.rd-read dt,.rd-read dd{display:inline;margin:0}
+.rd-read dt{color:var(--ink);font-weight:600}
 .rd-msg__to{font:500 17px/24px var(--font-sans);font-variant-numeric:tabular-nums;overflow-wrap:break-word;word-break:break-word}
 .rd-done__sheet{display:grid;gap:8px;inline-size:100%;margin-block-start:12px}
 

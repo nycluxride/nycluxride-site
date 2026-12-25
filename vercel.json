@@ -6,6 +6,9 @@
   "functions": {
     "api/portal.mjs": {
       "maxDuration": 300
+    },
+    "api/ride-watch.mjs": {
+      "maxDuration": 300
     }
   },
   "crons": [
@@ -28,6 +31,10 @@
     {
       "path": "/api/portal-sweep",
       "schedule": "15 * * * *"
+    },
+    {
+      "path": "/api/ride-watch",
+      "schedule": "*/2 * * * *"
     }
   ],
   "redirects": [

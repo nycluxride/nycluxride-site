@@ -89,7 +89,22 @@ export function trackingBlocks32(M, ref, sessionId) {
   return link ? { link, ...blocksOf(M, "During your ride, dispatch can see where your car is. You can turn this off.", [["Turn off tracking", link]]) } : null;
 }
 
-export function letterLater(M, letter, ref, sessionId) {
+export const STEPS_36 = [
+  [["Confirmed in writing", "We confirm your car and driver in writing before your ride."], ["Your driver", "Your driver's name and phone number come by email 1 to 2 hours before pickup."]],
+  [["Confirmed in writing", "Your pickup is soon. We'll confirm your car and driver in writing shortly."], ["Your driver", "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned."]],
+];
+
+export function stepLater(letter) {
+  const inText = ([name, words]) => `\n${name}: ${words}\n`;
+  const inHtml = ([name, words]) => `<strong>${name}</strong><br>${words.replaceAll("'", "&#39;")}</li></ol>`;
+  const found = STEPS_36.filter(([was]) => letter.text.split(inText(was)).length === 2 && letter.html.split(inHtml(was)).length === 2);
+  if (found.length !== 1) return { ...letter, text: `no step about the driver to replace\n${letter.text}`, html: `no step about the driver to replace\n${letter.html}` };
+  const [[was, now]] = found;
+  return { ...letter, text: letter.text.replace(inText(was), () => inText(now)), html: letter.html.replace(inHtml(was), () => inHtml(now)) };
+}
+
+export function letterLater(M, before, ref, sessionId) {
+  const letter = stepLater(before);
   if (letter.kind !== "customer") return letter;
   const blocks = trackingBlocks(M, ref, sessionId);
   if (!blocks) return letter;
@@ -114,7 +129,7 @@ function letterWithout(letter, blocks) {
 }
 
 export const letterBefore = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks(M, ref, sessionId));
-export const letterBefore32 = (M, letter, ref, sessionId) => letterWithout(letter, trackingBlocks32(M, ref, sessionId));
+export const letterBefore32 = (M, letter, ref, sessionId) => letterWithout(stepLater(letter), trackingBlocks32(M, ref, sessionId));
 
 export const COPY_35 = [
   ["CODE_COPY.guard.code", "This code changed. Check your new price.", "This code changed. The price went from {from} to {to}."],
@@ -122,6 +137,73 @@ export const COPY_35 = [
   ["CHILD_LIMITS.suv", "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.", "An SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult."],
   ["REASONS.one-adult.text", "With only 1 adult, a Business SUV or Business Premium SUV takes up to 2 child seats. Choose another car, or send us the trip.", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip."],
   ["MAIL.pay.note", "This link works until {until} New York time. Stripe emails your receipt.", "Opens a Stripe payment page. This link works until {until} New York time. Stripe emails your receipt."],
+];
+export const COPY_36 = [
+  ["CHECKOUT.afterSubmitSoon", "Your pickup is soon. We'll confirm your car and driver in writing shortly. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference {ref}.", "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference {ref}."],
+  ["MAIL.steps.1", ...STEPS_36[0]],
+  ["MAIL.stepsSoon.1", ...STEPS_36[1]],
+  ["MAIL.reminder.driver", undefined, "Your driver's name and phone number come by email 1 to 2 hours before pickup."],
+  ["MAIL.driver", undefined, {
+    subject: "Your driver: {name}, {when}, trip {ref}",
+    subjectChanged: "Your driver has changed: {name}, {when}, trip {ref}",
+    preheader: "{phone}. Pickup at {time}.",
+    heading: "Your driver",
+    headingChanged: "Your driver has changed",
+    lead: "{name} is your driver. Pickup is at {time}.",
+    leadOther: "{name} is the driver for {passenger}. Pickup is at {time}.",
+    leadChanged: "{name} is your driver now. Please use this phone number in place of the one we sent before.",
+    leadChangedOther: "{name} is the driver for {passenger} now. Please use this phone number in place of the one we sent before.",
+    call: "If you can't find each other at the pickup, call or text your driver.",
+    share: "Please send this to {passenger}.",
+    map: "Once your driver is on the way, you can see the car on a map.",
+    name: "Driver",
+    plate: "License plate",
+  }],
+  ["TEXTS", undefined, {
+    on_the_way: { self: "NYC LUX RIDE: Your driver is on the way.", other: "NYC LUX RIDE: The driver for {passenger} is on the way." },
+    arrived: { self: "NYC LUX RIDE: Your driver has arrived at your pickup location.", other: "NYC LUX RIDE: The driver for {passenger} has arrived at the pickup location." },
+    airport: { self: "NYC LUX RIDE: Your driver is at {airport} and ready for you.", other: "NYC LUX RIDE: The driver for {passenger} is at {airport}." },
+    stop: "Reply STOP to stop these texts.",
+  }],
+  ["MAIL.step", undefined, {
+    preheader: "{name}, {phone}. Pickup at {time}.",
+    preheaderThere: "{name}, {phone}. Arrived at {at}. Pickup at {time}.",
+    pickup: " Pickup is at {time}.",
+    early: " Your pickup is at {time}. There is no rush.",
+    earlyOther: " The pickup is at {time}. There is no rush.",
+    soon: "The car shows on the map once your driver is under way.",
+    arrivedAt: "Arrived",
+    pickupAt: "Pickup time",
+    on_the_way: {
+      subject: "Your driver is on the way, {time} pickup, trip {ref}",
+      subjectOther: "The driver for {passenger} is on the way, {time} pickup, trip {ref}",
+      heading: "Your driver is on the way",
+      headingOther: "The driver for {passenger} is on the way",
+      lead: "{name} is on the way to you.",
+      leadOther: "{name} is on the way to {passenger}.",
+    },
+    arrived: {
+      subject: "Your driver has arrived, trip {ref}",
+      subjectOther: "The driver for {passenger} has arrived, trip {ref}",
+      heading: "Your driver has arrived",
+      headingOther: "The driver for {passenger} has arrived",
+      lead: "Your driver has arrived at your pickup location.",
+      leadOther: "{name} has arrived at the pickup location.",
+    },
+    airport: {
+      subject: "Your driver is at {airport}, trip {ref}",
+      subjectOther: "The driver for {passenger} is at {airport}, trip {ref}",
+      heading: "Your driver is at {airport}",
+      headingOther: "The driver for {passenger} is at {airport}",
+      lead: "Your driver is at {airport} and ready for you.",
+      leadOther: "{name} is at {airport} and ready for {passenger}.",
+      bags: "Once you have your bags, call or text your driver for the exact spot.",
+      bagsOther: "Once they have their bags, they can call or text the driver for the exact spot.",
+      inside: "Your driver meets you inside the terminal near baggage claim with a name sign.",
+      insideOther: "Your driver meets them inside the terminal near baggage claim with a name sign.",
+    },
+    airports: { jfk: "JFK", lga: "LaGuardia", ewr: "Newark Airport", teb: "Teterboro Airport", hpn: "Westchester County Airport", isp: "Long Island MacArthur Airport", swf: "New York Stewart Airport", frg: "Republic Airport", other: "the airport" },
+  }],
 ];
 export const COPY_CHANGES = [
   ["ERRORS.trip_type.text", "Choose One way or By the hour.", "Choose Return, One way or By the hour."],
@@ -141,6 +223,7 @@ export const COPY_CHANGES = [
   ["MAIL.routeReturnOwn", undefined, "{from} to {to}, return {rfrom} to {rto}, {when}"],
   ["MAIL.labels.backTo", undefined, "Return drop-off"],
   ...COPY_35,
+  ...COPY_36,
 ];
 export const COPY_ADDED = ["TRACKING"];
 

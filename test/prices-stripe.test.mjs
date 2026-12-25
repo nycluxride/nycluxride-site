@@ -215,7 +215,7 @@ const STATES = {
   },
 };
 
-await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, the child seats charged on both rides of a round trip, the words tip and driver in place of gratuity and chauffeur, return_ride in place of pickup_at and return_at and the tracking paragraph and link in the rider email, and the worst booking writes one key fewer than today, at most 46, and at most 49 with the three markers", async () => {
+await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, Dec 31 and 2027-06-01 or a later day for each that has passed, every Stripe parameter, metadata key and value, both emails, the owner text, the calendar events and the booking confirmed lines equal today's on the pay grid apart from the new reference, the child seats charged on both rides of a round trip, the words tip and driver in place of gratuity and chauffeur, return_ride in place of pickup_at and return_at, the step about the driver in both emails and the tracking paragraph and link in the rider email, and the worst booking writes one key fewer than today, at most 46, and at most 49 with the three markers", async () => {
   let compared = 0;
   for (const [state, enter] of Object.entries(STATES)) {
     enter();
@@ -257,7 +257,7 @@ await test("T2, G6 and G8: with no code, in S1 to S5, on Dec 9, Dec 10, Dec 23, 
       const older = (value) => worded(both ? seatLabel(renamed(value), seated) : renamed(value));
       assert.doesNotMatch(JSON.stringify([params(after), fresh, NEW_MAIL.bookingText(mine), NEW_MAIL.bookingEvents(mine), T.receipt(mine.metadata, T.readSettings({}))]), OLD_WORDS, `${state} ${row.class} plain words`);
       if (both) assert.deepEqual([letters(OLD_MAIL, old).map((l) => [l.kind, seatLines(l.text, seated), seatLines(l.html, seated)]), seatLines(OLD_MAIL.bookingText(old), seated), seatLines(OLD_MAIL.bookingEvents(old), seated), seatLines(OLD_TRIP.receipt(old.metadata, OLD_TRIP.readSettings({})), seated)], [[["customer", 1, 1], ["owner", 1, 1]], 0, 0, 1], `${state} the seat line of each old letter, text, event and receipt`);
-      assert.deepEqual(fresh.map(unnoted), older(letters(OLD_MAIL, old)).map(unnoted), `${state} emails ${row.class}, apart from the Sprinter names, the swap note of its size, the child seats on both rides and the plain words`);
+      assert.deepEqual(fresh.map(unnoted), older(letters(OLD_MAIL, old)).map(L.stepLater).map(unnoted), `${state} emails ${row.class}, apart from the Sprinter names, the swap note of its size, the child seats on both rides, the step about the driver and the plain words`);
       assert.deepEqual(letters(NEW_MAIL, mine).map((l) => l.kind), ["customer", "owner"]);
       assert.ok(NEW_MAIL.bookingEvents(mine).length >= 1 && NEW_MAIL.bookingText(mine).length > 50);
       assert.deepEqual(NEW_MAIL.bookingText(mine), older(OLD_MAIL.bookingText(old)), `${state} text ${row.class}`);

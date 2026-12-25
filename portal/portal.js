@@ -36,6 +36,7 @@ const SENT_BY = {
   email: (to) => `Driver details emailed to ${to}`,
   text: (to) => `Text with driver details opened for ${to}`,
   whatsapp: (to) => `WhatsApp with driver details opened for ${to}`,
+  call: () => "Rider told the driver details",
 };
 const sentText = (e) => (SENT_BY[e.detail && e.detail.channel] || SENT_BY.text)(SENT_TO[e.detail && e.detail.to] || SENT_TO.rider);
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
@@ -58,7 +59,9 @@ const EVENT_TEXT = {
   code_issued: () => "New code made for the driver link, the old code stopped",
   code_failed: () => "Wrong code entered on the driver link",
   signed_in: (e) => `${e.driver || "Driver"} opened the ride`,
-  status: (e) => STATUS[e.status] || "Status changed",
+  status: (e) => `${STATUS[e.status] || "Status changed"}${checkText(e.detail && e.detail.check)}`,
+  step_far: (e) => (e.status === "completed" ? `Ride completed ${gapText(e.detail, "the drop-off")}` : `${e.detail.said ? "Said he is at the pickup, car" : "Tapped On location"} ${gapText(e.detail)}. It did not count`),
+  rider_notice: noticeText,
   access_ended: (e) => ENDED[e.detail && e.detail.reason] || "Driver link closed",
   reset: (e) => `Reset to ${STATUS[e.status] || "an earlier step"} from ${STATUS[e.detail && e.detail.from] || "a later step"}`,
   details_sent: sentText,
@@ -66,9 +69,19 @@ const EVENT_TEXT = {
   sheet_locked: (e) => `Trip sheet locked again for ${e.driver || "the driver"}`,
   tracking_off: (e) => (e.actor_role === "system" ? "Rider turned tracking off" : "Tracking turned off for the rider"),
   tracking_on: () => "Rider turned tracking on",
-  location_agreed: (e) => `${e.driver || "The driver"} agreed to share location`,
+  location_agreed: (e) => `${e.driver || "The driver"} ${Number(e.detail && e.detail.version) >= 3 ? "read the location statement" : "agreed to share location"}`,
   location_declined: (e) => `${e.driver || "The driver"} chose not to share location`,
+  tracker_set: (e) => `Tracker app set up on ${TRACK_ON[e.detail && e.detail.phone] || "a phone"}`,
+  tracker_ended: (e) => `Tracker app turned off, ${trackerEnd(e.detail && e.detail.why, firstName(e.driver) || "the driver", e.actor)}`,
+  tracker_offered: (e) => (e.detail && e.detail.other ? `${e.driver || "The driver"} says he uses the tracker app for another company` : "Tracker app offered"),
+  tracker_free: (e) => (e.detail && e.detail.on ? "This ride may go without the tracker app" : "This ride needs the tracker app again"),
 };
+const TRACK_ON = { iphone: "an iPhone", android: "an Android phone" };
+const TRACK_END = {
+  staff: (name, by) => `ended by ${by || "dispatch"}`, link: () => "the ride link it came from ended", "driver-off": (name) => `${name} was turned off`,
+  old: () => "60 days old, he sets it up again", driver: (name) => `${name} uses it for another company`, new: () => "a new phone took over", unused: () => "it was never used",
+};
+const trackerEnd = (why, name, by) => (TRACK_END[why] ? TRACK_END[why](name, by) : "it ended");
 const ERRORS = {
   network: "No connection. Check the internet and try again.",
   "wrong-login": "That email and password did not match.",
@@ -79,7 +92,6 @@ const ERRORS = {
   "bad-id": "That record was not found.",
   "tlc-taken": "Another driver already has this TLC license number.",
   invalid: "Check the phone numbers, the TLC license number and the plate.",
-  "no-plate": "Add the driver's plate first.",
   "no-email": "This booking has no email. Send it by text or WhatsApp.",
   "already-sent": "The rider got this email a few minutes ago.",
   "bad-channel": "That way of sending is not available.",
@@ -89,6 +101,7 @@ const ERRORS = {
   "leg-closed": "This ride is closed.",
   "leg-changed": "Someone else changed this ride just now. Check it and try again.",
   "no-link": "This ride has no open driver link. Make a new driver link.",
+  "tracker-off": "This ride does not need the tracker app now. Open it again.",
   "link-locked": "The link is locked after 5 wrong codes. Make a new driver link.",
   "link-used": "The driver already opened this link. To open it on another phone, make a new driver link.",
   "leg-old": "This ride was more than 2 days ago. Complete it instead.",
@@ -596,7 +609,7 @@ function watchLive(root) {
 
 const app = document.getElementById("app");
 const live = document.getElementById("live");
-const session = { me: null, open: null, refresh: null, teardown: null, list: "#/bookings" };
+const session = { me: null, open: null, flags: 0, seen: 0, refresh: null, teardown: null, list: "#/bookings" };
 const driverLinks = () => Boolean(session.me && session.me.wave === 2);
 const cache = { drivers: null };
 let renderToken = 0;
@@ -681,12 +694,69 @@ const span = (ms) => {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 };
 
+const longSpan = (ms) => {
+  const minutes = Math.max(0, Math.round(ms / 60000));
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+};
+
 const stamp = (value) => (dayKey(value) === todayKey() ? time(value) : `${shortWhen(value)} ${time(value)}`);
 const hasLink = (leg) => Boolean(leg.link_issued_at) && leg.link_live !== false;
 
 const STALE_MS = 3 * 60000;
+const ROUGH_MS = 5 * 60000;
+const LATE_MS = 60 * 60000;
 const KEPT = new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" });
 const feetOf = (meters) => (meters * 3.28084 <= 1000 ? `${Math.round(meters * 3.28084)} ft` : `${(meters / 1609.344).toFixed(1)} mi`);
+const AIR = { jfk: "JFK", lga: "LaGuardia", ewr: "Newark", teb: "Teterboro Airport", hpn: "Westchester County Airport", isp: "Long Island MacArthur Airport", swf: "New York Stewart Airport", frg: "Republic Airport" };
+const TERMINALS = ["jfk", "lga", "ewr"];
+const SPOT = { terminals: (name) => `at the ${name} terminals`, lot: (name) => `in the ${name} waiting lot`, rental: (name) => `at the ${name} rental car station`, private: (name) => `at the private terminal in ${name}` };
+const airText = (code) => (TERMINALS.includes(code) ? `the ${AIR[code]} terminals` : AIR[code]);
+const gapText = (x, end = "the pickup") => `${feetOf(x.meters)} from ${(x.airport && airText(x.airport)) || end}`;
+const spotText = (x) => (!x.airport ? (x.meters < 10 ? "at the pickup" : gapText(x)) : SPOT[x.spot] ? SPOT[x.spot](AIR[x.airport]) : `at ${airText(x.airport)}`);
+const OPEN_CHECK = ["no-fix", "rough", "far"];
+const SEEN_MS = 120000;
+const CAR_MS = 10 * 60000;
+const UNCHECKED = { "no-fix": ", not confirmed, no location from the phone", rough: ", not confirmed, rough location only", "gps-off": ", not checked, Live GPS was off", "tracking-off": ", not checked, the rider turned tracking off", "no-place": ", not checked, the pickup is not on the map", off: ", not checked" };
+function checkText(check) {
+  if (!check) return "";
+  if (check.result === "near") return `, ${spotText(check)}${check.age >= 60 ? ` ${Math.round(check.age / 60)} min before the tap` : ""}`;
+  if (check.result === "far") return `, not confirmed, the car was ${gapText(check)}`;
+  if (check.result === "staff") return `${check.meters ? `, car ${gapText(check)}` : ""}${check.quiet ? ", rider not told" : ""}`;
+  return UNCHECKED[check.result] || "";
+}
+const NOTICE_STEP = { on_the_way: "driver on the way", arrived: "driver has arrived" };
+const NOTICE_WHY = {
+  "no-fix": "waiting, no location from the driver's phone", rough: "waiting, rough location only", far: "waiting, the car was not at the pickup", quiet: "not sent, marked without telling the rider", "no-answer": "may not have gone out", "not-delivered": "not delivered", number: "not sent, this number takes no texts", stopped: "not sent, this number stopped our texts",
+  test: "not sent, the owner's test ride", "no-email": "not sent, no email on the booking", early: "not sent, more than 3 hours before pickup", past: "not sent, over 1 hour after pickup", off: "not sent, email is off here", reset: "not sent, the ride was reset",
+  cancelled: "not sent, the booking was cancelled", "driver-changed": "not sent, the driver changed", "next-step": "not sent, the next step came first", "by-hand": "not sent, told by phone", abroad: "not sent, texts go to US and Canada numbers only",
+};
+const NOTICE_STATE = { sent: "sent", delivered: "delivered", due: "sending", sending: "sending", retry: "not sent yet, trying again" };
+function noticeText({ detail: n }) {
+  if (n.channel === "call") return `Rider told by phone, ${NOTICE_STEP[n.step]}`;
+  return `${n.to === "passenger" ? "Passenger" : "Rider"} ${n.channel}, ${NOTICE_STEP[n.step]}: ${NOTICE_STATE[n.state] || NOTICE_WHY[n.why] || "not sent"}${n.car ? `, car ${feetOf(n.car)} away` : ""}`;
+}
+const isHeld = (leg) => leg.status === "arrived" && ((leg.told || {}).arrived || {}).state === "held";
+const carOut = (leg, now = Date.now()) => (leg.car && leg.car.out && now - Date.parse(leg.car.at) <= CAR_MS ? leg.car : null);
+const farTap = (leg) => (leg.far && leg.far.step === "arrived" ? `Tapped On location ${gapText(leg.far)} at ${time(leg.far.at)}` : "");
+function heldText(leg) {
+  const first = firstName(leg.driver) || "the driver";
+  const { why } = leg.told.arrived;
+  const what = why === "far" ? `the car was ${gapText(leg.check || { meters: 0 })}` : `${why === "rough" ? "only a rough" : "no"} location from ${first}'s phone`;
+  return [`On location not confirmed, ${what}`, leg.car ? `Last seen ${leg.car.near ? spotText(leg.car) : gapText(leg.car)} at ${time(leg.car.at)}` : "", "The rider was not notified", `Call ${first} first`].filter(Boolean).join(". ");
+}
+const SOFT_ALERTS = ["close-tap", "at-pickup", "still"];
+function stepAlert(leg) {
+  const first = firstName(leg.driver) || "The driver";
+  if (leg.alert === "far-tap" || leg.alert === "close-tap") return farTap(leg);
+  if (leg.alert === "says-there" && leg.said) return `${first} says he is at the pickup. At ${time(leg.said.at)} the car was ${leg.said.airport ? gapText(leg.said) : `${feetOf(leg.said.meters)} away`}`;
+  if (leg.alert === "at-pickup") return "The car is at the pickup, On location is not tapped";
+  if (leg.alert === "still" || leg.alert === "not-moved") return `On the way since ${time(leg.status_at)}, but the car has not moved`;
+  if (leg.alert === "not-confirmed" && isHeld(leg)) return heldText(leg);
+  if (leg.alert !== "left" || !leg.car) return "";
+  const been = leg.check && (leg.check.result === "near" || leg.check.seen);
+  return `${been ? `${first} left the pickup. The car is ${leg.car.airport ? gapText(leg.car) : `${feetOf(leg.car.meters)} away`}` : `On location, but the car is ${gapText(leg.car)}`}. If the rider is in the car, he needs to tap Passenger Onboard`;
+}
+
 const agoOf = (ms) => (ms < 60000 ? "just now" : `${span(ms)} ago`);
 const mapsAt = (point) => `https://www.google.com/maps/search/?api=1&query=${point.lat},${point.lng}`;
 const mapsTo = (point, text) => `https://www.google.com/maps/dir/?api=1&origin=${point.lat},${point.lng}&destination=${encodeURIComponent(text)}`;
@@ -696,38 +766,232 @@ function boardWhere(loc, now = Date.now()) {
   if (!loc) return null;
   if (loc.rider_off) return { text: "Tracking off" };
   if (loc.notice !== "agreed") return { text: "Location not shared", alert: true };
-  if (loc.mark && loc.mark.kind === "denied") return { text: "Location blocked", alert: true };
+  if (loc.mark && loc.mark.kind === "denied") return loc.mark.code === 1 ? { text: "Location is off", alert: true } : { text: "Cannot find its location" };
   if (loc.mark && loc.mark.kind === "paused") return { text: "Location paused" };
   if (!loc.last) return null;
   const age = now - Date.parse(loc.last.taken_at);
   return { text: age > STALE_MS ? `No location for ${span(age)}` : `Location ${agoOf(age)}` };
 }
 
-function whereText(loc, leg, now = Date.now()) {
+function trackingText(b) {
+  const e = ((b && b.events) || []).filter((x) => x.kind === "tracking_off").at(-1);
+  const gone = "No location is shared on this ride, and what was saved is deleted.";
+  if (!e) return `Tracking is off. ${gone}`;
+  return `${e.actor_role === "system" ? `Rider turned tracking off at ${stamp(e.at)}` : `${e.actor || "Dispatch"} turned tracking off at ${stamp(e.at)}`}. ${gone}`;
+}
+
+const TRACK_LATE_MS = 5 * 60000;
+const TRACK_NEW_MS = 12 * 3600000;
+const TRACK_SOON_MS = 3 * 3600000;
+const trackerOf = (leg) => leg.tracker || (leg.location && leg.location.tracker) || null;
+const trackerLocked = (leg) => {
+  const t = trackerOf(leg);
+  return Boolean(t && t.required && leg.status === "assigned" && !leg.owner_ride && !t.free && !t.heard);
+};
+
+const offBefore = (first, at) => `Location was off on ${first}'s phone at ${time(at)}. His steps are locked until he turns it on`;
+
+function trackerWhy(leg) {
+  const t = trackerOf(leg);
   const first = firstName(leg.driver) || "The driver";
-  if (loc.rider_off) return { text: "Rider turned tracking off. No location is shared on this ride." };
+  if (t.other) return `${first} uses the tracker app for another company, so On the Way is locked for him`;
+  if (t.set) return `${first} has not started the tracker app, so On the Way is locked for him`;
+  return `${first} has not set up the tracker app, so On the Way is locked for him`;
+}
+
+function trackerRoad(loc, leg, now) {
+  const t = loc.tracker;
+  const first = firstName(leg.driver) || "The driver";
+  if (!t || !LIVE.includes(leg.status)) return null;
+  if (t.over_at) return { text: `The ride is still open. The app's places stopped counting at ${time(t.over_at)}. Is it over? Complete it.`, warn: true };
+  if (t.place_at && loc.last && now - Date.parse(loc.last.taken_at) >= TRACK_LATE_MS) return { text: `No position since ${time(loc.last.taken_at)}. The tracker app stopped, or the phone has no signal. Message ${first}, and call if he does not answer in 5 minutes.`, warn: true };
+  if (t.set && !t.place_at && !t.free && (leg.status !== "on_the_way" || now - Date.parse(leg.status_at) >= STALE_MS)) return { more: ` The tracker app is not on. Message ${first} to stop the car, open his ride page and tap Start the tracker.`, warn: true };
+  return !t.set && !t.free && !t.place_at ? { more: ` ${first} has not set up the tracker app.` } : null;
+}
+
+function whereText(loc, leg, now = Date.now(), b = null) {
+  const line = placeText(loc, leg, now, b);
+  const road = loc.rider_off || loc.notice !== "agreed" || (loc.mark && loc.mark.kind === "denied") ? null : trackerRoad(loc, leg, now);
+  if (!road) return line;
+  return road.text ? road : { text: `${line.text}${road.more}`, warn: line.warn || road.warn };
+}
+
+function placeText(loc, leg, now = Date.now(), b = null) {
+  const first = firstName(leg.driver) || "The driver";
+  const t = loc.tracker;
+  if (loc.rider_off) return { text: trackingText(b) };
   if (loc.notice === "declined") return { text: `${first} chose not to share location on this ride.`, warn: true };
-  if (loc.notice !== "agreed") return { text: `${first} has not agreed to share location yet.`, warn: true };
-  if (leg.status === "assigned") return { text: `Sharing starts when ${first} taps On the Way.` };
-  if (loc.mark && loc.mark.kind === "denied" && loc.mark.code === 1) return { text: `Location is blocked on ${first}'s phone since ${time(loc.mark.at)}.`, warn: true };
+  if (leg.status === "assigned" && !(loc.seen >= 3)) return { text: `${first} has not read the location statement yet. It shows when he opens his link.`, warn: Date.parse(leg.starts_at) - now <= LATE_MS };
+  if (loc.notice !== "agreed") return { text: `${first} has not read the location statement yet. It shows when he opens his link.`, warn: true };
+  if (leg.status === "assigned" && loc.mark && loc.mark.kind === "denied") return { text: `${offBefore(first, loc.mark.at)}.`, warn: true };
+  if (leg.status === "assigned") return { text: `${first} read the location statement. Sharing starts when he taps On the Way.${!t || t.required ? "" : t.set ? " He has the tracker app." : " He has not set up the tracker app, so his location stops when he uses Google Maps."}` };
+  if (loc.mark && loc.mark.kind === "denied" && loc.mark.code === 1) return { text: `Location is off on ${first}'s phone since ${time(loc.mark.at)}, so his steps are locked. ${loc.over_at ? `He says the ride was over at ${time(loc.over_at)}. Complete the ride here.` : "Call him, or mark the steps here."}`, warn: true };
   if (loc.mark && loc.mark.kind === "denied") return { text: `${first}'s phone could not find its location at ${time(loc.mark.at)}.` };
-  if (loc.mark && loc.mark.kind === "paused") return { text: `Paused since ${time(loc.mark.at)}. The ride page is in the background on ${first}'s phone or waits for his tap.` };
+  if (loc.mark && loc.mark.kind === "paused") return { text: `Paused since ${time(loc.mark.at)}. The ride page is closed or in the background on ${first}'s phone.` };
   if (!loc.last) return { text: "Waiting for the first position." };
   const age = now - Date.parse(loc.last.taken_at);
   if (age > STALE_MS) return { text: `No position since ${time(loc.last.taken_at)}. The ride page may be closed, or the phone has no signal.` };
-  const rough = loc.last.accuracy > 1000 ? ` Approximate only. Precise location is off on ${first}'s phone.` : "";
-  return { text: `Sharing. Last position ${time(loc.last.taken_at)}, ${agoOf(age)}, within ${feetOf(loc.last.accuracy)}.${rough}` };
+  if (loc.rough_since && now - Date.parse(loc.rough_since) >= ROUGH_MS) return { text: `Only a rough location from ${first}'s phone since ${time(loc.rough_since)}, within ${feetOf(loc.last.accuracy)}. Ask him to turn on Precise Location for his browser.`, warn: true };
+  return { text: `${loc.last.source === "app" ? "Sharing from the tracker app" : "Sharing"}. Last position ${time(loc.last.taken_at)}, ${agoOf(age)}, within ${feetOf(loc.last.accuracy)}.${loc.last.accuracy > 1000 ? " Approximate only." : ""}` };
+}
+
+function trackerNotes(leg, now = Date.now()) {
+  const t = leg.location && leg.location.tracker;
+  if (!t) return [];
+  const { apart, late } = t;
+  return [
+    t.set_at && now - Date.parse(t.set_at) < TRACK_NEW_MS && leg.status !== "completed" ? `Tracker app set up on a new phone ${time(t.set_at)}.` : "",
+    leg.check && leg.check.source === "app" ? "On location was confirmed by the tracker app only." : "",
+    apart ? `At ${time(apart.at)} the ride page and the tracker app were ${feetOf(apart.meters)} apart. One of them was wrong, or two phones were used.` : "",
+    late ? `${plural(late.n, "place")} from ${time(late.from)} to ${time(late.to)} came in at ${time(late.got)}. They count less than places that come at once.` : "",
+  ].filter(Boolean);
+}
+
+function trackerGate(leg, refresh) {
+  const t = leg.location && leg.location.tracker;
+  if (!t || !t.required || leg.status !== "assigned" || leg.owner_ride) return null;
+  const first = firstName(leg.driver) || "the driver";
+  const locked = trackerLocked(leg);
+  const warn = locked && Date.parse(leg.starts_at) - Date.now() <= TRACK_SOON_MS;
+  const text = t.free ? `This ride may go without the tracker app. ${t.free.by || "Dispatch"} allowed it at ${stamp(t.free.at)}.`
+    : t.heard ? `The tracker app works on ${first}'s phone. He can tap On the Way.`
+      : `${trackerWhy(leg)}. ${t.other ? `Let this ride go without it, or ask ${first} to set it up for our rides.` : t.set ? "He taps Start the tracker on his ride page." : "His ride page shows him how."}`;
+  const send = (on, done) => async () => {
+    try {
+      await api("tracker-free", { assignment: leg.assignment_id, on });
+    } catch (err) {
+      if (!LEG_STALE.includes(err.code) && err.code !== "tracker-off") throw err;
+      return () => {
+        toast(errorText(err), { warn: true });
+        refresh();
+      };
+    }
+    return () => {
+      toast(done);
+      refresh({ focus: `[data-focus="leg${leg.leg}-${on ? "tracker-ask" : "tracker-free"}"]` });
+    };
+  };
+  const free = locked ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": `leg${leg.leg}-tracker-free`, onclick: () => confirmSheet("Let this ride go without the tracker app?",
+    `${firstName(leg.driver) || "The driver"} can then tap On the Way without it. His location stops when he uses Google Maps or locks the phone. Activity and Watch show that you allowed it.`, send(true, "This ride may go without the tracker app"), "Let it go without it", false, legFocus(leg.leg)) }, "Let this ride go without it") : null;
+  const ask = t.free ? h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": `leg${leg.leg}-tracker-ask`, onclick: () => confirmSheet("Ask for the tracker app again?",
+    `On the Way is then locked for ${first} until his tracker app sends.`, send(false, "This ride needs the tracker app again"), "Ask for it again", false, legFocus(leg.leg)) }, "Ask for it again") : null;
+  return h("div", { class: cls("link-state link-state--act", warn && "link-state--warn"), "data-tracker-gate": "" }, icon(warn ? "alert" : "pin"), h("span", {}, text), free, ask);
+}
+
+const STILL_SHOW_MS = 20 * 60000;
+const STOP_SHOW_MS = 30 * 60000;
+const OVER_MS = 30 * 60000;
+const WAIT_MS = 10 * 60000;
+const QUICK_MS = 5 * 60000;
+const milesOf = (meters) => `${meters < 16093 ? (meters / 1609.344).toFixed(1) : Math.round(meters / 1609.344)} mi`;
+const bookedHours = (leg) => (leg.service === "hourly" && Number(leg.hours) ? plural(Number(leg.hours), "hour") : "");
+const overOf = (leg, ms) => (bookedHours(leg) && ms - Number(leg.hours) * 3600000 >= OVER_MS ? ms - Number(leg.hours) * 3600000 : 0);
+
+function rideSpan(times, now) {
+  const to = times.completed ? Date.parse(times.completed) : now;
+  const start = ["onboard", "arrived", "on_the_way"].find((step) => times[step] && (!times.completed || to - Date.parse(times[step]) >= QUICK_MS)) || (times.onboard ? "onboard" : "");
+  return start ? { start, from: Date.parse(times[start]), to, ms: to - Date.parse(times[start]) } : null;
+}
+
+function carLines(drive, span, done) {
+  if (!drive || !span || drive.start !== span.start) return { doubts: [], facts: [] };
+  const begin = STATUS[span.start];
+  const moved = drive.meters >= 160;
+  const whole = !drive.off_ms && !drive.rough_ms;
+  const { gap, stop } = drive;
+  const after = !gap || gap.meters === null ? "" : gap.meters < 200 ? " The car was in the same place before and after." : ` The car moved at least ${milesOf(gap.meters)} in that time.`;
+  const gapEnd = gap && done && span.to - gap.to < 1000 ? "Ride completed" : gap && time(gap.to);
+  return {
+    doubts: [
+      moved && done && drive.moved_at && span.to - drive.moved_at >= STILL_SHOW_MS ? `The car was last seen moving at ${time(drive.moved_at)}, ${longSpan(drive.moved_at - span.from)} after ${begin}.` : "",
+      !moved && done && whole ? `The car stayed in one place from ${begin} to Ride completed.` : "",
+    ],
+    facts: [
+      moved ? `The car moved ${drive.off_ms ? "at least" : "about"} ${milesOf(drive.meters)} ${done ? `between ${begin} and Ride completed` : `since ${begin}`}.` : "",
+      gap ? `${drive.gaps > 1 ? `No location for ${longSpan(drive.off_ms)} in all. The longest was` : "No location"} from ${time(gap.from)} to ${gapEnd}.${after}` : "",
+      drive.rough_ms ? `Only a rough location for ${longSpan(drive.rough_ms)}.` : "",
+      stop && stop.to - stop.from >= STOP_SHOW_MS ? `The longest stop before that was ${time(stop.from)} to ${time(stop.to)}.` : "",
+    ],
+  };
+}
+
+function proofOf(leg) {
+  const { check, said } = leg;
+  if (check && check.result === "staff" && check.meters) return { at: true, text: `Dispatch marked On location at ${time(check.tapped)} while the car was ${gapText(check)}.` };
+  if (check && OPEN_CHECK.includes(check.result)) {
+    if (check.seen && Date.parse(check.seen) - Date.parse(check.tapped) < SEEN_MS) return { at: true, text: "" };
+    return { at: check.seen || "", text: `On location was tapped at ${time(check.tapped)}${check.result === "far" ? `, ${gapText(check)}` : check.result === "rough" ? " with only a rough location" : " with no location"}. The car was ${check.seen ? `first seen at the pickup at ${time(check.seen)}` : "never seen at the pickup"}.` };
+  }
+  if (said) return { at: "", text: `On location did not count. At ${time(said.at)} the car was ${gapText(said)}, and he said he was there.` };
+  return { at: true, text: "" };
+}
+
+function jobOf(b, leg, now = Date.now()) {
+  const mine = b.events.filter((e) => e.assignment_id === leg.assignment_id);
+  const done = leg.status === "completed";
+  const times = stepTimes(b.events, leg.assignment_id);
+  const span = rideSpan(times, now);
+  const last = (step) => mine.filter((e) => e.kind === "status" && e.status === step).at(-1);
+  const byDesk = ["onboard", ...(done ? ["completed"] : [])].filter((step) => ["owner", "dispatcher"].includes((last(step) || {}).actor_role));
+  const undone = mine.find((e) => e.kind === "reset" && e.detail && e.detail.completed_at);
+  const loc = leg.location || {};
+  const car = carLines(loc.drive, span, done);
+  const skipped = span && span.start !== "onboard";
+  const proof = proofOf(leg);
+  const waited = bookedHours(leg) && times.arrived && proof.at && times.onboard && !skipped ? Date.parse(times.onboard) - Math.max(Date.parse(times.arrived), Date.parse(proof.at === true ? times.arrived : proof.at), Date.parse(leg.starts_at)) : 0;
+  const over = span && !skipped ? overOf(leg, span.ms) : 0;
+  const first = firstName(leg.driver) || "The driver";
+  return {
+    done, times, span, proof: proof.text, booked: bookedHours(leg), waited: waited >= WAIT_MS ? waited : 0, moved: car.doubts[0] ? loc.drive.moved_at : 0,
+    label: skipped ? `${STATUS[span.start]} to Ride completed` : !done ? "Ride time so far" : byDesk.includes("completed") ? "Ride time, up to" : "Ride time",
+    doubts: [
+      loc.over_at ? `${first} said the ride was over at ${time(loc.over_at)}, with location off.` : "",
+      skipped ? (times.onboard ? `Passenger onboard was tapped ${longSpan(span.to - Date.parse(times.onboard))} before Ride completed.` : "Passenger onboard was not tapped.") : "",
+      proof.text,
+      leg.far && leg.far.step === "completed" ? `Ride completed was tapped ${gapText(leg.far, "the drop-off")}.` : "",
+      ...car.doubts,
+      over ? `${longSpan(over)} over the booked hours.` : "",
+    ].filter(Boolean),
+    facts: [
+      span ? "" : "No ride time, because Passenger onboard was not tapped.",
+      waited >= WAIT_MS ? `${first} waited ${longSpan(waited)} on location before Passenger onboard.` : "",
+      byDesk.length ? `Dispatch marked ${byDesk.map((step) => STATUS[step]).join(" and ")}.${byDesk.includes("completed") && span ? " The ride may have ended earlier." : ""}` : "",
+      undone ? `Ride completed was first tapped at ${stamp(undone.detail.completed_at)}. ${undone.actor || "Dispatch"} reset it at ${stamp(undone.at)}.` : "",
+      ...car.facts,
+    ].filter(Boolean),
+  };
+}
+
+const jobText = (b, leg, job) => [
+  `Trip ${b.ref}${leg.leg === 2 ? ", return" : ""}, ${KEPT.format(at(leg.starts_at))}.`,
+  ...["arrived", "onboard", "completed"].map((step) => (job.times[step] ? `${STATUS[step]} ${time(job.times[step])}.` : "")),
+  job.proof,
+  `${job.label.replace(",", "")} ${longSpan(job.span.ms)}.`,
+  job.booked ? `Booked ${job.booked}.` : "",
+  job.waited ? `You waited ${longSpan(job.waited)} on location before that.` : "",
+  job.moved ? `The car was last seen moving at ${time(job.moved)}.` : "",
+].filter(Boolean).join(" ");
+
+function jobBlock(b, leg) {
+  if (!["onboard", "completed"].includes(leg.status)) return null;
+  const job = jobOf(b, leg);
+  const fact = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  return h("div", { class: "job", "data-job": "", "data-key": `job-${leg.leg}` },
+    job.span || job.booked ? h("dl", {}, job.span ? fact(job.label, longSpan(job.span.ms)) : null, job.booked ? fact("Booked", job.booked) : null) : null,
+    job.doubts.map((text) => h("p", { class: "job__doubt" }, icon("alert"), h("span", {}, text))),
+    job.facts.map((text) => h("p", {}, text)),
+    job.done && job.span ? h("div", { class: "btn-row" }, copyButton("Copy for the driver", jobText(b, leg, job), "Ride times copied", { cls: "btn btn--ghost btn--sm" })) : null);
 }
 
 const mapOpen = new Map();
 const mapNow = new Map();
 
-function whereBlock(b, leg) {
+function whereBlock(b, leg, refresh = () => {}) {
   const loc = leg.location;
-  if (!loc || typeof loc !== "object") return null;
+  if (!loc || typeof loc !== "object" || (leg.owner_ride && !loc.last)) return null;
   const box = h("div", { class: "leg__where", "data-where": "", "data-key": `where-${leg.leg}` });
   if (loc.rider_off) {
-    box.append(h("p", { class: "link-state", "data-where-line": "" }, icon("pin"), h("span", {}, whereText(loc, leg).text)));
+    box.append(h("p", { class: "link-state", "data-where-line": "" }, icon("pin"), h("span", {}, trackingText(b))));
     return box;
   }
   const steps = Array.isArray(loc.steps) ? loc.steps : [];
@@ -741,7 +1005,7 @@ function whereBlock(b, leg) {
     button.addEventListener("click", () => {
       const map = mapNow.get(leg.assignment_id);
       mapOpen.set(leg.assignment_id, map);
-      const shown = box.querySelector("img.leg__map");
+      const shown = box.querySelector(".leg__route");
       const img = mapImage(map, leg.leg);
       if (shown) shown.replaceWith(img);
       else box.append(img);
@@ -749,17 +1013,19 @@ function whereBlock(b, leg) {
     return button;
   };
   const kept = mapOpen.get(leg.assignment_id);
+  const notes = () => trackerNotes(leg).map((text) => h("p", { class: "small muted", "data-tracker-note": "" }, text));
   if (leg.status === "completed") {
     const any = loc.last || steps.length || loc.points > 0;
     box.append(any ? h("p", { class: "small", "data-where-line": "" }, h("b", {}, "Route driven")) : h("p", { class: "small muted", "data-where-line": "" }, "No location was shared on this ride."));
     if (any) {
-      box.append(links(null, mapButton()), h("p", { class: "small muted", "data-kept": "" }, loc.kept_until ? `Route kept until ${KEPT.format(at(loc.kept_until))}.` : "Route deleted after 90 days."));
+      box.append(links(null, mapButton()), h("p", { class: "small muted", "data-kept": "" }, loc.kept_until ? `Route kept until ${KEPT.format(at(loc.kept_until))}.` : "Route deleted after 90 days."), ...notes());
       if (kept && loc.route_map) box.append(mapImage(kept, leg.leg));
     }
     return box;
   }
-  const line = whereText(loc, leg);
-  box.append(h("p", { class: `link-state${line.warn ? " link-state--warn" : ""}`, "data-where-line": "", role: "status" }, icon(line.warn ? "alert" : "pin"), h("span", {}, line.text)));
+  const line = whereText(loc, leg, Date.now(), b);
+  if (!isHeld(leg)) box.append(h("p", { class: `link-state${line.warn ? " link-state--warn" : ""}`, "data-where-line": "", role: "status" }, icon(line.warn ? "alert" : "pin"), h("span", {}, line.text)));
+  box.append(...[trackerGate(leg, refresh), ...notes()].filter(Boolean));
   if (loc.last) {
     const target = ["on_the_way", "arrived"].includes(leg.status) ? ["Car to pickup", leg.from] : leg.status === "onboard" && leg.to ? ["Car to drop-off", leg.to] : null;
     box.append(links(loc.last, target && target[1] ? h("a", { class: "btn btn--ghost btn--sm", href: mapsTo(loc.last, target[1]), target: "_blank", rel: "noopener noreferrer", "data-car-to": "" }, icon("arrow"), target[0]) : null, mapButton()));
@@ -768,25 +1034,40 @@ function whereBlock(b, leg) {
   return box;
 }
 
-const mapImage = (map, n) => h("img", { class: "leg__map", "data-keep": `map-${n}`, loading: "lazy", src: map.src, width: String(map.width), height: String(map.height), referrerpolicy: "strict-origin-when-cross-origin", alt: "Route driven so far, from the first position (A) to the last (B)" });
+const mapImage = (map, n) => h("figure", { class: "leg__route", "data-keep": `map-${n}` },
+  h("img", { class: "leg__map", loading: "lazy", src: map.src, width: String(map.width), height: String(map.height), referrerpolicy: "strict-origin-when-cross-origin", alt: "Route driven so far, from the first position (A) to the last (B)" }),
+  map.from && map.to ? h("figcaption", { class: "small muted" }, `A is the first position, ${stamp(map.from)}. B is the last, ${stamp(map.to)}.`) : null);
 
 function alertFor(leg) {
   const state = legState(leg);
   const now = Date.now();
-  if (LIVE.includes(state)) {
+  const self = leg.owner_ride === "drives";
+  if (["on_the_way", "arrived"].includes(state) && !self) {
+    const news = isHeld(leg) ? "" : stepAlert(leg);
+    const late = state === "on_the_way" && Date.parse(leg.starts_at) <= now ? `Not on location, ${dueText(leg, now)}` : "";
+    if (late || news) return [late, news].filter(Boolean).join(". ");
+  }
+  if (LIVE.includes(state) && !self && !isHeld(leg)) {
     const where = boardWhere(locationOf(leg), now);
     if (where && where.alert) return where.text;
   }
   if (state === "refunded") return leg.assignment_id && !["completed", "cancelled"].includes(leg.status) && Date.parse(leg.starts_at) >= now - 2 * 3600000 ? `${offWord(leg)}. Tell ${firstName(leg.driver) || "the driver"} the ride is off.` : "";
   if (state === "unclosed") return "Not marked completed";
-  if (state === "arrived" && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
-  if (state === "onboard" && leg.status_at && now - Date.parse(leg.status_at) >= (leg.service === "hourly" ? Number(leg.hours || 0) + 1 : 3) * 3600000) return `Onboard ${span(now - Date.parse(leg.status_at))} ago, not completed yet`;
-  if (state !== "assigned") return "";
+  if (state === "arrived" && !self && leg.status_at && now - Date.parse(leg.status_at) >= 20 * 60000) return `On location ${span(now - Date.parse(leg.status_at))} ago, not onboard yet`;
+  if (state === "onboard" && !self && leg.status_at && now - Date.parse(leg.status_at) >= (leg.service === "hourly" ? Number(leg.hours || 0) + 1 : 3) * 3600000) return `Onboard ${span(now - Date.parse(leg.status_at))} ago, not completed yet`;
+  if (state !== "assigned" || self || Date.parse(leg.starts_at) - now > LATE_MS) return "";
+  return lateText(leg, now);
+}
+
+function lateText(leg, now) {
+  const what = leg.owner_ride === "given" ? `${isOwner() ? "You have" : `${firstName(leg.driver) || "The driver"} has`} not taken this ride` : driverLinks() && !hasLink(leg) ? "Link not sent" : "Not on the way";
+  return `${what}, ${dueText(leg, now)}`;
+}
+
+function dueText(leg, now) {
   const left = Date.parse(leg.starts_at) - now;
-  if (left > 30 * 60000) return "";
-  const lead = driverLinks() && !hasLink(leg) ? "Link not sent" : "Not on the way";
   const what = leg.service === "hourly" && leg.leg === 1 ? "start" : "pickup";
-  return Math.abs(left) < 60000 ? `${lead}, ${what} now` : left > 0 ? `${lead}, ${what} in ${span(left)}` : `${lead}, ${what} was ${span(left)} ago`;
+  return Math.abs(left) < 60000 ? `${what} now` : left > 0 ? `${what} in ${span(left)}` : `${what} was ${span(left)} ago`;
 }
 
 function linkText(leg) {
@@ -995,7 +1276,7 @@ function loading(main, { stats = 0, rides = 4, head = true, strip = false } = {}
     h("p", { class: "sr-only" }, "Loading"));
 }
 
-const SHAPES = { "": { stats: 4, rides: 3 }, booking: { rides: 2 }, driver: { stats: 3, rides: 3 }, drivers: { rides: 3 }, bookings: { rides: 3 }, team: { rides: 2 }, prices: { rides: 3 }, form: { rides: 1 } };
+const SHAPES = { "": { stats: 4, rides: 3 }, watch: { rides: 4 }, booking: { rides: 2 }, driver: { stats: 3, rides: 3 }, drivers: { rides: 3 }, bookings: { rides: 3 }, team: { rides: 2 }, prices: { rides: 3 }, form: { rides: 1 } };
 
 const isOwner = () => Boolean(session.me && session.me.role === "owner");
 const canAdd = () => Boolean(session.me && session.me.manual);
@@ -1374,7 +1655,14 @@ function tabs() {
   ].filter(Boolean);
 }
 
+function noteBoard(board) {
+  session.open = board.counts.unassigned;
+  session.flags = board.flags || 0;
+  session.seen = Date.now();
+}
+
 function badge() {
+  if (session.flags) return h("span", { class: "badge badge--red", "aria-label": `${session.flags} red ${session.flags === 1 ? "flag" : "flags"} on Watch` }, session.flags);
   return session.open ? h("span", { class: "badge", "aria-label": `${session.open} need a driver` }, session.open) : null;
 }
 
@@ -1446,8 +1734,7 @@ function paintBadge() {
 
 async function refreshBadge() {
   try {
-    const board = await api("dashboard");
-    session.open = board.counts.unassigned;
+    noteBoard(await api("dashboard"));
     paintBadge();
   } catch {}
 }
@@ -1618,6 +1905,13 @@ function attentionRow(leg) {
     h("div", { class: "attn__bar" }, h("p", {}, icon("alert"), h("span", {}, alertFor(leg))), call));
 }
 
+function daySwitch(active, flags = 0) {
+  return h("div", { class: "seg seg--day", role: "group", "aria-label": "Today or Watch" },
+    [["today", "Today", "#/"], ["watch", "Watch", "#/watch"]].map(([value, text, href]) => h("button", {
+      type: "button", "aria-pressed": String(active === value), "data-value": value, "data-focus": `day-${value}`, onclick: () => go(href),
+    }, text, value === "watch" && flags ? h("span", { class: "badge badge--red", "aria-label": `${flags} red ${flags === 1 ? "flag" : "flags"}` }, flags) : null)));
+}
+
 function dashboardBody(board) {
   const c = board.counts;
   const tiles = [
@@ -1639,6 +1933,7 @@ function dashboardBody(board) {
   return [
     h("div", { class: "page-head" },
       h("div", {}, h("span", { class: "eyebrow" }, formats.longDay.format(new Date())), h("h1", { class: "title", tabindex: "-1" }, `${greeting()}, ${firstName(board.name)}`)),
+      daySwitch("today", board.flags),
       h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking"), newButton()),
     h("div", { class: "stats", "data-key": "stats" }, tiles),
     earnings,
@@ -1663,7 +1958,7 @@ async function dashboardView(ctx) {
   const main = ctx.view;
   const board = await api("dashboard");
   if (ctx.mine !== renderToken) return;
-  session.open = board.counts.unassigned;
+  noteBoard(board);
   session.locations = board.locations || null;
   fill(main, ...dashboardBody(board));
   await commit(ctx, () => {
@@ -1677,7 +1972,7 @@ async function dashboardView(ctx) {
     try {
       const fresh = await api("dashboard");
       if (ctx.mine !== renderToken) return;
-      session.open = fresh.counts.unassigned;
+      noteBoard(fresh);
       session.locations = fresh.locations || null;
       patch(main, dashboardBody(fresh), {
         known: hrefs(main),
@@ -1694,6 +1989,311 @@ async function dashboardView(ctx) {
   };
   session.refresh = quiet;
   poll = setInterval(quiet, 60000);
+}
+
+const BADGE_MS = 90000;
+const WATCH_MS = 30000;
+const WATCH_OLD_MS = 90000;
+const MAP_WAIT_MS = 120000;
+const MAP_MOVE_M = 200;
+const WATCH_SOON_MS = 3 * 3600000;
+const WATCH_NOTE = "Rides from 3 hours ago to the next 24 hours.";
+const SOFT_FLAGS = ["paused", "still-open"];
+const isRed = (leg) => Boolean(leg.flag) && !SOFT_FLAGS.includes(leg.flag) && !SOFT_ALERTS.includes(leg.flag);
+const carMaps = new Map();
+const metersOf = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180));
+
+function flagText(leg, now) {
+  const first = firstName(leg.driver) || "The driver";
+  const loc = leg.location || {};
+  if (leg.flag === "no-driver") return leg.driver ? `${first} is turned off, ${dueText(leg, now)}` : `No driver, ${dueText(leg, now)}`;
+  if (leg.flag === "not-on-way" && leg.other && leg.owner_ride !== "given") return `Not on the way, ${dueText(leg, now)}. ${first} is still on trip ${leg.other.ref}, ${(STATUS[leg.other.status] || "").toLowerCase()} since ${time(leg.other.status_at)}`;
+  if (leg.flag === "not-on-way") return [lateText(leg, now), leg.blocked_at && offBefore(first, leg.blocked_at), trackerLocked(leg) && trackerWhy(leg)].filter(Boolean).join(". ");
+  if (leg.flag === "still-open") return "Ride still open, close it";
+  if (leg.flag === "late") return [`Not on location, ${dueText(leg, now)}`, stepAlert(leg)].filter(Boolean).join(". ");
+  if (leg.flag === leg.alert && leg.flag) return stepAlert(leg);
+  if (leg.flag === "declined") return `${first} chose not to share location`;
+  if (leg.flag === "blocked") return `Location is off on ${first}'s phone, so his steps are locked${loc.over_at ? `. He says the ride was over at ${time(loc.over_at)}. Open the booking and complete it` : ""}`;
+  if (leg.flag === "rough") return `Only a rough location from ${first}'s phone. Ask him to turn on Precise Location for his browser`;
+  if (loc.notice !== "agreed") return `No location. ${first} has not read the location statement yet`;
+  const quiet = loc.last ? `No location for ${span(now - Date.parse(loc.last.taken_at))}` : "No location yet";
+  if (loc.tracker && loc.tracker.place_at) return `${quiet}. The tracker app stopped on ${first}'s phone, or there is no signal`;
+  return loc.mark && loc.mark.kind === "paused" ? `${quiet}. The ride page is in the background on ${first}'s phone` : quiet;
+}
+
+function carMap(leg) {
+  const { last, map } = leg.location || {};
+  if (!last || !map) return null;
+  const kept = carMaps.get(leg.assignment_id);
+  if (!kept || (Date.now() - kept.at >= MAP_WAIT_MS && metersOf(kept, last) >= MAP_MOVE_M)) carMaps.set(leg.assignment_id, { src: map.src, lat: last.lat, lng: last.lng, at: Date.now() });
+  return h("a", { class: "watch__map", href: mapsAt(last), target: "_blank", rel: "noopener noreferrer", "aria-label": `Open ${firstName(leg.driver)}'s car in Google Maps`, "data-keep": `map-${leg.assignment_id}` },
+    h("img", { loading: "lazy", referrerpolicy: "strict-origin-when-cross-origin", src: carMaps.get(leg.assignment_id).src, width: String(map.width), height: String(map.height), alt: "" }));
+}
+
+function watchWhere(leg, now) {
+  const loc = leg.location;
+  if (!loc) return "";
+  if (loc.rider_off) return "Tracking is off";
+  if (!loc.last) return leg.flag || loc.notice !== "agreed" ? "" : "Waiting for the first location";
+  if (isHeld(leg)) return "";
+  return `Location ${agoOf(now - Date.parse(loc.last.taken_at))}${leg.car ? `, ${leg.car.near ? spotText(leg.car) : gapText(leg.car)}` : ""}`;
+}
+
+function watchTracker(leg, now) {
+  const t = trackerOf(leg);
+  if (!t || leg.owner_ride || !["assigned", ...LIVE].includes(leg.status)) return null;
+  const fresh = t.set_at && now - Date.parse(t.set_at) < TRACK_NEW_MS ? `, new phone ${time(t.set_at)}` : "";
+  if (t.free) return { text: `No tracker app needed, ${t.free.by || "dispatch"} allowed it` };
+  if (leg.status === "assigned") {
+    const soon = Date.parse(leg.starts_at) - now <= TRACK_SOON_MS;
+    if (t.heard) return { text: `Tracker app on${fresh}` };
+    if (t.other) return { text: "Uses the tracker app for another company, On the Way is locked", warn: soon };
+    if (t.set) return soon ? { text: `Tracker app not started, On the Way is locked${fresh}`, warn: true } : { text: `Tracker app set up${fresh}` };
+    return { text: soon ? "Tracker app not set up, On the Way is locked" : "Tracker app not set up yet", warn: soon };
+  }
+  if (t.over_at) return leg.flag === "still-open" ? null : { text: `Ride still open, the app's places stopped counting at ${time(t.over_at)}`, warn: true };
+  if (t.place_at) return now - Date.parse(t.place_at) < TRACK_LATE_MS ? { text: `Tracker app on${fresh}` } : { text: `Tracker app stopped${fresh}`, warn: true };
+  return t.set ? { text: `Tracker app not started${fresh}`, warn: true } : { text: "No tracker app" };
+}
+
+function watchJob(leg, now) {
+  const span = rideSpan(Object.fromEntries((leg.times || []).map((entry) => [entry.status, entry.at])), now);
+  const done = leg.status === "completed";
+  const booked = bookedHours(leg);
+  if (!span || (!done && !booked)) return null;
+  const label = !done ? "Onboard" : span.start === "onboard" ? "Ride time" : `${STATUS[span.start]} to Ride completed`;
+  const over = span.start === "onboard" ? overOf(leg, span.ms) : 0;
+  return { text: `${label} ${longSpan(span.ms)}${booked ? `, booked ${booked}` : ""}`, over: over ? `${longSpan(over)} over the booked hours.${done ? " Check the booking." : ""}` : "" };
+}
+
+function watchRow(row, now, reload) {
+  const leg = SOFT_ALERTS.includes(row.alert) && !isRed(row) ? { ...row, flag: row.alert } : row;
+  const state = legState(leg);
+  const live = LIVE.includes(state);
+  const first = firstName(leg.driver);
+  const who = leg.passenger || leg.rider || "Rider";
+  const to = leg.to ? `to ${shortPlace(leg.to)}` : leg.service === "hourly" ? `by the hour${leg.hours ? `, ${plural(leg.hours, "hour")}` : ""}` : "as directed";
+  const near = [relativeDay(leg.starts_at) === "Today" ? "" : shortWhen(leg.starts_at), leg.leg === 2 ? "Return" : ""].filter(Boolean).join(", ");
+  const id = `${leg.booking_id}-${leg.leg}`;
+  const where = live ? watchWhere(leg, now) : "";
+  const target = ["on_the_way", "arrived"].includes(leg.status) ? ["Car to pickup", leg.from] : leg.status === "onboard" && leg.to ? ["Car to drop-off", leg.to] : null;
+  const last = live && leg.location && leg.location.last;
+  const step = leg.status && leg.status !== "assigned" ? `${state === "completed" ? "at" : "since"} ${time(leg.status_at)}${leg.step_by === "dispatch" ? ", marked by dispatch" : ""}` : "";
+  const job = watchJob(leg, now);
+  const tracker = watchTracker(leg, now);
+  const toBooking = (label, key, ghost) => h("a", { class: cls("btn btn--sm", ghost && "btn--ghost"), href: `#/booking/${leg.booking_id}`, "data-focus": `${key}-${id}` }, label);
+  const selfDrive = (ghost) => (isOwner() ? h("button", { class: cls("btn btn--sm", ghost && "btn--ghost"), type: "button", "data-focus": `self-${id}`, onclick: (event) => driveSelf(leg, reload, event.currentTarget) }, "I drive this ride") : null);
+  const callDriver = (ghost) => (leg.driver_phone ? h("a", { class: cls("btn btn--sm", ghost && "btn--ghost"), href: `tel:${leg.driver_phone}`, "data-focus": `call-${id}` }, icon("phone"), `Call ${first}`) : null);
+  const given = leg.owner_ride === "given";
+  const actions = !isRed(leg) ? (leg.flag === "still-open" ? [toBooking("Open the booking", "close", true), callDriver(true)] : leg.flag && leg.flag !== "paused" ? [callDriver(true)] : [])
+    : leg.flag === "no-driver" ? [toBooking("Assign a driver", "assign"), selfDrive(true)]
+      : leg.flag === "not-confirmed" ? [callDriver(), sendButton(leg, reload), heardButton(leg, reload)]
+      : leg.flag !== "not-on-way" ? [callDriver()]
+        : given ? [isOwner() ? selfDrive() : callDriver()]
+          : leg.other ? [h("a", { class: "btn btn--sm", href: `#/booking/${leg.other.booking_id}`, "data-focus": `other-${id}` }, "Open that ride")]
+            : driverLinks() && !hasLink(leg) ? [toBooking("Send the link", "link"), callDriver(true)] : [callDriver()];
+  return h("article", { class: cls("watch", isRed(leg) && "watch--flag", leg.flag && !isRed(leg) && "watch--soft", live && "watch--live", state === "completed" && "watch--done"), "data-key": `w-${id}`, id: `watch-${id}` },
+    h("a", { class: "watch__ride", href: `#/booking/${leg.booking_id}`, "data-focus": `ride-${id}` },
+      h("span", { class: "ride__time" }, h("b", {}, clock(leg.starts_at)), near ? h("span", {}, near) : null, state === "completed" || live ? null : h("span", { class: "watch__due" }, dueText(leg, now).replace(/^(pickup|start) (was )?/, ""))),
+      h("span", { class: "watch__trip" }, h("b", {}, who), h("span", {}, `${shortPlace(leg.from) || "Pickup to be confirmed"} ${to}`), h("span", { class: "num" }, `#${leg.ref}`, leg.vehicle ? `, ${leg.vehicle}` : ""))),
+    leg.flag ? h("div", { class: cls("watch__flag", !isRed(leg) && "watch__flag--soft") }, h("p", {}, icon(isRed(leg) ? "alert" : "pin"), h("span", {}, `${flagText(leg, now)}.`, leg.mailed_at ? h("small", {}, ` Owner emailed ${time(leg.mailed_at)}.`) : null)), actions.some(Boolean) ? h("div", { class: "watch__acts" }, actions) : null) : null,
+    h("div", { class: "watch__driver" },
+      h("div", { class: "watch__step" }, statusChip(leg), step ? h("span", {}, step) : null),
+      leg.driver ? h("p", { class: "watch__name" }, h("span", { class: "avatar", "aria-hidden": "true" }, initials(leg.driver)), h("b", {}, leg.driver)) : null,
+      job ? h("p", { "data-job": "" }, icon("clock"), job.text) : null,
+      job && job.over ? h("p", { class: "watch__warn", "data-over": "" }, icon("alert"), job.over) : null,
+      where ? h("p", { "data-where": "" }, icon("pin"), where) : null,
+      tracker ? h("p", { class: tracker.warn ? "watch__warn" : null, "data-tracker": "" }, icon(tracker.warn ? "alert" : "pin"), h("span", {}, tracker.text)) : null,
+      leg.owner_ride === "drives" ? h("p", { "data-self": "" }, "The owner drives this ride") : null,
+      ...watchTold(leg, reload),
+      ...watchNotice(leg, reload),
+      leg.unmapped ? h("p", { class: "watch__warn", "data-unmapped": "" }, icon("alert"), h("span", {}, UNMAPPED)) : null,
+      leg.far && leg.far.step === "completed" ? h("p", { "data-far": "" }, icon("pin"), `Completed ${gapText(leg.far, "the drop-off")}`) : null,
+      last ? h("div", { class: "watch__links" }, h("a", { class: "link small", href: mapsAt(last), target: "_blank", rel: "noopener noreferrer" }, "Open in Maps"), target && target[1] ? h("a", { class: "link small", href: mapsTo(last, target[1]), target: "_blank", rel: "noopener noreferrer" }, target[0]) : null) : null),
+    live ? carMap(leg) : null);
+}
+
+function jumpText(leg, now) {
+  const first = firstName(leg.driver);
+  const [text] = flagText(leg, now).split(". ");
+  return first && leg.owner_ride !== "given" && !text.startsWith(`${first} `) ? `${first}: ${text}` : text;
+}
+
+function watchBody(board, now, { old = false, reload }) {
+  const rides = board.rides;
+  const done = rides.filter((leg) => leg.status === "completed");
+  const open = rides.filter((leg) => leg.status !== "completed");
+  const red = open.filter(isRed);
+  const soon = red.filter((leg) => leg.flag !== "no-driver" || Date.parse(leg.starts_at) - now <= WATCH_SOON_MS);
+  const later = red.filter((leg) => !soon.includes(leg));
+  const untold = open.filter(needsTelling);
+  const jumpTo = (leg, key, ...inside) => h("button", { class: "watch-jump", type: "button", "data-focus": `${key}-${leg.booking_id}-${leg.leg}`, onclick: () => {
+    const row = document.getElementById(`watch-${leg.booking_id}-${leg.leg}`);
+    if (!row) return;
+    row.scrollIntoView({ block: "center" });
+    row.querySelector("a").focus({ preventScroll: true });
+  } }, ...inside, icon("chevron", "icon--right"));
+  const jump = (leg) => h("li", {}, jumpTo(leg, "jump", h("b", {}, time(leg.starts_at)), h("span", {}, jumpText(leg, now))));
+  const list = (legs, key) => h("div", { class: "watches", "data-key": key }, legs.map((leg) => watchRow(leg, now, reload)));
+  return [
+    h("div", { class: "page-head", "data-key": "watch-head" },
+      h("div", {}, h("span", { class: "eyebrow" }, `Updated ${time(board.now)}`), h("h1", { class: "title", tabindex: "-1" }, "Watch"), h("p", { class: "muted" }, WATCH_NOTE)),
+      daySwitch("watch", red.length)),
+    old ? h("p", { class: "notice notice--error watch-old", role: "alert", "data-key": "watch-old" }, icon("alert"), h("span", {}, `Not updating since ${time(board.now)}. Check the internet. This screen updates by itself when the connection is back.`)) : null,
+    board.gps ? null : h("p", { class: "notice notice--warn", "data-key": "watch-gps" }, icon("pin"), h("span", {}, "Live GPS is off, so this screen cannot see the cars. The owner turns it on in Team.")),
+    red.length ? h("section", { class: "watch-red", "aria-labelledby": "h-red", "data-key": "watch-red" }, h("h2", { id: "h-red" }, icon("alert"), red.length === 1 ? "1 ride needs you" : `${red.length} rides need you`), h("ul", { role: "list" }, soon.map(jump), later.length ? h("li", {}, jumpTo(later[0], "later", h("span", {}, later.length === 1 ? "1 later ride has no driver" : `${later.length} later rides have no driver`))) : null))
+      : open.length && !old ? h("p", { class: "notice notice--ok", "data-key": "watch-ok" }, icon("check"), h("span", {}, "No red flags right now.")) : null,
+    untold.length ? h("div", { class: "watch-untold", "data-key": "watch-untold" }, jumpTo(untold[0], "untold", icon("mail"), h("span", {}, untold.length === 1 ? "1 rider does not have the driver's details yet." : `${untold.length} riders do not have the driver's details yet.`))) : null,
+    open.length ? h("section", { class: "section", "aria-labelledby": "h-open", "data-key": "watch-open" }, h("div", { class: "section__head" }, h("h2", { id: "h-open" }, "Now and next"), h("span", { class: "count" }, plural(open.length, "ride"))), list(open, "w-open"))
+      : empty("No rides in the next 24 hours", "New bookings show up here on their own.", { quiet: true }),
+    done.length ? h("section", { class: "section", "aria-labelledby": "h-done", "data-key": "watch-done" }, h("div", { class: "section__head" }, h("h2", { id: "h-done" }, "Done in the last 3 hours"), h("span", { class: "count" }, plural(done.length, "ride"))), list(done, "w-done")) : null,
+  ];
+}
+
+const screenLock = { on: false, held: null };
+async function screenOn() {
+  if (!screenLock.on || screenLock.held || !navigator.wakeLock || document.hidden) return;
+  try {
+    const lock = await navigator.wakeLock.request("screen");
+    if (!screenLock.on) return void lock.release();
+    screenLock.held = lock;
+    lock.addEventListener("release", () => {
+      if (screenLock.held === lock) screenLock.held = null;
+    });
+  } catch {}
+}
+function screenFree() {
+  screenLock.on = false;
+  const lock = screenLock.held;
+  screenLock.held = null;
+  if (lock) lock.release().catch(() => {});
+}
+
+async function watchView(ctx) {
+  const main = ctx.view;
+  let board = await api("watch");
+  if (ctx.mine !== renderToken) return;
+  let got = Date.now();
+  let skew = Date.parse(board.now) - got;
+  let known = new Set();
+  let asking = false;
+  const isOld = () => Date.now() - got > WATCH_OLD_MS;
+  const nowAt = () => Date.now() + skew;
+  const reds = () => board.rides.filter(isRed);
+  let aging = 0;
+  const age = () => {
+    clearTimeout(aging);
+    aging = setTimeout(() => {
+      if (ctx.mine === renderToken && isOld() && !openSheet()) paint();
+    }, WATCH_OLD_MS + 500);
+  };
+  const nameTab = () => {
+    const n = reds().length;
+    Object.assign(session, { flags: n, seen: got });
+    paintBadge();
+    document.title = `${n && !isOld() ? `(${n}) ` : ""}Watch | NYC LUX RIDE Dispatch`;
+  };
+  const paint = () => {
+    patch(main, watchBody(board, nowAt(), { old: isOld(), reload }), { move: false, vt: false });
+    nameTab();
+    watchLive(main);
+  };
+  const tell = () => {
+    const now = reds();
+    const fresh = now.filter((leg) => !known.has(`${legKey(leg)} ${leg.flag}`));
+    known = new Set(now.map((leg) => `${legKey(leg)} ${leg.flag}`));
+    if (fresh.length) announce(fresh.map((leg) => `${time(leg.starts_at)}, ${flagText(leg, nowAt())}`).join(". "));
+  };
+  async function reload() {
+    if (asking || openSheet() || ctx.mine !== renderToken) return;
+    asking = true;
+    if (isOld()) paint();
+    try {
+      const fresh = await api("watch");
+      if (ctx.mine !== renderToken) return;
+      board = fresh;
+      got = Date.now();
+      skew = Date.parse(board.now) - got;
+      age();
+      paint();
+      tell();
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      if (ctx.mine === renderToken && isOld()) paint();
+    } finally {
+      asking = false;
+    }
+  }
+  fill(main, ...watchBody(board, nowAt(), { reload }));
+  known = new Set(reds().map((leg) => `${legKey(leg)} ${leg.flag}`));
+  screenLock.on = true;
+  await commit(ctx, () => {
+    nameTab();
+    watchLive(main);
+  });
+  session.refresh = () => {
+    screenOn();
+    return reload();
+  };
+  session.teardown = () => {
+    clearTimeout(aging);
+    screenFree();
+  };
+  age();
+  screenOn();
+  poll = setInterval(reload, WATCH_MS);
+}
+
+async function driveSelf(leg, after, button) {
+  const release = busy(button);
+  let setting;
+  let drivers;
+  try {
+    [setting, drivers] = await Promise.all([api("watch-setting"), driverOptions()]);
+  } catch (err) {
+    if (err instanceof SignedOut) return expired(err);
+    await release();
+    return toast(errorText(err), { warn: true });
+  }
+  await release();
+  const mine = setting.driver && setting.driver.active ? { ...drivers.find((d) => d.id === setting.driver.id), ...setting.driver } : null;
+  const begun = Date.parse(leg.starts_at) <= Date.now();
+  const select = mine || !drivers.length ? null : h("select", { class: "select", id: "self-driver", "data-autofocus": true }, h("option", { value: "" }, "Choose a driver"), drivers.map((d) => h("option", { value: d.id }, d.name)));
+  const error = h("p", { class: "error-text", role: "alert" });
+  const yes = h("button", { class: "btn", type: "button", "data-autofocus": mine ? true : null }, "I drive this ride");
+  const over = begun ? h("button", { class: "btn btn--ghost", type: "button" }, "The ride is over") : null;
+  const told = leg.has_email === false ? "This booking has no email, so call the rider." : riderMail() ? `The rider gets your name and ${mine && mine.phone ? phoneText(mine.phone) : "phone"} by email.` : "";
+  const s = sheet("Drive this ride yourself", [
+    h("p", {}, mine ? `The ride goes to ${mine.name}. You get no alerts for this ride. ${told}`.trim() : drivers.length ? "Which saved driver are you? The portal remembers it." : "Save yourself as a driver first, with your phone, TLC license and plate."),
+    over && (mine || select) ? h("p", { class: "small muted" }, "If the ride is over, tap The ride is over. The portal saves it under your name and sends the rider nothing.") : null,
+    select ? h("div", { class: "field" }, h("label", { class: "field__label", for: "self-driver" }, "You are"), select) : null,
+    error,
+    h("div", { class: "btn-row" }, mine || select ? yes : null, mine || select ? over : null, mine ? null : h("a", { class: "btn btn--ghost", href: "#/drivers/new" }, icon("plus"), "Add yourself as a driver"), h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
+  ], { returnTo: () => (button.isConnected ? button : null) });
+  const take = async (pressed, ended) => {
+    const id = mine ? mine.id : select.value;
+    if (!id) {
+      error.textContent = "Choose a driver first.";
+      return select.focus();
+    }
+    const stop = busy(pressed);
+    try {
+      if (!mine) await api("watch-setting-save", { driver: id });
+      await api("assign", { booking: leg.booking_id, leg: leg.leg, driver: id, expected: leg.assignment_id || null, self: true, ...(ended && { over: true }) });
+      await stop({ reset: false });
+      cache.drivers = null;
+      s.close({ silent: true });
+      toast(ended ? "Ride completed" : "The ride is yours");
+      refreshBadge();
+      after();
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await stop();
+      error.textContent = errorText(err);
+    }
+  };
+  yes.addEventListener("click", () => take(yes, false));
+  if (over) over.addEventListener("click", () => take(over, true));
 }
 
 const WHEN = [["upcoming", "Upcoming"], ["today", "Today"], ["past", "Past"], ["all", "All"]];
@@ -3370,15 +3970,191 @@ function stepTimes(events, assignment) {
   return times;
 }
 
-function detailsNote(b, leg) {
+const NOT_MAILED = ["no-email", "retry", "failed", "unsure", "past"];
+const riderMail = () => Boolean(session.me && session.me.rider_mail);
+const sentAt = (value) => (dayKey(value) === todayKey() ? time(value) : when(value));
+const goesAt = (value) => {
+  const near = relativeDay(value);
+  return near === "Today" ? `at ${time(value)}` : `${near ? near.toLowerCase() : `on ${day(value)}`} at ${time(value)}`;
+};
+
+const HAND = { call: (at) => `Rider told the driver details ${at}`, text: (at) => `Driver details opened as a text ${at}`, whatsapp: (at) => `Driver details opened in WhatsApp ${at}` };
+const MOVED = { driver: "The driver's phone or plate changed since. Send the rider the new details.", pickup: "The pickup changed since. Send the rider the new details." };
+const TELL = ["sent", "no-email", "failed", "unsure", "past"];
+
+function detailsText({ details: d }) {
+  if (!d) return null;
+  if (d.plan === "sent") return d.old ? ["alert", `Driver details sent ${sentAt(d.at)}. ${MOVED[d.old] || MOVED.driver}`] : ["check", `Driver details sent ${sentAt(d.at)}`];
+  if (d.plan === "by-hand") return ["check", (HAND[d.channel] || HAND.text)(sentAt(d.at))];
+  if (d.plan === "no-email") return Date.parse(d.at) > Date.now() ? ["mail", "No email on this booking. Send the driver details yourself 1 to 2 hours before pickup."] : ["alert", "No email on this booking. Call the rider, or tap Send driver details."];
+  if (d.plan === "past") return ["alert", "Driver details not emailed. If the rider is still waiting, tap Send driver details."];
+  if (!riderMail()) return ["mail", "Email is off here, so nothing goes to the rider."];
+  if (d.plan === "later") return ["mail", `Driver details go to the rider by email ${goesAt(d.at)}`];
+  if (d.plan === "sending" || d.plan === "now") return ["mail", "Driver details are going to the rider by email now"];
+  if (d.plan === "retry") return ["alert", "The email to the rider did not go out yet. The portal tries again by itself. If the pickup is soon, call the rider."];
+  return ["alert", d.plan === "unsure" ? "The email to the rider may not have gone out. Call the rider, or tap Send driver details." : "The email to the rider did not go out. Call the rider, or tap Send driver details."];
+}
+
+const needsTelling = (leg) => (detailsText(leg) || [])[0] === "alert";
+
+const HEARD = "I called the rider";
+const UNMAPPED = "The pickup is not on the map, so On location cannot be checked. Edit the address.";
+
+function toldButton(leg, after, look = "btn btn--ghost btn--sm") {
+  const button = h("button", { class: look, type: "button", "data-told": "", "data-focus": `told-${leg.booking_id}-${leg.leg}` }, HEARD);
+  button.addEventListener("click", async () => {
+    const release = busy(button);
+    try {
+      await api("details-send", { assignment: leg.assignment_id, channel: "call", to: "rider" });
+      await release({ reset: false });
+      toast("Saved");
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      toast(errorText(err), { warn: true });
+    }
+    after();
+  });
+  return button;
+}
+
+const NOTIFIED = { email: "email", text: "text", call: "phone" };
+const wordList = (list) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
+
+const NOT_CHECKED = { "tracking-off": "Not checked, the rider turned tracking off.", "no-place": "Not checked, the pickup is not on the map." };
+
+function arrivalNote(leg) {
+  const { check } = leg;
+  if (leg.status !== "arrived" || !check) return "";
+  if (NOT_CHECKED[check.result]) return NOT_CHECKED[check.result];
+  if (check.result === "staff" && check.meters) return `Dispatch marked it while the car was ${gapText(check)}.`;
+  if (!OPEN_CHECK.includes(check.result)) return "";
+  if (!check.seen) return "The car was not seen at the pickup.";
+  return Date.parse(check.seen) - Date.parse(check.tapped) < SEEN_MS ? "" : `He tapped On location at ${time(check.tapped)}, the car was seen there at ${time(check.seen)}.`;
+}
+
+function noticeLine(leg, email = leg.has_email) {
+  const told = leg.told && leg.told[leg.status];
+  if (!told) return null;
+  const both = (told.to || []).length > 1 ? "Rider and passenger" : (told.to || [])[0] === "passenger" ? "Passenger" : "Rider";
+  const port = leg.check && AIR[leg.check.airport];
+  const news = leg.status !== "arrived" ? "the driver is on the way" : port ? `the driver is at ${port}` : "the driver has arrived";
+  const step = leg.status === "arrived" ? "On location" : "On the Way";
+  if (told.state === "sent") {
+    const note = arrivalNote(leg);
+    return { icon: note ? "alert" : "check", text: `${both} notified by ${wordList((told.via || []).map((name) => NOTIFIED[name]))} ${sentAt(told.at)}: ${news}${note ? `. ${note}` : ""}` };
+  }
+  if (told.state === "sending") return { icon: "mail", text: "The message to the rider is going out now" };
+  if (told.state === "held") return { icon: "alert", text: `${heldText(leg)}.`, call: true, send: true, heard: true };
+  if (told.why === "no-answer") return { icon: "alert", text: "The message to the rider may not have gone out. Call the rider.", heard: true };
+  if (told.state === "failed") return { icon: "alert", text: "The message to the rider did not go out. Call the rider, or send it again.", send: true, heard: true };
+  if (told.why === "no-email" && email) return { icon: "alert", text: `Rider not notified that ${news}. The booking has an email now.`, send: true, heard: true };
+  if (told.why === "no-email") return needsTelling(leg) ? null : { icon: "alert", text: `Rider not notified that ${news}. No email on this booking, so call the rider.`, heard: true };
+  if (told.why === "early") return { icon: "alert", text: `${step} was tapped more than 3 hours before pickup, so the rider was not notified.`, send: true };
+  if (told.why === "past") return { icon: "mail", text: "Rider not notified, because the pickup was over 1 hour ago.", send: true };
+  if (told.why === "quiet") return { icon: "alert", text: `On location is marked, the rider was not notified.${carOut(leg) ? ` The car is ${gapText(leg.car)}.` : ""}`, send: true, heard: true };
+  if (told.why === "off") return { icon: "mail", text: "Email is off here, so the rider was not notified." };
+  return told.why === "test" ? { icon: "mail", text: "The owner's test ride, so the rider was not notified." } : null;
+}
+
+function noticeButton(leg, after, told, look) {
+  const button = h("button", { class: look, type: "button", [told ? "data-heard" : "data-send-notice"]: "", "data-focus": `${told ? "heard" : "notice"}-${leg.booking_id}-${leg.leg}` }, told ? HEARD : leg.status === "arrived" ? "Tell the rider the driver is there" : "Tell the rider the driver is coming");
+  const go = async () => {
+    const release = busy(button);
+    try {
+      const result = await api("notice-send", { assignment: leg.assignment_id, step: leg.status, told });
+      await release({ reset: false });
+      toast(told ? "Saved" : noticeToast(result, leg.status) || "Sending");
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      toast(errorText(err), { warn: true });
+    }
+    after();
+  };
+  button.addEventListener("click", () => {
+    const out = !told && leg.status === "arrived" && carOut(leg);
+    if (!out) return go();
+    askSheet(`The car is ${gapText(out)}`, "Tell the rider the driver is there anyway?", "Tell the rider", go);
+  });
+  return button;
+}
+const sendButton = (leg, after, look = "btn btn--ghost btn--sm") => noticeButton(leg, after, false, look);
+const heardButton = (leg, after, look = "btn btn--ghost btn--sm") => noticeButton(leg, after, true, look);
+
+function noticeToast(result, step) {
+  const told = result && result.told && result.told[step];
+  if (!told) return "";
+  if (told.state === "sent") return `Rider notified by ${wordList((told.via || []).map((name) => NOTIFIED[name]))}`;
+  if (told.state === "sending") return "The message to the rider is going out";
+  if (told.why === "no-email") return "No email on this booking, so call the rider";
+  return told.state === "failed" ? "The message to the rider did not go out" : told.why === "past" ? "Rider not notified, the pickup was over 1 hour ago" : "";
+}
+
+function noticeNote(leg, after, email) {
+  const line = noticeLine(leg, email);
+  if (!line) return null;
+  const warn = line.icon === "alert";
+  return h("p", { class: cls("link-state", warn && "link-state--warn", (line.send || line.heard) && "link-state--act"), "data-notice-line": "" }, icon(line.icon), h("span", {}, line.text), line.call && leg.driver_phone ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${leg.driver_phone}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null, line.send ? sendButton(leg, after) : null, line.heard ? heardButton(leg, after) : null);
+}
+
+function watchNotice(leg, after) {
+  const line = leg.flag === "not-confirmed" ? null : noticeLine(leg);
+  if (!line || line.icon === "mail") return [];
+  const warn = line.icon === "alert";
+  return [h("p", { class: warn ? "watch__warn" : null, "data-notice-line": "" }, icon(line.icon), h("span", {}, line.text)),
+    line.send || line.heard ? h("div", { class: "watch__links" }, leg.rider_phone ? h("a", { class: "link small", href: `tel:${leg.rider_phone}` }, `Call ${firstName(leg.rider) || "the rider"}`) : null, line.send ? sendButton(leg, after, "link small") : null, line.heard ? heardButton(leg, after, "link small") : null) : null].filter(Boolean);
+}
+
+function detailsLine(leg, after) {
+  const found = detailsText(leg);
+  if (!found) return null;
+  const warn = found[0] === "alert";
+  return h("p", { class: cls("link-state", warn && "link-state--warn link-state--act"), "data-details-line": leg.details.plan }, icon(found[0]), h("span", {}, found[1]), warn && TELL.includes(leg.details.plan) ? toldButton(leg, after) : null);
+}
+
+function watchTold(leg, after) {
+  const found = detailsText(leg);
+  if (!found || found[0] === "mail") return [];
+  const line = h("p", { class: found[0] === "alert" ? "watch__warn" : null, "data-details-line": leg.details.plan }, icon(found[0]), h("span", {}, found[1]));
+  if (found[0] !== "alert") return [line];
+  const rider = firstName(leg.rider) || "the rider";
+  return [line, h("div", { class: "watch__links" }, leg.rider_phone ? h("a", { class: "link small", href: `tel:${leg.rider_phone}` }, `Call ${rider}`) : null, TELL.includes(leg.details.plan) ? toldButton(leg, after, "link small") : null)];
+}
+
+function detailsNote(b, leg, refresh) {
+  const plan = leg.details ? leg.details.plan : "";
   const sent = b.events.filter((e) => e.kind === "details_sent" && e.detail && e.detail.leg === leg.leg);
-  const mine = sent.filter((e) => e.assignment_id === leg.assignment_id || (leg.assignment_id && e.driver === leg.driver));
-  const last = (mine.length ? mine : sent).at(-1);
-  if (!last) return null;
-  if (mine.length) return h("p", { class: "link-state", "data-sent": "" }, icon("check"), h("span", {}, `${sentText(last)}, ${when(last.at)}`));
-  const old = firstName(last.driver) || "the old driver";
-  const text = leg.assignment_id ? `The passenger may have ${old}'s details. Send ${firstName(leg.driver) || "the new driver"}'s details now.` : `The passenger may have ${old}'s details. Tell them the driver changed.`;
-  return h("p", { class: "link-state link-state--warn", "data-sent": "" }, icon("alert"), h("span", {}, text));
+  const mine = leg.assignment_id ? sent.filter((e) => e.assignment_id === leg.assignment_id || e.driver === leg.driver) : [];
+  const others = sent.filter((e) => !mine.includes(e));
+  const byHand = mine.filter((e) => e.detail.channel !== "email").at(-1);
+  const unsent = NOT_MAILED.includes(plan);
+  const passenger = others.some((e) => e.detail.to === "passenger") && !mine.some((e) => e.detail.to === "passenger");
+  const lines = [];
+  if (byHand) lines.push(h("p", { class: "link-state", "data-sent": "" }, icon("check"), h("span", {}, `${sentText(byHand)}, ${when(byHand.at)}`)));
+  const warned = Boolean(others.length) && (!leg.assignment_id || passenger || (unsent && !mine.length));
+  if (warned) {
+    const old = firstName(others.at(-1).driver) || "the old driver";
+    const text = leg.assignment_id ? `The passenger may have ${old}'s details. Send ${firstName(leg.driver) || "the new driver"}'s details now.`
+      : !passenger && b.rider_email && riderMail() ? `The rider has ${old}'s details. When you assign a new driver, the new details go out by email.` : `The passenger may have ${old}'s details. Tell them the driver changed.`;
+    lines.push(h("p", { class: "link-state link-state--warn link-state--act", "data-sent": "" }, icon("alert"), h("span", {}, text), leg.assignment_id && unsent ? toldButton(leg, refresh) : null));
+  }
+  if (!(plan === "by-hand" && byHand) && !(unsent && warned)) lines.push(detailsLine(leg, refresh));
+  const shown = lines.filter(Boolean);
+  return shown.length > 1 ? h("div", { class: "leg__told" }, shown) : shown[0] || null;
+}
+
+function riderNews(result) {
+  const { plan = "", at: due = 0 } = result.rider || {};
+  if (result.unchanged) return null;
+  if (plan === "sent") return { text: "Rider emailed the driver details" };
+  if (plan === "no-email" && Date.parse(due) <= Date.now()) return { text: "No email on this booking, so call the rider", warn: true, tell: true };
+  return ["retry", "unsure", "failed", "error"].includes(plan) ? { text: "The email to the rider did not go out", warn: true } : null;
+}
+
+function assignedToast(result, changed) {
+  const news = riderNews(result);
+  toast([result.unchanged ? "Same driver kept" : changed ? "Driver changed" : "Driver assigned", news && news.text].filter(Boolean).join(". "), { warn: Boolean(news && news.warn) });
 }
 
 function sendGroup(title, lines, actions) {
@@ -3400,16 +4176,10 @@ function detailsSheet(result, b, leg, refresh) {
     refresh();
     return true;
   };
-  if (!result.plate) {
-    s = sheet("Send driver details", [
-      h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `${driver} has no plate saved. Add it so the passenger can find the car.`)),
-      h("div", { class: "btn-row" }, h("a", { class: "btn", href: `#/driver/${leg.driver_id}/edit?back=booking/${b.id}` }, icon("edit"), "Add plate")),
-    ], { returnTo });
-    return;
-  }
+  const plate = result.plate ? null : h("p", { class: "link-state link-state--warn link-state--act" }, icon("alert"), h("span", {}, `${driver} has no plate saved. Add it so the passenger can find the car.`), h("a", { class: "btn btn--ghost btn--sm", href: `#/driver/${leg.driver_id}/edit?back=booking/${b.id}` }, icon("edit"), "Add plate"));
   const log = (channel, to) => api("details-send", { assignment: result.assignment, channel, to }).then(() => {}, (err) => changed(err));
-  const link = (href, label, name, channel, to) => h("a", {
-    class: `btn btn--ghost btn--sm${channel === "whatsapp" ? " wa" : ""}`, href, "aria-label": `${label} ${name}`,
+  const link = (href, label, name, channel, to, main = false) => h("a", {
+    class: `btn${main ? "" : " btn--ghost"} btn--sm${channel === "whatsapp" ? " wa" : ""}`, "data-autofocus": main ? true : null, href, "aria-label": `${label} ${name}`,
     ...(channel === "whatsapp" ? { target: "_blank", rel: "noopener noreferrer" } : {}), onclick: () => log(channel, to),
   }, channel === "whatsapp" ? icon("whatsapp", "icon--fill") : icon("chat"), label);
   const passenger = result.recipients.find((r) => r.to === "passenger");
@@ -3441,9 +4211,10 @@ function detailsSheet(result, b, leg, refresh) {
     });
     const note = !rider.phone && !rider.email ? "No phone or email on the booking. Copy the message and send it another way." : !rider.phone ? "No phone on the booking." : !rider.email ? "No email on the booking." : "";
     groups.push(sendGroup(separate ? `Booked by ${rider.name}` : `Rider, ${rider.name}`, [phoneText(rider.phone), rider.email, note],
-      [rider.phone ? link(rider.sms, "Text", rider.name, "text", "rider") : null, rider.phone ? link(rider.whatsapp, "WhatsApp", rider.name, "whatsapp", "rider") : null, email].filter(Boolean)));
+      [rider.phone ? link(rider.sms, "Text", rider.name, "text", "rider") : null, rider.phone ? link(rider.whatsapp, "WhatsApp", rider.name, "whatsapp", "rider", !rider.email) : null, email].filter(Boolean)));
   }
   s = sheet("Send driver details", [
+    plate,
     h("div", { class: "linkbox" }, h("span", { class: "eyebrow" }, "Message"), h("p", { class: "message", "data-message": "" }, result.message)),
     h("div", { class: "btn-row" }, copyButton("Copy message", result.message, "Message copied", { cls: "btn btn--ghost btn--sm" })),
     groups,
@@ -3466,6 +4237,7 @@ function resetSheet(leg, refresh, events = []) {
   const error = h("p", { class: "error-text", role: "alert" });
   const s = sheet("Reset this ride?", [
     h("p", {}, "Use this when a step was pressed by mistake. Pick the step the ride goes back to."),
+    Object.values(leg.told || {}).some((told) => told.state === "sent") ? h("p", { class: "link-state link-state--warn", "data-reset-told": "" }, icon("alert"), h("span", {}, "The rider already got a message about this ride's steps. If a step was wrong, call the rider.")) : null,
     completed && links ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, "The reset ends the driver link, which shows only the trip sheet now. After the reset, make a new driver link and send it.")) : null,
     h("fieldset", { class: "field choices" }, h("legend", { class: "field__label" }, "Go back to"), choices.map((c) => c.el)),
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
@@ -3499,7 +4271,7 @@ const farLink = (from, ends) => Date.parse(ends) - from > LINK_DAYS * 86400000;
 const legOld = (leg) => Date.now() - Date.parse(leg.starts_at) > OLD_HOURS * 3600000;
 const farNote = (driver) => h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, `If the code runs out before ${firstName(driver) || "the driver"} opens the link, press Send code again. If the link then goes 7 days without being opened, make a new link.`));
 
-function linkSheet(result, { returnTo, onWww } = {}) {
+function linkSheet(result, { returnTo, onWww, news = null, app = false, onClose } = {}) {
   const code = String(result.code || "");
   const backup = result.backup || null;
   const again = result.again === true;
@@ -3521,12 +4293,14 @@ function linkSheet(result, { returnTo, onWww } = {}) {
     copyButton("Copy code", code, "Code copied", { cls: result.whatsapp_code ? "btn btn--ghost" : "btn" }));
   const www = backup && onWww && !again ? h("button", { class: "btn btn--ghost", type: "button", "data-www": "" }, icon("link"), "New link on nycluxride.com") : null;
   const s = sheet(again ? `New code for ${first}` : `Link for ${first}`, [
+    news ? h("p", { class: cls("link-state", news.warn && "link-state--warn"), "data-rider-news": "" }, icon(news.warn ? "alert" : "check"), h("span", {}, `${news.text}.`)) : null,
     h("div", { class: "linkbox" },
       h("span", { class: "eyebrow" }, "One-time code"),
       h("div", { class: "code", role: "img", "aria-label": `Code ${code.split("").join(" ")}` }, code.split("").map((d) => h("span", { "aria-hidden": "true" }, d))),
       h("span", { class: "eyebrow" }, "Ride link"),
       h("code", { class: "url" }, result.url)),
     result.replaced ? h("p", { class: "link-state link-state--warn", "data-replaced": "" }, icon("alert"), h("span", {}, `The old link for this ride stopped working, also on a phone where it is open. Tell ${first} to use only this new link and this code.`)) : null,
+    result.replaced && app ? h("p", { class: "small muted", "data-app-again": "" }, `If ${first} set up the tracker app on this ride, he connects it again on his ride page.`) : null,
     again ? h("p", { class: "link-state link-state--warn", "data-again": "" }, icon("alert"), h("span", {}, "The old code stopped working. The link stays the same.")) : null,
     passed > 2 * 3600000 ? h("p", { class: "link-state link-state--warn", "data-past": "" }, icon("alert"), h("span", {}, `The ride time on the booking, ${when(result.starts_at)}, was ${span(passed)} ago. If it is wrong, fix it with Edit ride.`)) : null,
     h("p", { class: "until" }, icon("clock"), h("span", {}, until)),
@@ -3541,7 +4315,7 @@ function linkSheet(result, { returnTo, onWww } = {}) {
     result.backup_owner ? h("p", { class: "small muted", "data-backup-owner": "" }, `If the link does not open on ${first}'s phone, ask the owner. Only the owner sends the backup link, since it shows nycluxride.com.`) : null,
     www ? h("p", { class: "small muted" }, `If the first link never opens on ${first}'s phone, make the link on nycluxride.com only. This link then stops.`) : null,
     www ? h("div", { class: "sheet__actions" }, www) : null,
-  ], { returnTo });
+  ], { returnTo, onClose });
   if (www) www.addEventListener("click", () => onWww(www, s));
 }
 
@@ -3688,7 +4462,7 @@ function legPanel(b, leg, drivers, refresh) {
       const result = await api("link", { assignment, host: "www" });
       await release({ reset: false });
       s.close({ silent: true });
-      linkSheet(result, { returnTo: linkTarget });
+      linkSheet(result, { returnTo: linkTarget, app: Boolean((trackerOf(leg) || {}).set) });
       refresh({ quiet: true });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
@@ -3713,11 +4487,12 @@ function legPanel(b, leg, drivers, refresh) {
     }
     go(select, button);
   };
+  const selfButton = (cls = "link small") => (isOwner() ? h("button", { class: cls, type: "button", "data-self": "", "data-focus": `leg${leg.leg}-self`, onclick: (event) => driveSelf({ booking_id: b.id, leg: leg.leg, assignment_id: leg.assignment_id || null, starts_at: leg.starts_at, has_email: Boolean(b.rider_email) }, refresh, event.currentTarget) }, "I drive this ride") : null);
   const assign = checked((select, button) => run(button, async (settle) => {
     const result = await api("assign", { booking: b.id, leg: leg.leg, driver: select.value, expected: leg.assignment_id || null });
     await settle();
     cache.drivers = null;
-    toast(result.unchanged ? "Same driver kept" : leg.assignment_id ? "Driver changed" : "Driver assigned");
+    assignedToast(result, Boolean(leg.assignment_id));
     refreshBadge();
     await refresh({ focus: `[data-focus="leg${leg.leg}-${links ? "link" : "next"}"]` });
   }));
@@ -3735,13 +4510,22 @@ function legPanel(b, leg, drivers, refresh) {
     }
     await settle();
     await refresh({ focus: `[data-focus="leg${leg.leg}-link"]` });
-    if (made) linkSheet(made, { returnTo: linkTarget, onWww: onWww(result.assignment_id) });
-    else toast(`Driver assigned. ${errorText(failed)}`, { warn: true });
+    const news = riderNews(result);
+    const tell = async () => {
+      try {
+        detailsSheet(await api("details", { assignment: result.assignment_id }), b, { ...leg, driver_id: select.value }, refresh);
+      } catch (err) {
+        if (err instanceof SignedOut) return expired(err);
+        toast(errorText(err), { warn: true });
+      }
+    };
+    if (made) linkSheet(made, { returnTo: linkTarget, onWww: onWww(result.assignment_id), news, onClose: news && news.tell ? tell : undefined });
+    else toast(["Driver assigned", news && news.text, errorText(failed)].filter(Boolean).join(". "), { warn: true });
   }));
   if (!leg.assignment_id) {
     const late = legOld(leg);
     const pick = picker(b, leg, drivers, null, assign, late ? null : assignLink);
-    box.append(...[pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links && !late ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), detailsNote(b, leg), error].filter(Boolean));
+    box.append(...[pick, pickerHint(pick, b, leg, drivers), h("p", { class: "small muted" }, links && !late ? "Pick a saved driver, then send them a link for this ride." : "Pick a saved driver for this ride."), selfButton(), detailsNote(b, leg, refresh), error].filter(Boolean));
     return box;
   }
   const state = legState(leg);
@@ -3751,7 +4535,7 @@ function legPanel(b, leg, drivers, refresh) {
     h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(leg.driver)),
       h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"),
         h("span", { class: "num", "data-plate": "" }, leg.plate ? `Plate ${leg.plate}` : "No plate saved"))),
-    stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`), ...[whereBlock(b, leg)].filter(Boolean));
+    stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`), ...[jobBlock(b, leg), whereBlock(b, leg, refresh)].filter(Boolean));
   const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh, b.events) }, "Reset ride");
   const tripLink = h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}/trip/${leg.leg}`, "data-trip": "" }, icon("doc"), "Trip sheet");
   const until = Date.parse(leg.sheet_unlocked_until) > Date.now() ? leg.sheet_unlocked_until : "";
@@ -3799,7 +4583,7 @@ function legPanel(b, leg, drivers, refresh) {
   if (linkButton) linkButton.addEventListener("click", () => run(linkButton, async (settle) => {
     const result = await api("link", { assignment: leg.assignment_id });
     await settle();
-    linkSheet(result, { returnTo: linkTarget, onWww: onWww(leg.assignment_id) });
+    linkSheet(result, { returnTo: linkTarget, onWww: onWww(leg.assignment_id), app: Boolean((trackerOf(leg) || {}).set) });
     refresh({ quiet: true });
   }));
   const codeButton = links && spare ? h("button", { class: "btn btn--ghost", type: "button", "data-code": "", "data-focus": `leg${leg.leg}-code` }, icon("lock"), "Send code again") : null;
@@ -3818,12 +4602,22 @@ function legPanel(b, leg, drivers, refresh) {
     detailsSheet(result, b, leg, refresh);
   }));
   const nextButton = !blocked && next && next !== "completed" ? h("button", { class: hasLink(leg) || !links ? "btn" : "btn btn--ghost", type: "button", "data-focus": `leg${leg.leg}-next` }, `Mark ${STATUS[next].toLowerCase()}`) : null;
-  if (nextButton) nextButton.addEventListener("click", () => run(nextButton, async (settle) => {
-    const result = await api("status", { assignment: leg.assignment_id, status: next });
+  const markNext = (quiet) => run(nextButton, async (settle) => {
+    const result = await api("status", { assignment: leg.assignment_id, status: next, ...(quiet && { quiet }) });
     await settle();
-    toast(result.unchanged ? `Already ${(STATUS[result.status] || "").toLowerCase()}` : `Marked ${STATUS[next].toLowerCase()}`);
+    toast(result.unchanged ? `Already ${(STATUS[result.status] || "").toLowerCase()}` : [`Marked ${STATUS[next].toLowerCase()}`, quiet ? "Rider not notified" : noticeToast(result, next)].filter(Boolean).join(". "));
     await refresh({ focus: `[data-focus="leg${leg.leg}-next"]` });
-  }));
+  });
+  if (nextButton) nextButton.addEventListener("click", () => {
+    const out = next === "arrived" && carOut(leg);
+    if (!out) return markNext(false);
+    const pick = (text, look, quiet) => h("button", { class: look, type: "button", "data-mark": quiet ? "quiet" : "tell", onclick: () => {
+      s.close();
+      markNext(quiet);
+    } }, text);
+    const s = sheet(`The car is ${gapText(out)}`, [h("p", {}, `Mark On location and tell the rider ${firstName(leg.driver) || "the driver"} is there?`),
+      h("div", { class: "btn-row" }, pick("Mark it and tell the rider", "btn", false), pick("Mark it, do not tell the rider", "btn btn--ghost", true), h("button", { class: "btn btn--quiet", type: "button", "data-autofocus": true, onclick: () => s.close() }, "Not now"))]);
+  });
   const finish = state === "driver-off" ? null : h("button", { class: next === "completed" || state === "unclosed" ? "btn" : "btn btn--quiet", type: "button", "data-focus": `leg${leg.leg}-finish`, onclick: () => confirmSheet("Complete this ride?", links && state !== "unclosed" ? "The driver's steps close right away, and the link shows only the trip sheet for 48 hours. The trip stays in the history." : "The trip stays in the history.", async () => {
     try {
       await api("status", { assignment: leg.assignment_id, status: "completed" });
@@ -3860,7 +4654,9 @@ function legPanel(b, leg, drivers, refresh) {
     if (opening) changeBox.querySelector("select, a")?.focus({ preventScroll: true });
   });
   box.append(...[
-    warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
+    warning ? h("p", { class: "leg__alert" }, icon("alert"), h("span", {}, warning), leg.owner_ride === "given" && isOwner() ? selfButton("btn btn--sm") : contact ? h("a", { class: "btn btn--ghost btn--sm", href: `tel:${contact}` }, icon("phone"), `Call ${firstName(leg.driver)}`) : null) : null,
+    leg.unmapped ? h("p", { class: "link-state link-state--warn", "data-unmapped": "" }, icon("alert"), h("span", {}, UNMAPPED)) : null,
+    noticeNote(leg, refresh, Boolean(b.rider_email)),
     linkButton || detailsButton || nextButton || finish ? h("div", { class: "leg__actions" }, h("div", { class: "btn-row" }, linkButton, codeButton, detailsButton, nextButton, finish)) : null,
     stateNote
       ? h("p", { class: "link-state link-state--warn" }, icon("alert"), h("span", {}, stateNote))
@@ -3868,10 +4664,11 @@ function legPanel(b, leg, drivers, refresh) {
         ? h("p", { class: "link-state" }, icon(leg.link_issued_at ? "link" : "whatsapp", leg.link_issued_at ? "" : "icon--fill"), h("span", {}, linkNote))
         : h("p", { class: "small muted" }, "Mark each step here as the driver reports it."),
     !stateNote && links && leg.status === "assigned" && leg.link_issued_at && farLink(Date.parse(leg.link_issued_at), leg.access_ends_at) ? farNote(leg.driver) : null,
-    MESSAGE_STEPS.includes(leg.status) ? detailsNote(b, leg) : null,
+    MESSAGE_STEPS.includes(leg.status) ? detailsNote(b, leg, refresh) : null,
     unlockedLine,
     error,
-    h("div", { class: "leg__foot" }, tripLink, unlockButton, changeToggle, takeOff(), leg.status !== "assigned" ? resetLink() : null),
+    leg.owner_ride ? h("p", { class: "link-state", "data-self": "" }, icon("chauffeur"), h("span", {}, leg.owner_ride === "drives" ? "The owner drives this ride. It gives no alerts." : isOwner() ? "This ride is on your name. Tap I drive this ride to take it." : "This ride is on the owner's name. He has not taken it yet.")) : null,
+    h("div", { class: "leg__foot" }, tripLink, unlockButton, changeToggle, leg.owner_ride === "drives" || (leg.owner_ride === "given" && warning) ? null : selfButton(), takeOff(), leg.status !== "assigned" ? resetLink() : null),
     changeBox].filter(Boolean));
   return box;
 }
@@ -3881,7 +4678,8 @@ function eventRow(e, roundTrip, legOf) {
   const leg = (e.detail && e.detail.leg) || legOf[e.assignment_id];
   const prefix = roundTrip && leg === 2 ? "Return: " : "";
   const by = e.actor_role === "system" ? e.actor : e.actor ? `${e.actor}, ${e.actor_role}` : e.actor_role;
-  const tone = e.kind === "code_failed" || e.kind === "refunded" || e.kind === "cancelled" || e.kind === "sheet_unlocked" ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated"].includes(e.kind) ? " event--status" : "";
+  const missed = e.kind === "step_far" || (e.kind === "rider_notice" && ["held", "failed", "unsure"].includes(e.detail.state));
+  const tone = missed || e.kind === "code_failed" || e.kind === "refunded" || e.kind === "cancelled" || e.kind === "sheet_unlocked" || (e.kind === "tracker_free" && e.detail.on) ? " event--warn" : e.kind === "status" && e.status === "completed" ? " event--done" : ["status", "reset", "details_sent", "updated", "rider_notice"].includes(e.kind) ? " event--status" : "";
   const lines = e.kind === "updated" && e.detail && e.detail.fields ? changeLines(e.detail.fields) : [];
   return h("li", { class: `event${tone}` },
     h("span", { class: "event__dot", "aria-hidden": "true" }),
@@ -4469,7 +5267,7 @@ const NEW_KEY = "nlr-new-booking";
 const PAYS = [["cash", "Cash"], ["square", "Square"], ["zelle", "Zelle"], ["link", "Card pay link"], ["other", "Other"]];
 const PAY_TEXT = Object.fromEntries(PAYS);
 const PAY_LINE = { cash: "Pays by cash.", square: "Pays by Square.", zelle: "Pays by Zelle.", link: "Pays by card pay link." };
-const NEW_NOTE = "For a ride booked by phone or WhatsApp. It gets its own trip number. Nothing goes to the rider until you send it.";
+const NEW_NOTE = "For a ride booked by phone or WhatsApp. It gets its own trip number. Send the rider the confirmation yourself.";
 const PHONE_HINT = "Optional. Outside the US, start with + and the country code, like +44 7700 900123.";
 const TRIP_KINDS = [["one", "One way"], ["round", "Round trip"], ["hour", "By the hour"]];
 const NEW_TICKS = { past: "The time is right.", twins: "This is a different ride.", price: "The price is right." };
@@ -4498,7 +5296,7 @@ function confirmRow(b) {
 function trackingOff(b, refresh) {
   if (b.tracking !== true) return null;
   const button = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-tracking-off": "" }, icon("pin"), "Turn off tracking");
-  button.addEventListener("click", () => confirmSheet("Turn off tracking?", "Do this when the rider asks. Dispatch and the rider then see no car location on this booking, and the driver page tells the driver not to share his location. The saved locations are deleted, and nobody can turn tracking on again for this booking.", async () => {
+  button.addEventListener("click", () => confirmSheet("Turn off tracking?", "Do this when the rider asks. Dispatch and the rider then see no car location on this booking, and the driver page tells the driver not to share his location. The saved locations are deleted. That is also the proof of how the ride went. Nobody can turn tracking on again for this booking.", async () => {
     await api("tracking-off", { id: b.id });
     return () => {
       toast("Tracking turned off");
@@ -4508,7 +5306,15 @@ function trackingOff(b, refresh) {
   return h("div", { class: "btn-row" }, button);
 }
 
+const noticeEvents = (b) => (b.notices || []).map((n) => ({ id: `notice-${n.id}`, kind: "rider_notice", assignment_id: n.assignment_id, actor: n.by || "Portal", actor_role: "system", at: n.at, detail: n }));
+
 function activityOf(b) {
+  const list = stepsOf(b);
+  const notices = noticeEvents(b);
+  return notices.length ? [...list, ...notices].sort((x, y) => Date.parse(x.at) - Date.parse(y.at)) : list;
+}
+
+function stepsOf(b) {
   if (b.source === "manual" && !isOwner()) return [{ id: "manual-booked", kind: "booked", actor_role: "", at: b.booked_at, detail: { source: "manual" } }, ...b.events.filter((e) => e.kind !== "booked")];
   const p = b.money && b.money.price;
   const s = p && b.source === "manual" ? p.steps.find((x) => x.kind === "price" && x.role === "owner" && Date.parse(x.at) === Date.parse(b.booked_at)) : null;
@@ -4608,6 +5414,10 @@ function newReview(check, { owner, save, done, again, returnTo }) {
   });
 }
 
+const EMAIL_HINT = { later: "Optional. With an email, the rider gets the driver details by email.", soon: "Add the rider's email and the driver details go out by themselves." };
+const NY_CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const soonWall = (date, clock) => Boolean(date && clock) && Date.parse(`${date}T${clock}Z`) - Date.parse(`${todayKey()}T${NY_CLOCK.format(new Date())}Z`) <= 2 * 3600000;
+
 async function newBookingView(ctx) {
   const main = ctx.view;
   const owner = isOwner();
@@ -4655,6 +5465,7 @@ async function newBookingView(ctx) {
   const paid = owner ? h("input", { class: "input num", id: "n-paid", inputmode: "decimal", autocomplete: "off", placeholder: "0.00" }) : null;
   const payNote = owner ? h("input", { class: "input", id: "n-paynote", maxlength: "200", autocomplete: "off" }) : null;
   const noteField = owner ? editField("Payment note", payNote, { hint: "Optional. Like Square receipt 4821." }) : null;
+  const emailField = editField("Rider email", riderEmail, { hint: EMAIL_HINT.later });
   const review = h("button", { class: "btn", type: "submit" }, "Review booking");
   const error = h("p", { class: "error-text wide", role: "alert" });
   const places = { from, stop1, stop2, to, return_from: backFrom, return_to: backTo };
@@ -4690,6 +5501,7 @@ async function newBookingView(ctx) {
     toNote.hidden = kind !== "hour";
     for (const field of [stop1, stop2]) field.el.hidden = kind === "hour";
     timeHint.textContent = wordsWhen(date.value, clockIn.value);
+    emailField.querySelector(".field__hint").textContent = riderEmail.value.trim() || !soonWall(date.value, clockIn.value) ? EMAIL_HINT.later : EMAIL_HINT.soon;
     if (kind === "round" && !backDate.value && date.value) backDate.value = date.value;
     if (noteField) noteField.hidden = !dollarsOf(paid);
     if (auto && (price.value !== auto.value || tripKey() !== auto.trip)) {
@@ -4768,7 +5580,7 @@ async function newBookingView(ctx) {
   returnCard,
   editCard("Car", editField("Car", cls), vehicleField),
   editCard("Passengers and bags", editField("Passengers", passengers), h("div", { class: "wide" }), countsGroup("nb", BAG_SIZES, null, 14), countsGroup("ns", SEAT_KINDS, null, 60), countsGroup("nd", DOG_SIZES, null, 3)),
-  editCard("Rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone, { hint: PHONE_HINT }), editField("Rider email", riderEmail, { hint: "Optional. No email goes to the rider." }), editField("Contact by", contact),
+  editCard("Rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone, { hint: PHONE_HINT }), emailField, editField("Contact by", contact),
     editField("Passenger name", paxName, { hint: "Only when someone else rides" }), editField("Passenger mobile", paxPhone, { hint: PHONE_HINT })),
   editCard("Sign and notes", h("label", { class: "check wide" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }),
     editField("Notes for the driver", notes, { wide: true, hint: "The driver sees these notes. Keep prices out." })),
@@ -5308,18 +6120,58 @@ function autoCard(state) {
 }
 
 const GPS_TEXT = {
-  on: "Every ride's driver page asks the driver to share location, except rides where the rider turned tracking off. Riders see their car during the ride.",
+  on: "Every driver page shares location from On the Way to Ride completed, and its steps need location on. Rides where the rider turned tracking off share nothing. Riders see their car during the ride.",
   off: "Driver pages do not share location, and nothing is saved. They still remind the driver to share his WhatsApp live location.",
 };
 
-function gpsCard(state) {
+const TRACK_FREE_APP = "It is a free app that keeps sending the location when the driver uses Google Maps or locks the phone.";
+const TRACK_TEXT = {
+  required: `${TRACK_FREE_APP} On the Way stays locked on a driver's ride page until his app sends. You or a dispatcher can let one ride go without it, on the booking. Rides on your own name do not need it.`,
+  all: "The ride page shows each driver how to set up the app. No step waits for it.",
+  some: "The app is not required. Only drivers you turned it on for see it.",
+  gps: "Turn on Live GPS first.",
+};
+
+function trackerPart(state, gps, error) {
+  const box = h("div", { class: "stack stack--tight", "data-tracker-part": "" });
+  const save = async (toggle, op, done) => {
+    error.textContent = "";
+    toggle.disabled = true;
+    try {
+      Object.assign(state, await api(op, { on: toggle.checked }));
+      toast(done());
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      error.textContent = errorText(err);
+    }
+    paint(toggle.id);
+  };
+  const paint = (focus = "") => {
+    const must = h("input", { type: "checkbox", class: "switch", role: "switch", id: "tracker-required", checked: state.required, disabled: !gps.on, "aria-describedby": "tracker-text" });
+    must.addEventListener("change", () => save(must, "tracker-required-save", () => (state.required ? "Tracker app is required" : "Tracker app is not required")));
+    const all = state.required ? null : h("input", { type: "checkbox", class: "switch", role: "switch", id: "tracker-all", checked: state.on, disabled: !gps.on, "aria-describedby": "tracker-text" });
+    if (all) all.addEventListener("change", () => save(all, "tracker-setting-save", () => (state.on ? "Tracker app is offered to every driver" : "Tracker app is not offered to every driver")));
+    const names = (list) => listWords(list.map((d) => d.name));
+    const have = state.drivers - state.missing.length - state.other.length;
+    const who = gps.on && (state.required || state.on) ? ` ${have} of ${plural(state.drivers, "driver")} ${have === 1 ? "has" : "have"} it.${state.missing.length ? ` Not yet: ${names(state.missing)}.` : ""}${state.other.length ? ` Uses it for another company: ${names(state.other)}.` : ""}` : "";
+    box.replaceChildren(h("label", { class: "check" }, must, "Tracker app required"), ...(all ? [h("label", { class: "check" }, all, "Offer the tracker app to every driver")] : []),
+      h("p", { class: "muted", id: "tracker-text", "data-tracker-text": "" }, !gps.on ? TRACK_TEXT.gps : `${state.required ? TRACK_TEXT.required : state.on ? TRACK_TEXT.all : TRACK_TEXT.some}${who}`));
+    if (focus) (box.querySelector(`#${focus}`) || must).focus({ preventScroll: true });
+  };
+  paint();
+  return { box, paint };
+}
+
+function gpsCard(state, tracker = null) {
   if (!state) return null;
   const toggle = h("input", { type: "checkbox", class: "switch", role: "switch", id: "gps-switch", checked: state.on, "aria-describedby": "gps-text" });
   const text = h("p", { class: "muted", id: "gps-text", "data-gps-text": "" }, state.on ? GPS_TEXT.on : GPS_TEXT.off);
   const error = h("p", { class: "error-text", role: "alert" });
+  const app = tracker ? trackerPart(tracker, state, error) : null;
   const paint = () => {
     toggle.checked = state.on;
     text.textContent = state.on ? GPS_TEXT.on : GPS_TEXT.off;
+    if (app) app.paint();
   };
   toggle.addEventListener("change", async () => {
     error.textContent = "";
@@ -5346,7 +6198,44 @@ function gpsCard(state) {
   });
   return h("section", { class: "card section", "aria-labelledby": "h-gps", "data-key": "gps-card" },
     h("div", { class: "card__head" }, h("h2", { id: "h-gps" }, "Driver location")),
-    h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Live GPS for all rides"), text, error));
+    h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Live GPS for all rides"), text, app ? app.box : null, error));
+}
+
+const WATCH_MAIL = {
+  on: "One email about 1 hour before pickup when a ride has no driver or the driver is not on the way. It goes to your owner emails.",
+  off: "No email. The red flags still show on Watch.",
+};
+
+function watchCard(state, drivers) {
+  if (!state) return null;
+  const toggle = h("input", { type: "checkbox", class: "switch", role: "switch", id: "watch-switch", checked: state.mail, "aria-describedby": "watch-text" });
+  const text = h("p", { class: "muted", id: "watch-text" }, state.mail ? WATCH_MAIL.on : WATCH_MAIL.off);
+  const mine = state.driver ? state.driver.id : "";
+  const list = mine && !drivers.some((d) => d.id === mine) ? [...drivers, state.driver] : drivers;
+  const select = h("select", { class: "select", id: "watch-self", "aria-describedby": "watch-self-text" }, h("option", { value: "" }, "Nobody"), list.map((d) => h("option", { value: d.id, selected: d.id === mine }, d.name)));
+  const error = h("p", { class: "error-text", role: "alert" });
+  const save = async (input, data, done) => {
+    error.textContent = "";
+    input.disabled = true;
+    try {
+      Object.assign(state, await api("watch-setting-save", data));
+      toast(done());
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      error.textContent = errorText(err);
+    } finally {
+      input.disabled = false;
+      toggle.checked = state.mail;
+      text.textContent = state.mail ? WATCH_MAIL.on : WATCH_MAIL.off;
+      select.value = state.driver ? state.driver.id : "";
+    }
+  };
+  toggle.addEventListener("change", () => save(toggle, { mail: toggle.checked }, () => (state.mail ? "Late ride email is on" : "Late ride email is off")));
+  select.addEventListener("change", () => save(select, { driver: select.value || null }, () => "Saved"));
+  return h("section", { class: "card section", "aria-labelledby": "h-watch", "data-key": "watch-card" },
+    h("div", { class: "card__head" }, h("h2", { id: "h-watch" }, "Dispatch watch")),
+    h("div", { class: "card__pad stack stack--tight" }, h("label", { class: "check" }, toggle, "Email me when a ride is late or has no driver"), text,
+      h("div", { class: "field" }, h("label", { class: "field__label", for: "watch-self" }, "When you drive yourself, you are"), select, h("span", { class: "field__hint", id: "watch-self-text" }, "A ride you take yourself gives no alerts.")), error));
 }
 
 const legOfFocus = (key) => (/data-focus="leg(\d)-/.exec(key || "") || [])[1] || "";
@@ -5709,9 +6598,53 @@ function tripRow(t) {
           : h("span", { class: `chip chip--${state}${LIVE.includes(state) ? " chip--live" : ""}` }, STATUS[state] || state)));
 }
 
+function trackerCard(d, state, again) {
+  if (!state) return null;
+  const first = firstName(d.name);
+  const { key, ended } = state;
+  const line = (text, warn) => h("p", { class: cls("link-state", warn && "link-state--warn") }, icon(warn ? "alert" : "pin"), h("span", {}, text));
+  const off = key ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": "tracker-off", onclick: () => confirmSheet(`Turn off the tracker app for ${first}?`,
+    `It stops counting at once. ${state.required ? "On the Way is locked for him until he sets it up again." : "He can set it up again from his next ride link."}`, async () => {
+      const next = await api("driver-tracker-end", { id: d.id });
+      return () => {
+        toast(`Tracker app is off for ${first}. Ask him to stop it on his phone.`);
+        again(next);
+      };
+    }, "Turn it off") }, "Turn it off") : null;
+  const error = h("p", { class: "error-text", role: "alert" });
+  const offer = (on, label) => h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": "tracker-offer", onclick: async (event) => {
+    error.textContent = "";
+    const release = busy(event.currentTarget);
+    try {
+      const next = await api("driver-tracker-offer", { id: d.id, on });
+      await release({ reset: false });
+      toast(`Tracker app is ${on ? "" : "not "}offered to ${first}`);
+      again(next);
+    } catch (err) {
+      if (err instanceof SignedOut) return expired(err);
+      await release();
+      error.textContent = errorText(err);
+    }
+  } }, label);
+  const asked = state.required || state.all || state.offer;
+  const text = !state.gps && !key ? "Live GPS is off, so the tracker app is not used."
+    : key ? `Set up on his ${key.phone === "iphone" ? "iPhone" : "Android phone"}, ${when(key.set_at)}. ${key.at ? `Last sent ${time(key.at)}.` : key.day ? `Last sent on ${dateOnly(key.day)}.` : ""}`.trim()
+      : state.other ? (state.required ? `${first} uses the app for another company. It is required for our rides, so On the Way is locked for him. He can set it up for our rides, or you let one ride go without it.` : `${first} uses the app for another company, so it is not offered to him.`)
+        : asked ? `Not set up yet. His next ride link shows him how.${state.required ? " On the Way is locked for him until then." : ""}` : "Not offered to this driver.";
+  return h("section", { class: "card", "aria-labelledby": "h-tracker", "data-tracker-card": "" },
+    h("div", { class: "card__head" }, h("h2", { id: "h-tracker" }, "Tracker app")),
+    h("div", { class: "card__pad stack stack--tight" }, h("p", { "data-tracker-state": "" }, text),
+      !key && ended ? h("p", { class: "small muted" }, `Turned off ${when(ended.at)}, ${trackerEnd(ended.why, first, ended.by)}.`) : null,
+      state.still_on ? line(`The tracker is still on and there is no ride. Ask ${first} to open Traccar Client and turn off Continuous tracking.`, true) : null,
+      off,
+      !isOwner() || !state.gps || state.required ? null
+        : state.other ? offer(true, "Offer it again")
+          : state.all ? null : state.offer ? offer(false, "Stop offering it") : offer(true, `Offer the tracker app to ${first}`), error));
+}
+
 async function driverView(ctx, { id }) {
   const main = ctx.view;
-  const d = await api("driver", { id });
+  const [d, tracker] = await Promise.all([api("driver", { id }), api("driver-tracker", { id }).catch((err) => (err instanceof SignedOut ? Promise.reject(err) : null))]);
   if (ctx.mine !== renderToken) return;
   const upcoming = d.trips.filter((t) => !["completed", "cancelled"].includes(t.status) && !["refunded", "cancelled"].includes(t.state) && new Date(t.ends_at) > Date.now()).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at));
   const past = d.trips.filter((t) => !upcoming.includes(t));
@@ -5727,6 +6660,12 @@ async function driverView(ctx, { id }) {
       h("h2", { id: "h-reassign" }, `${firstName(d.name)} has ${plural(upcoming.length, "upcoming ride")}`),
       h("p", {}, "A turned off driver cannot drive them. Give each ride a new driver."),
       h("ul", {}, upcoming.map((t) => h("li", {}, h("a", { class: "link", href: `#/booking/${t.booking_id}` }, `${shortWhen(t.starts_at)} ${time(t.starts_at)}, ${t.rider || "Rider"}${t.leg === 2 ? ", return" : ""}`)))))) : null;
+  const side = h("div", { "data-tracker-slot": "" });
+  const paint = (state, focus = false) => {
+    side.replaceChildren(...[trackerCard(d, state, (next) => paint(next, true))].filter(Boolean));
+    if (focus) (side.querySelector("button") || side.querySelector("h2")).focus?.({ preventScroll: true });
+  };
+  paint(d.active ? tracker : null);
   fill(main,
     h("a", { class: "back", href: "#/drivers" }, icon("chevron"), "Drivers"),
     h("div", { class: "page-head" },
@@ -5743,7 +6682,7 @@ async function driverView(ctx, { id }) {
         h("div", { class: "card__pad stack stack--tight" }, facts([
           ["Mobile", phoneText(d.phone)], ["WhatsApp", !d.whatsapp ? "Not saved" : d.whatsapp !== d.phone ? phoneText(d.whatsapp) : "Same as mobile"], ["TLC license", d.tlc_license],
           ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Car plate", d.plate || "Not saved"], ["Added", day(d.created_at)],
-        ]), d.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, d.notes)) : null)))));
+        ]), d.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, d.notes)) : null)), side)));
   await commit(ctx, () => {
     document.title = `${d.name} | NYC LUX RIDE Dispatch`;
     watchLive(main);
@@ -5931,7 +6870,8 @@ function addStaffSheet(main, reload) {
 
 async function teamView(ctx) {
   const main = ctx.view;
-  const [staff, gps] = await Promise.all([api("staff"), api("gps-setting").catch((err) => (err instanceof SignedOut ? Promise.reject(err) : null))]);
+  const calmly = (err) => (err instanceof SignedOut ? Promise.reject(err) : null);
+  const [staff, gps, tracker, watch, drivers] = await Promise.all([api("staff"), api("gps-setting").catch(calmly), api("tracker-setting").catch(calmly), api("watch-setting").catch(calmly), driverOptions().catch(calmly)]);
   if (ctx.mine !== renderToken) return;
   const reload = async () => {
     const fresh = await api("staff");
@@ -6001,7 +6941,8 @@ async function teamView(ctx) {
       h("tbody", {}, list.map(row)))),
     h("p", { class: "small muted section" }, "New staff get a temporary password and choose their own when they first sign in."),
     canAdd() ? h("p", { class: "small muted" }, "Can add bookings shows New booking to that dispatcher. It is off for new staff and goes off when you turn off their access. Their bookings take the website price.") : null,
-    gpsCard(gps),
+    gpsCard(gps, tracker),
+    watchCard(watch, drivers || []),
   ];
   fill(main, ...body(staff));
   await commit(ctx);
@@ -7253,6 +8194,7 @@ function typesFor(from, to) {
 
 function pageFor(top, id, extra) {
   if (!top) return dashboardView;
+  if (top === "watch" && !id) return watchView;
   if (top === "bookings" && id === "new" && canAdd()) return newBookingView;
   if (top === "bookings") return bookingsView;
   if (top === "booking" && id && extra === "edit") return editView;
@@ -7276,7 +8218,8 @@ function pageFor(top, id, extra) {
 function frameFor(top, id, extra) {
   const head = (eyebrow, title, note, ...rest) => h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, eyebrow), h("h1", { class: "title", tabindex: "-1" }, title), note ? h("p", { class: "muted" }, note) : null), ...rest);
   const back = (href, label) => h("a", { class: "back", href }, icon("chevron"), label);
-  if (!top) return [head(formats.longDay.format(new Date()), `${greeting()}, ${firstName(session.me.name)}`, "", h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking"), newButton())];
+  if (!top) return [head(formats.longDay.format(new Date()), `${greeting()}, ${firstName(session.me.name)}`, "", daySwitch("today"), h("a", { class: "btn btn--ghost", href: "#/bookings" }, icon("search"), "Find a booking"), newButton())];
+  if (top === "watch") return [head("Dispatch", "Watch", WATCH_NOTE, daySwitch("watch"))];
   if (top === "bookings" && id === "new" && canAdd()) return [back("#/", "Today"), head("Bookings", "New booking", NEW_NOTE)];
   if (top === "bookings") {
     const query = route().query;
@@ -7412,7 +8355,7 @@ async function render({ focus = false } = {}) {
     return;
   }
   if (mine !== renderToken) return;
-  if (session.open === null) refreshBadge();
+  if (session.open === null || Date.now() - session.seen > BADGE_MS) refreshBadge();
 }
 
 function start(options = {}) {
@@ -7426,6 +8369,9 @@ function start(options = {}) {
       if (!document.hidden && session.refresh) session.refresh();
     });
     window.addEventListener("online", () => offline(false));
+    setInterval(() => {
+      if (shellReady() && !document.hidden && Date.now() - session.seen > BADGE_MS) refreshBadge();
+    }, BADGE_MS);
     start.bound = true;
   }
   render(options);

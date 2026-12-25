@@ -191,7 +191,7 @@ await test("the start-up checks load the VIP as it is and stop every API functio
   assert.equal(await loadWith((text) => text.replace("premium: 29000, vip: 45700,", "premium: 29000,")), "card-config");
 });
 
-await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the ten tables and the pair and route tables, each equal to the base once its vip entry is gone and in the same order, the four card tables are the only new exports, _copy.mjs gains only VIP_NOTE and, from releases 31 and 35, TRACKING and the lines of release31-lib, the factory tables gain only the VIP's fares, totals, vehicle, waiting rate, card, pair, routes and Morristown price, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
+await test("Nothing else moved: every _rates.mjs export deep equals the frozen base except the ten tables and the pair and route tables, each equal to the base once its vip entry is gone and in the same order, the four card tables are the only new exports, _copy.mjs gains only VIP_NOTE and, from releases 31, 35 and 36, TRACKING, TEXTS and the lines of release31-lib, the factory tables gain only the VIP's fares, totals, vehicle, waiting rate, card, pair, routes and Morristown price, and RATE_KEYS and CODE_CLASSES keep the base's old classes", () => {
   assert.deepEqual(Object.keys(R).filter((name) => !Object.hasOwn(OLD_R, name)).sort(), CARD_EXPORTS);
   assert.deepEqual(Object.keys(OLD_R).filter((name) => !Object.hasOwn(R, name)), []);
   for (const name of Object.keys(OLD_R)) {
@@ -204,7 +204,7 @@ await test("Nothing else moved: every _rates.mjs export deep equals the frozen b
     else assert.deepEqual(R[name], OLD_R[name], name);
   }
   for (const name of ["CARD_RATES", "FIELD_TOTALS", "FLAT_TOWNS"]) assert.deepEqual(drop(R[name]), {}, name);
-  assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TRACKING", "VIP_NOTE"]);
+  assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TEXTS", "TRACKING", "VIP_NOTE"]);
   assert.deepEqual(Object.keys(OLD_C).filter((name) => !Object.hasOwn(C, name)), []);
   const before = L.copyBefore(C);
   assert.equal(before.release31, undefined, JSON.stringify(before.release31));

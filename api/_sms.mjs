@@ -7,6 +7,9 @@ const SERVICE = /^MG[0-9a-fA-F]{32}$/;
 const PHONE = /^\+[1-9]\d{6,14}$/;
 const SECRET = /^[\x21-\x7e]{16,128}$/;
 const REQUEST_ID = /^RQ[0-9a-fA-F]{32}$/;
+const MESSAGE_ID = /^(SM|MM)[0-9a-f]{32}$/;
+const STOPPED = 21610;
+const READ_MS = 4000;
 const ERROR_CODE = /^[A-Z][A-Z0-9_]{1,40}$/;
 const SEPARATORS = /[\s().-]/g;
 const OWNER = CONTACT.tel.replace(/^tel:/, "");
@@ -85,11 +88,11 @@ async function post({ account, key, secret, from, to }, body, signal) {
   }
   const data = await res.json().catch(() => null);
   const id = res.headers.get("twilio-request-id") || "";
-  const reply = { status: res.status, code: data && Number.isInteger(data.code) ? data.code : "", requestId: REQUEST_ID.test(id) ? id : "" };
+  const reply = { status: res.status, code: data && Number.isInteger(data.code) ? data.code : "", requestId: REQUEST_ID.test(id) ? id : "", sid: data && MESSAGE_ID.test(data.sid) ? data.sid : "" };
   return { ...reply, state: res.ok ? "sent" : res.status === 429 || res.status >= 500 ? "retry" : "unsent" };
 }
 
-export async function sendText(settings, body, ref, timeout = SEND_MS) {
+async function deliver(settings, body, ref, timeout) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   try {
@@ -101,8 +104,31 @@ export async function sendText(settings, body, ref, timeout = SEND_MS) {
     }
     if (result.state === "sent") console.log("sms-sent", ref, ...detail(result));
     else console.error("sms-fail", ref, ...detail(result));
-    return result.state === "retry" ? "unsent" : result.state;
+    return result;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+export async function sendText(settings, body, ref, timeout = SEND_MS) {
+  const { state } = await deliver(settings, body, ref, timeout);
+  return state === "retry" ? "unsent" : state;
+}
+
+export async function textRider(settings, to, body, ref, timeout = SEND_MS) {
+  const { state, code, sid } = await deliver({ ...settings, to }, body, ref, timeout);
+  if (state === "sent") return { state, sid: sid || null };
+  if (state === "unknown") return { state: "unsure", why: "no-answer" };
+  return { state: "failed", why: state === "retry" ? "refused" : code === STOPPED ? "stopped" : "number" };
+}
+
+export async function textStatus({ account, key, secret }, sid) {
+  if (!MESSAGE_ID.test(sid)) return "";
+  try {
+    const res = await fetch(`${API}/${account}/Messages/${sid}.json`, { headers: { Authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString("base64")}`, Accept: "application/json" }, signal: AbortSignal.timeout(READ_MS) });
+    const data = res.ok ? await res.json() : null;
+    return data && typeof data.status === "string" ? data.status : "";
+  } catch {
+    return "";
   }
 }

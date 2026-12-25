@@ -40,6 +40,13 @@ export const TIP_ASK = {
   both: "Total, both rides",
 };
 
+export const TEXTS = {
+  on_the_way: { self: "NYC LUX RIDE: Your driver is on the way.", other: "NYC LUX RIDE: The driver for {passenger} is on the way." },
+  arrived: { self: "NYC LUX RIDE: Your driver has arrived at your pickup location.", other: "NYC LUX RIDE: The driver for {passenger} has arrived at the pickup location." },
+  airport: { self: "NYC LUX RIDE: Your driver is at {airport} and ready for you.", other: "NYC LUX RIDE: The driver for {passenger} is at {airport}." },
+  stop: "Reply STOP to stop these texts.",
+};
+
 export const TRACKING = {
   title: "Car location",
   page: "Car location for trip {ref}",
@@ -207,8 +214,9 @@ export const SEATS = {
 };
 const INCLUDED = "Tolls, airport fees and the service fee are included.";
 const CONFIRM = "We confirm your car and driver in writing before your ride.";
-const CONFIRM_SOON = "Your pickup is soon. We'll confirm your car and driver in writing shortly.";
 const CHANGE = POLICY.howTo.replace(/\.$/, " {ref}.");
+const DRIVER = "Your driver's name and phone number come by email 1 to 2 hours before pickup.";
+const DRIVER_SOON = "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned.";
 export const NOTES = {
   included: INCLUDED,
   airport: INCLUDED + " " + POLICY.later.airport,
@@ -282,7 +290,7 @@ export const CHECKOUT = {
   submitAirportTolled: "You pay the total shown today, including tolls and airport fees. Extra waiting, stops added during the ride and parking are charged to this card after the ride, with a receipt.",
   license: "Licensed by the NYC Taxi and Limousine Commission, base license {license}.",
   afterSubmit: `${CONFIRM} ${CHANGE}`,
-  afterSubmitSoon: `${CONFIRM_SOON} ${CHANGE}`,
+  afterSubmitSoon: `${DRIVER_SOON} ${CHANGE}`,
 };
 export const MESSAGE = {
   intro: "Hi NYC LUX RIDE, I would like to book this trip.",
@@ -319,11 +327,11 @@ export const MAIL = {
   ownerNext: "What the customer email says",
   steps: [
     ["Paid", "Stripe emails your receipt with your reference."],
-    ["Confirmed in writing", CONFIRM],
+    ["Your driver", DRIVER],
   ],
   stepsSoon: [
     ["Paid", "Stripe emails your receipt with your reference."],
-    ["Confirmed in writing", CONFIRM_SOON],
+    ["Your driver", DRIVER_SOON],
   ],
   day: {
     label: "On the day",
@@ -367,7 +375,63 @@ export const MAIL = {
     preheaderNight: "Tonight after midnight, {time} from {from}",
     returnLeg: "Return ride",
     other: "Your driver contacts {name} on the day of the ride.",
+    driver: DRIVER,
     help: "Call {phone} or message us on WhatsApp. We answer calls and messages 24 hours a day, every day.",
+  },
+  driver: {
+    subject: "Your driver: {name}, {when}, trip {ref}",
+    subjectChanged: "Your driver has changed: {name}, {when}, trip {ref}",
+    preheader: "{phone}. Pickup at {time}.",
+    heading: "Your driver",
+    headingChanged: "Your driver has changed",
+    lead: "{name} is your driver. Pickup is at {time}.",
+    leadOther: "{name} is the driver for {passenger}. Pickup is at {time}.",
+    leadChanged: "{name} is your driver now. Please use this phone number in place of the one we sent before.",
+    leadChangedOther: "{name} is the driver for {passenger} now. Please use this phone number in place of the one we sent before.",
+    call: "If you can't find each other at the pickup, call or text your driver.",
+    share: "Please send this to {passenger}.",
+    map: "Once your driver is on the way, you can see the car on a map.",
+    name: "Driver",
+    plate: "License plate",
+  },
+  step: {
+    preheader: "{name}, {phone}. Pickup at {time}.",
+    preheaderThere: "{name}, {phone}. Arrived at {at}. Pickup at {time}.",
+    pickup: " Pickup is at {time}.",
+    early: " Your pickup is at {time}. There is no rush.",
+    earlyOther: " The pickup is at {time}. There is no rush.",
+    soon: "The car shows on the map once your driver is under way.",
+    arrivedAt: "Arrived",
+    pickupAt: "Pickup time",
+    on_the_way: {
+      subject: "Your driver is on the way, {time} pickup, trip {ref}",
+      subjectOther: "The driver for {passenger} is on the way, {time} pickup, trip {ref}",
+      heading: "Your driver is on the way",
+      headingOther: "The driver for {passenger} is on the way",
+      lead: "{name} is on the way to you.",
+      leadOther: "{name} is on the way to {passenger}.",
+    },
+    arrived: {
+      subject: "Your driver has arrived, trip {ref}",
+      subjectOther: "The driver for {passenger} has arrived, trip {ref}",
+      heading: "Your driver has arrived",
+      headingOther: "The driver for {passenger} has arrived",
+      lead: "Your driver has arrived at your pickup location.",
+      leadOther: "{name} has arrived at the pickup location.",
+    },
+    airport: {
+      subject: "Your driver is at {airport}, trip {ref}",
+      subjectOther: "The driver for {passenger} is at {airport}, trip {ref}",
+      heading: "Your driver is at {airport}",
+      headingOther: "The driver for {passenger} is at {airport}",
+      lead: "Your driver is at {airport} and ready for you.",
+      leadOther: "{name} is at {airport} and ready for {passenger}.",
+      bags: "Once you have your bags, call or text your driver for the exact spot.",
+      bagsOther: "Once they have their bags, they can call or text the driver for the exact spot.",
+      inside: "Your driver meets you inside the terminal near baggage claim with a name sign.",
+      insideOther: "Your driver meets them inside the terminal near baggage claim with a name sign.",
+    },
+    airports: { jfk: "JFK", lga: "LaGuardia", ewr: "Newark Airport", teb: "Teterboro Airport", hpn: "Westchester County Airport", isp: "Long Island MacArthur Airport", swf: "New York Stewart Airport", frg: "Republic Airport", other: "the airport" },
   },
   changed: {
     subject: "Your ride is changed: {when}, trip {ref}",

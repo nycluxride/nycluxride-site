@@ -14,6 +14,8 @@ import {
 import { deploySoon, pagesFollow } from "./_deploy.mjs";
 import { rateModel, llmsBlock } from "./_rates-page.mjs";
 import { mailOwners, mailRider, mailLetter, changeLetter, moveChanges, mailSoon, cancelChanges } from "./_mail.mjs";
+import { tellRider, riderMails } from "./_details.mjs";
+import { tellStep, placePickups, arriveAsk } from "./_notices.mjs";
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, driveWanted, driveMinutes, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
@@ -29,7 +31,9 @@ import { DRIVER_OPS as HOST_OPS, DRIVER_GUEST, DRIVER_ORIGIN, driverOn, onDriver
 import { manualOn, planNew, payOf, priceFor, newWarnings, possibleTwins, priceFar, reviewRows, manualView, riderTexts, notInPrice } from "./_manual.mjs";
 import { TRACK_TOKEN, trackKey, trackOk } from "./_tracking.mjs";
 import { riderCar } from "./_car.mjs";
-import { LOCATION_OPS, LOCATION_CODES, locationRun, routeMaps } from "./_location.mjs";
+import { LOCATION_OPS, LOCATION_CODES, locationRun, routeMaps, pointsOf } from "./_location.mjs";
+import { watchView, tellOwner } from "./_watch.mjs";
+import { TRACKER_OPS, TRACKER_PATH, TRACKER_CODES, trackerRun, otherRun, withTracker } from "./_tracker.mjs";
 
 const MAX_BODY = 16384;
 const SIGNINS_PER_MINUTE = 10;
@@ -52,17 +56,20 @@ const WHEN = ["upcoming", "today", "soon", "week", "past", "all"];
 const FILTERS = ["any", "unassigned", "assigned", "live", "completed", "refunded"];
 const STATUSES = ["on_the_way", "arrived", "onboard", "completed"];
 const RESET_TO = ["assigned", "on_the_way", "arrived", "onboard"];
-const SENT_BY = ["text", "whatsapp", "email"];
+const SENT_BY = ["text", "whatsapp", "email", "call"];
 const SENT_TO = ["rider", "passenger"];
 const DETAILS_MAILS_PER_MINUTE = 5;
 const DETAILS_MAIL_GAP_MS = 600000;
+const DETAILS_WAIT_MS = 2500;
+const STEP_WAIT_MS = 2500;
+const TOLD_STEPS = ["on_the_way", "arrived"];
 const TRACKING_PER_MINUTE = 10;
 const TRACKING_PER_INSTANCE = 300;
 const TRACKING_SHUT = ["tracking-closed", "tracking-limit"];
 const SITE = "https://www.nycluxride.com";
 const CODE = /^\d{6,10}$/;
 const ALL = ["owner", "dispatcher", "driver"];
-const DRIVER_OPS = ["ride", "ride-status", ...LOCATION_OPS];
+const DRIVER_OPS = ["ride", "ride-status", ...LOCATION_OPS, ...TRACKER_OPS];
 const WAVE_2_OPS = ["link", "link-code", "driver-signin", "link-state", "sheet-unlock", ...DRIVER_OPS];
 const PICKUP = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const NY_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -118,7 +125,7 @@ export function phoneE164(value) {
 
 const DB_CODES = { "42501": [403, "forbidden"], P0002: [404, "not-found"], "23505": [409, "tlc-taken"], "23514": [400, "invalid"], "22P02": [400, "invalid"], "22007": [400, "invalid"], "22008": [400, "invalid"], "22021": [400, "invalid"], "22P05": [400, "invalid"] };
 const KNOWN = ["bad-leg", "booking-closed", "driver-unavailable", "leg-completed", "leg-closed", "bad-status", "bad-filter", "self", "email-taken", "own-password", "prices-changed", "prices-bad", "no-change", "prices-busy", "code-changed", "code-taken", "code-locked", "codes-busy", "code-used", "code-bad", "leg-changed", "bad-channel",
-  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "link-locked", "link-used", "new-bad", "new-busy", "no-sheet", ...TRACKING_SHUT, ...LOCATION_CODES];
+  "booking-changed", "edit-bad", "place-pick", "return-before", "price-changed", "price-bad", "price-busy", "settings-changed", "bad-date", "refund-high", "no-link", "already-sent", "link-locked", "link-used", "new-bad", "new-busy", "no-sheet", ...TRACKING_SHUT, ...LOCATION_CODES, ...TRACKER_CODES];
 const ENDED = { "access-off": "access-off", "session-ended": "signed-out" };
 const ended = (body) => (body && body.code === "42501" && Object.hasOwn(ENDED, body.message) ? ENDED[body.message] : "");
 
@@ -146,7 +153,7 @@ const unknown = (cookies) => fail(404, "unknown", cookies);
 const caller = (claims) => ({ id: claims.sub, email: claims.email });
 const stopFlag = (me, claims, stop = stopSettings()) => (me && me.set_password === false && me.id === claims.sub && mayStop(stop, me, me.role) && mayStop(stop, caller(claims), roleOf(claims)) ? { site_stop: true } : {});
 const meOf = ({ manual, ...me }) => ({ ...me, ...(manual === true && manualOn() && pricesOn() && STAFF.includes(me.role) && { manual: true }) });
-const flagsOf = (me) => (me && STAFF.includes(me.role) ? { ...(editsOn() && { edits: true }), ...(pricesOn() && (editsOn() || me.role === "owner") && { prices: true }) } : {});
+const flagsOf = (me) => (me && STAFF.includes(me.role) ? { ...(editsOn() && { edits: true }), ...(pricesOn() && (editsOn() || me.role === "owner") && { prices: true }), ...(riderMails() && { rider_mail: true }) } : {});
 
 function keepFor(ctx, seconds) {
   const refresh = ctx.refresh || readCookies(ctx.request, ctx.guest).refresh;
@@ -154,9 +161,11 @@ function keepFor(ctx, seconds) {
 }
 
 const sheetOf = (ride) => ({ ...ride, terminals: rideTerminals(ride) });
-const driverSheet = (state, ride) => ({
+const appHome = (request) => (onDriverHost(request.url) ? DRIVER_ORIGIN : origin(request));
+const driverSheet = (state, ride, home) => ({
   ...sheetOf(ride), ...(Date.parse(ride.sheet_unlocked_until) > Date.now() && { company: TRIP_COMPANY }),
   ...(state === "live" && MESSAGE_STEPS.includes(ride.status) && { passenger_message: PASSENGER_TEXT }),
+  ...(ride.location && ride.location.tracker && { track_url: `${home}${TRACKER_PATH}` }),
 });
 
 async function tripRecord(ctx, d) {
@@ -190,38 +199,36 @@ export function phoneShown(value) {
 }
 
 const detailsRows = (d) => [["Trip", `${d.ref}${d.leg === 2 ? " (return)" : ""}`], ["Pickup", PICKUP.format(new Date(d.starts_at))], ["Driver", d.driver],
-  ["Driver phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]];
+  ["Driver phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]].filter(([, value]) => value);
 
 export function detailsMessage(d) {
-  const [trip, pickup, driver, phone, plate] = detailsRows(d).map(([, value]) => value);
-  return [`NYC LUX RIDE trip ${trip}`, `Pickup ${pickup}`, `Your driver: ${driver}`, `Driver phone: ${phone}`, `License plate: ${plate}`].join("\n");
+  const words = { Trip: "NYC LUX RIDE trip", Pickup: "Pickup", Driver: "Your driver:", "Driver phone": "Driver phone:", "License plate": "License plate:" };
+  return detailsRows(d).map(([name, value]) => `${words[name]} ${value}`).join("\n");
 }
 
 export const smsUrl = (phone, message) => (phone ? `sms:${phone}?&body=${encodeURIComponent(message)}` : "");
 
 function detailsOf(d) {
-  const plate = Boolean(d.plate);
-  const message = plate ? detailsMessage(d) : "";
+  const message = detailsMessage(d);
   const riderPhone = phoneE164(d.rider_phone);
   const passengerPhone = phoneE164(d.passenger_phone);
   const separate = Boolean(d.passenger) && d.passenger !== d.rider;
   const person = (to, name, phone) => ({ to, name: name || "", phone, sms: smsUrl(phone, message), whatsapp: waUrl(phone.replace(/\D/g, ""), message) });
-  const recipients = plate ? [
+  const recipients = [
     ...(separate && passengerPhone && passengerPhone !== riderPhone ? [person("passenger", d.passenger, passengerPhone)] : []),
     { ...person("rider", d.rider, riderPhone), email: addressOk(d.rider_email) ? d.rider_email : "" },
-  ] : [];
-  return { assignment: d.assignment_id, leg: d.leg, driver: d.driver, plate, message, recipients, passenger_without_phone: separate && !passengerPhone };
+  ];
+  return { assignment: d.assignment_id, leg: d.leg, driver: d.driver, plate: Boolean(d.plate), message, recipients, passenger_without_phone: separate && !passengerPhone };
 }
 
 async function sendDetails(ctx, d) {
   const channel = oneOf(d.channel, SENT_BY, "");
   const to = oneOf(d.to, SENT_TO, "");
-  if (!channel || !to || (channel === "email" && to !== "rider")) throw new Refusal(400, "bad-channel");
+  if (!channel || !to || (["email", "call"].includes(channel) && to !== "rider")) throw new Refusal(400, "bad-channel");
   const found = await user(ctx, "driver_details", { p_assignment: needId(d.assignment) });
   const details = detailsOf(found);
-  if (!details.plate) throw new Refusal(409, "no-plate");
   const person = details.recipients.find((entry) => entry.to === to);
-  if (!person || (channel !== "email" && !person.phone)) throw new Refusal(400, "bad-channel");
+  if (!person || (["text", "whatsapp"].includes(channel) && !person.phone)) throw new Refusal(400, "bad-channel");
   const log = () => user(ctx, "log_details", { p_assignment: details.assignment, p_channel: channel, p_to: to });
   if (channel !== "email") return log();
   if (found.emailed_at && Date.now() - Date.parse(found.emailed_at) < DETAILS_MAIL_GAP_MS) throw new Refusal(409, "already-sent");
@@ -233,7 +240,7 @@ async function sendDetails(ctx, d) {
   try {
     mailed = await mailRider({
       kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE driver, trip ${found.ref}`,
-      preheader: `${found.driver}, license plate ${found.plate}`, heading: "Your driver", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
+      preheader: found.plate ? `${found.driver}, license plate ${found.plate}` : found.driver, heading: "Your driver", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
     });
     if (mailed === "sent") {
       try {
@@ -247,6 +254,26 @@ async function sendDetails(ctx, d) {
     await claimDone(ctx, claimed.claim, mailed === "sent");
   }
   return { mailed };
+}
+
+async function assignDriver(ctx, d) {
+  const expected = Object.hasOwn(d, "expected") ? { p_expected: d.expected === null ? null : needId(d.expected) } : {};
+  const result = await revokeFrom(ctx, await user(ctx, "assign_driver", { p_booking: needId(d.booking), p_leg: whole(d.leg, 1, 2, 0), p_driver: needId(d.driver), ...expected }), "reassigned");
+  const owner = roleOf(ctx.claims) === "owner";
+  const self = owner && d.self === true;
+  if (self && result.unchanged) await user(ctx, "take_ride", { p_assignment: result.assignment_id });
+  if (self && d.over === true) {
+    await revokeFrom(ctx, await user(ctx, "staff_status", { p_assignment: result.assignment_id, p_status: "completed" }), "completed");
+    return { ...result, rider: { plan: "closed" } };
+  }
+  if (!owner && !result.unchanged) keep(tellOwner(ctx.settings, result.assignment_id));
+  const rider = await mailSoon(tellRider(ctx.settings, result.assignment_id), DETAILS_WAIT_MS);
+  return { ...result, rider: rider && rider.plan ? rider : { plan: rider === "waiting" ? "sending" : "error" } };
+}
+
+async function tellSoon(ctx, assignment, step) {
+  const told = await mailSoon(tellStep(ctx.settings, assignment), STEP_WAIT_MS);
+  return { told: told && typeof told === "object" ? told : { [step]: { state: "sending" } } };
 }
 
 const claimDone = (ctx, claim, sent) => service(ctx, "claim_done", { p_claim: claim, p_sent: sent }).catch(() => console.error("portal-mail-claim"));
@@ -1611,6 +1638,16 @@ const OPS = {
     },
   },
   dashboard: { roles: STAFF, run: (ctx) => user(ctx, "dashboard") },
+  watch: { roles: STAFF, run: async (ctx) => watchView(await user(ctx, "watch_board")) },
+  "watch-setting": { roles: ["owner"], run: (ctx) => user(ctx, "watch_setting") },
+  "watch-setting-save": {
+    roles: ["owner"],
+    run: (ctx, d) => {
+      const drives = Object.hasOwn(d, "driver");
+      if (drives === Object.hasOwn(d, "mail") || (!drives && typeof d.mail !== "boolean")) throw new Refusal(400, "edit-bad");
+      return drives ? user(ctx, "save_owner_driver", { p_driver: d.driver === null ? null : needId(d.driver) }) : user(ctx, "save_watch_mail", { p_on: d.mail });
+    },
+  },
   bookings: {
     roles: STAFF,
     run: (ctx, d) => bookingList(ctx, d),
@@ -1626,6 +1663,13 @@ const OPS = {
   booking: { roles: STAFF, run: (ctx, d) => bookingWithTwins(ctx, needId(d.id)) },
   drivers: { roles: STAFF, run: (ctx, d) => user(ctx, "list_drivers", { p_q: str(d.q, 80), p_all: d.all === true }) },
   driver: { roles: STAFF, run: (ctx, d) => user(ctx, "get_driver", { p_id: needId(d.id) }) },
+  "driver-tracker": { roles: STAFF, run: (ctx, d) => user(ctx, "driver_tracker", { p_driver: needId(d.id) }) },
+  "driver-tracker-end": { roles: STAFF, run: (ctx, d) => user(ctx, "tracker_end", { p_driver: needId(d.id) }) },
+  "driver-tracker-offer": { roles: ["owner"], run: (ctx, d) => user(ctx, "tracker_offer", { p_driver: needId(d.id), p_on: d.on === true }) },
+  "tracker-setting": { roles: ["owner"], run: (ctx) => user(ctx, "tracker_setting") },
+  "tracker-setting-save": { roles: ["owner"], run: (ctx, d) => user(ctx, "save_tracker_setting", { p_on: d.on === true }) },
+  "tracker-required-save": { roles: ["owner"], run: (ctx, d) => user(ctx, "save_tracker_required", { p_on: typeof d.on === "boolean" ? d.on : null }) },
+  "tracker-free": { roles: STAFF, run: (ctx, d) => user(ctx, "tracker_free", { p_assignment: needId(d.assignment), p_on: typeof d.on === "boolean" ? d.on : null }) },
   "driver-save": {
     roles: STAFF,
     run: async (ctx, d) => {
@@ -1642,13 +1686,7 @@ const OPS = {
       }), "driver-off");
     },
   },
-  assign: {
-    roles: STAFF,
-    run: async (ctx, d) => {
-      const expected = Object.hasOwn(d, "expected") ? { p_expected: d.expected === null ? null : needId(d.expected) } : {};
-      return revokeFrom(ctx, await user(ctx, "assign_driver", { p_booking: needId(d.booking), p_leg: whole(d.leg, 1, 2, 0), p_driver: needId(d.driver), ...expected }), "reassigned");
-    },
-  },
+  assign: { roles: STAFF, run: (ctx, d) => assignDriver(ctx, d) },
   unassign: { roles: STAFF, run: async (ctx, d) => revokeFrom(ctx, await user(ctx, "unassign", { p_assignment: needId(d.assignment) }), "unassigned") },
   link: { roles: STAFF, run: (ctx, d) => issueLink(ctx, d) },
   "link-code": { roles: STAFF, run: (ctx, d) => codeAgain(ctx, d) },
@@ -1657,7 +1695,8 @@ const OPS = {
     run: async (ctx, d) => {
       const status = oneOf(d.status, STATUSES, "");
       if (!status) throw new Refusal(400, "bad-status");
-      return revokeFrom(ctx, await user(ctx, "staff_status", { p_assignment: needId(d.assignment), p_status: status }), "completed");
+      const result = await revokeFrom(ctx, await user(ctx, "staff_status", { p_assignment: needId(d.assignment), p_status: status, p_tell: d.quiet !== true }), "completed");
+      return TOLD_STEPS.includes(status) && !result.unchanged ? { ...result, ...(await tellSoon(ctx, d.assignment, status)) } : result;
     },
   },
   reset: {
@@ -1670,6 +1709,15 @@ const OPS = {
     },
   },
   details: { roles: STAFF, run: async (ctx, d) => detailsOf(await user(ctx, "driver_details", { p_assignment: needId(d.assignment) })) },
+  "notice-send": {
+    roles: STAFF,
+    run: async (ctx, d) => {
+      const step = oneOf(d.step, TOLD_STEPS, "");
+      if (!step) throw new Refusal(400, "bad-status");
+      const result = await user(ctx, "notice_send", { p_assignment: needId(d.assignment), p_step: step, p_told: d.told === true });
+      return d.told === true ? result : { ...result, ...(await tellSoon(ctx, d.assignment, step)) };
+    },
+  },
   "trip-record": { roles: STAFF, run: (ctx, d) => tripRecord(ctx, d) },
   "sheet-unlock": { roles: ["owner"], run: (ctx, d) => user(ctx, "set_sheet_unlocked", { p_assignment: needId(d.assignment), p_on: d.on === true }) },
   "details-send": { roles: STAFF, run: (ctx, d) => sendDetails(ctx, d) },
@@ -1719,7 +1767,7 @@ const OPS = {
       const mine = await user(ctx, "my_ride");
       if (mine && mine.state === "finished") keepFor(ctx, (Date.parse(mine.sheet_ends_at) - Date.now()) / 1000);
       if (mine && mine.state === "ended") ctx.cookies = clearCookies(ctx.guest);
-      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: driverSheet(mine.state, mine.ride) } : mine;
+      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: driverSheet(mine.state, mine.ride, appHome(ctx.request)) } : mine;
     },
   },
   "ride-status": {
@@ -1728,11 +1776,15 @@ const OPS = {
       if (d.guest !== ctx.claims.sub) throw new Refusal(409, "other-ride");
       const status = oneOf(d.status, STATUSES, "");
       if (!status) throw new Refusal(400, "bad-status");
-      const result = await revokeFrom(ctx, await user(ctx, "driver_status", { p_status: status }), "completed");
+      const [fix] = pointsOf(status === "arrived" && d.at ? [d.at] : []) || [];
+      if (status === "arrived") await mailSoon(placePickups(ctx.settings, ctx.claims.sub), STEP_WAIT_MS);
+      const { assignment_id: assignment, ...result } = await revokeFrom(ctx, await user(ctx, "driver_status", { p_status: status, p_ask: withTracker(status === "arrived" ? arriveAsk(fix, d.sure === true) : null) }), "completed");
       if (result.status === "completed") keepFor(ctx, SHEET_HOURS * 3600);
-      return result;
+      return TOLD_STEPS.includes(result.status) && result.far === undefined ? { ...result, ...(await tellSoon(ctx, assignment, result.status)) } : result;
     },
   },
+  "ride-tracker": { roles: ["driver"], run: (ctx, d) => trackerRun(ctx, d, { user, Refusal, origin: appHome(ctx.request) }) },
+  "ride-tracker-other": { roles: ["driver"], run: (ctx, d) => otherRun(ctx, d, { user, Refusal }) },
   ...Object.fromEntries(LOCATION_OPS.map((op) => [op, { roles: ["driver"], run: (ctx, d) => locationRun(op, ctx, d, { user, Refusal }) }])),
 };
 

@@ -221,15 +221,20 @@ check("no page, script or server copy keeps the retired written terms, vehicle d
   assert.deepEqual([...hits, ...api], []);
 });
 
-check("every page that names a cancellation deadline uses the one free cancellation wording of POLICY.cancelShort", () => {
+check("every page that names a cancellation deadline uses the one free cancellation wording of POLICY.cancelShort, and only the confirmation page says when the driver's name and phone come", () => {
   const bad = [];
+  const [, [, told]] = MAIL.steps;
+  const tells = [];
   for (const f of FILES) {
-    const text = nt(new JSDOM(readFileSync(join(ROOT, f), "utf8")).window.document.body.textContent);
+    const parts = nt(new JSDOM(readFileSync(join(ROOT, f), "utf8")).window.document.body.textContent).split(told);
+    if (parts.length > 1) tells.push([f, parts.length - 1]);
+    const text = parts.join(" ");
     const all = [...text.matchAll(/\d+ hours before pickup/g)].length;
     const ours = [...text.matchAll(/Free cancellation up to (\d+) hours before pickup/g)].filter((m) => Number(m[1]) === CANCEL_TIERS[0].hours).length;
     if (all !== ours) bad.push(`${f}: ${all - ours} other deadline wording`);
   }
   assert.deepEqual(bad, []);
+  assert.deepEqual(tells, [["booking-confirmed.html", 1]]);
 });
 
 check("every page with a /rates#policies, #waiting, #cancellation, #no-show or #changes link points at an anchor the rates page has", () => {
