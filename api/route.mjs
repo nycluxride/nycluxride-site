@@ -1,6 +1,6 @@
 import { MAX_STOPS } from "./_rates.mjs";
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
-import { localById, classifyText, routeText } from "./_places.mjs";
+import { localById, classifyText, routeText, groundText, groundLabel, groundAddress, apart } from "./_places.mjs";
 import { verifyTicket, routeKey, freeKey, signRoute, routeRide } from "./_ticket.mjs";
 import { googleOn, computeRoute, mapSize, routeMap } from "./_google.mjs";
 import { nycToUtc, validDate, flatRoute, farRoute } from "./_trip.mjs";
@@ -29,19 +29,20 @@ function when(value) {
   return validDate(date) && TIME.test(time) ? nycToUtc(date, time) : null;
 }
 
-function waypoint(end, now) {
+function waypoint(end, now, own = false) {
   if (typeof end.text === "string") {
     const text = placeText(end.text);
     const { zone, id } = classifyText(text);
     const row = localById(id);
-    return row ? rowPoint(row) : zone === "unknown" ? null : { address: routeText(text, zone) };
+    const ground = groundText(text);
+    return row ? rowPoint(row) : zone === "unknown" ? null : { address: ground && !own ? groundAddress(ground) : routeText(groundLabel(text, ground), zone) };
   }
   if (typeof end.id === "string") {
     const row = localById(end.id);
     return row ? rowPoint(row) : null;
   }
   const ticket = verifyTicket(end.ticket, null, now);
-  return ticket && !ticket.expired ? { placeId: ticket.id } : null;
+  return ticket && !ticket.expired ? (ticket.ground && !own ? { address: groundAddress(ticket.ground) } : { placeId: ticket.id }) : null;
 }
 
 function zoneOf(end, now) {
@@ -57,7 +58,8 @@ export async function POST(request) {
     const stops = data.stops === undefined ? [] : data.stops;
     if (!isEnd(data.from) || !isEnd(data.to) || !Array.isArray(stops) || stops.length > MAX_STOPS || !stops.every(isEnd) || (data.back !== undefined && !isObject(data.back))) return bad();
     const now = Date.now();
-    const waypoints = [data.from, ...stops, data.to].map((end) => waypoint(end, now));
+    const ends = [data.from, ...stops, data.to];
+    const waypoints = apart(ends.map((end) => waypoint(end, now)), (i) => waypoint(ends[i], now, true));
     const departure = when(data);
     const back = data.back && when(data.back);
     if (waypoints.some((item) => !item) || !departure || (data.back && !back)) return off();

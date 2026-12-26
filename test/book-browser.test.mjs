@@ -12681,7 +12681,7 @@ for (const [name, b] of ENGINES) {
     for (const [tag, name, from, to, total, tolls, notes] of [
       ["B337", "Brooklyn to JFK", [COURT], JFK, 35000, 0, ALL_IN_AIRPORT],
       ["B338", "Hoboken to Newark", [GARDEN], EWR, 35000, 0, ALL_IN_AIRPORT],
-      ["B339", "Times Square to 1 Airport Rd, Morristown", SQUARE, [FBO], 40000, 0, ALL_IN_NOTE],
+      ["B339", "Times Square to 1 Airport Rd, Morristown", SQUARE, [FBO], 40000, 0, ALL_IN_AIRPORT],
       ["B340", "350 5th Ave to 277 Bedford Ave", [FIFTH], ["277 Bedford Ave, Brooklyn, NY 11211"], 28931, 0, ALL_IN_NOTE],
     ]) {
       await check(`${tag} at ${width} ${name} costs ${cash(total)} in the VIP First Class SUV: every card has a price and none says Price on request, the lines and notes are the ones of that price, no request shows, CLS stays 0, and it pays that total through to the confirmation`, async () => {

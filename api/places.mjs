@@ -1,5 +1,6 @@
 import { json, clean, jsonRequest, clientBudget, instanceBudget } from "./_http.mjs";
-import { AREA_LABELS, AIRPORT_ZONES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, bestAddress, clearMatch } from "./_places.mjs";
+import { AREA_LABELS, AIRPORT_ZONES, classifyText, classifyPlace, placeRegion, placeZip, placeFits, textProvince, canadaRoad, provinceNamed, provinceMissing, localById, areaText, placeLevel, bestAddress, clearMatch, placeGround, groundFor, groundLabel, groundText } from "./_places.mjs";
+import { GROUNDS } from "./_grounds.mjs";
 import { googleOn, mapOn, mapJsOn, autocomplete, placeDetails, reverseGeocode, geocodeAddress, geocodePlace, spot } from "./_google.mjs";
 import { signTicket, verifyTicket, placeProof, proofOk } from "./_ticket.mjs";
 import { airportZip } from "./_trip.mjs";
@@ -54,7 +55,8 @@ function typedRow(input, zone) {
   if (zone === "unknown" && airportZip(input)) return { zone, area: LABELS.airportZip, hint: REASONS["airport-zip"].text };
   if (zone === "unknown" && provinceNamed(input)) return { zone, area: "", hint: REASONS["canada-province"].google };
   if (zone === "abroad" && provinceMissing(input)) return { zone, area: LABELS.province };
-  return { zone, area: AREA_LABELS[zone] };
+  const ground = groundText(input);
+  return { zone, area: ground && GROUNDS[ground].zone === zone ? GROUNDS[ground].name : AREA_LABELS[zone] };
 }
 
 async function suggest(request, data) {
@@ -101,12 +103,14 @@ async function pick(request, data) {
   }
   const level = placeLevel(kinds(result.details), zone);
   const location = spot(result.details.location);
-  const ticket = signTicket(id, zone, label, Date.now(), level, region, placeZip(result.details), location);
+  const ground = placeGround(result.details, label);
+  const name = groundLabel(label, ground);
+  const ticket = signTicket(id, zone, name, Date.now(), level, region, placeZip(result.details), location, ground);
   if (!ticket) {
     console.error("places-pick", "ticket");
     return json(200, { kind: "error" });
   }
-  return json(200, { kind: "ok", zone, area: AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, map: mapOn(), ...(level && { exact: false }), ...(location && { location }) });
+  return json(200, { kind: "ok", zone, area: ground ? groundFor(ground).name : AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, map: mapOn(), ...(name !== label && { label: name }), ...(level && { exact: false }), ...(location && { location }) });
 }
 
 async function here(request, data) {
@@ -131,12 +135,14 @@ async function here(request, data) {
   }
   if (zone === "abroad") return json(200, { kind: "far" });
   const location = spot(found.location) || { lat: data.lat, lng: data.lng };
-  const ticket = signTicket(found.placeId, zone, label, Date.now(), 0, region, "", location);
+  const ground = placeGround(found, label);
+  const name = groundLabel(label, ground);
+  const ticket = signTicket(found.placeId, zone, name, Date.now(), 0, region, "", location, ground);
   if (!ticket) {
     console.error("places-here", "ticket");
     return json(200, { kind: "error" });
   }
-  return json(200, { kind: "ok", label, zone, area: AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, location, map: mapOn() });
+  return json(200, { kind: "ok", label: name, zone, area: ground ? groundFor(ground).name : AREA_LABELS[zone], airport: AIRPORT_ZONES.includes(zone), ticket, location, map: mapOn() });
 }
 
 async function locate(request, data) {

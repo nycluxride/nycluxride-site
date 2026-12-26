@@ -487,7 +487,8 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     const chips = () => page.evaluate(() => [...document.querySelectorAll("#bk-sum .bk-chip")].map((c) => c.textContent.replace(/^Change /, "").trim()));
     const linked = await chips();
     assert.equal(linked.length, 3, linked.join(" | "));
-    assert.match(linked[2], /^Return: [^,]+, [A-Z][a-z]{2} \d{1,2}, 6:00 PM$/, linked[2]);
+    const [thisYear, backYear] = [new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date()).slice(0, 4), RDATE.slice(0, 4)];
+    assert.match(linked[2], thisYear === backYear ? /^Return: [^,]+, [A-Z][a-z]{2} \d{1,2}, 6:00 PM$/ : new RegExp(`^Return: [A-Z][a-z]{2} \\d{1,2}, ${backYear}, 6:00 PM$`), linked[2]);
     const route = linked[0].split(" to ");
     await edit(page);
     await page.click("#bk-ret-edit");

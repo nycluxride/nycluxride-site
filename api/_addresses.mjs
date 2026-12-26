@@ -1,4 +1,5 @@
-import { localById, typedZip, placeZip, classifyText, terminalOf } from "./_places.mjs";
+import { localById, typedZip, placeZip, classifyText, terminalOf, groundNamed } from "./_places.mjs";
+import { GROUNDS } from "./_grounds.mjs";
 import { placeDetails, googleUp } from "./_google.mjs";
 import { rpc } from "./_portal.mjs";
 import { keyProblem, secretKey, retrieveSession } from "./_stripe.mjs";
@@ -45,7 +46,8 @@ export async function googleAddress(id, text) {
   const types = Array.isArray(details.types) ? details.types : [];
   const lead = shown(String(text || "").split(",")[0]);
   const named = types.some((type) => BUSINESS.includes(type)) && lead && !/^\d/.test(lead) && !address.toLowerCase().startsWith(lead.toLowerCase());
-  return { source: "google", name: named ? lead : "", address, zip: placeZip(details) };
+  const ground = groundNamed(text);
+  return { source: "google", name: [named ? lead : "", ground && GROUNDS[ground].name].filter(Boolean).join(", "), address, zip: placeZip(details) };
 }
 
 async function resolveEnd(end, id) {

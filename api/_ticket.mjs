@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { norm, ZONES } from "./_places.mjs";
+import { norm, ZONES, groundFor, groundLabel } from "./_places.mjs";
 import { googleMock } from "./_http.mjs";
 
 export const TICKET = /^v1\.[A-Za-z0-9_-]{20,512}\.[A-Za-z0-9_-]{43}$/;
@@ -57,11 +57,11 @@ const spotOk = (spot) => Boolean(spot) && Number.isFinite(spot.lat) && Number.is
 const SPOT_PLACES = 1e5;
 const spotOf = (data) => (Array.isArray(data.l) && data.l.length === 2 && spotOk({ lat: data.l[0], lng: data.l[1] }) ? { at: { lat: data.l[0], lng: data.l[1] } } : {});
 
-export function signTicket(id, zone, label, now, area = 0, region = "", zip = "", spot = null) {
+export function signTicket(id, zone, label, now, area = 0, region = "", zip = "", spot = null, ground = "") {
   const key = ticketKey();
   if (!key) return "";
   const level = area === 2 ? 2 : area ? 1 : 0;
-  const data = { v: 1, id, z: zone, h: labelHash(label), t: Math.floor(Number(now) / 1000), ...(level && { a: level }), ...(REGIONED.includes(zone) && !level && REGION.test(region) && { j: region }) };
+  const data = { v: 1, id, z: zone, h: labelHash(label), t: Math.floor(Number(now) / 1000), ...(ground && { g: ground }), ...(level && { a: level }), ...(REGIONED.includes(zone) && !level && REGION.test(region) && { j: region }) };
   const signed = (fields) => {
     const payload = Buffer.from(JSON.stringify(fields)).toString("base64url");
     return `v1.${payload}.${mac(key, payload)}`;
@@ -87,7 +87,13 @@ export function verifyTicket(ticket, label, now) {
   if (!ZONES.includes(data.z) || data.z === "unknown") return null;
   if (label !== null && data.h !== labelHash(label)) return null;
   const age = Math.floor(Number(now) / 1000) - data.t;
-  return { id: data.id, zone: data.z, expired: age > TICKET_TTL || age < -SKEW_S, ...(typeof data.j === "string" && REGION.test(data.j) && { region: data.j }), ...(typeof data.p === "string" && ZIP.test(data.p) && { zip: data.p }), ...(data.a === 1 && { area: true }), ...(data.a === 2 && { town: true }), ...spotOf(data) };
+  return { id: data.id, zone: data.z, expired: age > TICKET_TTL || age < -SKEW_S, ...(typeof data.j === "string" && REGION.test(data.j) && { region: data.j }), ...(typeof data.p === "string" && ZIP.test(data.p) && { zip: data.p }), ...(data.a === 1 && { area: true }), ...(data.a === 2 && { town: true }), ...(typeof data.g === "string" && groundFor(data.g) && { ground: data.g }), ...spotOf(data) };
+}
+
+export function placeTicket(ticket, text, now) {
+  const found = verifyTicket(ticket, text, now);
+  const open = found ? null : verifyTicket(ticket, null, now);
+  return found || (open && open.ground ? verifyTicket(ticket, groundLabel(text, open.ground), now) : null);
 }
 
 const routeMac = (key, payload) => createHmac("sha256", key).update(`r1.${payload}`).digest("base64url");

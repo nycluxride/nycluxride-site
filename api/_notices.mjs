@@ -9,7 +9,7 @@ import { rpc } from "./_portal.mjs";
 import { wallOf, phoneShown } from "./_edits.mjs";
 import { fill, formatTime, placeText } from "./_trip.mjs";
 import { carLink } from "./_tracking.mjs";
-import { classifyText, localById, terminalOf } from "./_places.mjs";
+import { classifyText, localById, terminalOf, privateTerminal } from "./_places.mjs";
 import { googleUp, locateSpot } from "./_google.mjs";
 
 const SMTP_MS = 8000;
@@ -57,7 +57,7 @@ export function airportOf(text) {
 
 function portOf(ride) {
   const code = airportOf(ride.from);
-  return code || (!classifyText(ride.from).id && ride.direction === "from-airport" && AIRPORTS.includes(ride.airport) ? ride.airport : "");
+  return code || ((privateTerminal(ride.from) || !classifyText(ride.from).id) && ride.direction === "from-airport" && AIRPORTS.includes(ride.airport) ? ride.airport : "");
 }
 
 const otherOf = (ride) => (ride.passenger && ride.passenger !== ride.rider ? ride.passenger : "");
@@ -70,7 +70,7 @@ function e164(value) {
 function airportMeet(ride, code, other) {
   const S = MAIL.step.airport;
   const { id } = classifyText(ride.from);
-  if (code === "teb" || (localById(id) || {}).kind === "fbo") return meetText(ride, other);
+  if (code === "teb" || (localById(id) || {}).kind === "fbo" || privateTerminal(ride.from)) return meetText(ride, other);
   if (ride.meet) return other ? S.insideOther : S.inside;
   return [other ? S.bagsOther : S.bags, ["lga", "ewr"].includes(code) ? MAIL.where.signs : ""].filter(Boolean).join(" ");
 }

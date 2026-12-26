@@ -182,12 +182,21 @@ const GRID = [
 const EXTRAS = { tip: "15", toddler_seats: "1", small_dogs: "1", large_bags: "2" };
 const ROWS = [...GRID, ...GRID.filter((row) => row.to_id || row.from_id || row.trip_type === "hour").map((row) => ({ ...row, ...EXTRAS, ...(row.from_id && { meet: "1", flight: "DL 401" }) }))];
 
+const AT_AIRPORT = { [FBO_1]: MMU, [FBO_50]: MMU, [MILLION]: at("hpn") };
+const twinOf = (row) => {
+  const end = ["from", "to"].find((name) => Object.hasOwn(AT_AIRPORT, row[`${name}_text`]));
+  return end ? { ...row, ...endOf(end, AT_AIRPORT[row[`${end}_text`]]) } : null;
+};
 const VOLATILE = ["earliest", "sprinter_from", "route", "car"];
 function strip(answer) {
   const out = Object.fromEntries(Object.entries(answer).filter(([key]) => !VOLATILE.includes(key)));
   if (Array.isArray(out.classes)) out.classes = out.classes.filter((item) => item.class !== "vip");
   return out;
 }
+const priceOf = (answer) => {
+  const { kind, reason, service, legs, classes, vehicles, meet, meet_cents, price, pay, hold, ride: driven } = strip(answer);
+  return { kind, reason, service, legs, classes, vehicles, meet, meet_cents, price, pay, hold, ride: driven };
+};
 const live = (book) => {
   process.env.PRICES_LIVE = "on";
   Object.assign(db, { version: db.version + 1, book });
@@ -423,15 +432,22 @@ await test("V4 a Westchester FBO typed as a street address, so zone outside, is 
   }
 });
 
-await test("V4 Morristown: Times Square, 100 Court St and Hoboken to and from both FBO addresses, the typed airport and the airport picked with no postal code cost 40000 as Fare 35714 and Service fee 4286 with no Tolls line, the tolls included note first, no meet and greet and basis nyc.vip.mmu with no offer line, while every other class keeps its base answer", async () => {
+await test("V4 Morristown: Times Square, 100 Court St and Hoboken to and from both FBO addresses, the typed airport and the airport picked with no postal code cost 40000 as Fare 35714 and Service fee 4286 with no Tolls line, the tolls included note first, no meet and greet and basis nyc.vip.mmu with no offer line, while every other class keeps its base answer, an FBO address the base's answer for the airport itself", async () => {
   for (const field of FIELDS) for (const city of [MAN, BROOKLYN, HOBOKEN]) for (const row of [ride(city, field), ride(field, city)]) {
     const text = `${label(city)} ${label(field)}`;
     const answer = await priced(row);
     wants(answer, 40000, 0, text);
-    assert.deepEqual([answer.price.notes, answer.meet, answer.meet_cents, answer.price.lines], [["Tolls and airport fees are included.", [FBO_1, FBO_50].includes(field) ? C.POLICY.later.waiting : C.POLICY.later.airport], false, null, [{ label: "Fare", cents: 35714 }, { label: "Service fee", cents: 4286 }]], text);
+    assert.deepEqual([answer.price.notes, answer.meet, answer.meet_cents, answer.price.lines], [["Tolls and airport fees are included.", C.POLICY.later.airport], false, null, [{ label: "Fare", cents: 35714 }, { label: "Service fee", cents: 4286 }]], text);
     const [basis] = await basisFor(row);
     assert.deepEqual([basis.basis, basis.key, basis.offers], ["city-airport", "nyc.vip.mmu", []], text);
-    const [was, now] = await twice({ ...onDate(row, DATES[0]), class: "suv", meet: "1" }, "options");
+    const suv = { class: "suv", meet: "1" };
+    const twin = twinOf(row);
+    if (twin) {
+      const [was, now] = [await ask(OLD, { ...onDate(twin, DATES[0]), ...suv }, "options"), await ask(NEW, { ...onDate(row, DATES[0]), ...suv }, "options")];
+      assert.deepEqual(priceOf(L.cardsLater(now.answer)), priceOf(L.cardsLater(was.answer, false)), text);
+      continue;
+    }
+    const [was, now] = await twice({ ...onDate(row, DATES[0]), ...suv }, "options");
     assert.deepEqual(strip(L.cardsLater(now.answer)), strip(L.cardsLater(was.answer, false)), text);
   }
 });
@@ -581,7 +597,7 @@ const RUNS = [
   ...RANDOM.map((book, i) => [`random book ${i + 1} from the database`, () => live(book), false]),
 ];
 
-await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, version 91 and 20 random 224 key books, every trip of V4 and V5 and release 30's grid, plain and with extras, answers its options without the VIP entry as release 32 does, and a payment in each old class and each Sprinter sends the same Stripe parameters, metadata, both emails, text, calendar entries and confirmation answer, with release 36's step about the driver in both emails, while the VIP has a price on every trip", async () => {
+await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2027-06-01, under the factory book without and with live prices, version 91 and 20 random 224 key books, every trip of V4 and V5 and release 30's grid, plain and with extras, answers its options without the VIP entry as release 32 does, and a payment in each old class and each Sprinter sends the same Stripe parameters, metadata, both emails, text, calendar entries and confirmation answer, with release 36's step about the driver in both emails, while the VIP has a price on every trip and an FBO typed as a street address costs in every car, to the line, what release 32 asks for its airport", async () => {
   let compared = 0;
   let paid = 0;
   try {
@@ -591,6 +607,19 @@ await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2
         for (const [i, base] of ROWS.entries()) {
           const row = onDate(base, date);
           const text = `${state} ${date} ${JSON.stringify(base)}`;
+          const twin = twinOf(base);
+          if (twin) {
+            for (const pick of full && date === DATES[0] ? PICKS : [PICKS[(i + compared) % PICKS.length]]) {
+              const [was, now] = [await ask(OLD, { ...onDate(twin, date), ...pick }, "options"), await ask(NEW, { ...row, ...pick }, "options")];
+              assert.deepEqual([now.status, priceOf(L.cardsLater(now.answer))], [was.status, priceOf(L.cardsLater(was.answer, false))], text);
+              const [paidWas, paidNow] = [await ask(OLD, { ...onDate(twin, date), ...pick }, "pay"), await ask(NEW, { ...row, ...pick }, "pay")];
+              assert.deepEqual([paidNow.status, paidNow.answer.kind, paidNow.call.total, linesOf(paidNow.call)], [paidWas.status, paidWas.answer.kind, paidWas.call.total, linesOf(paidWas.call)], text);
+              paid += 1;
+            }
+            assert.ok(vipOf((await ask(NEW, row, "options")).answer).total_cents > 0, text);
+            compared += 1;
+            continue;
+          }
           const [was, now] = await twice({ ...row, ...PICKS[i % PICKS.length] }, "options");
           assert.equal(now.status, was.status, text);
           assert.deepEqual(strip(L.cardsLater(now.answer)), strip(L.cardsLater(was.answer, false)), text);
@@ -695,7 +724,7 @@ const bare = (answer, checked) => {
 };
 const LOOP = [ride(MAN, at("jfk"), { stop1_text: FIFTH, ...ROUND }), ride(at("ewr"), MAN, { stop1_text: "200 Park Ave, New York, NY 10166", ...ROUND }), ride(BROOKLYN, at("hpn"), { stop1_text: FIFTH, ...ROUND }), ride(HOBOKEN, at("jfk"), { stop1_text: FIFTH, ...ROUND })];
 
-await test("V9 against release 34, every trip of V6's grid under the factory book, version 91 and six random books: every class but the VIP answers its options, its payment, both emails, the text, the calendar and the confirmation as before to the byte, with release 36's step about the driver in both emails", async () => {
+await test("V9 against release 34, every trip of V6's grid under the factory book, version 91 and six random books: every class but the VIP answers its options, its payment, both emails, the text, the calendar and the confirmation as before to the byte, with release 36's step about the driver in both emails, and an FBO typed as a street address costs to the line what release 34 asks for its airport", async () => {
   let compared = 0;
   let paid = 0;
   try {
@@ -705,6 +734,16 @@ await test("V9 against release 34, every trip of V6's grid under the factory boo
         const row = onDate(base, DATES[compared % 3]);
         const pick = PICKS[(i + compared) % PICKS.length];
         const text = `${state} ${JSON.stringify({ ...base, ...pick })}`;
+        const twin = twinOf(row);
+        if (twin) {
+          const [was, now] = [await ask(WAS, { ...twin, ...pick }, "options"), await ask(NEW, { ...row, ...pick }, "options")];
+          assert.deepEqual([now.status, priceOf(L.cardsLater(now.answer))], [was.status, priceOf(L.cardsLater(was.answer, false))], text);
+          const [paidWas, paidNow] = [await ask(WAS, { ...twin, ...pick }, "pay"), await ask(NEW, { ...row, ...pick }, "pay")];
+          assert.deepEqual([paidNow.call.total, linesOf(paidNow.call)], [paidWas.call.total, linesOf(paidWas.call)], text);
+          compared += 1;
+          paid += 1;
+          continue;
+        }
         const [was, now] = await pairAsk({ ...row, ...pick }, "options");
         assert.deepEqual([now.status, bare(now.answer)], [was.status, bare(was.answer, false)], text);
         const [paidWas, paidNow] = await pairAsk({ ...row, ...pick }, "pay");
@@ -726,7 +765,7 @@ await test("V9 against release 34, every trip of V6's grid under the factory boo
   assert.ok(paid > compared / 2, `${paid} of ${compared} paid`);
 });
 
-await test("V9 against release 34, the VIP: on every trip of V6's grid, also with a stop and a return, the total before a tip, each ride's total, the rest of the answer, of the Stripe request, of its metadata, of both emails, of the text and the calendar times stay as they were, only the split of the ride changes, no trip has a Tolls line or tolls_cents above 0, a flat airport ride says \"Tolls and airport fees are included.\", and a trip that had no tolls before is the same to the byte, with release 36's step about the driver in both emails", async () => {
+await test("V9 against release 34, the VIP: on every trip of V6's grid, also with a stop and a return, the total before a tip, each ride's total, the rest of the answer, of the Stripe request, of its metadata, of both emails, of the text and the calendar times stay as they were, only the split of the ride changes, no trip has a Tolls line or tolls_cents above 0, a flat airport ride says \"Tolls and airport fees are included.\", and a trip that had no tolls before is the same to the byte, with release 36's step about the driver in both emails, and an FBO typed as a street address has the total and the notes of its airport", async () => {
   let [flat, same, unpriced] = [0, 0, 0];
   try {
     for (const [state, enter] of RUNS.slice(0, 6)) {
@@ -734,6 +773,13 @@ await test("V9 against release 34, the VIP: on every trip of V6's grid, also wit
       for (const base of [...ROWS, ...LOOP].map((row) => (row.tip ? { ...row, tip: "custom", tip_amount: "40" } : row))) {
         const row = { ...onDate(base, DATES[(flat + same + unpriced) % 3]), class: "vip" };
         const text = `${state} ${JSON.stringify(base)}`;
+        const twin = twinOf(row);
+        if (twin) {
+          const [was, now] = [await ask(WAS, twin, "options"), await ask(NEW, row, "options")];
+          assert.deepEqual(priceOf(oneAnswer(L.cardsLater(now.answer))), priceOf(oneAnswer(L.cardsLater(was.answer, false))), text);
+          assert.deepEqual([vipOf(now.answer).total_cents, (await ask(NEW, row, "pay")).call.total], [vipOf(was.answer).total_cents, (await ask(WAS, twin, "pay")).call.total], text);
+          continue;
+        }
         const [was, now] = await pairAsk(row, "options");
         assert.deepEqual([now.status, oneAnswer(bare(now.answer))], [was.status, oneAnswer(bare(was.answer, false))], text);
         if (!now.answer.price) {

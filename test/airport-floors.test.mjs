@@ -85,10 +85,12 @@ await test("both directions, a round trip and a typed or picked Westchester coun
     assert.deepEqual(now.legs.map((item) => item.total), [HPN[key], HPN[key]], key);
     assert.deepEqual(basis(ON, round, key).map((item) => [item.back, item.basis]), [[false, "westchester"], [true, "westchester"]], key);
   }
-  const homes = await driven({ ...at("from", "hpn"), to_text: "136 Tower Rd, White Plains, NY 10604" }, 2, 6);
+  const homes = await driven({ ...at("from", "hpn"), to_text: "38 Wolfe Lane, West Harrison, NY 10604" }, 2, 6);
   for (const key of [...CARS, "electric"]) assert.equal(price(ON, homes, key).total, HPN[key], `a street in the airport ZIP is outside New York City ${key}`);
-  const street = await driven({ from_text: ARDSLEY, to_text: "136 Tower Rd, White Plains, NY 10604" }, 3, 8);
+  const street = await driven({ from_text: ARDSLEY, to_text: "38 Wolfe Lane, West Harrison, NY 10604" }, 3, 8);
   for (const key of [...CARS, "electric"]) assert.deepEqual(price(ON, street, key), price(FACTORY, street, key), `a street in the airport ZIP is not Westchester ${key}`);
+  const field = await driven({ from_text: ARDSLEY, to_text: "136 Tower Rd, White Plains, NY 10604" }, 3, 8);
+  for (const key of [...CARS, "electric"]) assert.equal(price(ON, field, key).total, HPN[key], `Million Air's street on the airport is Westchester ${key}`);
 });
 
 await test("stops follow the airport price rule: Sedan, SUV, Premium and First pay the larger of the Westchester price and the trip by distance, plus the extra stop, and Electric Class the larger of the trip through the stop and the Westchester price plus the stop", async () => {

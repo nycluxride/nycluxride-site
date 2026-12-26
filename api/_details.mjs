@@ -20,7 +20,7 @@ export function meetText(ride, other) {
   const { id, zone } = classifyText(ride.from);
   const airport = AIRPORT_ZONES.includes(zone) ? zone : ride.direction === "from-airport" ? ride.airport : "";
   if (!AIRPORT_ZONES.includes(airport)) return "";
-  const known = { from_zone: airport, from_place: id, meet: ride.meet ? "1" : "" };
+  const known = { from_text: ride.from, from_zone: airport, from_place: id, meet: ride.meet ? "1" : "" };
   return whereText({ field: (name) => known[name] || "", other, ends: null }, "a");
 }
 

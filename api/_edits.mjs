@@ -2,8 +2,8 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS, ALL_IN_RATES, TRUE_NORTH_AREAS, HAMPTONS_ZIPS } from "./_rates.mjs";
 import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES, ZIP_ZONES, returnRide, returnEnds } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
-import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree } from "./_places.mjs";
-import { verifyTicket, signTicket, sealKeys } from "./_ticket.mjs";
+import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree, groundLabel, groundSaved } from "./_places.mjs";
+import { placeTicket, signTicket, sealKeys } from "./_ticket.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
 import { readPhone } from "./_phone.mjs";
@@ -171,9 +171,9 @@ export function placeOf(value, current, now = Date.now(), zone = "") {
   if (Array.from(text).length < PLACE_MIN || Array.from(text).length > PLACE_MAX) throw bad("place-pick");
   if (Object.hasOwn(TERMINALS, zone) && terminalOnly(text, current) && !(typeof value.ticket === "string" && value.ticket)) return { text, kept: true };
   if (typeof value.ticket === "string" && value.ticket) {
-    const ticket = verifyTicket(value.ticket, text, now);
+    const ticket = placeTicket(value.ticket, text, now);
     if (!ticket || ticket.expired) throw bad("place-pick");
-    return { text, end: { zone: ticket.zone, place: ticket.id, ...(ticket.region && { region: ticket.region }), ...(ticket.zip ? { zip: ticket.zip } : !typedZip(text) && { zip: "none" }) } };
+    return { text: groundLabel(text, ticket.ground), end: { zone: ticket.zone, place: ticket.id, ...(ticket.region && { region: ticket.region }), ...(ticket.zip ? { zip: ticket.zip } : !typedZip(text) && { zip: "none" }) } };
   }
   const known = typeof value.id === "string" ? localById(value.id) : null;
   if (known && norm(known.label) === norm(text)) return { text, end: { zone: known.zone, place: known.id } };
@@ -644,7 +644,7 @@ function endFields(view, end, now) {
   const zone = data[`${end}_zone`] || "";
   if (place && localById(place)) return { [`${end}_text`]: text, [`${end}_id`]: place };
   if (place && zone) {
-    const ticket = signTicket(place, zone, text, now, 0, "", data[`${end}_zip`] || "");
+    const ticket = signTicket(place, zone, text, now, 0, "", data[`${end}_zip`] || "", null, groundSaved(zone, text));
     if (ticket) return { [`${end}_text`]: text, [`${end}_ticket`]: ticket };
   }
   return { [`${end}_text`]: text };
@@ -656,7 +656,7 @@ function returnFields(view, now) {
   const one = (name, end) => {
     if (end.place && localById(end.place)) return { [`${name}_text`]: end.text, [`${name}_id`]: end.place };
     if (end.place && end.zone) {
-      const ticket = signTicket(end.place, end.zone, end.text, now, 0, "", end.zip || "");
+      const ticket = signTicket(end.place, end.zone, end.text, now, 0, "", end.zip || "", null, groundSaved(end.zone, end.text));
       if (ticket) return { [`${name}_text`]: end.text, [`${name}_ticket`]: ticket };
     }
     return { [`${name}_text`]: end.text };

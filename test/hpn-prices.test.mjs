@@ -290,7 +290,8 @@ await test("Westchester typed as an airport in White Plains 10604 is Westchester
   assert.deepEqual(PL.classifyText("LaGuardia Airport (LGA)"), { zone: "lga", id: "lga" });
   assert.deepEqual(PL.classifyText("Teterboro Airport (TEB)"), { zone: "teb", id: "teb" });
   assert.equal(PL.classifyText("Westchester County Airport Hilton, White Plains, NY 10604").zone, "outside");
-  assert.equal(PL.classifyText("240 Airport Road, White Plains, NY 10604").zone, "outside");
+  assert.deepEqual(PL.classifyText("240 Airport Road, White Plains, NY 10604"), { zone: "hpn", id: "hpn" });
+  assert.equal(PL.classifyText("10 Airport Road, White Plains, NY 10604").zone, "outside");
   assert.equal(PL.classifyText("Republic Airport, Farmingdale, NY 11735").zone, "airport-other");
   assert.deepEqual(PL.classifyText("Regional Airport, Columbus, OH 10604"), { zone: "airport-other", id: "" });
   for (const text of typed) {

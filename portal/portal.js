@@ -4825,7 +4825,9 @@ function placeField({ id, label, value, optional = false, onChange }) {
     const out = await places({ action: "pick", id: item.id, label: text, session: token, proof: item.proof });
     token = crypto.randomUUID();
     if (out.kind === "ok" && out.ticket) {
-      picked = { text, ticket: out.ticket };
+      const named = out.label || text;
+      if (input.value === text) input.value = named;
+      picked = { text: named, ticket: out.ticket };
       hint.textContent = out.area || "Picked";
       input.removeAttribute("aria-invalid");
     } else {

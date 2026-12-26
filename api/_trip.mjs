@@ -75,8 +75,9 @@ import {
   CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
 import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY, SPRINTER_NOTES } from "./_copy.mjs";
-import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants } from "./_places.mjs";
-import { TICKET, TICKET_TTL, ROUTE, verifyTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
+import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants, groundFor, groundOf, groundText, groundLabel, groundAddress, placeGround, apart } from "./_places.mjs";
+import { GROUNDS } from "./_grounds.mjs";
+import { TICKET, TICKET_TTL, ROUTE, verifyTicket, placeTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
 import { googleOn, placeDetails, computeRoute, geocodePlace, geocodeAddress, spot } from "./_google.mjs";
 import { readPhone } from "./_phone.mjs";
@@ -349,7 +350,7 @@ export function midtownMiles({ lat, lng }) {
 const farSpot = (at) => Boolean(at) && Number.isFinite(at.lat) && Number.isFinite(at.lng) && midtownMiles(at) > SERVICE_MILES;
 export const farRoute = (result) => [result.start, result.end].every(farSpot);
 const farEnd = (end) => Boolean(end) && !NEAR_ZONES.includes(end.zone) && !end.id && farSpot(end.at);
-const spotWanted = (end) => Boolean(end) && !end.at && !end.id && (end.zone === "airport-other" || (end.zone === "outside" && Boolean(end.place))) && !canadaRoad(end.region) && googleOn();
+const spotWanted = (end) => Boolean(end) && !end.at && !end.id && !end.ground && (end.zone === "airport-other" || (end.zone === "outside" && Boolean(end.place))) && !canadaRoad(end.region) && googleOn();
 
 const hourlyPlace = (start) => Boolean(start) && !["unknown", "abroad"].includes(start.zone) && (start.zone !== "outside" || Boolean(start.place)) && !canadaRoad(start.region) && !farEnd(start);
 
@@ -463,28 +464,35 @@ function terminalTicket(ticket, text, now) {
   return label === undefined ? null : verifyTicket(ticket, label, now);
 }
 
+function onGrounds(end, name) {
+  if (!name) return end;
+  const { zone, zip } = groundFor(name);
+  return { ...end, text: groundLabel(end.text, name), zone, ...regionOf(endRegion(zone, "", groundAddress(name))), zip, ground: name };
+}
+
 export async function resolveEnd(end, trip, context = {}) {
   const text = trip[`${end}_text`] || "";
   if (!text) return null;
   const now = context.now === undefined ? Date.now() : Number(context.now);
-  const ticket = trip[`${end}_ticket`] ? verifyTicket(trip[`${end}_ticket`], text, now) || terminalTicket(trip[`${end}_ticket`], text, now) : null;
-  if (ticket && !ticket.expired) return { text, zone: ticket.zone, place: ticket.id, id: "", ...regionOf(endRegion(ticket.zone, ticket.region, text)), ...marks(ticket) };
+  const ticket = trip[`${end}_ticket`] ? placeTicket(trip[`${end}_ticket`], text, now) || terminalTicket(trip[`${end}_ticket`], text, now) : null;
+  if (ticket && !ticket.expired) return onGrounds({ text, zone: ticket.zone, place: ticket.id, id: "", ...regionOf(endRegion(ticket.zone, ticket.region, text)), ...marks(ticket) }, groundOf(ticket.zone, ticket.ground, text));
   const lost = () => ({ text, zone: "unknown", place: "", id: "", ...marks(ticket) });
   if (ticket && googleOn()) {
     const known = placeZones.get(ticket.id);
-    if (known && known.until > now) return known.zone === "unknown" ? lost() : { text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks({ zip: known.zip, ...ticket, ...(known.at && { at: known.at }) }) };
+    if (known && known.until > now) return known.zone === "unknown" ? lost() : onGrounds({ text, zone: known.zone, place: ticket.id, id: "", ...regionOf(endRegion(known.zone, known.region, text)), ...marks({ zip: known.zip, ...ticket, ...(known.at && { at: known.at }) }) }, groundOf(known.zone, ticket.ground || known.ground, text));
     const allowed = (!context.request || clientBudget(context.request, "places-pick", PICK_IP)) && instanceBudget("places-pick", PICK_INSTANCE);
     const result = allowed ? await placeDetails(ticket.id, "") : { ok: false, status: 429 };
     if (result.ok) {
       const found = classifyPlace(result.details, text);
       const region = placeRegion(result.details);
+      const ground = ticket.ground || placeGround(result.details, text);
       const zone = placeFits(found, result.details.location, region) ? found : "unknown";
       if (zone !== found) console.error("places-pick", "spot");
       placeZones.delete(ticket.id);
       const at = spot(result.details.location);
-      placeZones.set(ticket.id, { zone, region, zip: placeZip(result.details), ...(at && { at }), until: now + TICKET_TTL * 1000 });
+      placeZones.set(ticket.id, { zone, region, zip: placeZip(result.details), ground, ...(at && { at }), until: now + TICKET_TTL * 1000 });
       if (placeZones.size > PLACE_ZONES) placeZones.delete(placeZones.keys().next().value);
-      return zone === "unknown" ? lost() : { text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket, ...(at && { at }) }) };
+      return zone === "unknown" ? lost() : onGrounds({ text, zone, place: ticket.id, id: "", ...regionOf(endRegion(zone, region, text)), ...marks({ zip: placeZip(result.details), ...ticket, ...(at && { at }) }) }, groundOf(zone, ground, text));
     }
     console.error("places-pick", result.status);
     if (!allowed || result.status === 0 || result.status === 429 || result.status >= 500) return { ...lost(), busy: true };
@@ -494,7 +502,10 @@ export async function resolveEnd(end, trip, context = {}) {
   if (row && norm(row.label) === norm(text)) return { text, zone: row.zone, place: row.id, id: row.id, ...regionOf(endRegion(row.zone, "", row.addr)) };
   if (terminalPlace(row, text)) return { text, zone: row.zone, place: row.id, id: row.id, ...regionOf(endRegion(row.zone, "", row.addr)), ...(areaText(text) && { area: true }) };
   const { zone, id } = classifyText(text);
-  return { text, zone, place: id, id, ...regionOf(endRegion(zone, "", id ? localById(id).addr : text)), ...(areaText(text) && { area: true }) };
+  const ground = groundText(text);
+  const found = { text, zone, place: id, id, ...regionOf(endRegion(zone, "", id ? localById(id).addr : text)), ...(areaText(text) && { area: true }) };
+  if (!ground || GROUNDS[ground].zone !== zone) return found;
+  return id ? { ...found, text: groundLabel(text, ground) } : onGrounds(found, ground);
 }
 
 export async function resolveTrip(trip, context = {}) {
@@ -540,6 +551,7 @@ export async function placeTrip(trip, context = {}) {
   const backAirport = own ? [ends.return_from, ends.return_to].some((end) => AIRPORT_ZONES.includes(end.zone)) : AIRPORT_ZONES.includes(to);
   const resolved = {
     ...trip,
+    ...Object.fromEntries([...names, ...typed].map((name, i) => [`${name}_text`, found[i]]).filter(([, end]) => end).map(([name, end]) => [name, end.text])),
     ends,
     from,
     to,
@@ -557,8 +569,11 @@ export async function placeTrip(trip, context = {}) {
 function waypointOf(end) {
   const row = end.id ? localById(end.id) : null;
   if (row) return row.gid ? { placeId: row.gid } : { address: row.addr };
+  if (end.ground) return { address: groundAddress(end.ground) };
   return end.place ? { placeId: end.place } : { address: routeText(end.text, end.zone) };
 }
+
+const waypointsOf = (points) => apart(points.map(waypointOf), (i) => waypointOf({ ...points[i], ground: "" }));
 
 async function rideOf(points, departure, known, context, now, alone = false, flat = false) {
   const key = routeKey(points[0], points[points.length - 1], departure.toISOString(), alone ? ["alone"] : points.slice(1, -1));
@@ -611,7 +626,7 @@ async function driveTrip(trip, token, context) {
   const ask = [trip.ends.from, trip.ends.to].some((end) => end.area) || askFor(trip, trip.ends) ? "street-address" : stops.every(exact) ? "" : "stop-address";
   if (ask) return flatOnly ? trip : { ...trip, legs: trip.legs.map((item) => ({ ...item, reason: ask })) };
   const known = readRoute(token, now);
-  const ends = points.map(waypointOf);
+  const ends = waypointsOf(points);
   const zones = points.map((end) => end.zone);
   const back = trip.legs.filter((item) => item.back).map((item) => (flatForAll(item) ? { ...item, flat: true } : item));
   const whole = { ...leg(zones[0], zones[zones.length - 1], false, legTax(points)), airport: zones.find((zone) => AIRPORT_ZONES.includes(zone)) || "", stops: stops.length, via: zones.slice(1, -1) };
@@ -1763,7 +1778,7 @@ function placeLine(trip, name) {
   const text = trip[`${name}_text`];
   if (!text) return "";
   const end = trip.ends && trip.ends[name];
-  return end && !end.place && end.zone !== "unknown" ? `${text} (${AREA_LABELS[end.zone]})` : text;
+  return end && !end.place && !end.ground && end.zone !== "unknown" ? `${text} (${AREA_LABELS[end.zone]})` : text;
 }
 
 export function composeMessage(trip, ref, totalCents) {

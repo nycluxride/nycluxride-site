@@ -146,6 +146,22 @@ const FIXTURES = [
     components: [state("NY", "New York"), county("Westchester County"), zip("10604"), US],
   },
   {
+    trigger: "67 tower road",
+    item: { id: "mock-tower", main: "67 Tower Road", secondary: "West Harrison, NY, USA", types: ["street_address"] },
+    address: "67 Tower Rd, West Harrison, NY 10604, USA",
+    at: [41.06376, -73.71464],
+    kinds: ["street_address"],
+    components: [part(["street_number"], "67"), part(["route"], "Tower Road", "Tower Rd"), state("NY", "New York"), county("Westchester County"), part(["locality", "political"], "West Harrison"), zip("10604"), US],
+  },
+  {
+    trigger: "15 brewster road",
+    item: { id: "mock-brewster", main: "15 Brewster Road", secondary: "Newark, NJ, USA", types: ["street_address"] },
+    address: "15 Brewster Rd, Newark, NJ 07114, USA",
+    at: [40.70708, -74.17008],
+    kinds: ["street_address"],
+    components: [part(["street_number"], "15"), part(["route"], "Brewster Road", "Brewster Rd"), state("NJ", "New Jersey"), county("Essex County"), part(["locality", "political"], "Newark"), zip("07114"), US],
+  },
+  {
     trigger: "terminal 4",
     item: { id: "mock-jfk-t4", main: "JFK Terminal 4", secondary: "Queens, NY, USA", types: ["airport"] },
     address: "JFK Terminal 4, Jamaica, NY 11430, USA",

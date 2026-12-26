@@ -1,4 +1,5 @@
 import { PLACES, AIRPORT_STATES, CANADA_PROVINCES, TAX_AREAS, NYC_TAX_AREA, COUNTY_AREAS, CITY_AREAS, CITY_ZIPS, ZIP_AREAS } from "./_rates.mjs";
+import { GROUNDS, STATE_WORDS, groundAt, inShape } from "./_grounds.mjs";
 
 const JFK = "John F. Kennedy International Airport, Queens, NY 11430";
 const LGA = "LaGuardia Airport, East Elmhurst, NY 11371";
@@ -188,6 +189,56 @@ export function localById(id) {
   return (typeof id === "string" && BY_ID.get(id)) || null;
 }
 
+const NAMED_ZONES = ["jfk", "lga", "ewr", "teb"];
+const GROUND_NAMES = Object.keys(GROUNDS);
+const streetOf = (text) => norm(String(text ?? "").split(",")[0]).replace(/ avenue$/, " ave").replace(/ drive$/, " dr");
+const FBO_STREETS = new Map(PLACE_LIST.filter((row) => row.kind === "fbo" && row.zone === "teb").map((row) => [streetOf(row.sub), row.id]));
+const fboRow = (text) => [text, ...String(text ?? "").split(",").slice(1)].map((part) => FBO_STREETS.get(streetOf(part))).find(Boolean) || "";
+const partsAfter = (text) => String(text ?? "").split(",").slice(1).map(norm);
+export const groundFor = (name) => (owns(GROUNDS, name) ? GROUNDS[name] : BY_ID.has(name) && owns(GROUNDS, BY_ID.get(name).zone) ? GROUNDS[BY_ID.get(name).zone] : null);
+
+function inTown(text, { name, state, zip, towns = [] }) {
+  if (!["", "US", state].includes(textState(text))) return false;
+  if (partsAfter(text).includes(norm(name))) return true;
+  const found = typedZip(text);
+  return found ? found === zip : towns.length > 0 && new RegExp(`(?:^| )(?:${towns.join("|")}) (?:${STATE_WORDS[state]})$`).test(norm(lite(text)));
+}
+const groundBy = (text, part) => GROUND_NAMES.find((name) => GROUNDS[name][part] && GROUNDS[name][part].test(norm(text)) && inTown(text, GROUNDS[name])) || "";
+export const groundNamed = (text) => GROUND_NAMES.find((name) => partsAfter(text).includes(norm(GROUNDS[name].name))) || "";
+const groundStreet = (text) => groundBy(text, "streets") || groundBy(text, "main") || (/^\d/.test(norm(text)) ? groundNamed(text) : "");
+export const groundText = (text) => groundStreet(text) || groundBy(text, "names");
+export const privateTerminal = (text) => Boolean(groundBy(text, "streets") || groundBy(text, "names"));
+export const apart = (ways, own) => ways.map((way, i) => (way && way.address && [ways.at(i - 1), ways[(i + 1) % ways.length]].some((next) => next && next !== way && next.address === way.address) ? own(i) : way));
+export const groundAddress = (name) => (owns(GROUNDS, name) && GROUNDS[name].addr) || BY_ID.get(name).addr;
+const listedAt = (zone, text) => ["streets", "names"].some((part) => GROUNDS[zone][part] && GROUNDS[zone][part].test(norm(text)));
+
+export function groundOf(zone, given, text) {
+  if (given) return groundFor(given).zone === zone ? given : "";
+  if (NAMED_ZONES.includes(zone)) return "";
+  const named = groundNamed(text);
+  return named && GROUNDS[named].zone === zone ? named : groundText(text);
+}
+
+export function groundSaved(zone, text) {
+  const counts = NAMED_ZONES.includes(zone) && (listedAt(zone, text) || (groundNamed(text) === zone && !terminalOf(text) && !AIRPORT_HOTEL.test(lite(text))));
+  return counts ? fboRow(text) || zone : "";
+}
+
+export function groundLabel(text, ground) {
+  if (!ground) return text;
+  const { name } = groundFor(ground);
+  if (` ${norm(text)} `.includes(` ${norm(name)} `)) return text;
+  const [head, ...rest] = String(text).split(",");
+  const label = [head, name, ...rest].map((part) => part.trim()).join(", ");
+  return Array.from(label).length > 200 ? text : label;
+}
+
+function groundSite(text) {
+  const name = groundStreet(text);
+  if (!name) return null;
+  return { zone: GROUNDS[name].zone, id: name === "teb" ? fboRow(text) : !privateTerminal(text) && groundBy(text, "main") === name && BY_ID.has(name) ? name : "" };
+}
+
 export const TERMINALS = Object.freeze({ jfk: Object.freeze(["1", "4", "5", "6", "8"]), lga: Object.freeze(["B", "C"]), ewr: Object.freeze(["A", "B", "C"]) });
 const TERMINAL_NAMES = { jfk: "123456789", lga: "ABCD", ewr: "ABC" };
 const TERMINAL_TEXT = /\bterminal\s*([1-9]|[a-e])\b|\bt([1-9])\b/i;
@@ -249,6 +300,8 @@ export function classifyText(text) {
   const key = norm(text);
   const exact = BY_NAME.get(key);
   if (exact) return { zone: exact.zone, id: exact.id };
+  const site = groundSite(text);
+  if (site) return site;
   const head = BY_NAME.get(norm(String(text ?? "").split(",")[0]));
   if (head) return { zone: head.zone, id: head.id };
   for (const part of String(text ?? "").split(",")) {
@@ -260,6 +313,8 @@ export function classifyText(text) {
   if (words.includes(" 11371 ") && /\s(?:lga|laguardia|la guardia)\s/.test(words)) return { zone: "lga", id: "lga" };
   if (words.includes(" 07114 ") && /\s(?:ewr|newark liberty|newark airport|newark international)\s/.test(words)) return { zone: "ewr", id: "ewr" };
   if (words.includes(" 07608 ") && /\s(?:teb|teterboro airport|aviation)\s/.test(words)) return { zone: "teb", id: "teb" };
+  const named = groundBy(text, "names");
+  if (named) return { zone: GROUNDS[named].zone, id: "" };
   const plain = lite(text);
   if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: !canadaRoad(textProvince(text)) ? "abroad" : TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) ? "airport-other" : "outside", id: "" };
   if (TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) && ["", "outside"].includes(zipBorough(zipOf(plain)))) return zipOf(plain) === "10604" && ["", "US", "NY"].includes(textState(text)) ? { zone: "hpn", id: "" } : { zone: "airport-other", id: "" };
@@ -387,15 +442,6 @@ const MANHATTAN_SHAPE = [[40.6788, -74.0192], [40.6856, -74.0077], [40.6856, -74
 const MANHATTAN_ISLES = [[40.6872, 40.6925, -74.049, -74.0415], [40.6955, 40.702, -74.045, -74.0365]];
 const inBox = ([south, north, west, east], lat, lng) => lat >= south && lat <= north && lng >= west && lng <= east;
 
-function inShape(shape, lat, lng) {
-  let inside = false;
-  for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
-    const [[a, b], [c, d]] = [shape[i], shape[j]];
-    if (a > lat !== c > lat && lng < ((d - b) * (lat - a)) / (c - a) + b) inside = !inside;
-  }
-  return inside;
-}
-
 export function placeFits(zone, location, region = "") {
   const lat = location && location.latitude;
   const lng = location && location.longitude;
@@ -407,7 +453,7 @@ export function placeFits(zone, location, region = "") {
   return !owns(PLACE_BOXES, zone) || inBox(PLACE_BOXES[zone], lat, lng);
 }
 
-export function classifyPlace(details, label) {
+function placeZone(details, label) {
   const parts = details && Array.isArray(details.addressComponents) ? details.addressComponents : [];
   const part = (type) => parts.find((item) => item && Array.isArray(item.types) && item.types.includes(type)) || {};
   const types = details && Array.isArray(details.types) ? details.types : [];
@@ -435,6 +481,25 @@ export function classifyPlace(details, label) {
     if (!county && !sub && !zip && /^New York(?: City)?, NY(?:, USA)?$/.test(name)) return "manhattan";
   }
   return "outside";
+}
+
+function fieldOf(details, label, zone) {
+  if (zone === "abroad" || !details || placeLevel(details.types, zone)) return "";
+  if (NAMED_ZONES.includes(zone)) return [label, details.formattedAddress].some((text) => listedAt(zone, text)) ? fboRow(label) || zone : "";
+  const name = groundAt(details.location) || groundText(label) || groundText(details.formattedAddress);
+  const state = String((partsOf(details).find((part) => typesOf(part).includes("administrative_area_level_1")) || {}).shortText || "");
+  return name && GROUNDS[name].state === state ? name : "";
+}
+
+export function classifyPlace(details, label) {
+  const zone = placeZone(details, label);
+  const name = fieldOf(details, label, zone);
+  return name ? groundFor(name).zone : zone;
+}
+
+export function placeGround(details, label) {
+  const name = fieldOf(details, label, placeZone(details, label));
+  return name && (!typesOf(details).includes("airport") || !owns(GROUNDS, name) || listedAt(name, label)) ? name : "";
 }
 
 export const NEIGHBORHOODS = Object.freeze({
