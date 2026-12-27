@@ -5,7 +5,7 @@ export const LOCATION_OPS = ["ride-notice", "ride-location"];
 export const LOCATION_CODES = ["not-sharing", "no-notice", "bad-point", "bad-notice", "gps-off", "rider-off"];
 
 const PER_MINUTE = { notice: 5, point: 10, mark: 10, step: 10 };
-const NOTICE_NEWEST = 4;
+const NOTICE_NEWEST = 5;
 const MAX_POINTS = 20;
 const MAX_ACC = 10000;
 const MAX_AGE_MS = 900000;

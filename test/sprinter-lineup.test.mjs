@@ -5,6 +5,7 @@ import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const BASE = "http://127.0.0.1:54417";
@@ -31,7 +32,7 @@ console.error = (...args) => {
 };
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const PROD = "/Users/alghuman/nycluxride-work/hotfix2-2026-12-05/site/api/_rates.mjs";
+const PROD = `${baseTree("0eb500f")}/api/_rates.mjs`;
 const R = await import("../api/_rates.mjs");
 const OLD = await import(PROD);
 const C = await import("../api/_copy.mjs");

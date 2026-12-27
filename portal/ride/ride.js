@@ -33,7 +33,8 @@ const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
 const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
-const NOTICE_VERSION = 4;
+const NOTICE_VERSION = 5;
+const NOTICE_ENOUGH = 4;
 const PERM_MS = 5000;
 const PERM_AGE_MS = 3600000;
 const SHARE_MS = 30000;
@@ -77,7 +78,7 @@ const STATEMENT_TITLE = "Your location is shared on this ride";
 const STATEMENT = [
   ["When.", "From On the Way until Ride Completed, or until this link closes. This page shares it while it is open on your screen. The tracker app shares it also when you use another app or lock the phone. If dispatch marks On the Way for you, sharing starts then. If you forget Ride Completed, the app's places stop counting soon after the drop-off, at the latest 3 hours after Passenger Onboard, 6 on a long trip, or 2 hours after the booked hours. If you forget Passenger Onboard too, they stop 3 hours after the pickup time or the last step, whichever is later, plus any booked hours."],
   ["The tracker app.", "It is required, unless dispatch turns this rule off or lets a ride go without it. You set it up once, and again when this page asks you to. You start it before On the Way. On the Way opens when the app sends. Until then dispatch only sees that it works, and no place is stored. Another company makes the app. After you connect it, it sends your location only to dispatch. It sends its maker usage and error reports."],
-  ["Who sees it.", "Dispatch sees the car and may open it in Google Maps. The rider, and anyone with their link, sees your first name and the car's last location, never within half a mile of where you tap On the Way."],
+  ["Who sees it.", "Dispatch sees the car and may open it in Google Maps. The rider, and anyone with their link, sees your first name, your car with its plate and the car's last location, never within half a mile of where you tap On the Way."],
   ["What it is for.", "To follow the ride and answer questions about it, to check that the car is at the pickup, and to check the ride time against the booked hours and the hours you report."],
   ["What is kept.", "90 days: the route, and when location was off or this page was closed. 7 years: your tap times, also when On location did not count or you tapped I am at the pickup, how far the car was from the pickup or the drop-off then, when it was first seen at the pickup, the places of On location, Passenger Onboard and Ride Completed, that you read this, and when the tracker app was set up, turned off or used for another company, with the kind of phone. The time the app last sent is kept until 90 days after it is turned off. Outside a ride no place is stored."],
   ["What you do.", "Allow location when your phone asks. Without it the steps are locked, unless the tracker app sends the location of this ride. This page has no button to stop it. The tracker app sends until you tap Stop the tracker, and you can stop it at any time. Dispatch sees when location is off, this page is closed or the app stopped."],
@@ -913,7 +914,7 @@ function sheetOf(ride, timeline) {
   return {
     ref: ride.ref, leg: ride.leg, starts_at: ride.starts_at, booked_at: ride.booked_at || "", from: ride.from, stop1: ride.stop1, stop2: ride.stop2, to: ride.to,
     addresses: ride.addresses && typeof ride.addresses === "object" ? ride.addresses : {}, passenger: ride.passenger || ride.rider || "", passengers: ride.passengers,
-    driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", vehicle: ride.vehicle || "", service: serviceText(ride),
+    driver: ride.driver || "", tlc: ride.tlc || "", plate: ride.plate || "", car_line: ride.car_line || "", vehicle: ride.vehicle || "", service: serviceText(ride),
     arrived: stampOf(timeline, "arrived"), onboard: stampOf(timeline, "onboard"), completed: stampOf(timeline, "completed"), flight: ride.flight, bags: ride.bags,
     child_seats: ride.child_seats, dogs: ride.dogs, changed: changedOf(ride) ? changedOf(ride).at : "", car: Boolean(changedTag(ride, "car")), terminals: ride.terminals || {},
     pdf_allowed: ride.pdf_allowed === true, company: until ? ride.company : null, unlocked_until: until,
@@ -1048,6 +1049,8 @@ const nowrap = (text) => h("span", { class: "rd-nowrap" }, text);
 const phoneWhole = (value) => (value ? String(value).split(" ").map((part, i) => [i ? " " : "", nowrap(part)]) : value);
 const webBreaks = (value) => (value ? String(value).split(/([@.])/).map((part) => (part === "@" ? [part, h("wbr")] : part === "." ? [h("wbr"), part] : part)) : value);
 
+const bookedCar = (trip) => (trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle);
+
 function tripBody(trip, inline = false) {
   const row = (label, value, { key = false, wide = false, end = "" } = {}) => {
     if (value === null || value === undefined || value === "") return null;
@@ -1081,9 +1084,10 @@ function tripBody(trip, inline = false) {
       row("Driver", trip.driver),
       row("Driver TLC license", trip.tlc, { key: true }),
       row("Plate", trip.plate || "Not saved", { key: Boolean(trip.plate) }),
-      row("Car", trip.vehicle && trip.car ? [trip.vehicle, h("span", { class: "rd-tag" }, "Changed")] : trip.vehicle)),
+      row("Car", trip.car_line || bookedCar(trip))),
     box("Details",
       row("Service", trip.service),
+      row("Class booked", trip.car_line ? bookedCar(trip) : ""),
       row("Booked", waybillTime(trip.booked_at)),
       row("Passengers", trip.passengers ? String(trip.passengers) : ""),
       row("Flight", trip.flight),
@@ -1165,7 +1169,7 @@ const track = { ...TRACK_NONE };
 
 const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
 const seenOf = (ride) => Number(ride.location.seen === undefined ? ride.location.version : ride.location.seen) || 0;
-const agreedNow = (ride) => Boolean(noticeOf(ride)) && seenOf(ride) >= NOTICE_VERSION;
+const agreedNow = (ride) => Boolean(noticeOf(ride)) && seenOf(ride) >= NOTICE_ENOUGH;
 const unread = (ride) => Boolean(noticeOf(ride)) && !agreedNow(ride) && share.read !== guestId();
 const trackerOf = (ride) => (noticeOf(ride) && ride.location.tracker && typeof ride.location.tracker === "object" ? ride.location.tracker : null);
 const trackerFresh = () => Date.now() - track.at < TRACK_OLD_MS;
@@ -2199,7 +2203,7 @@ function finishedPage() {
       h("div", { class: "rd-done__sheet" },
         h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
         h("p", { class: "rd-small rd-muted" }, "For the police or TLC. It stays here until ", nowrap(midDay(f.ends)), " at ", nowrap(time(f.ends)), "."), openLine(f.ride)),
-      noticeOf(f.ride) && seenOf(f.ride) >= NOTICE_VERSION ? h("button", { class: "rd-share__read", type: "button", "data-share": "read" }, "Read the location statement") : null),
+      noticeOf(f.ride) && seenOf(f.ride) >= NOTICE_ENOUGH ? h("button", { class: "rd-share__read", type: "button", "data-share": "read" }, "Read the location statement") : null),
     h("section", { class: "rd-card rd-ts-card", "aria-label": "Trip sheet" }, tripBody(trip, true)));
 }
 
@@ -2386,7 +2390,7 @@ function tripCard(ride) {
   const ids = ride.plate ? [tlc, `plate ${ride.plate}`].filter(Boolean).join(", ") : [tlc ? `${tlc}.` : "", "No plate saved. Call dispatch."].filter(Boolean).join(" ");
   return h("section", { class: "rd-card rd-trip", "aria-labelledby": "sheet-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "sheet-title" }, "Trip sheet")),
-    h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
+    h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), ride.car_line ? h("span", { "data-car-line": "" }, ride.car_line) : null, h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
     h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
     openLine(ride));
 }

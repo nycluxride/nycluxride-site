@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const BASE = "http://127.0.0.1:54396";
@@ -32,15 +33,15 @@ console.error = (...args) => {
   if (!/^(route-tolls|prices-)/.test(String(args[0]))) quiet(...args);
 };
 
-const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/book.mjs");
-const OLD_MAIL = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_mail.mjs");
-const OLD_TRIP = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_trip.mjs");
+const OLD = await import(`${baseTree("288e3c8")}/api/book.mjs`);
+const OLD_MAIL = await import(`${baseTree("288e3c8")}/api/_mail.mjs`);
+const OLD_TRIP = await import(`${baseTree("288e3c8")}/api/_trip.mjs`);
 const NEW_MAIL = await import("../api/_mail.mjs");
 const L = await import("./release31-lib.mjs");
 const NEW = await import("../api/book.mjs");
 const T = await import("../api/_trip.mjs");
 const P = await import("../api/_prices.mjs");
-const OLD_RATES = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_rates.mjs");
+const OLD_RATES = await import(`${baseTree("288e3c8")}/api/_rates.mjs`);
 const NEW_RATES = await import("../api/_rates.mjs");
 const NAMES = Object.fromEntries(Object.keys(OLD_RATES.VEHICLES).filter((key) => OLD_RATES.VEHICLES[key].name && OLD_RATES.VEHICLES[key].name !== NEW_RATES.VEHICLES[key].name).map((key) => [OLD_RATES.VEHICLES[key].name, NEW_RATES.VEHICLES[key].name]));
 const OLD_NAME = new RegExp(Object.keys(NAMES).sort((a, b) => b.length - a.length).join("|"), "g");

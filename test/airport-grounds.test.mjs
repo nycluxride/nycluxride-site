@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const DB = "http://127.0.0.1:54433";
 Object.assign(process.env, { GOOGLE_MAPS_SERVER_KEY: "grounds-test-not-a-key", PAYMENTS_ENABLED: "true", PRICES_LIVE: "on", STRIPE_SECRET_KEY: KEY, BOOKING_REF_SECRET: "grounds-ref-secret-0123456789abcdef", PLACE_TICKET_SECRET: "grounds-ticket-secret-0123456789abcdef", SUPABASE_URL: DB, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_groundsGroundsGrounds01", SUPABASE_SECRET_KEY: "sb_secret_testgroundsGroundsGround001" });
 for (const name of ["GOOGLE_MOCK", "MAP_MOCK", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "GOOGLE_MAPS_JS", "DISCOUNT_CODES", "BOOK_MOCK", "CODES_MOCK", "TRACK_DEV_KEY", "VERCEL_ENV"]) delete process.env[name];
 
-const WORK = "/Users/alghuman/nycluxride-work/release37-2026-12-26";
-const BASE = `${WORK}/base/api`;
+const BASE = `${baseTree("8e6dfb8")}/api`;
 const RealDate = Date;
 const started = Date.now();
 let shift = 0;
@@ -246,7 +246,7 @@ const NEW = { book: await import("../api/book.mjs"), places: await import("../ap
 const OLD_PL = await import(`${BASE}/_places.mjs`);
 const OLD_P = await import(`${BASE}/_prices.mjs`);
 const OLD = { book: await import(`${BASE}/book.mjs`), places: await import(`${BASE}/places.mjs`) };
-const { SNAPSHOT: OWNER } = await import(`${WORK}/base/owner-snapshot.mjs`);
+const { SNAPSHOT: OWNER } = await import(`${BASE}/_prices-snapshot.mjs`);
 
 let failures = 0;
 async function test(name, fn) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const BASE = "http://127.0.0.1:54396";
@@ -8,7 +9,7 @@ Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRI
 delete process.env.PRICES_LIVE;
 delete process.env.DISCOUNT_CODES;
 
-const REL3 = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
+const REL3 = `${baseTree("1f0773e")}/api`;
 const db = { version: 0, book: null };
 const sent = [];
 globalThis.fetch = async (url, init = {}) => {

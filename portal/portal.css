@@ -1333,3 +1333,16 @@ html,body{background:#fff}
 .watch__acts{display:flex;flex-wrap:wrap;gap:8px}
 @media (max-width:1023px){.watch{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.watch__map{grid-column:1/-1;max-inline-size:640px}.watch__links .link{display:inline-flex;align-items:center;min-block-size:44px}}
 @media (max-width:767px){.watch{grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}.watch__ride{grid-template-columns:minmax(72px,min-content) minmax(0,1fr);gap:12px;align-items:start}.watch-red{padding:14px 16px}.watch__driver{padding-block-start:12px;border-block-start:1px dashed var(--line)}.seg--day{inline-size:100%;grid-template-columns:1fr 1fr}.watch__flag{grid-row:auto;margin:0}.watch__acts .btn{flex:1 1 auto}}
+.pick-note{display:grid;gap:4px;margin-block:-8px -6px}
+.pick-note .quick__hint{margin:0}
+.pick-note .quick__hint:empty{min-block-size:0}
+.pick-car{display:grid;gap:2px;justify-items:start;margin:0;color:var(--ink-2);font-size:14px;line-height:20px;overflow-wrap:anywhere}
+.pick-car b{font-weight:500;color:var(--ink)}
+.pick-car__no{display:flex;gap:6px;color:var(--warning-ink)}
+.pick-car__no .icon{flex:none;margin-block-start:2px}
+.form-part{display:grid;gap:4px;padding-block-start:18px;border-block-start:1px solid var(--line-soft)}
+.form-part h2{font:500 17px/24px var(--font-sans);color:var(--ink)}
+.form-grid>.reveal .form-grid{padding-block-start:18px}
+.form-grid>.reveal .form-grid .field{padding-block-start:0}
+.no-car{display:flex!important;flex-wrap:wrap;gap:4px 16px!important}
+@media (max-width:1023px),(pointer:coarse){.no-car .link,.pick-car .link,[data-car-line] .link{display:inline-flex;align-items:center;min-block-size:44px}}

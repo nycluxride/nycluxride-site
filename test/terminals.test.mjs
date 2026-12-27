@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrTerminalKeyOnlyInTests"].join("_");
 const BASE = "http://127.0.0.1:54396";
@@ -6,7 +7,7 @@ Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRI
 delete process.env.PRICES_LIVE;
 delete process.env.DISCOUNT_CODES;
 
-const PROD = "/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api";
+const PROD = `${baseTree("288e3c8")}/api`;
 const sent = [];
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);

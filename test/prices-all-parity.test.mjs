@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const BASE = "http://127.0.0.1:54395";
@@ -8,8 +9,8 @@ Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRI
 delete process.env.PRICES_LIVE;
 delete process.env.DISCOUNT_CODES;
 
-const PROD = "/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api";
-const REL3 = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
+const PROD = `${baseTree("288e3c8")}/api`;
+const REL3 = `${baseTree("1f0773e")}/api`;
 const realNow = Date.now;
 let shift = 0;
 Date.now = () => realNow() + shift;

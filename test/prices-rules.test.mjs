@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, writeFileSync, rmSync, readdirSync }
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { baseTree } from "./bases.mjs";
 
 Object.assign(process.env, { GOOGLE_MOCK: "true", PLACE_TICKET_SECRET: "rules-ticket-secret-0123456789abcdef", BOOKING_REF_SECRET: "rules-ref-secret-0123456789abcdef" });
 delete process.env.GOOGLE_MAPS_SERVER_KEY;
@@ -268,7 +269,7 @@ const ORACLES = mkdtempSync(join(tmpdir(), "nlr-oracle-"));
 process.on("exit", () => rmSync(ORACLES, { recursive: true, force: true }));
 async function oracle(cls, ap) {
   const dir = join(ORACLES, `${cls}-${ap}`, "api");
-  cpSync("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api", dir, { recursive: true });
+  cpSync(`${baseTree("288e3c8")}/api`, dir, { recursive: true });
   const file = join(dir, "_rates.mjs");
   const source = readFileSync(file, "utf8");
   const keep = /export const FLAT_KEEP = (\{[^\n]*\});/.exec(source);

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { VIP_ADDED, VIP_ADDED_FACTORY, VIP_AIRPORTS, VIP_SEVEN_FACTORY } from "./vip-lib.mjs";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const DB = "http://127.0.0.1:54400";
@@ -11,7 +12,7 @@ const SUPABASE = { SUPABASE_URL: DB, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_v
 Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: KEY, BOOKING_REF_SECRET: "vipkeys-ref-secret-0123456789abcdef", PLACE_TICKET_SECRET: "vipkeys-ticket-secret-0123456789abcdef", ...SUPABASE });
 for (const name of ["PRICES_LIVE", "DISCOUNT_CODES", "BOOK_MOCK", "CODES_MOCK"]) delete process.env[name];
 
-const BASE = "/Users/alghuman/nycluxride-work/vip-suv-2026-12-19/base/api";
+const BASE = `${baseTree("3a6ea5b")}/api`;
 const realNow = Date.now;
 let shift = 0;
 Date.now = () => realNow() + shift;

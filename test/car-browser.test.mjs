@@ -545,6 +545,46 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     fine(held);
     fine(shut);
   });
+
+  await check(`${tag}: 10 the driver's car and plate stand between the first line and Updated only while the answer has them, as plain text the status line does not repeat, an answer without them leaves no gap, a long one keeps inside the page, the heading and the first line never move, and what stands under them moves by the car's line alone`, async () => {
+    const CAR = "Black 2026 Cadillac Escalade ESV, plate T123456C";
+    const page = await open(engine, width, live());
+    await first(page);
+    const seen = () => page.evaluate(() => {
+      const at = (e) => {
+        const r = document.createRange();
+        r.selectNodeContents(e);
+        const l = [...r.getClientRects()];
+        return l.length ? [Math.round(l[0].top + scrollY), Math.round(l.at(-1).bottom + scrollY)] : null;
+      };
+      const g = (i) => document.getElementById(i);
+      return { car: g("cf-car-c").textContent, status: g("cf-car-s").textContent, kids: g("cf-car-c").children.length, lines: ["cf-car-t", "cf-car-c", "cf-car-w"].map((i) => at(g(i))), fixed: [at(document.querySelector("h1")), at(g("cf-car-t"))], under: ["cf-car-i", "cf-help"].map((i) => (g(i).getClientRects().length ? Math.round(g(i).getBoundingClientRect().top + scrollY) : 0)), foot: Math.round(document.querySelector("footer").getBoundingClientRect().top + scrollY), room: Math.round(g("cf-car-l").getBoundingClientRect().height), wide: document.documentElement.scrollWidth <= innerWidth };
+    });
+    const bare = await seen();
+    assert.deepEqual([bare.car, bare.lines[1]], ["", null]);
+    for (const [answer, car] of [[live({ car: CAR }), CAR], [live({ status: "arrived", car: "License plate T123456C" }), "License plate T123456C"], [without(live({ car: CAR }), "at", "old", "map"), CAR], [live({ car: "<b>Black</b> 2026 Volvo S90" }), "<b>Black</b> 2026 Volvo S90"], [live({ car: `Champagne Metallic 2026 ${"Mercedes-Benz".padEnd(30, "z")} ${"Longwheelbasemodel".padEnd(40, "z")}, plate T123456C` }), `Champagne Metallic 2026 ${"Mercedes-Benz".padEnd(30, "z")} ${"Longwheelbasemodel".padEnd(40, "z")}, plate T123456C`]]) {
+      page.context().answer = answer;
+      await after(page, 60000);
+      const now = await seen();
+      assert.deepEqual([now.car, now.kids, now.wide, now.fixed], [car, 0, true, bare.fixed], car);
+      assert.ok(now.lines[1][0] >= now.lines[0][1] + 4 && now.lines[2][0] >= now.lines[1][1] - 2, `${car} ${JSON.stringify(now.lines)}`);
+      assert.doesNotMatch(now.status, /2026|plate/);
+      const more = now.room - bare.room;
+      assert.ok(more >= 0 && more <= now.lines[1][1] - now.lines[1][0] + 8, `${car} takes ${more} px`);
+      assert.equal(now.foot, bare.foot + more, car);
+      if (now.under[0]) assert.deepEqual(now.under, bare.under.map((top) => top + more), car);
+    }
+    for (const answer of [live(), OK({ state: "over" })]) {
+      page.context().answer = live({ car: CAR });
+      await after(page, 60000);
+      page.context().answer = answer;
+      await after(page, 60000);
+      const now = await seen();
+      assert.deepEqual([now.car, now.lines[1], now.fixed[0], now.fixed[1][0], now.foot], ["", null, bare.fixed[0], bare.fixed[1][0], bare.foot]);
+      if (answer.body.data.state === "live") assert.deepEqual(now.lines, bare.lines, "no gap stays behind");
+    }
+    fine(page);
+  });
 }
 
 for (const b of Object.values(browsers)) await b.close();

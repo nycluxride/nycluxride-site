@@ -162,6 +162,14 @@ function keepFor(ctx, seconds) {
 
 const sheetOf = (ride) => ({ ...ride, terminals: rideTerminals(ride) });
 const appHome = (request) => (onDriverHost(request.url) ? DRIVER_ORIGIN : origin(request));
+function carInput(car) {
+  if (car === null) return null;
+  if (typeof car !== "object" || Array.isArray(car)) throw new Refusal(400, "invalid");
+  const [year, make, model, color] = [["year", 10], ["make", 60], ["model", 60], ["color", 60]].map(([key, max]) => str(car[key], max));
+  if (year && !/^\d{4}$/.test(year)) throw new Refusal(400, "invalid");
+  return year || make || model || color ? { year, make, model, color } : null;
+}
+
 const driverSheet = (state, ride, home) => ({
   ...sheetOf(ride), ...(Date.parse(ride.sheet_unlocked_until) > Date.now() && { company: TRIP_COMPANY }),
   ...(state === "live" && MESSAGE_STEPS.includes(ride.status) && { passenger_message: PASSENGER_TEXT }),
@@ -199,10 +207,10 @@ export function phoneShown(value) {
 }
 
 const detailsRows = (d) => [["Trip", `${d.ref}${d.leg === 2 ? " (return)" : ""}`], ["Pickup", PICKUP.format(new Date(d.starts_at))], ["Driver", d.driver],
-  ["Driver phone", phoneShown(phoneE164(d.driver_phone))], ["License plate", d.plate]].filter(([, value]) => value);
+  ["Driver phone", phoneShown(phoneE164(d.driver_phone))], ["Car", d.car_line], ["License plate", d.plate]].filter(([, value]) => value);
 
 export function detailsMessage(d) {
-  const words = { Trip: "NYC LUX RIDE trip", Pickup: "Pickup", Driver: "Your driver:", "Driver phone": "Driver phone:", "License plate": "License plate:" };
+  const words = { Trip: "NYC LUX RIDE trip", Pickup: "Pickup", Driver: "Your driver:", "Driver phone": "Driver phone:", Car: "Car:", "License plate": "License plate:" };
   return detailsRows(d).map(([name, value]) => `${words[name]} ${value}`).join("\n");
 }
 
@@ -218,7 +226,7 @@ function detailsOf(d) {
     ...(separate && passengerPhone && passengerPhone !== riderPhone ? [person("passenger", d.passenger, passengerPhone)] : []),
     { ...person("rider", d.rider, riderPhone), email: addressOk(d.rider_email) ? d.rider_email : "" },
   ];
-  return { assignment: d.assignment_id, leg: d.leg, driver: d.driver, plate: Boolean(d.plate), message, recipients, passenger_without_phone: separate && !passengerPhone };
+  return { assignment: d.assignment_id, leg: d.leg, driver: d.driver, plate: Boolean(d.plate), car: Boolean(d.car_line), message, recipients, passenger_without_phone: separate && !passengerPhone };
 }
 
 async function sendDetails(ctx, d) {
@@ -240,7 +248,7 @@ async function sendDetails(ctx, d) {
   try {
     mailed = await mailRider({
       kind: "details", to: { name: person.name, address: person.email }, subject: `Your NYC LUX RIDE driver, trip ${found.ref}`,
-      preheader: found.plate ? `${found.driver}, license plate ${found.plate}` : found.driver, heading: "Your driver", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
+      preheader: [found.driver, found.car_line, found.plate && `license plate ${found.plate}`].filter(Boolean).join(", "), heading: "Your driver", rows: detailsRows(found), test: found.livemode === false, ref: `details-${details.assignment}`,
     });
     if (mailed === "sent") {
       try {
@@ -1677,12 +1685,13 @@ const OPS = {
       if (pdf && roleOf(ctx.claims) !== "owner") throw new Refusal(403, "forbidden");
       const expires = str(d.tlc_expires, 10);
       if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) throw new Refusal(400, "invalid");
-      if (pdf && !Object.hasOwn(d, "plate")) throw new Refusal(400, "invalid");
+      const car = Object.hasOwn(d, "car");
+      if ((pdf || car) && !Object.hasOwn(d, "plate")) throw new Refusal(400, "invalid");
       return revokeFrom(ctx, await user(ctx, "save_driver", {
         p_id: d.id === undefined || d.id === null ? null : needId(d.id), p_full_name: str(d.name, 80), p_phone: phoneE164(d.phone),
         p_whatsapp: phoneE164(d.whatsapp) || null, p_tlc_license: str(d.tlc_license, 20), p_tlc_expires: expires || null,
         p_notes: str(d.notes, 500), p_active: d.active !== false, ...(Object.hasOwn(d, "plate") ? { p_plate: str(d.plate, 20) } : {}),
-        ...(pdf ? { p_pdf_allowed: d.pdf_allowed === true } : {}),
+        ...(car ? { p_car: carInput(d.car) } : {}), ...(pdf ? { p_pdf_allowed: d.pdf_allowed === true } : {}),
       }), "driver-off");
     },
   },

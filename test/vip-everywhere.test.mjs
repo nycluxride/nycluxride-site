@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { VIP_CARD, VIP_AIRPORTS, VIP_TOLLS, VIP_ADDED, vipCard, vipSplit, vipLines, oneAnswer, oneForm, oneLetter, hasTolls, tipShares } from "./vip-lib.mjs";
+import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
 const DB = "http://127.0.0.1:54433";
@@ -11,7 +12,7 @@ const SUPABASE = { SUPABASE_URL: DB, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_v
 Object.assign(process.env, { GOOGLE_MOCK: "true", PAYMENTS_ENABLED: "true", STRIPE_SECRET_KEY: KEY, BOOKING_REF_SECRET: "vipall-ref-secret-0123456789abcdef", PLACE_TICKET_SECRET: "vipall-ticket-secret-0123456789abcdef", ...SUPABASE });
 for (const name of ["PRICES_LIVE", "DISCOUNT_CODES", "BOOK_MOCK", "CODES_MOCK", "TRACK_DEV_KEY"]) delete process.env[name];
 
-const BASE = "/Users/alghuman/nycluxride-work/release33-2026-12-22/base/api";
+const BASE = `${baseTree("a54f318")}/api`;
 const realNow = Date.now;
 let shift = 0;
 Date.now = () => realNow() + shift;
@@ -715,7 +716,7 @@ await test("V8 copy: VIP_NOTE, the labels of the six new keys, the trips lines, 
   for (const text of ["Airport rides to and from Manhattan, or by the hour.", "for every Manhattan address, and we send a price for other addresses", "books online for airport rides to and from Manhattan", "We send a price for its other trips."]) for (const [name, body] of [["rates", page], ["fleet", fleet], ["llms", llms]]) assert.ok(!body.includes(text), `${name}: ${text}`);
 });
 
-const BASE_34 = "/Users/alghuman/nycluxride-work/release35-2026-12-22/base/api";
+const BASE_34 = `${baseTree("7db8d02")}/api`;
 const WAS = await import(`${BASE_34}/book.mjs`);
 const WAS_MAIL = await import(`${BASE_34}/_mail.mjs`);
 const bare = (answer, checked) => {

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { JSDOM } from "jsdom";
+import { baseTree } from "./bases.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const B = await import("../scripts/pages-build.mjs");
@@ -255,8 +256,8 @@ await test("the ship pull writes only the snapshot, leaves every page as committ
 });
 
 await test("once this release is live the site answers the owner's saved version as a filled 230 key book, which this release's pull takes and today's production pull refuses, so a back out cannot be shipped from the previous folder", async () => {
-  const OLD = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/scripts/prices-pull.mjs");
-  const OLD_P = await import("/Users/alghuman/nycluxride-work/pages-release-2026-12-06/site/api/_prices.mjs");
+  const OLD = await import(`${baseTree("288e3c8")}/scripts/prices-pull.mjs`);
+  const OLD_P = await import(`${baseTree("288e3c8")}/api/_prices.mjs`);
   const answer = { version: 35, source: "database", book: P.fillBook(OWNER.book) };
   assert.equal(Object.keys(answer.book).length, 230);
   const dir = mkdtempSync(join(tmpdir(), "nlr-old-pull-"));

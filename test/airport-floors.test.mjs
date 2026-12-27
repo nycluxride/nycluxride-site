@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { VIP_ADDED, vipCard } from "./vip-lib.mjs";
+import { baseTree } from "./bases.mjs";
 
 process.env.GOOGLE_MOCK = "true";
 delete process.env.PRICES_LIVE;
@@ -241,7 +242,7 @@ await test("the five keys: the switch is Off by default, On or Off only, the low
 });
 
 await test("with the five keys at their starting values every total, line and leg equals the live release, under the starting prices, today's 212 key book and the owner's book, on the trips the two settings touch, and the VIP First Class SUV has its own price on each of them: $400 at Westchester, $350 from Manhattan, its card by distance and $457 between Newark and JFK", async () => {
-  const LIVE = "/Users/alghuman/nycluxride-work/rel3-2026-12-10-proof/trees/live/rel3/api";
+  const LIVE = `${baseTree("1f0773e")}/api`;
   const LT = await import(`${LIVE}/_trip.mjs`);
   const LP = await import(`${LIVE}/_prices.mjs`);
   const LB = await import(`${LIVE}/_book.mjs`);

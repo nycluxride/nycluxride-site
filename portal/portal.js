@@ -91,7 +91,7 @@ const ERRORS = {
   "not-found": "That record was not found.",
   "bad-id": "That record was not found.",
   "tlc-taken": "Another driver already has this TLC license number.",
-  invalid: "Check the phone numbers, the TLC license number and the plate.",
+  invalid: "Check the phone numbers, the TLC license number, the plate and the car.",
   "no-email": "This booking has no email. Send it by text or WhatsApp.",
   "already-sent": "The rider got this email a few minutes ago.",
   "bad-channel": "That way of sending is not available.",
@@ -2264,7 +2264,7 @@ async function driveSelf(leg, after, button) {
   const over = begun ? h("button", { class: "btn btn--ghost", type: "button" }, "The ride is over") : null;
   const told = leg.has_email === false ? "This booking has no email, so call the rider." : riderMail() ? `The rider gets your name and ${mine && mine.phone ? phoneText(mine.phone) : "phone"} by email.` : "";
   const s = sheet("Drive this ride yourself", [
-    h("p", {}, mine ? `The ride goes to ${mine.name}. You get no alerts for this ride. ${told}`.trim() : drivers.length ? "Which saved driver are you? The portal remembers it." : "Save yourself as a driver first, with your phone, TLC license and plate."),
+    h("p", {}, mine ? `The ride goes to ${mine.name}. You get no alerts for this ride. ${told}`.trim() : drivers.length ? "Which saved driver are you? The portal remembers it." : "Save yourself as a driver first, with your phone, TLC license, car and plate."),
     over && (mine || select) ? h("p", { class: "small muted" }, "If the ride is over, tap The ride is over. The portal saves it under your name and sends the rider nothing.") : null,
     select ? h("div", { class: "field" }, h("label", { class: "field__label", for: "self-driver" }, "You are"), select) : null,
     error,
@@ -3979,7 +3979,7 @@ const goesAt = (value) => {
 };
 
 const HAND = { call: (at) => `Rider told the driver details ${at}`, text: (at) => `Driver details opened as a text ${at}`, whatsapp: (at) => `Driver details opened in WhatsApp ${at}` };
-const MOVED = { driver: "The driver's phone or plate changed since. Send the rider the new details.", pickup: "The pickup changed since. Send the rider the new details." };
+const MOVED = { driver: "The driver's phone, car or plate changed since. Send the rider the new details.", pickup: "The pickup changed since. Send the rider the new details." };
 const TELL = ["sent", "no-email", "failed", "unsure", "past"];
 
 function detailsText({ details: d }) {
@@ -4176,7 +4176,8 @@ function detailsSheet(result, b, leg, refresh) {
     refresh();
     return true;
   };
-  const plate = result.plate ? null : h("p", { class: "link-state link-state--warn link-state--act" }, icon("alert"), h("span", {}, `${driver} has no plate saved. Add it so the passenger can find the car.`), h("a", { class: "btn btn--ghost btn--sm", href: `#/driver/${leg.driver_id}/edit?back=booking/${b.id}` }, icon("edit"), "Add plate"));
+  const lacks = [result.car === false && "car", !result.plate && "plate"].filter(Boolean).join(" or ");
+  const plate = lacks ? h("p", { class: "link-state link-state--warn link-state--act" }, icon("alert"), h("span", {}, `${driver} has no ${lacks} saved. Add ${lacks.includes(" ") ? "them" : "it"} so the passenger can find the car.`), h("a", { class: "btn btn--ghost btn--sm", href: carEdit(leg.driver_id, `booking/${b.id}`) }, icon("edit"), `Add ${lacks.replace(" or ", " and ")}`)) : null;
   const log = (channel, to) => api("details-send", { assignment: result.assignment, channel, to }).then(() => {}, (err) => changed(err));
   const link = (href, label, name, channel, to, main = false) => h("a", {
     class: `btn${main ? "" : " btn--ghost"} btn--sm${channel === "whatsapp" ? " wa" : ""}`, "data-autofocus": main ? true : null, href, "aria-label": `${label} ${name}`,
@@ -4368,11 +4369,17 @@ function picker(b, leg, drivers, current, onPick, onPickLink) {
   }
   const select = h("select", { class: "select", "aria-label": `Driver for the ${label}` }, h("option", { value: "" }, current ? "Choose another driver" : "Choose a driver"));
   const rideDay = dayKey(leg.starts_at);
-  for (const d of drivers) {
-    if (d.id === current) continue;
+  const listed = drivers.filter((d) => d.id !== current);
+  const option = (d) => {
     const busy = busyWith(d, b, leg);
-    select.append(h("option", { value: d.id }, [d.name, busy ? `busy ${time(busy.starts_at)}` : tlcNote(d, rideDay)].filter(Boolean).join(", ")));
-  }
+    return h("option", { value: d.id }, [d.name, busy ? `busy ${time(busy.starts_at)}` : "", carShort(d), busy ? "" : tlcNote(d, rideDay)].filter(Boolean).join(", "));
+  };
+  const held = (d) => Boolean(busyWith(d, b, leg) || (d.tlc_expires && d.tlc_expires < rideDay));
+  const freeFirst = (list) => [...list.filter((d) => !held(d)), ...list.filter(held)];
+  const groups = byCar(b, listed)
+    ? FIT_GROUPS.map(([level, title]) => [title(className(b.car_class)), freeFirst(listed.filter((d) => carFit(d, b, leg)[0] === level))]).filter(([, list]) => list.length) : [];
+  if (groups.length) select.append(...groups.map(([title, list]) => h("optgroup", { label: title }, list.map(option))));
+  else select.append(...listed.map(option));
   const both = onPickLink && driverLinks();
   const button = h("button", { class: both ? "btn btn--ghost" : "btn", type: "button", "data-focus": `leg${leg.leg}-pick` }, current ? "Change" : "Assign");
   button.addEventListener("click", () => onPick(select, button));
@@ -4384,13 +4391,17 @@ function picker(b, leg, drivers, current, onPick, onPickLink) {
 function pickerHint(pick, b, leg, drivers) {
   const chooser = pick.querySelector("select");
   if (!chooser) return null;
+  const about = h("p", { class: "pick-car", "aria-live": "polite", "data-pick-car": "" }, classLine(b));
   const hint = h("p", { class: "quick__hint", "aria-live": "polite" });
   chooser.addEventListener("change", () => {
     const d = drivers.find((x) => x.id === chooser.value);
     const clash = d && busyWith(d, b, leg);
+    const [level, text] = d ? carFit(d, b, leg) : ["", ""];
+    fill(about, !d ? classLine(b) : d.car_line ? [h("b", {}, carPlate(d)), level === "no" ? h("span", { class: "pick-car__no", "data-pick-no": "" }, icon("alert"), h("span", {}, text)) : text ? h("span", {}, text) : null]
+      : [h("b", {}, "No car saved"), h("a", { class: "link small", href: carEdit(d.id, `booking/${b.id}`, leg.leg) }, `Add the car for ${firstName(d.name)}`)]);
     hint.textContent = d ? [clash ? `Busy on another ride ${relativeDay(clash.starts_at) || day(clash.starts_at)} at ${time(clash.starts_at)}` : "", tlcNote(d, dayKey(leg.starts_at)), driverLinks() && !d.whatsapp ? "No WhatsApp" : "", d.plate ? "" : "No plate saved"].filter(Boolean).join(". ") : "";
   });
-  return hint;
+  return h("div", { class: "pick-note" }, about, hint);
 }
 
 function askSheet(title, text, label, onYes) {
@@ -4481,8 +4492,14 @@ function legPanel(b, leg, drivers, refresh) {
       return;
     }
     const d = drivers.find((x) => x.id === select.value);
-    if (d && d.tlc_expires && d.tlc_expires < dayKey(leg.starts_at)) {
-      askSheet("TLC license ends before this ride", `${d.name}'s TLC license ends ${dateOnly(d.tlc_expires)}. Assign anyway?`, "Assign anyway", () => go(select, button));
+    const ends = d && d.tlc_expires && d.tlc_expires < dayKey(leg.starts_at) ? `${d.name}'s TLC license ends ${dateOnly(d.tlc_expires)}.` : "";
+    const clash = d && busyWith(d, b, leg);
+    const taken = clash && byCar(b, drivers.filter((x) => x.id !== leg.driver_id)) ? `${d.name} has another ride ${goesAt(clash.starts_at)}.` : "";
+    const [level, text] = d ? carFit(d, b, leg) : ["", ""];
+    const other = level === "no" ? [text, `${firstName(d.name)}'s car is ${aCar(d)}.`, carMail(d, b, leg)].filter(Boolean).join(" ") : "";
+    const asks = [["This driver is busy", taken], ["TLC license ends before this ride", ends], ["This car is another class", other]].filter(([, line]) => line);
+    if (asks.length) {
+      askSheet(asks.length > 1 ? "Check this driver first" : asks[0][0], `${asks.map(([, line]) => line).join(" ")} Assign anyway?`, "Assign anyway", () => go(select, button));
       return;
     }
     go(select, button);
@@ -4534,7 +4551,9 @@ function legPanel(b, leg, drivers, refresh) {
   box.append(
     h("div", { class: "person" }, h("span", { class: "avatar avatar--lg", "aria-hidden": "true" }, initials(leg.driver)),
       h("div", {}, h("b", {}, h("a", { href: `#/driver/${leg.driver_id}`, class: "link" }, leg.driver)), h("span", { class: "num" }, contact ? phoneText(contact) : "Saved driver"),
+        leg.car_line || leg.status !== "completed" ? h("span", { "data-car-line": "" }, leg.car_line || "No car saved", leg.car_line ? null : [" ", h("a", { class: "link small", href: carEdit(leg.driver_id, `booking/${b.id}`) }, "Add car")]) : null,
         h("span", { class: "num", "data-plate": "" }, leg.plate ? `Plate ${leg.plate}` : "No plate saved"))),
+    ...(leg.status !== "completed" && driver && carFit(driver, b, leg)[0] === "no" ? [h("p", { class: "link-state link-state--warn", "data-car-class": "" }, icon("alert"), h("span", {}, `Another class. ${carFit(driver, b, leg)[1]}`))] : []),
     stepper(leg.status, stepTimes(b.events, leg.assignment_id), `stepper-${leg.leg}`), ...[jobBlock(b, leg), whereBlock(b, leg, refresh)].filter(Boolean));
   const resetLink = () => h("button", { class: "link link--quiet small", type: "button", "data-reset": "", onclick: () => resetSheet(leg, refresh, b.events) }, "Reset ride");
   const tripLink = h("a", { class: "btn btn--ghost btn--sm", href: `#/booking/${b.id}/trip/${leg.leg}`, "data-trip": "" }, icon("doc"), "Trip sheet");
@@ -4646,7 +4665,7 @@ function legPanel(b, leg, drivers, refresh) {
   const warning = blocked ? "" : alertFor(leg);
   const changePick = picker(b, leg, drivers, leg.driver_id, assign, old || (state === "unclosed" && !fresh) ? null : assignLink);
   const changeBox = revealBox(h("div", { class: "change" }, changePick, pickerHint(changePick, b, leg, drivers)));
-  const changeToggle = h("button", { class: "link small", type: "button", "aria-expanded": "false" }, "Change driver");
+  const changeToggle = h("button", { class: "link small", type: "button", "aria-expanded": "false", "data-change-driver": "" }, "Change driver");
   changeToggle.addEventListener("click", () => {
     const opening = changeBox.hidden || !changeBox.classList.contains("is-open");
     reveal(changeBox, opening);
@@ -4740,6 +4759,85 @@ const SUVS = [["suv-suburban", "Chevrolet Suburban"], ["suv-denali", "GMC Denali
 const BAG_SIZES = [["large", "Large bags"], ["medium", "Medium bags"], ["small", "Small bags"]];
 const SEAT_KINDS = [["infant", "Infant seats"], ["toddler", "Child seats"], ["booster", "Booster seats"]];
 const DOG_SIZES = [["small", "Small dogs"], ["large", "Large dogs"]];
+const CAR_LIST = [
+  ["Cadillac", ["Escalade ESV", "Escalade", "Lyriq"]], ["Chevrolet", ["Suburban", "Tahoe"]], ["GMC", ["Yukon XL Denali", "Yukon Denali", "Yukon XL", "Yukon"]], ["Lincoln", ["Navigator", "Navigator L"]],
+  ["Mercedes-Benz", ["S-Class", "E-Class", "EQS", "EQE", "Executive Luxury Sprinter", "Jet Sprinter", "Limo Sprinter", "Presidential Sprinter", "Sprinter"]],
+  ["BMW", ["7 Series", "5 Series", "i7", "i5"]], ["Audi", ["A8", "A6"]], ["Tesla", ["Model S"]], ["Lucid", ["Air"]],
+];
+const CAR_COLORS = ["Black", "White", "Silver", "Gray", "Dark gray", "Blue", "Red", "Brown"];
+const CAR_FIRST_YEAR = 1990;
+const carKey = (make, model) => `${make || ""} ${model || ""}`.toLowerCase().replace(/\s+/g, " ").trim();
+const CAR_KNOWN = new Map(CAR_LIST.flatMap(([make, models]) => models.map((model) => [carKey(make, model), [make, model]])));
+const BIG_SUVS = ["chevrolet suburban", "gmc yukon xl denali", "gmc yukon denali", "gmc yukon xl", "lincoln navigator", "lincoln navigator l"];
+const ESCALADES = ["cadillac escalade esv", "cadillac escalade"];
+const TOP_SEDANS = ["mercedes-benz s-class", "bmw 7 series", "audi a8"];
+const CAR_FIT = {
+  suv: { is: "a Chevrolet Suburban or similar, a GMC Denali or a Lincoln Navigator", fits: BIG_SUVS, also: ESCALADES },
+  premium: { is: "a Cadillac Escalade ESV", fits: ["cadillac escalade esv"], also: [] },
+  vip: { is: "a 2026 or 2027 Cadillac Escalade ESV", fits: ["cadillac escalade esv"], also: [], years: [2026, 2027] },
+  first: { is: "a Mercedes-Benz S-Class or a BMW 7 Series", fits: ["mercedes-benz s-class", "bmw 7 series"], also: [] },
+  sedan: { is: "a Mercedes-Benz E-Class or similar", fits: ["mercedes-benz e-class", "bmw 5 series", "audi a6"], also: [...TOP_SEDANS, ...BIG_SUVS, ...ESCALADES] },
+  electric: { is: "a Cadillac Lyriq or similar", fits: ["cadillac lyriq", "mercedes-benz eqe", "mercedes-benz eqs", "bmw i5", "bmw i7", "tesla model s", "lucid air"], also: [] },
+};
+const VANS = { "sprinter-executive": "executive luxury sprinter", "sprinter-luxury-jet": "jet sprinter", "sprinter-limo-10": "limo sprinter", "sprinter-limo": "limo sprinter", "sprinter-white-limo": "limo sprinter", "sprinter-presidential": "presidential sprinter" };
+const PICKED = { "suv-denali": [/denali/, "GMC Denali"], "suv-navigator": [/navigator/, "Lincoln Navigator"] };
+const FIRST_LATE_MS = 2 * 3600000;
+const CANADA_TEXT = /,\s*(?:on|ontario|qc|qu[eé]bec)(?:,?\s+[a-z]\d[a-z] ?\d[a-z]\d)?(?:,\s*(?:canada|ca))?$|,\s*canada$/i;
+const CANADA_CLASSES = ["first", "electric", "sprinter"];
+const CANADA_TOLD = "The rider was told that a similar vehicle may come on this Canada trip.";
+const FIT_GROUPS = [["fits", (name) => `Fits ${name}`], ["also", () => "Also fine"], ["no", () => "Another class"], ["none", () => "No car saved"]];
+const className = (cls) => (CARS.find(([key]) => key === cls) || [])[1] || "";
+
+const changedSince = (b, key) => (b.events || []).some((e) => e.kind === "updated" && e.detail && e.detail.fields && Object.hasOwn(e.detail.fields, key));
+const toldOnline = (b) => b.source !== "manual" && !changedSince(b, "car_class");
+const lateFirst = (b, leg) => b.car_class === "first" && leg.leg === 1 && toldOnline(b) && !changedSince(b, "pickup_at") && Date.parse(b.pickup_at) - Date.parse(b.booked_at) < FIRST_LATE_MS;
+const canadaTold = (b) => CANADA_CLASSES.includes(b.car_class) && b.service !== "hourly" && !b.return_at && toldOnline(b) && [b.from_text, b.stop1_text, b.stop2_text, b.to_text].some((text) => CANADA_TEXT.test(String(text || "").trim()));
+
+function vanFit(d, b, key) {
+  const van = (SPRINTERS.find(([id]) => id === b.vehicle) || [])[1] || b.vehicle_name || className("sprinter");
+  const booked = `The rider booked the ${van}.`;
+  const other = canadaTold(b) ? `${booked} ${CANADA_TOLD}` : booked;
+  if ([...BIG_SUVS, ...ESCALADES].includes(key) && toldOnline(b) && !canadaTold(b)) return ["also", "The rider was told that SUVs come when no Sprinter is free."];
+  if (!key.includes("sprinter")) return ["no", other];
+  const kind = VANS[b.vehicle];
+  if (!kind) return ["fits", booked];
+  if (key === "mercedes-benz sprinter") return ["also", `${booked} Check that this is the van.`];
+  return key.endsWith(` ${kind}`) && (b.vehicle !== "sprinter-white-limo" || /^white/i.test(d.car_color || "")) ? ["fits", booked] : ["no", other];
+}
+
+function carFit(d, b, leg) {
+  const name = className(b.car_class);
+  if (!name) return ["", ""];
+  if (!d.car_line) return ["none", ""];
+  const key = carKey(d.car_make, d.car_model);
+  if (b.car_class === "sprinter") return vanFit(d, b, key);
+  const rule = CAR_FIT[b.car_class];
+  const picked = b.service === "hourly" && PICKED[b.vehicle];
+  if (picked && rule.fits.includes(key)) return picked[0].test(key) ? ["fits", `Fits. The rider picked the ${picked[1]}.`] : ["also", `The rider picked the ${picked[1]}.`];
+  if (rule.fits.includes(key) && (!rule.years || rule.years.includes(d.car_year))) return ["fits", `Fits ${name}.`];
+  if (rule.also.includes(key)) return ["also", `A step up from ${name}.`];
+  if (ESCALADES.includes(key) && lateFirst(b, leg)) return ["also", "The rider was told that an Escalade comes when no S-Class or BMW 7 Series is free."];
+  return ["no", `${name} is ${rule.is}.${canadaTold(b) ? ` ${CANADA_TOLD}` : ""}`];
+}
+
+const aCar = (d) => {
+  const line = d.car_color ? d.car_line[0].toLowerCase() + d.car_line.slice(1) : d.car_line;
+  return `${/^[aeiou]/.test(line) ? "an" : "a"} ${line}`;
+};
+const carShort = (d) => (d.car_line ? `${d.car_year} ${d.car_model}` : "");
+const carPlate = (d) => [d.car_line, d.plate ? `${d.car_line ? "plate" : "Plate"} ${d.plate}` : ""].filter(Boolean).join(", ");
+const classLine = (b) => (b.car_class === "sprinter" ? `The rider booked the ${(SPRINTERS.find(([id]) => id === b.vehicle) || [])[1] || b.vehicle_name || "Luxury Sprinter"}.` : CAR_FIT[b.car_class] ? `${className(b.car_class)} is ${CAR_FIT[b.car_class].is}.` : "");
+const byCar = (b, list) => Boolean(classLine(b)) && list.some((d) => d.car_line);
+const carEdit = (id, back, leg) => `#/driver/${id}/edit?back=${back}&at=car${leg ? `&pick=${leg}` : ""}`;
+
+function carMail(d, b, leg) {
+  const starts = Date.parse(leg.starts_at);
+  if (!b.rider_email || !riderMail() || starts <= Date.now() - 3600000) return "";
+  const last = (b.events || []).filter((e) => e.kind === "details_sent" && e.detail && e.detail.to === "rider" && e.detail.leg === leg.leg).at(-1);
+  if (last && last.driver === d.name) return "";
+  return last || starts <= Date.now() + 2 * 3600000 ? "The rider gets this car by email now." : "The rider gets this car by email.";
+}
+
 const EDIT_LABELS = {
   pickup_at: "Pickup time", return_at: "Return time", from_text: "Pickup", stop1_text: "Stop 1", stop2_text: "Stop 2", to_text: "Drop-off", return_from_text: "Return pickup", return_to_text: "Return drop-off", flight: "Flight",
   return_flight: "Return flight", hours: "Hours", vehicle_name: "Car", passengers: "Passengers", bags: "Bags", child_seats: "Child seats", dogs: "Pets",
@@ -6302,11 +6400,23 @@ async function bookingView(ctx, { id }) {
   };
   fill(main, ...detailBody(b, drivers, refresh));
   lockAt(b);
+  const asked = route().query;
+  if (asked.has("pick")) history.replaceState(null, "", `#/booking/${id}`);
+  const pickBox = asked.has("pick") ? main.querySelector(`.leg[data-leg="${asked.get("leg") === "2" ? 2 : 1}"]`) : null;
+  const picked = pickBox && [...pickBox.querySelectorAll(".assign select")].find((el) => [...el.options].some((o) => o.value === asked.get("pick")));
   const told = session.tell && session.tell.id === id ? session.tell : null;
   if (told) session.tell = null;
   await commit(ctx, () => {
     document.title = `Trip ${b.ref} | NYC LUX RIDE Dispatch`;
     watchLive(main);
+    if (picked) {
+      ctx.focus = false;
+      if (picked.closest(".reveal[hidden]")) pickBox.querySelector("[data-change-driver]").click();
+      picked.value = asked.get("pick");
+      picked.dispatchEvent(new Event("change", { bubbles: true }));
+      picked.focus({ preventScroll: true });
+      picked.scrollIntoView({ block: "center" });
+    }
     if (told && ctx.mine === renderToken) tellSheet(told.b, told.drivers, told.warns);
   });
   session.refresh = tick;
@@ -6364,9 +6474,10 @@ function tripSheet(t) {
       row("Driver", t.driver),
       row("Driver TLC license", t.tlc, { key: true }),
       row("Plate", t.plate || "Not saved", { key: Boolean(t.plate) }),
-      row("Car", t.vehicle)),
+      row("Car", t.car_line || t.vehicle)),
     box("Details",
       row("Service", tripService(t)),
+      row("Class booked", t.car_line ? t.vehicle : ""),
       row("Booked", stampText(t.booked_at)),
       row("Passengers", t.passengers ? String(t.passengers) : ""),
       row("Flight", t.flight),
@@ -6483,7 +6594,7 @@ const pdfChip = (d) => (isOwner() && d.pdf_allowed === true ? h("span", { class:
 function driverCard(d) {
   return h("a", { class: `persona${d.active ? "" : " persona--off"}`, href: `#/driver/${d.id}`, "data-key": `driver-${d.id}` },
     h("div", { class: "person" }, h("span", { class: `avatar avatar--lg${d.active ? "" : " avatar--off"}`, "aria-hidden": "true" }, initials(d.name)),
-      h("div", {}, h("b", {}, d.name), h("span", { class: "num" }, phoneText(d.phone)), h("span", { class: "num" }, `TLC ${d.tlc_license}`), d.plate ? h("span", { class: "num" }, `Plate ${d.plate}`) : null)),
+      h("div", {}, h("b", {}, d.name), h("span", { class: "num" }, phoneText(d.phone)), h("span", { class: "num" }, `TLC ${d.tlc_license}`), h("span", { "data-car-line": "" }, d.car_line || "No car saved"), d.plate ? h("span", { class: "num" }, `Plate ${d.plate}`) : null)),
     h("div", { class: "chips" },
       d.active ? null : h("span", { class: "chip chip--inactive" }, "Turned off"),
       tlcChip(d),
@@ -6502,9 +6613,17 @@ async function driversView(ctx, { query }) {
   const grid = h("div", { class: "people" });
   const count = h("span", { class: "count", role: "status" });
   const bar = h("span", { class: "busy-bar", "aria-hidden": "true" });
+  const bare = h("div", { "data-no-car-slot": "" });
+  const askCars = (list) => {
+    const open = filters.q ? [] : list.filter((d) => d.active && !d.car_line);
+    fill(bare, open.length ? h("section", { class: "notice notice--info reassign", "aria-labelledby": "h-no-car", "data-no-car": "" }, icon("chauffeur"),
+      h("div", {}, h("h2", { id: "h-no-car" }, `${plural(open.length, "driver")} ${open.length === 1 ? "has" : "have"} no car yet`),
+        h("p", {}, "Add the year, make, model and color. Then the driver list on a booking shows who has the right car, and the rider sees which car is coming."),
+        h("ul", { class: "no-car" }, open.map((d) => h("li", {}, h("a", { class: "link", href: carEdit(d.id, "drivers") }, d.name)))))) : null);
+  };
   const cards = (list) => (list.length
     ? list.map(driverCard)
-    : [empty(filters.q ? "No driver found" : showAll ? "No drivers yet" : "No active drivers", filters.q ? `Nothing found for "${filters.q}". Try a name, phone or TLC number.` : "Add a driver once. Their profile stays for every booking.", {
+    : [empty(filters.q ? "No driver found" : showAll ? "No drivers yet" : "No active drivers", filters.q ? `Nothing found for "${filters.q}". Try a name, phone, TLC number, plate or one word of the car.` : "Add a driver once. Their profile stays for every booking.", {
       glyph: "chauffeur",
       action: filters.q ? null : h("a", { class: "btn", href: "#/drivers/new" }, icon("plus"), "Add driver"),
     })]);
@@ -6535,6 +6654,7 @@ async function driversView(ctx, { query }) {
       patch(grid, cards(list), {
         after: () => {
           count.textContent = plural(list.length, "driver");
+          askCars(list);
           idle();
           watchLive(grid);
         },
@@ -6548,7 +6668,7 @@ async function driversView(ctx, { query }) {
   };
   let timer = 0;
   const search = h("input", {
-    class: "input", type: "search", name: "q", autocomplete: "off", enterkeyhint: "search", placeholder: "Name, phone or TLC license", "aria-label": "Search drivers", value: filters.q,
+    class: "input", type: "search", name: "q", autocomplete: "off", enterkeyhint: "search", placeholder: "Name, phone, car or plate", "aria-label": "Search drivers", value: filters.q,
     oninput: (event) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -6569,6 +6689,7 @@ async function driversView(ctx, { query }) {
   const list = await api("drivers", { q: filters.q, all: showAll });
   if (ctx.mine !== renderToken) return;
   count.textContent = plural(list.length, "driver");
+  askCars(list);
   fill(grid, cards(list));
   fill(main,
     h("div", { class: "page-head" },
@@ -6580,7 +6701,7 @@ async function driversView(ctx, { query }) {
         h("label", { class: "check" }, toggle, "Show turned off drivers"),
         count),
       bar),
-    grid);
+    bare, grid);
   await commit(ctx, () => watchLive(main));
 }
 
@@ -6683,7 +6804,7 @@ async function driverView(ctx, { id }) {
         h("div", { class: "card__head" }, h("h2", { id: "h-profile" }, "Profile"), h("a", { class: "link small", href: `#/driver/${d.id}/edit` }, "Edit")),
         h("div", { class: "card__pad stack stack--tight" }, facts([
           ["Mobile", phoneText(d.phone)], ["WhatsApp", !d.whatsapp ? "Not saved" : d.whatsapp !== d.phone ? phoneText(d.whatsapp) : "Same as mobile"], ["TLC license", d.tlc_license],
-          ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Car plate", d.plate || "Not saved"], ["Added", day(d.created_at)],
+          ["TLC expires", d.tlc_expires ? dateOnly(d.tlc_expires) : "Not saved"], ["Car", d.car_line || "Not saved"], ["Car plate", d.plate || "Not saved"], ["Added", day(d.created_at)],
         ]), d.notes ? h("p", { class: "note" }, icon("edit"), h("span", {}, d.notes)) : null)), side)));
   await commit(ctx, () => {
     document.title = `${d.name} | NYC LUX RIDE Dispatch`;
@@ -6693,11 +6814,13 @@ async function driverView(ctx, { id }) {
 
 async function driverForm(ctx, { id }) {
   const main = ctx.view;
-  const d = id ? await api("driver", { id }) : { name: "", phone: "", whatsapp: "", tlc_license: "", tlc_expires: "", plate: "", notes: "", active: true };
+  const d = id ? await api("driver", { id }) : { name: "", phone: "", whatsapp: "", tlc_license: "", tlc_expires: "", plate: "", car_line: null, notes: "", active: true };
   if (ctx.mine !== renderToken) return;
   const from = route().query.get("back") || "";
-  const booking = id && /^booking\/[0-9a-f-]{36}$/.test(from) ? `#/${from}` : "";
-  const away = booking || (id ? `#/driver/${id}` : "#/drivers");
+  const legPick = route().query.get("pick") || "";
+  const booking = id && /^booking\/[0-9a-f-]{36}$/.test(from) ? `#/${from}${/^[12]$/.test(legPick) ? `?pick=${id}&leg=${legPick}` : ""}` : "";
+  const listed = Boolean(id) && from === "drivers";
+  const away = booking || (id && !listed ? `#/driver/${id}` : "#/drivers");
   const field = (label, input, hint, wide) => {
     const hintEl = hint ? h("span", { class: "field__hint", id: `${input.id}-hint` }, hint) : null;
     if (hintEl) input.setAttribute("aria-describedby", hintEl.id);
@@ -6721,7 +6844,37 @@ async function driverForm(ctx, { id }) {
   const tlc = h("input", { class: "input num", id: "d-tlc", required: true, value: d.tlc_license, autocomplete: "off", autocapitalize: "characters", maxlength: "20", placeholder: "5512345" });
   const expires = h("input", { class: "input", id: "d-exp", type: "date", value: d.tlc_expires || "" });
   const plate = h("input", { class: "input num", id: "d-plate", value: d.plate || "", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "12", placeholder: "T123456C" });
-  const notes = h("textarea", { class: "textarea", id: "d-notes", maxlength: "500", placeholder: "Languages, car, anything dispatch should know" });
+  const lastYear = Number(todayKey().slice(0, 4)) + 1;
+  const known = CAR_KNOWN.get(carKey(d.car_make, d.car_model));
+  const typed = Boolean(d.car_line) && !known;
+  const year = h("input", { class: "input num", id: "d-year", value: d.car_year || "", autocomplete: "off", inputmode: "numeric", maxlength: "4", placeholder: String(lastYear - 1) });
+  const car = h("select", { class: "select", id: "d-car" }, h("option", { value: "" }, "Choose the car"),
+    CAR_LIST.map(([make, models]) => h("optgroup", { label: make }, models.map((model) => h("option", { value: carKey(make, model), selected: carKey(make, model) === carKey(d.car_make, d.car_model) }, `${make} ${model}`)))),
+    h("option", { value: "other", selected: typed }, "Another car"));
+  const make = h("input", { class: "input", id: "d-make", value: typed ? d.car_make : "", autocomplete: "off", autocapitalize: "words", maxlength: "30", placeholder: "Volvo" });
+  const model = h("input", { class: "input", id: "d-model", value: typed ? d.car_model : "", autocomplete: "off", autocapitalize: "words", maxlength: "40", placeholder: "S90" });
+  const painted = d.car_color && !CAR_COLORS.includes(d.car_color);
+  const color = h("select", { class: "select", id: "d-color" }, h("option", { value: "" }, "Choose the color"), CAR_COLORS.map((name) => h("option", { value: name, selected: name === d.car_color }, name)), h("option", { value: "other", selected: Boolean(painted) }, "Another color"));
+  const paint = h("input", { class: "input", id: "d-paint", value: painted ? d.car_color : "", autocomplete: "off", autocapitalize: "sentences", maxlength: "20", placeholder: "Dark blue" });
+  const carField = revealBox(h("div", { class: "form-grid" }, field("Make", make), field("Model", model)));
+  const paintField = revealBox(field("Color, in your words", paint));
+  for (const [box, chooser, first, open] of [[carField, car, make, typed], [paintField, color, paint, Boolean(painted)]]) {
+    box.classList.add("wide");
+    if (open) {
+      box.hidden = false;
+      box.classList.add("is-open");
+    }
+    chooser.addEventListener("change", () => {
+      reveal(box, chooser.value === "other");
+      if (chooser.value === "other") first.focus({ preventScroll: true });
+    });
+  }
+  const carNow = () => {
+    const [m, n] = car.value === "other" ? CAR_KNOWN.get(carKey(make.value, model.value)) || [make.value.trim(), model.value.trim()] : CAR_KNOWN.get(car.value) || ["", ""];
+    const out = { year: year.value.trim(), make: m, model: n, color: color.value === "other" ? paint.value.trim() : color.value };
+    return car.value || out.year || color.value ? out : null;
+  };
+  const notes = h("textarea", { class: "textarea", id: "d-notes", maxlength: "500", placeholder: "Languages, anything dispatch should know" });
   notes.value = d.notes || "";
   const active = h("input", { type: "checkbox", class: "switch", role: "switch", checked: d.active });
   const pdfShown = Boolean(id) && isOwner() && typeof d.pdf_allowed === "boolean";
@@ -6744,13 +6897,19 @@ async function driverForm(ctx, { id }) {
     onsubmit: async (event) => {
       event.preventDefault();
       error.textContent = "";
-      for (const input of [name, phone, wa, tlc, plate]) describe(input, false);
+      for (const input of [name, phone, wa, tlc, plate, year, car, make, model, color, paint]) describe(input, false);
+      const mine = carNow();
       const checks = [
         [name, name.value.trim().length >= 2, "Fill in the full name."],
         [phone, digits(phone.value).length >= 10, "Enter a full mobile number."],
         [wa, same.checked || !wa.value.trim() || digits(wa.value).length >= 8, "Enter a full WhatsApp number, or tick same number."],
         [tlc, /^[A-Za-z0-9]{5,12}$/.test(tlc.value.replace(/[\s-]/g, "")), "TLC license numbers have 5 to 12 letters or digits."],
         [plate, !plate.value.trim() || /^[A-Za-z0-9]{2,8}$/.test(plate.value.replace(/[\s-]/g, "")), "Plates have 2 to 8 letters or digits."],
+        [year, !mine || (/^\d{4}$/.test(mine.year) && Number(mine.year) >= CAR_FIRST_YEAR && Number(mine.year) <= lastYear), mine && /^\d{4}$/.test(mine.year) ? `The car year must be between ${CAR_FIRST_YEAR} and ${lastYear}.` : `Type the year of the car with 4 digits, like ${lastYear - 1}.`],
+        [car, !mine || Boolean(car.value), "Choose the car, or pick Another car and type it."],
+        [make, !mine || car.value !== "other" || (mine.make.length >= 2 && !/[<>]/.test(mine.make)), "Type the make of the car."],
+        [model, !mine || car.value !== "other" || (mine.model.length >= 1 && !/[<>]/.test(mine.model)), "Type the model of the car."],
+        [paint, !mine || color.value !== "other" || (mine.color.length >= 3 && !/[<>]/.test(mine.color)), "Type the color of the car."],
       ];
       const missing = checks.filter(([, ok]) => !ok);
       if (missing.length) {
@@ -6764,13 +6923,13 @@ async function driverForm(ctx, { id }) {
       try {
         const saved = await api("driver-save", {
           id: id || null, name: name.value, phone: phone.value, whatsapp: same.checked ? phone.value : wa.value.trim(),
-          tlc_license: tlc.value, tlc_expires: expires.value, plate: plate.value, notes: notes.value, active: active.checked, ...(pdfShown ? { pdf_allowed: pdf.checked } : {}),
+          tlc_license: tlc.value, tlc_expires: expires.value, plate: plate.value, car: mine, notes: notes.value, active: active.checked, ...(pdfShown ? { pdf_allowed: pdf.checked } : {}),
         });
         await release({ reset: false });
         cache.drivers = null;
         const open = Array.isArray(saved.open) ? saved.open.length : 0;
         toast(open ? `Driver turned off. ${plural(open, "ride")} ${open === 1 ? "needs" : "need"} a new driver.` : id ? "Driver saved" : "Driver added", { warn: open > 0 });
-        go(booking || `#/driver/${saved.id}`);
+        go(booking || (listed ? "#/drivers" : `#/driver/${saved.id}`));
       } catch (err) {
         if (err instanceof SignedOut) return expired(err);
         await release();
@@ -6789,7 +6948,13 @@ async function driverForm(ctx, { id }) {
   waField,
   field("TLC license number", tlc),
   field("TLC license expires", expires, "Optional. A note shows 30 days before."),
+  h("div", { class: "form-part wide", id: "d-car-part" }, h("h2", {}, "Car"), h("p", { class: "small muted" }, "The rider sees the car and the plate. Dispatch sees which bookings the car fits.")),
+  field("Car year", year, "4 digits"),
+  field("Make and model", car),
+  carField,
   field("Car plate", plate, "Optional. The plate on the car, like T123456C."),
+  field("Color", color),
+  paintField,
   field("Notes for dispatch", notes, "", true),
   id ? h("label", { class: "check wide" }, active, "Active, can be assigned to rides") : null,
   pdfShown ? h("div", { class: "field wide" }, h("label", { class: "check" }, pdf, "Can save the trip sheet as a PDF"),
@@ -6797,10 +6962,16 @@ async function driverForm(ctx, { id }) {
   h("div", { class: "form-foot wide" }, save, h("a", { class: "btn btn--quiet", href: away }, "Cancel")),
   error);
   fill(main,
-    h("a", { class: "back", href: away }, icon("chevron"), booking ? "Booking" : id ? d.name : "Drivers"),
+    h("a", { class: "back", href: away }, icon("chevron"), booking ? "Booking" : id && !listed ? d.name : "Drivers"),
     h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, id ? "Edit profile" : "New profile"), h("h1", { class: "title", tabindex: "-1" }, id ? d.name : "Add a driver"), h("p", { class: "muted" }, "Saved once, used for every booking."))),
     form);
-  await commit(ctx, () => name.focus({ preventScroll: true }));
+  const atCar = route().query.get("at") === "car";
+  await commit(ctx, () => {
+    if (!atCar) return name.focus({ preventScroll: true });
+    ctx.focus = false;
+    year.focus({ preventScroll: true });
+    form.querySelector("#d-car-part").scrollIntoView({ block: "center" });
+  });
 }
 
 function tempPasswordSheet(result, returnTo) {

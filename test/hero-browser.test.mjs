@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { baseTree } from "./bases.mjs";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const CARS = { "home-hero-phone-v3": [0.43, 0.578, 0.02, 0.985], "home-hero-v3": [0.553, 0.926, 0.01, 0.99] };
@@ -618,7 +619,7 @@ for (const [engine, type] of [["chromium", chromium], ["webkit", webkit]]) {
   await browser.close();
 }
 
-const REF = process.env.HERO_REF_SITE || join(ROOT, "../../bx210/site");
+const REF = process.env.HERO_REF_SITE || baseTree("12c7800");
 if (!existsSync(join(REF, "index.html"))) console.log(`  ..   no reference build at ${REF}, set HERO_REF_SITE to compare the unchanged sizes pixel for pixel`);
 else {
   const ref = createServer((req, res) => {

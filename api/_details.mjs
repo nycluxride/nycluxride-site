@@ -38,7 +38,7 @@ export function driverLetter(ride) {
   const rows = [
     [D.name, ride.driver],
     [L.phone, phone, `tel:${ride.driver_phone}`],
-    [L.vehicle, ride.vehicle],
+    [L.vehicle, ride.car_line || ride.vehicle],
     [D.plate, ride.plate],
     [L.trip, ride.both ? (ride.leg === 2 ? MAIL.reminder.returnLeg : MAIL.where.outLeg) : ""],
     [L.date, formatDate(date)],

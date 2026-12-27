@@ -8,16 +8,18 @@ const PER_INSTANCE = 300;
 const STATES = ["wait", "live", "over", "off", "none", "closed"];
 const STEPS = ["on_the_way", "arrived", "onboard"];
 const SIZE = { width: 640, height: 360 };
+const shown = (value) => (typeof value === "string" ? value.trim().slice(0, 110) : "");
 const within = (value, limit) => typeof value === "number" && Math.abs(value) <= limit;
 
 export function carView(answer) {
   if (!answer || typeof answer !== "object" || !STATES.includes(answer.state)) return null;
   const { state, status, driver, at, lat, lng } = answer;
+  const [car, plate] = [shown(answer.car_line), shown(answer.plate)];
   if (state !== "live") return { state };
   if (!STEPS.includes(status)) return null;
   const named = Object.hasOwn(answer, "driver");
   if (named && (typeof driver !== "string" || !driver.trim())) return null;
-  const view = { state, status, ...(named && { driver }) };
+  const view = { state, status, ...(named && { driver, ...((car || plate) && { car: [car, plate && `${car ? "plate" : "License plate"} ${plate}`].filter(Boolean).join(", ") }) }) };
   if (!["at", "old", "lat", "lng"].some((key) => Object.hasOwn(answer, key))) return view;
   if (!named || typeof at !== "string" || !Number.isFinite(Date.parse(at)) || !within(lat, 90) || !within(lng, 180)) return null;
   const src = pointMapUrl({ lat, lng }, SIZE);
