@@ -223,7 +223,7 @@ check("book.css: two columns on phones with an odd last item across both, one ro
 
 check("book.css: the section shows with the search step only, like the form's trust row, and keeps its place below the form without javascript", () => {
   const rules = parse(booking);
-  assert.deepEqual(rule(rules, ":has(>.bk[data-step$=s])+.trust,.bk[data-step$=s]~.trust"), ["display:none"]);
+  assert.deepEqual(rule(rules, ":is(.hero__book,.banner__book):has(>.bk[data-step$=s])+.trust,.bk[data-step$=s]~.trust"), ["display:none"]);
   assert.ok(rule(rules, ".bk[data-step$=s]>#bk-assure,.bk[data-step$=s]>.bk-search>:not(#bk-status)").includes("display:none"), "the trust row rule it mirrors is gone");
   assert.ok(rule(rules, ".hero>.trust").includes("grid-row:7"));
   assert.ok(rule(parse(block(booking, "@media (scripting:none){.hero>.trust")), ".hero>.trust").includes("grid-row:9"));

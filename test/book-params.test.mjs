@@ -931,7 +931,7 @@ await test("handler: JSON Accept gets 200 pay with the URL, no JSON Accept gets 
 await test("handler: a View prices form post on the Return tab hands trip_type=return, the return date, time and flight and the six return end fields to /book with no Stripe call, and the same trip with a tip choice pays the own route with return_ride and its two route lines", async () => {
   setEnv(LIVE);
   calls = [];
-  const own = { ...STRIPE_JFK, trip_type: "return", return_date: STRIPE_JFK.date.replace(/\d\d$/, (d) => String(Number(d) + 1).padStart(2, "0")), return_time: "18:00", return_flight: "UA 15", return_from_text: "1 E 161st St, Bronx, NY 10451", return_from_id: "", return_from_ticket: "", return_to_text: "Newark Liberty (EWR)", return_to_id: "ewr", return_to_ticket: "" };
+  const own = { ...STRIPE_JFK, trip_type: "return", return_date: new Date(Date.parse(`${STRIPE_JFK.date}T12:00:00Z`) + 86400000).toISOString().slice(0, 10), return_time: "18:00", return_flight: "UA 15", return_from_text: "1 E 161st St, Bronx, NY 10451", return_from_id: "", return_from_ticket: "", return_to_text: "Newark Liberty (EWR)", return_to_id: "ewr", return_to_ticket: "" };
   const { tip: _tip, ...view } = { ...own, action: "options" };
   const handoff = `/book?${new URLSearchParams({ trip_type: "return", from_text: MANHATTAN, to_text: "John F. Kennedy (JFK)", to_id: "jfk", date: STRIPE_JFK.date, time: "10:00", passengers: "2", return_date: own.return_date, return_time: "18:00", return_flight: "UA 15", return_from_text: own.return_from_text, return_to_text: own.return_to_text, return_to_id: "ewr", action: "options" })}`;
   assertRedirect(await formPost(view), handoff);

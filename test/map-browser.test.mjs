@@ -1646,6 +1646,7 @@ for (const [name, b] of ENGINES) {
       const pick = p.locator("#bk-from-list [data-kind=google]").first();
       phone ? await pick.tap() : await pick.click();
       await p.waitForFunction((ph) => (ph ? document.querySelector(".bk-mapd").open : !document.querySelector(".bk-mc").hidden), phone);
+      if (!phone) await p.waitForFunction(() => document.activeElement.getAttribute("role") === "region", null, { timeout: 500 });
       const first = await chooser(p, phone);
       assert.deepEqual([first.open, first.name, first.caption, first.use, first.live], [true, CONFIRM, phone ? "" : `${CONFIRM}.`, "Use this pickup", "polite"]);
       assert.deepEqual(phone ? [first.focus] : [first.focus, first.hint], phone ? ["H2"] : ["region", true]);

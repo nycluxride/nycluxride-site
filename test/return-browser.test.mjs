@@ -67,8 +67,8 @@ process.on("exit", () => S.child.kill());
 const browsers = {};
 for (const name of RUN) browsers[name] = await ENGINES[name].launch();
 
-async function open(engine, path, { width = 390, height = width < 1024 ? 844 : 900, fonts = true } = {}) {
-  const ctx = await browsers[engine].newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+async function open(engine, path, { width = 390, height = width < 1024 ? 844 : 900, fonts = true, now, touch = false } = {}) {
+  const ctx = await browsers[engine].newContext({ viewport: { width, height }, reducedMotion: "reduce", ...(touch && { hasTouch: true, isMobile: width < 1024 }) });
   await ctx.route((url) => !url.href.startsWith(S.base), (route) => route.fulfill({ status: 204, body: "" }));
   if (!fonts) await ctx.route(/\.woff2(\?|$)/, (route) => route.abort());
   await ctx.addInitScript(() => {
@@ -90,6 +90,7 @@ async function open(engine, path, { width = 390, height = width < 1024 ? 844 : 9
       page.asks.push(Object.fromEntries(new URLSearchParams(r.postData() || "")));
     }
   });
+  if (now) await page.clock.install({ time: new Date(now) });
   await page.goto(`${S.base}${path}`, { waitUntil: "load" });
   return page;
 }
@@ -154,6 +155,43 @@ async function alone(page, ask) {
 const height = (page) => page.evaluate(() => Math.round(document.getElementById("book-form").getBoundingClientRect().height * 10) / 10);
 const settle = (page) => page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 const TAB = (engine) => (engine === "webkit" ? "Alt+Tab" : "Tab");
+const LATE_DEC = "2026-12-28T15:00:00Z";
+const plus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+const monthEnd = (day) => { const d = new Date(`${day.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1, 0); return d.toISOString().slice(0, 10); };
+const longMonth = (day) => new Date(day).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+const unpicked = (page) => page.evaluate(() => { RY = 1; });
+const back24 = async (page) => [await value(page, "bk-rdate"), await value(page, "bk-rtime")];
+const press = (page, sel, touch) => (touch ? page.tap(sel) : page.click(sel));
+async function cal(page) {
+  await page.evaluate(() => new Promise((ok) => setTimeout(() => setTimeout(ok))));
+  return page.evaluate(() => {
+    const k = document.getElementById("bk-cal"), a = document.activeElement, days = [...k.querySelectorAll("[data-day]")], stops = days.filter((x) => x.tabIndex === 0);
+    const nav = (d) => !k.querySelector(`[data-dir="${d}"]`).disabled;
+    return k.hidden ? "closed" : { month: k.querySelector(".bk-cal__month").textContent, for: k.previousElementSibling.id, focus: k.contains(a) ? a.dataset.day || `month ${a.dataset.dir}` : "outside", first: (days.find((x) => !x.disabled) || { dataset: {} }).dataset.day || null, stop: stops.length === 1 && !stops[0].disabled ? stops[0].dataset.day : `${stops.length} with ${stops.map((x) => `${x.dataset.day}${x.disabled ? " off" : ""}`)}`, back: nav(-1), on: nav(1) };
+  });
+}
+async function openCal(page, btn, touch) {
+  await press(page, btn, touch);
+  await page.waitForFunction(() => !document.getElementById("bk-cal").hidden);
+  return cal(page);
+}
+async function hit(page, sel, touch, times = 1) {
+  for (let i = 0; i < times; i++) {
+    const [x, y, inside] = await page.evaluate(async (q) => {
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const k = document.getElementById("bk-cal"), r = k.querySelector(q).getBoundingClientRect(), at = [r.left + r.width / 2, r.top + r.height / 2];
+      return [...at, k.contains(document.elementFromPoint(...at))];
+    }, sel);
+    assert.ok(inside, `${sel} is in view`);
+    await (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  }
+  await page.waitForTimeout(60);
+  return cal(page);
+}
+async function turn(page, dir, touch) {
+  await press(page, `#bk-cal .bk-cal__nav[data-dir="${dir}"]`, touch);
+  return cal(page);
+}
 const lum = (c) => {
   const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -701,6 +739,184 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     }
     await when(page, nyDate(365), "00:10");
     assert.deepEqual([await value(page, "bk-rdate"), await value(page, "bk-rtime")], ["", ""]);
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  for (const touch of [false, true]) await check(`${tag}, ${touch ? "touch" : "mouse"}: with the pickup on December 31 the return calendar opens on January 1, Previous month goes to December and stays open with December 31 as the one day to pick and in focus, December 31 is picked, only the times after the pickup are left, and that return stays when the pickup moves`, async () => {
+    const page = await open(engine, "/book", { width, now: LATE_DEC, touch });
+    await when(page, "2026-12-31", "10:00");
+    assert.deepEqual(await back24(page), ["2027-01-01", "10:00"]);
+    assert.deepEqual(await openCal(page, "#bk-rdate-btn", touch), { month: "January 2027", for: "bk-rdate-btn", focus: "2027-01-01", first: "2027-01-01", stop: "2027-01-01", back: true, on: true });
+    assert.deepEqual(await turn(page, -1, touch), { month: "December 2026", for: "bk-rdate-btn", focus: "2026-12-31", first: "2026-12-31", stop: "2026-12-31", back: false, on: true });
+    await page.waitForTimeout(300);
+    assert.notEqual(await cal(page), "closed", "the calendar stays open");
+    await press(page, '#bk-cal [data-day="2026-12-31"]', touch);
+    assert.deepEqual([await cal(page), ...(await back24(page)), await page.evaluate(() => document.activeElement.id)], ["closed", "2026-12-31", "", "bk-rtime-btn"]);
+    await press(page, "#bk-rtime-btn", touch);
+    await page.waitForFunction(() => !document.getElementById("bk-tm").hidden);
+    assert.equal(await page.getAttribute("#bk-tm [role=option]", "data-v"), "10:10");
+    await page.locator('#bk-tm [data-v="23:50"]').scrollIntoViewIfNeeded();
+    await press(page, '#bk-tm [data-v="23:50"]', touch);
+    assert.deepEqual(await back24(page), ["2026-12-31", "23:50"]);
+    await when(page, "2026-12-30", "09:00");
+    assert.deepEqual(await back24(page), ["2026-12-31", "23:50"], "the picked return stays");
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  await check(`${tag}: with the pickup on the last day of any month of the year ahead the return starts on the first of the next month, and Previous month leads to that last day, in focus and picked for the same day`, async () => {
+    const page = await open(engine, "/book", { width, now: LATE_DEC });
+    for (let day = "2026-12-31"; day < "2027-12-01"; day = monthEnd(plus(day, 1))) {
+      await unpicked(page);
+      await when(page, day, "12:40");
+      assert.deepEqual(await back24(page), [plus(day, 1), "12:40"], day);
+      const a = await openCal(page, "#bk-rdate-btn"), b = await turn(page, -1);
+      assert.deepEqual([a.month, a.focus, a.stop], [longMonth(plus(day, 1)), plus(day, 1), plus(day, 1)], day);
+      assert.deepEqual([b.month, b.focus, b.first, b.stop], [longMonth(day), day, day, day], `${day}: ${JSON.stringify(b)}`);
+      await page.click(`#bk-cal [data-day="${day}"]`);
+      assert.deepEqual([await cal(page), await value(page, "bk-rdate")], ["closed", day]);
+    }
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  await check(`${tag}: View prices takes a return on the same day as a pickup on the last day of the month, picked in the calendar, and prices both rides`, async () => {
+    const page = await open(engine, "/book", { width }), day = monthEnd(nyDate(1));
+    await place(page, "from", "jfk t4", "John F. Kennedy (JFK), Terminal 4");
+    await place(page, "to", MAN);
+    await when(page, day, "12:40");
+    await openCal(page, "#bk-rdate-btn");
+    assert.equal((await turn(page, -1)).stop, day);
+    await page.click(`#bk-cal [data-day="${day}"]`);
+    await page.selectOption("#bk-rtime", "20:00", { force: true });
+    await view(page);
+    const ask = lastAsk(page), { rows } = await box(page);
+    assert.deepEqual([ask.trip_type, ask.date, ask.time, ask.return_date, ask.return_time], ["return", day, "12:40", day, "20:00"]);
+    assert.deepEqual(rows.map((r) => r[0]), ["Trip price", "Return trip"]);
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  await check(`${tag}: by keyboard the return calendar goes from January back to a pickup on December 31 or January 31 with Page Up, the arrows and Home and with the Previous month button, focus stays on a day that can be picked, and Enter picks the same day`, async () => {
+    const page = await open(engine, "/book", { width, now: LATE_DEC });
+    for (const day of ["2026-12-31", "2027-01-31"]) for (const keys of [["PageUp"], ["ArrowLeft"], ["ArrowUp"], ["ArrowLeft", "ArrowLeft", "ArrowUp", "Home", "PageUp"], [`Shift+${TAB(engine)}`, `Shift+${TAB(engine)}`, "Enter"]]) {
+      const note = `${day} ${keys}`;
+      await unpicked(page);
+      await when(page, day, "10:00");
+      await page.focus("#bk-rdate-btn");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => !document.getElementById("bk-cal").hidden);
+      assert.equal((await cal(page)).focus, plus(day, 1), note);
+      const seen = [];
+      for (const k of keys) {
+        await page.keyboard.press(k);
+        seen.push(await cal(page));
+      }
+      if (keys.at(-1) === "Enter") assert.equal(seen[1].focus, "month -1", note);
+      else assert.deepEqual(seen.map((x) => x.focus), keys.map(() => day), note);
+      assert.deepEqual([seen.at(-1).month, seen.at(-1).focus, seen.at(-1).stop], [longMonth(day), day, day], `${note}: ${JSON.stringify(seen.at(-1))}`);
+      await page.keyboard.press("PageDown");
+      assert.equal((await cal(page)).month, longMonth(plus(day, 1)), note);
+      await page.keyboard.press("PageUp");
+      const again = await cal(page);
+      assert.deepEqual([again.month, again.focus, again.stop], [longMonth(day), day, day], note);
+      await page.keyboard.press("End");
+      await page.keyboard.press("PageUp");
+      await page.keyboard.press("Enter");
+      assert.deepEqual([await cal(page), await value(page, "bk-rdate"), await page.evaluate(() => document.activeElement.id)], ["closed", day, "bk-rtime-btn"], note);
+    }
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  for (const touch of [false, true]) await check(`${tag}, ${touch ? "touch" : "mouse"}: both calendars go back and forth across the end of the month and of the year and stay open with focus inside and one day that Tab reaches, the pickup calendar starts at today and the return calendar at the pickup, and closing the return calendar with nothing picked keeps the return 24 hours after the pickup`, async () => {
+    const page = await open(engine, "/book", { width, now: LATE_DEC, touch });
+    const walk = async (btn, floor, dirs) => {
+      const start = await openCal(page, btn, touch), out = [start.month];
+      for (const d of dirs) {
+        const c = await turn(page, d, touch), at = longMonth(floor);
+        assert.notEqual(c, "closed", `${btn} ${out} then ${d}`);
+        out.push(c.month);
+        assert.ok(c.for === btn.slice(1) && c.focus !== "outside" && c.stop === c.first && c.back === (c.month !== at) && (c.month !== at || c.first === floor), `${btn} ${out}: ${JSON.stringify(c)}`);
+      }
+      await page.keyboard.press("Escape");
+      assert.equal(await cal(page), "closed");
+      assert.equal(await page.evaluate(() => document.activeElement.id), btn.slice(1));
+      return out;
+    };
+    const DEC = "December 2026", JAN = "January 2027", FEB = "February 2027", MAR = "March 2027";
+    await when(page, "2026-12-30", "10:00");
+    assert.deepEqual(await walk("#bk-date-btn", "2026-12-28", [1, -1, 1, 1, -1, -1]), [DEC, JAN, DEC, JAN, FEB, JAN, DEC]);
+    for (const [day, start, dirs, want] of [
+      ["2026-12-30", DEC, [1, -1, 1, 1, -1, -1], [DEC, JAN, DEC, JAN, FEB, JAN, DEC]],
+      ["2026-12-31", JAN, [-1, 1, -1, 1, 1, -1, -1], [JAN, DEC, JAN, DEC, JAN, FEB, JAN, DEC]],
+      ["2027-01-15", JAN, [1, -1], [JAN, FEB, JAN]],
+      ["2027-01-31", FEB, [-1, 1, 1, -1, -1], [FEB, JAN, FEB, MAR, FEB, JAN]],
+    ]) {
+      await when(page, day, "10:00");
+      assert.deepEqual(await back24(page), [plus(day, 1), "10:00"], day);
+      assert.equal(longMonth(plus(day, 1)), start);
+      assert.deepEqual(await walk("#bk-rdate-btn", day, dirs), want, day);
+      assert.deepEqual(await back24(page), [plus(day, 1), "10:00"], `${day}: nothing was picked`);
+    }
+    assert.deepEqual(await walk("#bk-date-btn", "2026-12-28", [-1, 1, 1, -1, -1]), [JAN, DEC, JAN, FEB, JAN, DEC]);
+    await openCal(page, "#bk-date-btn", touch);
+    await turn(page, -1, touch);
+    await press(page, '#bk-cal [data-day="2026-12-31"]', touch);
+    assert.deepEqual([await value(page, "bk-date"), ...(await back24(page))], ["2026-12-31", "2027-01-01", "10:00"], "the return follows a pickup picked in the calendar");
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  for (const touch of [false, true]) await check(`${tag}, ${touch ? "touch" : "mouse"}: a press on what is off in a calendar, on the month name or on a weekday leaves it open with the same day in focus and picks nothing, on December 30 and twice on Previous month with the pickup on December 31, for a later pickup, on a past day of the pickup calendar and on Next month in the last month, December 31 is picked after it and a press outside still closes the calendar`, async () => {
+    const page = await open(engine, "/book", { width, now: LATE_DEC, touch });
+    const PREV = '[data-dir="-1"]', NEXT = '[data-dir="1"]', NAME = ".bk-cal__month", day = (d) => `[data-day="${d}"]`;
+    const stays = async (was, ...sels) => {
+      for (const sel of sels) assert.deepEqual(await hit(page, sel, touch), was, sel);
+    };
+    await when(page, "2026-12-31", "10:00");
+    await openCal(page, "#bk-rdate-btn", touch);
+    const dec = { month: "December 2026", for: "bk-rdate-btn", focus: "2026-12-31", first: "2026-12-31", stop: "2026-12-31", back: false, on: true };
+    assert.deepEqual(await hit(page, PREV, touch, 2), dec, "two presses on Previous month");
+    await stays(dec, PREV, PREV, day("2026-12-30"), day("2026-12-24"), day("2026-12-01"), NAME, "th");
+    assert.deepEqual(await back24(page), ["2027-01-01", "10:00"], "nothing was picked");
+    assert.equal((await turn(page, 1, touch)).month, "January 2027");
+    assert.deepEqual(await turn(page, -1, touch), dec);
+    assert.deepEqual([await hit(page, day("2026-12-31"), touch), await value(page, "bk-rdate")], ["closed", "2026-12-31"]);
+    await unpicked(page);
+    await when(page, "2027-03-15", "10:00");
+    const mar = await openCal(page, "#bk-rdate-btn", touch);
+    assert.deepEqual([mar.month, mar.focus, mar.first, mar.back], ["March 2027", "2027-03-16", "2027-03-15", false]);
+    await stays(mar, PREV, day("2027-03-14"), day("2027-03-01"), NAME);
+    await page.keyboard.press("Escape");
+    await when(page, "2027-12-26", "10:00");
+    const last = await openCal(page, "#bk-rdate-btn", touch);
+    assert.deepEqual([last.month, last.focus, last.on], ["December 2027", "2027-12-27", false]);
+    await stays(last, NEXT, day("2027-12-31"), PREV);
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await back24(page), ["2027-12-27", "10:00"]);
+    await when(page, "2026-12-29", "10:00");
+    const now = await openCal(page, "#bk-date-btn", touch);
+    assert.deepEqual([now.month, now.focus, now.first, now.back], ["December 2026", "2026-12-29", "2026-12-28", false]);
+    await stays(now, PREV, day("2026-12-27"), day("2026-12-10"), NAME);
+    assert.equal(await value(page, "bk-date"), "2026-12-29");
+    await press(page, "h1", touch);
+    await page.waitForFunction(() => document.getElementById("bk-cal").hidden);
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
+  await check(`${tag}: after Book the return trip of a ride on December 31 the pickup calendar starts at that day, goes to January and back and stays open, and December 31 is picked again`, async () => {
+    const page = await open(engine, "/rates", { width, now: LATE_DEC });
+    await page.evaluate((d) => sessionStorage.setItem("nlr-book", JSON.stringify({ v: 1, fields: { trip_type: "one", from_text: "350 5th Ave, New York, NY 10118", from_id: "", to_text: "John F. Kennedy (JFK), Terminal 4", to_id: "jfk-t4", date: d, time: "", passengers: "1", class: "suv" }, stops: 0, return: false, step: "search", ret: { d, t: "14:00" } })), "2026-12-31");
+    await page.goto(`${S.base}/book#trip`, { waitUntil: "load" });
+    await page.waitForFunction(() => !document.getElementById("bk-cal").hidden);
+    const dec = { month: "December 2026", for: "bk-date-btn", focus: "2026-12-31", first: "2026-12-31", stop: "2026-12-31", back: false, on: true };
+    assert.deepEqual(await cal(page), dec);
+    assert.deepEqual([(await turn(page, 1)).month, await turn(page, -1)], ["January 2027", dec]);
+    await page.click('#bk-cal [data-day="2026-12-31"]');
+    assert.deepEqual([await cal(page), await value(page, "bk-date"), await page.evaluate(() => document.querySelector('#bk-time option[value="14:00"]').disabled)], ["closed", "2026-12-31", true]);
     assert.deepEqual(page.errors, []);
     await close(page);
   });
