@@ -33,10 +33,6 @@
       "schedule": "15 * * * *"
     },
     {
-      "path": "/api/owner-guide",
-      "schedule": "0 5 * * *"
-    },
-    {
       "path": "/api/ride-watch",
       "schedule": "*/2 * * * *"
     }
