@@ -70,12 +70,13 @@ async function toCars(page) {
 
 {
   const browser = await chromium.launch();
-  for (const width of [390, 1440]) {
+  for (const lux of [undefined, (r) => r.abort()]) for (const width of [390, 1440]) {
     for (const [path, spot, most] of SPOTS) {
-      await check(`RS1 chromium ${width} ${path.split("?")[0]}: an element added after ${spot} restyles at most ${most} elements, and at 4x CPU its style and layout take under ${LIMIT_MS} ms at the median of 45 in one of up to three loads`, async () => {
+      await check(`${lux ? "RS9" : "RS1"} chromium ${width} ${path.split("?")[0]}${lux ? " when lux.js does not load" : ""}: an element added after ${spot} restyles at most ${most} elements, and at 4x CPU its style and layout take under ${LIMIT_MS} ms at the median of 45 in one of up to three loads`, async () => {
         const seen = [];
         for (let load = 0; load < 3 && !(seen.at(-1) < LIMIT_MS); load++) {
-          const page = await open(browser, path, size(width));
+          const page = await open(browser, path, size(width), { lux });
+          assert.equal(await root(page, "hdr-ready"), !lux);
           await page.waitForFunction(() => performance.now() > 3500, null, { polling: 250, timeout: 30000 });
           await browser.startTracing(page, { categories: ["devtools.timeline", "blink"] });
           await page.evaluate((s) => { const e = document.createElement("div"); document.querySelector(s).after(e); document.body.offsetHeight; e.remove(); }, spot);
@@ -98,7 +99,7 @@ async function toCars(page) {
           }, spot);
           await page.context().close();
           seen.push(median(times));
-          console.log(`  ..   ${width} ${path} ${spot}: ${elements} elements, ${median(times).toFixed(1)} ms`);
+          console.log(`  ..   ${lux ? "without lux.js " : ""}${width} ${path} ${spot}: ${elements} elements, ${median(times).toFixed(1)} ms`);
           assert.ok(elements > 1 && elements <= most, `${elements} elements`);
         }
         assert.ok(seen.at(-1) < LIMIT_MS, `${seen.map((x) => x.toFixed(1)).join(", ")} ms`);

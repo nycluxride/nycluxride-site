@@ -562,6 +562,8 @@ export async function placeTrip(trip, context = {}) {
     route: "",
     return_own: own,
   };
+  const named = Object.fromEntries([...names, ...typed].map((name, i) => [name, found[i] && found[i].text]).filter(([name, text]) => text && text !== trip[`${name}_text`]));
+  if (Object.keys(named).length) resolved.named = named;
   resolved.legs = legsOf(resolved);
   return resolved;
 }
@@ -1150,6 +1152,7 @@ const ZIP_STATES = [[/^0[78]/, "NJ"], [/^06/, "CT"], [/^(?:1[0-4]|005)/, "NY"]];
 
 export function endState(end) {
   if (!end) return "";
+  if (end.ground) return groundFor(end.ground).state;
   if (has(AIRPORT_STATES, end.zone)) return AIRPORT_STATES[end.zone];
   if (BOROUGHS.includes(end.zone) || inNewYork(end.region || "")) return "NY";
   if (/^[A-Z]{2}$/.test(end.region || "") && end.region !== "US") return end.region;

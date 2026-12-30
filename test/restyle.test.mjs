@@ -13,7 +13,8 @@ const KEPT = [
   /^main:has\(:is\(#airport-[a-z]+,#[a-z-]+\):target\) :is\(#airport-[a-z]+,#[a-z-]+\)>th$/,
 ];
 const KEPT_COUNT = 17;
-const BEFORE_LUX = "html:not(.hdr-ready):has(:is(input:not([type=checkbox],[type=radio]),textarea,select):focus) .actionbar";
+const BEFORE_LUX = ":is(html:not(.hdr-ready) main):focus-within:has(:is(input:not([type=checkbox],[type=radio]),textarea,select):focus)~.actionbar";
+const WAS_BEFORE_LUX = "html:not(.hdr-ready):has(:is(input:not([type=checkbox],[type=radio]),textarea,select):focus) .actionbar";
 const HEAD_KIN = ["P", "UL", "OL", "DL", "H3"];
 
 let failures = 0;
@@ -124,7 +125,7 @@ function insideIs(c, at) {
 }
 
 test("the scope checks below catch the selectors this release took out", () => {
-  for (const s of ["html:has(#nav-panel:popover-open) main", ".hdr-ready :has(.bk)>.actionbar", ":has(.bk:not([data-step=search]))>.actionbar", "body:has(.bk-page) .site-header", ":root:has(.hero__book)", ".band.frame+.frame+.section.frame>.grid12>:is(.toc,:has(.toc)):first-child", ".home :has(>.waits)", "main:has(>.bk-page)", "html:has(#bk-pills.is-on)", ".fleet-sets:not(:has(.fleet-set:target))>:has(.fleet-card:only-child)", ":is(#luxury-sprinter,:has(>.fleet-card:only-child)) .fleet-card", BEFORE_LUX]) assert.ok(wide(s), s);
+  for (const s of ["html:has(#nav-panel:popover-open) main", ".hdr-ready :has(.bk)>.actionbar", ":has(.bk:not([data-step=search]))>.actionbar", "body:has(.bk-page) .site-header", ":root:has(.hero__book)", ".band.frame+.frame+.section.frame>.grid12>:is(.toc,:has(.toc)):first-child", ".home :has(>.waits)", "main:has(>.bk-page)", "html:has(#bk-pills.is-on)", ".fleet-sets:not(:has(.fleet-set:target))>:has(.fleet-card:only-child)", ":is(#luxury-sprinter,:has(>.fleet-card:only-child)) .fleet-card", WAS_BEFORE_LUX, BEFORE_LUX]) assert.ok(wide(s), s);
   for (const s of [".bk:has(#q-error.is-on) #bk-kids", ".site-header:has(#nav-panel:is(:popover-open))~:is(main,footer)", ".rail:has(>.toc) a", ".bk-act:not(:has(.bk-q.is-on))>#q-body", ".steps>li:not(:has(>p))", ".band:has(#resume:target)+.bk-page .bk", "#bk-check .bk-trip__rows>div:is(:first-child,:has([data-c=rd]))", ":is(.tpick,.fits) label:has(:checked)", ".fleet-sets:not(:has(.fleet-set:target))>.fleet-set:has(.fleet-card:only-child)", ":is(#luxury-sprinter,.fleet-grid:has(>.fleet-card:only-child)) .fleet-card"]) assert.ok(!wide(s), s);
   for (const s of [".prose>*+*", ".facts--lead>*+*", "[aria-labelledby=related-reading]>div~*", ".prose :is(h2,h3)+*"]) assert.ok(loose(s), s);
   for (const s of [".eyebrow+*", ".bk-q0~*", "p+p", ".band .lede+*", ".prose>:not(.eyebrow,h2,h3)+:is(h2,h3)", ".prose>:where(:not(:first-child))"]) assert.ok(!loose(s), s);
@@ -181,6 +182,18 @@ test("each page carries the class its content asks for: is-book with the booking
   }
   assert.deepEqual(bad, []);
   assert.deepEqual(PAGES.filter(([, d]) => d.documentElement.matches(".is-book,.is-conf,.assure-on")).map(([f]) => f).sort(), ["book.html", "booking-confirmed.html", "services.html"]);
+});
+
+test("the bar while typing before lux.js has run asks for the focus in main first and for lux.js before that, so no page is searched at rest or once lux.js has run, and every page has its text fields in the one main that the bar follows", () => {
+  const [, c] = compounds(BEFORE_LUX)[0], at = (s) => c.indexOf(s);
+  assert.ok(at(":is(html:not(.hdr-ready) main)") === 0 && at(":focus-within") > 0 && at(":focus-within") < at(":has("), c);
+  const bad = [];
+  for (const [f, d] of PAGES) {
+    const field = "input:not([type=checkbox],[type=radio]),textarea,select";
+    if (d.querySelectorAll("main").length !== 1 || !d.querySelector("body>main~.actionbar")) bad.push(`${f}: the bar does not follow main`);
+    if ([...d.querySelectorAll(field)].some((x) => !x.closest("body>main"))) bad.push(`${f}: a text field outside main`);
+  }
+  assert.deepEqual(bad, []);
 });
 
 test("the named rules reach the same elements as the ones they replace", () => {

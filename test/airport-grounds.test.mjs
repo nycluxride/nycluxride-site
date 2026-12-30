@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { baseTree } from "./bases.mjs";
 
 const KEY = ["rk", "test", "51NlrFakeKeyUsedOnlyInTests"].join("_");
@@ -48,6 +49,9 @@ const ON = {
     ["485 Industrial Avenue", "Teterboro", "NJ", "07608", [40.85128, -74.06847]],
     ["233 Industrial Avenue", "Teterboro", "NJ", "07608", [40.85496, -74.06482]],
     ["111 Fred Wehran Drive", "Teterboro", "NJ", "07608", [40.85234, -74.0554]],
+    ["101 Charles A Lindbergh Drive", "Teterboro", "NJ", "07608", [40.8445, -74.0685]],
+    ["112 Charles A. Lindbergh Drive", "Teterboro", "NJ", "07608", [40.841902, -74.066215]],
+    ["200 Fred Wehran Drive", "Teterboro", "NJ", "07608", [40.854115, -74.054731]],
   ],
   mmu: [
     ["1 Airport Road", "Morristown", "NJ", "07960", [40.795247, -74.425297]],
@@ -60,7 +64,7 @@ const ON = {
 };
 const ON_PICKED = {
   hpn: [["NetJets", "White Plains", "NY", "10604", [41.07616, -73.71019]], ["Signature Flight Support HPN - Westchester County Airport", "White Plains", "NY", "10604", [41.06324, -73.7118]], ["Performance Flight", "White Plains", "NY", "10604", [41.07014, -73.70549]], ["Hangar 26", "White Plains", "NY", "10577", [41.07647, -73.70942]]],
-  teb: [["Jet Aviation", "Teterboro", "NJ", "07608", [40.841902, -74.066215]], ["FBO Office", "Teterboro", "NJ", "07608", [40.85336, -74.06605]], ["Tradewind Aviation", "Moonachie", "NJ", "07074", [40.84552, -74.06769]], ["Hangar 112", "Hasbrouck Heights", "NJ", "07604", [40.84436, -74.0658]]],
+  teb: [["Jet Aviation", "Teterboro", "NJ", "07608", [40.841902, -74.066215]], ["FBO Office", "Teterboro", "NJ", "07608", [40.85336, -74.06605]], ["Tradewind Aviation", "Moonachie", "NJ", "07074", [40.84552, -74.06769]], ["Hangar 112", "Hasbrouck Heights", "NJ", "07604", [40.84436, -74.0658]], ["Signature Aviation TEB South, Charles A Lindbergh Drive", "Teterboro", "NJ", "07608", [40.8445, -74.0685], "101 Charles A Lindbergh Dr"], ["Signature Flight Support, Industrial Avenue", "Teterboro", "NJ", "07608", [40.85128, -74.06847], "485 Industrial Ave"], ["Signature Aviation", "Teterboro", "NJ", "07608", [40.854115, -74.054731], "200 Fred Wehran Dr"], ["Atlantic Aviation TEB", "Teterboro", "NJ", "07608", [40.85496, -74.06482], "233 Industrial Ave"]],
   mmu: [["Hangar D8", "Morristown", "NJ", "07960", [40.7952, -74.4269]], ["Hangar 9", "Whippany", "NJ", "07981", [40.795247, -74.425297]], ["Aviation Office", "Florham Park", "NJ", "07932", [40.794165, -74.426051]]],
   jfk: [["Modern Aviation JFK", "Jamaica", "NY", "11430", [40.6602, -73.7895]], ["Hangar 19", "South Ozone Park", "NY", "11420", [40.65502, -73.8202]], ["Hangar 17", "Jamaica", "NY", "11434", [40.65531, -73.81187]]],
   lga: [["Sheltair LGA", "East Elmhurst", "NY", "11371", [40.77357, -73.88582]], ["Hangar 7", "East Elmhurst", "NY", "11370", [40.77229, -73.88653]]],
@@ -149,11 +153,11 @@ const places = new Map();
 const spots = new Map(FIELDS.map((field) => [MAIN[field], POINT[field]]));
 const part = (types, longText, shortText = longText) => ({ types, longText, shortText });
 const STATES = { NY: "New York", NJ: "New Jersey", CT: "Connecticut" };
-function detailsOf([main, city, state, zip, [latitude, longitude]], county, types) {
+function detailsOf([main, city, state, zip, [latitude, longitude], street], county, types) {
   const queens = county === "Queens County";
   return {
     id: `ChIJ${slug(main)}`,
-    formattedAddress: `${/^\d/.test(main) ? main : "1 Main Street"}, ${city}, ${state} ${zip}, USA`,
+    formattedAddress: `${street || (/^\d/.test(main) ? main : "1 Main Street")}, ${city}, ${state} ${zip}, USA`,
     addressComponents: [part(["locality", "political"], city), ...(queens ? [part(["sublocality_level_1", "political"], "Queens")] : []), part(["administrative_area_level_2", "political"], state === "CT" ? "Fairfield County" : county), part(["administrative_area_level_1", "political"], STATES[state], state), part(["postal_code"], zip), part(["country", "political"], "United States", "US")],
     types: types || (/^\d/.test(main) ? ["street_address"] : ["point_of_interest", "establishment"]),
     location: { latitude, longitude },
@@ -362,7 +366,7 @@ await test("AG3 typed with its town or ZIP code, a private terminal's address or
   for (const text of ["67 Tower Road, West Harrison, NY 10604", "67 Tower Rd, West Harrison, NY 10604, USA", "67 tower rd west harrison ny 10604", "67 Tower Road, West Harrison, NY", "67 Tower Road, White Plains, New York", "Atlantic Aviation, 67 Tower Road, West Harrison, NY 10604", "Million Air, 240 Airport Road, White Plains, NY 10604", "Million Air, White Plains, NY 10604", "Signature Aviation, White Plains, NY", "NetJets, White Plains, NY 10604", "Ross Aviation, White Plains, NY 10604", "Signature East, White Plains, NY 10604", "Signature HPN West, White Plains, NY", "Tower Road, West Harrison, NY 10604", "tower rd west harrison ny 10604", "Tower Road, Westchester County Airport, White Plains, NY", "Hangar Rd, White Plains, NY 10604", "Loop Road, White Plains, NY", "67 Tower Road, Westchester County Airport", "67 Tower Road, Westchester County Airport, West Harrison, NY 10604", "55 New King Street, Westchester County Airport, West Harrison, NY", "Westchester County Airport, 67 Tower Road, West Harrison, NY 10604"]) hit(text, "hpn");
   hit("240 Airport Road, White Plains, NY 10604", "hpn", "hpn");
   hit("Westchester County Airport, 240 Airport Rd, White Plains, NY 10604", "hpn", "hpn");
-  for (const [text, id] of [["485 Industrial Ave, Teterboro, NJ 07608", "teb-sig-west"], ["233 Industrial Avenue, Teterboro, NJ", "teb-atlantic"], ["112 Charles A. Lindbergh Drive, Teterboro, NJ 07608", "teb-jet"], ["200 Fred Wehran Dr, Teterboro, NJ 07608", "teb-sig-east"], ["101 Charles A Lindbergh Dr, Teterboro, NJ 07608", "teb-sig-south"], ["111 Fred Wehran Dr, Teterboro, NJ 07608", ""], ["Signature East, Teterboro, NJ 07608", ""], ["Signature TEB South, Teterboro, NJ", ""]]) hit(text, "teb", id);
+  for (const [text, id] of [["485 Industrial Ave, Teterboro, NJ 07608", "teb-sig-west"], ["233 Industrial Avenue, Teterboro, NJ", "teb-atlantic"], ["112 Charles A. Lindbergh Drive, Teterboro, NJ 07608", "teb-jet"], ["200 Fred Wehran Dr, Teterboro, NJ 07608", "teb-sig-east"], ["101 Charles A Lindbergh Dr, Teterboro, NJ 07608", "teb-sig-south"], ["111 Fred Wehran Dr, Teterboro, NJ 07608", ""], ["Signature East, Teterboro, NJ 07608", "teb-sig-east"], ["Signature TEB South, Teterboro, NJ", "teb-sig-south"], ["Signature Aviation, Teterboro, NJ", ""], ["Signature Flight Support, Teterboro, NJ 07608", ""], ["Flexjet, Teterboro, NJ", ""]]) hit(text, "teb", id);
   for (const text of ["1 Airport Rd, Morristown, NJ 07960", "50 Airport Road, Morristown, NJ", "Atlantic Aviation, Morristown, NJ 07960", "Signature Aviation, 1 Airport Road, Morristown, NJ 07960"]) hit(text, "airport-other");
   hit("15 Brewster Road, Newark, NJ 07114", "ewr");
   hit("Modern Aviation, Jamaica, NY 11430", "jfk");
@@ -371,7 +375,8 @@ await test("AG3 typed with its town or ZIP code, a private terminal's address or
   for (const text of same) assert.deepEqual(PL.classifyText(text), OLD_PL.classifyText(text), text);
 });
 
-const rowOf = { "485 Industrial Avenue": "teb-sig-west", "233 Industrial Avenue": "teb-atlantic" };
+const rowOf = { "485 Industrial Avenue": "teb-sig-west", "233 Industrial Avenue": "teb-atlantic", "101 Charles A Lindbergh Drive": "teb-sig-south", "112 Charles A. Lindbergh Drive": "teb-jet", "200 Fred Wehran Drive": "teb-sig-east", "Jet Aviation": "teb-jet", "Signature Aviation TEB South, Charles A Lindbergh Drive": "teb-sig-south", "Signature Flight Support, Industrial Avenue": "teb-sig-west", "Signature Aviation": "teb-sig-east", "Atlantic Aviation TEB": "teb-atlantic" };
+for (const row of ON.teb) if (rowOf[row[0]]) spots.set(PL.localById(rowOf[row[0]]).addr, row[4]);
 const others = ["1535 Broadway, New York, NY 10036", "Pelham, NY 10803", "100 Court St, Brooklyn, NY 11201", "12 Washington St, Hoboken, NJ 07030", "10 Elm St, Greenwich, CT 06830", "1500 Market St, Philadelphia, PA 19102", "14 Main St, East Hampton, NY 11937"];
 
 await test("AG4 frozen: every home, hotel, rental lot and business just outside an airport is priced exactly as release 36, typed and picked, both ways, one way, with a return, with a stop and by the hour, to towns and to airports, on the factory prices, on the owner's and on his with both Westchester and Lowest airport price on, word for word and to the Stripe line", async () => {
@@ -427,7 +432,6 @@ await test("AG5 every trip from or to a place on the grounds costs what the airp
         const as = (name) => Object.fromEntries(Object.entries(from).map(([key, value]) => [key.replace("from", name), value]));
         const to = as("to");
         const air = (name) => (terminal ? { [`${name}_text`]: PL.localById(terminal).label, [`${name}_id`]: terminal } : airportEnd(name, field));
-        if (terminal) for (const text of [PL.localById(terminal).addr]) spots.set(text, row[4]);
         const town = others[n % others.length];
         for (const [mine, theirs] of [
           [{ ...from, to_text: others[0] }, { ...air("from"), to_text: others[0] }],
@@ -465,14 +469,14 @@ await test("AG5 every trip from or to a place on the grounds costs what the airp
 await test("AG5 the place itself carries the airport's zone, tax region, ZIP code and route, also typed with no ZIP code, and keeps its own Google id", async () => {
   for (const field of FIELDS) {
     const home = await T.resolveEnd("from", T.readInput({ trip_type: "one", ...airportEnd("from", field) }));
-    const texts = [...ON[field].filter((row) => !["240 Airport Road", "485 Industrial Avenue", "233 Industrial Avenue"].includes(row[0])).flatMap((row) => [typedText(row), pickText(row)])];
+    const texts = [...ON[field].filter((row) => row[0] !== "240 Airport Road" && !rowOf[row[0]]).flatMap((row) => [typedText(row), pickText(row)])];
     for (const text of texts) {
       const end = await T.resolveEnd("from", T.readInput({ trip_type: "one", from_text: text }));
       assert.deepEqual([end.zone, end.region, end.zip, end.ground, end.place, end.id], [ZONE[field], home.region, G.GROUNDS[field].zip, field, "", ""], text);
     }
     for (const row of ON_PICKED[field]) {
       const end = await T.resolveEnd("from", T.readInput({ trip_type: "one", ...(await pickedEnd(NEW, "from", row)) }));
-      assert.deepEqual([end.zone, end.region, end.zip, end.ground, end.place], [ZONE[field], home.region, G.GROUNDS[field].zip, field, `ChIJ${slug(row[0])}`], row[0]);
+      assert.deepEqual([end.zone, end.region, end.zip, end.ground, end.place], [ZONE[field], home.region, G.GROUNDS[field].zip, rowOf[row[0]] || field, `ChIJ${slug(row[0])}`], row[0]);
     }
     for (const row of ON[field].filter((item) => rowOf[item[0]])) {
       const end = await T.resolveEnd("from", T.readInput({ trip_type: "one", ...(await pickedEnd(NEW, "from", row)) }));
@@ -551,7 +555,162 @@ await test("AG8 the place keeps its own words and gains the airport's name once:
   assert.equal((await ask(NEW, { from_text: "1 Airport Rd, Morristown, NJ 07960", trip_type: "hour", hours: "4" })).answer.kind, "options");
   assert.deepEqual(looked, [], "no lookup of a place it already knows");
   const suggest = await (await NEW.places.POST(post("places", { action: "suggest", input: "1 Airport Rd, Morristown, NJ 07960", session: SESSION }))).json();
-  assert.deepEqual(suggest.typed, { zone: "airport-other", area: "Morristown Airport" });
+  assert.deepEqual(suggest.typed, { zone: "airport-other", area: "Morristown Airport", label: "1 Airport Rd, Morristown Airport, Morristown, NJ 07960" });
+});
+
+await test("AG11 a private terminal at Teterboro costs what its row of the place list costs, to the line and in every car, however its address is typed and under every name and address Google gives for it, one way, back, with a return and with a stop, and an edited booking says the same", async () => {
+  const lindbergh = ["Charles A Lindbergh Drive", "Charles A. Lindbergh Dr", "Charles Lindbergh Drive", "Lindbergh Dr", "Charles A Lindberg Drive"], wehran = ["Fred Wehran Drive", "Fred Wehran Dr"], industrial = ["Industrial Avenue", "Industrial Ave", "Industrial Ave."];
+  const TERMINALS = [["teb-sig-south", "101", lindbergh, ["Signature Aviation TEB South", "Signature Flight Support TEB South", "Signature Aviation"]], ["teb-jet", "112", lindbergh, ["Jet Aviation", "Jet Aviation Teterboro"]], ["teb-sig-east", "200", wehran, ["Signature Aviation TEB East", "Signature Aviation"]], ["teb-sig-west", "485", industrial, ["Signature Aviation TEB West", "Signature Flight Support"]], ["teb-atlantic", "233", industrial, ["Atlantic Aviation", "Atlantic Aviation TEB"]]];
+  const towns = ["Pelham, NY 10803", "1500 Market St, Philadelphia, PA 19102"];
+  let compared = 0;
+  for (const [book, version] of [[null, 0], [ownerBook(), 111]]) {
+    await useBook(book, version);
+    for (const [id, number, streets, names] of TERMINALS) {
+      const list = PL.localById(id);
+      const trips = (end) => [...towns.map((to) => ({ ...end("from"), to_text: to })), { from_text: towns[0], ...end("to") }, { ...end("from"), to_text: towns[0], return: "1", return_date: BACK, return_time: "18:00" }, { ...end("from"), to_text: towns[0], stop1_text: "12 Washington St, Hoboken, NJ 07030" }];
+      const wants = [];
+      for (const trip of trips((name) => ({ [`${name}_text`]: list.label, [`${name}_id`]: id }))) wants.push(shares(await ask(NEW, trip)));
+      assert.ok(wants.every((want) => want.kind === "options"), id);
+      const typed = [...streets.flatMap((street) => [`${number} ${street}, Teterboro, NJ 07608`, `${number} ${street}, Teterboro, NJ`]), `${number} ${streets[0]} Teterboro NJ 07608`, `${names[0]}, ${number} ${streets[0]}, Teterboro, NJ 07608`, `${names[0]}, ${streets[0]}, Teterboro, NJ`];
+      const forms = typed.map((text) => [text, (name) => ({ [`${name}_text`]: text })]);
+      for (const [n, label] of [...streets.map((street) => `${number} ${street}`), ...names.flatMap((name) => [name, `${name}, ${streets[0]}`, `${name}, ${number} ${streets[0]}`])].entries()) {
+        const row = [label, "Teterboro", "NJ", "07608", [40.8492, -74.0643], `${number} ${streets[n % streets.length]}`], key = `ChIJ${slug(label)}`, kept = places.get(key);
+        places.set(key, detailsOf(row, COUNTY.teb));
+        const got = await pickedEnd(NEW, "from", row);
+        if (kept) places.set(key, kept);
+        else places.delete(key);
+        assert.equal(PL.groundSaved("teb", got.from_text), id, `${got.from_text} read back from a booking`);
+        forms.push([`${label} picked`, (name) => ({ [`${name}_text`]: got.from_text, [`${name}_ticket`]: got.from_ticket })]);
+      }
+      for (const [text, end] of forms) for (const [k, trip] of trips(end).entries()) {
+        const got = await ask(NEW, trip);
+        assert.deepEqual(shares(got), wants[k], `${text} ${k} ${book ? "owner" : "factory"}`);
+        compared += 1;
+      }
+    }
+  }
+  const other = async (end) => totals(await ask(NEW, { ...end, to_text: towns[0] }));
+  assert.deepEqual(await other(typedEnd("from", "111 Fred Wehran Drive, Teterboro, NJ 07608")), await other(airportEnd("from", "teb")), "a number that no private terminal has costs what Teterboro costs");
+  console.log(`       ${compared} trips compared with the place list`);
+});
+
+await test("AG15 a private terminal typed with no commas, in small letters or with the state written out costs what the same place picked costs, to the line, in every car and at Stripe, to New York City, Pelham and Philadelphia, one way, back, with a return and with a stop, and an edited booking says the same", async () => {
+  const STATE = { NY: "New York", NJ: "New Jersey" };
+  const forms = ([main, city, state, zip]) => [`${main} ${city} ${state} ${zip}`, `${main} ${city} ${state}`, `${main} ${city}, ${state} ${zip}`, `${main}, ${city} ${state}`, `${main} ${city} ${STATE[state]}`, `${main.replace(/Road$/, "Rd")} ${city} ${state} ${zip}, USA`.toLowerCase()];
+  const named = (row, names) => names.map((name) => [name, ...row.slice(1)]);
+  const [ONE, FIFTY, EIGHT] = ON.mmu;
+  const cases = [
+    [ONE, [ONE, ...named(ONE, ["Signature Aviation", "Signature Flight Support", "Signature Aviation, 1 Airport Road"])]],
+    [FIFTY, [FIFTY, ...named(FIFTY, ["Atlantic Aviation", "Atlantic Aviation 50 Airport Road"])]],
+    [EIGHT, [EIGHT]],
+    [ON.hpn[4], [ON.hpn[4], ...named(ON.hpn[4], ["Million Air"])]],
+    [ON.ewr[0], [ON.ewr[0], ...named(ON.ewr[0], ["Signature Aviation"])]],
+  ];
+  const towns = [others[0], "Pelham, NY 10803", "1500 Market St, Philadelphia, PA 19102"];
+  let compared = 0;
+  for (const [book, version] of [[null, 0], [ownerBook(), 112]]) {
+    await useBook(book, version);
+    for (const [row, rows] of cases) {
+      const got = await pickedEnd(NEW, "from", row);
+      const trips = (end) => [...towns.map((to) => ({ ...end("from"), to_text: to })), ...towns.map((from) => ({ from_text: from, ...end("to") })), { ...end("from"), to_text: towns[0], return: "1", return_date: BACK, return_time: "18:00" }, { ...end("from"), to_text: towns[2], stop1_text: "12 Washington St, Hoboken, NJ 07030" }];
+      const wants = [];
+      for (const trip of trips((name) => ({ [`${name}_text`]: got.from_text, [`${name}_ticket`]: got.from_ticket }))) wants.push(await ask(NEW, trip));
+      assert.ok(wants.every((want) => want.answer.kind === "options" && Object.values(totals(want)).every((cents) => cents > 0)), row[0]);
+      for (const text of rows.flatMap(forms)) {
+        for (const [k, trip] of trips((name) => typedEnd(name, text)).entries()) {
+          assert.deepEqual(shares(await ask(NEW, trip)), shares(wants[k]), `${text} ${k} ${book ? "owner" : "factory"}`);
+          compared += 1;
+        }
+        const { form } = await ask(NEW, { ...typedEnd("from", text), to_text: towns[2] }, "pay");
+        const metadata = Object.fromEntries(form.filter(([key]) => key.startsWith("metadata[")).map(([key, value]) => [key.slice(9, -1), value]));
+        assert.equal(Number(metadata.total_cents), totals(wants[2]).premium, `${text} at Stripe`);
+        assert.equal((await EDITS.websitePrice({ metadata })).cents, totals(wants[2]).premium, `${text} read back from a booking`);
+      }
+    }
+  }
+  assert.ok(compared > 900, `${compared}`);
+  console.log(`       ${compared} trips compared with the picked place`);
+});
+
+await test("AG12 an answer names each end whose text gained the airport, typed or picked before this release, for the trip summary, and no other answer has the key", async () => {
+  await useBook(ownerBook(), 120);
+  const named = async (trip) => (await ask(NEW, trip)).answer.named;
+  const TOWER = "67 Tower Road, West Harrison, NY 10604", AT = "67 Tower Road, Westchester County Airport, West Harrison, NY 10604", SOUTH = "101 Charles A Lindbergh Drive, Teterboro Airport, Teterboro, NJ 07608";
+  assert.deepEqual(await named({ from_text: TOWER, to_text: "Pelham, NY 10803" }), { from: AT });
+  assert.deepEqual(await named({ from_text: "Pelham, NY 10803", to_text: "101 Charles A Lindbergh Drive, Teterboro, NJ 07608", stop1_text: TOWER }), { to: SOUTH, stop1: AT });
+  assert.deepEqual(await named({ from_text: "Pelham, NY 10803", to_text: others[0], return: "1", return_date: BACK, return_time: "18:00", return_from_text: others[0], return_to_text: TOWER }), { return_to: AT });
+  assert.deepEqual(await named({ from_text: TOWER, trip_type: "hour", hours: "4" }), { from: AT });
+  assert.deepEqual(await named({ from_text: TOWER, to_text: "350 5th Ave" }), { from: AT }, "an answer with no price");
+  for (const trip of [{ from_text: AT, to_text: "Pelham, NY 10803" }, { ...airportEnd("from", "hpn"), to_text: "Pelham, NY 10803" }, { from_text: "38 Wolfe Lane, West Harrison, NY 10604", to_text: "Pelham, NY 10803" }, { ...(await pickedEnd(NEW, "from", ON.hpn[0])), to_text: "Pelham, NY 10803" }]) assert.ok(!("named" in (await ask(NEW, trip)).answer), JSON.stringify(trip));
+});
+
+await test("AG13 what Stripe shows for a typed private terminal: no line of the page the rider pays on names a place on a ride priced by the mile, the airport is named on a flat airport fare as from the list, and the payment's description and its details have the address with the airport", async () => {
+  await useBook(ownerBook(), 121);
+  const page = ({ form }) => form.filter(([key]) => /^(line_items|custom_text)/.test(key)).map(([, value]) => value).join("\n");
+  const [mile, list] = [await ask(NEW, { from_text: "67 Tower Road, West Harrison, NY 10604", to_text: "Pelham, NY 10803" }, "pay"), await ask(NEW, { ...airportEnd("from", "hpn"), to_text: "Pelham, NY 10803" }, "pay")];
+  assert.doesNotMatch(page(mile), /Tower Road|Westchester|HPN|Pelham/);
+  const blank = (text) => text.replace(/\b\d{8}\b/g, "REF");
+  assert.equal(blank(page(mile)), blank(page(list)), "the same page as for the airport from the list");
+  const [flat, flatList] = [await ask(NEW, { from_text: "67 Tower Road, West Harrison, NY 10604", to_text: others[0] }, "pay"), await ask(NEW, { ...airportEnd("from", "hpn"), to_text: others[0] }, "pay")];
+  assert.equal(blank(page(flat)), blank(page(flatList)));
+  assert.match(page(flat), /^From Westchester \(HPN\), Business Premium SUV\. /m);
+  assert.doesNotMatch(page(flat), /Tower Road/);
+  for (const { form } of [mile, flat]) {
+    const got = Object.fromEntries(form);
+    assert.match(got["payment_intent_data[description]"], /Pickup "67 Tower Road, Westchester County Airport, West Harrison, NY 10604"/);
+    assert.equal(got["metadata[from_text]"], "67 Tower Road, Westchester County Airport, West Harrison, NY 10604");
+  }
+});
+
+await test("AG14 the page puts the airport into a typed address by itself, so the trip summary does not wait for the price, in the words the server uses and never where the server has none", () => {
+  const assets = new URL("../assets/", import.meta.url), pay = readFileSync(new URL(readdirSync(assets).find((name) => /^pay\.\w+\.js$/.test(name)), assets), "utf8");
+  const plain = (text) => text.replace(/, USA$/, ""), named = new Function("UR", `return ${/AN=(t=>\{.+?:t\}),UA=/.exec(pay)[1]}`)(plain);
+  const server = (text) => plain(PL.groundLabel(text, PL.groundText(text)));
+  for (const [text, want] of [
+    ["67 Tower Road, West Harrison, NY 10604", "67 Tower Road, Westchester County Airport, West Harrison, NY 10604"],
+    ["1 Airport Rd, Morristown, NJ 07960, USA", "1 Airport Rd, Morristown Airport, Morristown, NJ 07960"],
+    ["101 Charles A Lindbergh Drive, Teterboro, NJ 07608", "101 Charles A Lindbergh Drive, Teterboro Airport, Teterboro, NJ 07608"],
+    ["485 industrial ave teterboro nj", "485 industrial ave teterboro nj, Teterboro Airport"],
+    ["15 Brewster Road, Newark, NJ", "15 Brewster Road, Newark Liberty International Airport, Newark, NJ"],
+    ["240 Airport Road, White Plains, NY 10604", "240 Airport Road, Westchester County Airport, White Plains, NY 10604"],
+  ]) assert.deepEqual([named(text), server(text)], [want, want], text);
+  const streets = ["Tower Road", "Tower Rd", "Hangar Road", "Loop Road", "Airport Road", "Airport Rd", "Fred Wehran Drive", "Wehran Drive", "Charles A. Lindbergh Dr", "Charles A Lindberg Drive", "Lindbergh Dr", "Industrial Avenue", "Industrial Ave", "Brewster Road", "Tower Hill Drive", "Stone Tower Road"];
+  const towns = ["West Harrison, NY 10604", "West Harrison, NY", "White Plains, NY 10604", "white plains ny", "White Plains, NY 10601", "White Plains", "Purchase, New York", "Harrison, NJ 07029", "Westchester County Airport, White Plains, NY 10604", "10604", "Albany, NY 12207", "Morristown, NJ 07960", "Morristown, NJ", "Morristown, NY 13664", "Morrisville, NC 27560", "Lakewood, NJ 08701", "Teterboro, NJ 07608", "Teterboro", "Teterboro Airport, Teterboro, NJ 07608", "Moonachie, NJ 07074", "Newark, NJ 07114", "Newark, NJ 07102", "Newark, DE 19711", "Plainsboro, NJ 08536"];
+  let given = 0;
+  const texts = [...["", "1 ", "8 ", "15 ", "50 ", "67 ", "67B ", "101 ", "112 ", "184 ", "200 ", "233 ", "240 ", "485 ", "12345 ", "Million Air, 136 ", "Suite 4, 67 ", "Tower Road Deli, 5 "].flatMap((number) => streets.flatMap((street) => towns.flatMap((town) => [", ", " "].map((gap) => `${number}${street}${gap}${town}`)))), ...FIELDS.flatMap((field) => [...ON[field], ...OFF[field]].flatMap((row) => [typedText(row), pickText(row)])), ...others];
+  for (const text of texts) {
+    const got = named(text);
+    if (got === text) continue;
+    given += 1;
+    assert.equal(got, server(text), text);
+  }
+  assert.ok(given > 900, `${given}`);
+  for (const text of FIELDS.flatMap((field) => OFF[field].map(typedText))) assert.equal(named(text), text, text);
+});
+
+await test("AG16 the chip of the trip summary names the airport after a private terminal's street or name, and keeps the first words of every other place", async () => {
+  const assets = new URL("../assets/", import.meta.url), pay = readFileSync(new URL(readdirSync(assets).find((name) => /^pay\.\w+\.js$/.test(name)), assets), "utf8");
+  const chip = new Function("EX", `return ${/[,;]ZN=(t=>.+?),sm=\(\)=>/.exec(pay)[1]}`)((text) => (text === "Terminal 4, JFK" ? {} : null));
+  const names = { hpn: "Million Air", teb: "Signature Aviation TEB South", mmu: "Atlantic Aviation", jfk: "Modern Aviation", lga: "Sheltair", ewr: "Signature Flight Support" };
+  for (const field of FIELDS) {
+    const [, city, state] = (ON[field][0] || ON_PICKED[field][0]), { zip, name } = G.GROUNDS[field];
+    for (const text of [`${names[field]}, ${city}, ${state} ${zip}`, `${names[field]}, ${city}, ${state} ${zip}, USA`]) {
+      const whole = PL.groundLabel(text, PL.groundText(text));
+      assert.ok(whole.includes(name), text);
+      assert.equal(chip(whole), `${names[field]}, ${name}`, whole);
+    }
+  }
+  for (const [text, want] of [
+    ["Signature Aviation, 200 Fred Wehran Dr, Teterboro Airport, Teterboro, NJ", "Signature Aviation, Teterboro Airport"],
+    ["67 Tower Road, Westchester County Airport, West Harrison, NY 10604", "67 Tower Road, Westchester County Airport"],
+    ["38 Wolfe Lane, West Harrison, NY 10604", "38 Wolfe Lane, West Harrison"],
+    ["Terminal 4, JFK", "Terminal 4, JFK"],
+    ["The Plaza, 768 5th Ave, New York, NY", "The Plaza"],
+    ["Boston Logan International Airport, Boston, MA", "Boston Logan International Airport"],
+    ["Hyatt House, Morristown Airport Road, Morristown, NJ", "Hyatt House"],
+    ["Diner, My Teterboro Airport, NJ", "Diner"],
+    ["Pelham, NY 10803", "Pelham"],
+  ]) assert.equal(chip(text), want, text);
 });
 
 await test("AG9 the map's route, the quote and a later look at the booking use one route, from the airport, and an edited booking is priced again to the cent", async () => {

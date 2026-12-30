@@ -56,7 +56,9 @@ function typedRow(input, zone) {
   if (zone === "unknown" && provinceNamed(input)) return { zone, area: "", hint: REASONS["canada-province"].google };
   if (zone === "abroad" && provinceMissing(input)) return { zone, area: LABELS.province };
   const ground = groundText(input);
-  return { zone, area: ground && GROUNDS[ground].zone === zone ? GROUNDS[ground].name : AREA_LABELS[zone] };
+  if (!ground || GROUNDS[ground].zone !== zone) return { zone, area: AREA_LABELS[zone] };
+  const label = groundLabel(input, ground);
+  return { zone, area: GROUNDS[ground].name, ...(label !== input && { label }) };
 }
 
 async function suggest(request, data) {

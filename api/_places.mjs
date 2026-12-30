@@ -68,10 +68,10 @@ const CITY_STATE = /(?:^|,)\s*new york,?\s+(?:ny|new york)(?![a-z0-9'])/;
 const NYC_CONFIRM = /,\s*ny(?:\s+\d{5}(?:-\d{4})?)?$|,\s*new york(?![a-z0-9'])|(?:^|[^a-z0-9'])nyc(?![a-z0-9'])|new york city/;
 const COUNTY_ZONES = { "New York": "manhattan", Kings: "brooklyn", Queens: "queens", Bronx: "bronx", Richmond: "staten-island" };
 const SUB_ZONES = { Manhattan: "manhattan", Brooklyn: "brooklyn", Queens: "queens", Bronx: "bronx", "The Bronx": "bronx", "Staten Island": "staten-island" };
-const TEB_NAMES = ["teterboro airport", "(teb)", "atlantic aviation", "jet aviation", "signature aviation", "flexjet"];
+const TEB_NAMES = ["teterboro airport", "(teb)", "atlantic aviation", "jet aviation", "signature aviation", "signature flight support", "flexjet"];
 const EWR_GROUNDS = /Newark Liberty|\bEWR\b|\bBrewster R(?:oa)?d\b/i;
 const HPN_NAMES = ["westchester county airport", "(hpn)", "million air", "atlantic aviation", "signature flight support", "signature aviation"];
-const TEB_GROUNDS = /\bFred Wehran\b|\bLindbergh Dr(?:ive)?\b|^(?:233|485) Industrial Ave/i;
+const TEB_GROUNDS = /\bFred Wehran\b|\bLindbergh? Dr(?:ive)?\b|^(?:233|485) Industrial Ave/i;
 const AREA_TAIL = new RegExp(`(?:(?:^| )(?:usa|us|united states|ny|new york city|new york|nyc|${STATE_CODES.split(" ").join("|")}|${STATE_NAMES}|\\d{5}(?: \\d{4})?))+$`);
 const AREA_NAME = /^(?:(?:borough of )?(?:manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?: borough)?|(?:[a-z']+ ){1,2}county)?$/;
 const CITY_ZONES = ["manhattan", "brooklyn", "queens", "bronx", "staten-island"];
@@ -191,9 +191,14 @@ export function localById(id) {
 
 const NAMED_ZONES = ["jfk", "lga", "ewr", "teb"];
 const GROUND_NAMES = Object.keys(GROUNDS);
-const streetOf = (text) => norm(String(text ?? "").split(",")[0]).replace(/ avenue$/, " ave").replace(/ drive$/, " dr");
+const FBO_STREET = /(?:^| )(\d{1,4}[a-z]?) (?:(?:fred (wehran)|(?:charles (?:a )?)?(lindberg)h?) dr(?:ive)?|(industrial) ave(?:nue)?)\b/;
+const streetOf = (text) => (FBO_STREET.exec(norm(text)) || []).slice(1).filter(Boolean).join(" ");
 const FBO_STREETS = new Map(PLACE_LIST.filter((row) => row.kind === "fbo" && row.zone === "teb").map((row) => [streetOf(row.sub), row.id]));
-const fboRow = (text) => [text, ...String(text ?? "").split(",").slice(1)].map((part) => FBO_STREETS.get(streetOf(part))).find(Boolean) || "";
+const FBO_NAMES = { "teb-atlantic": /\batlantic aviation\b/, "teb-jet": /\bjet aviation\b/, "teb-sig-east": /\bsignature\b.* (?:east|wehran)\b/, "teb-sig-south": /\bsignature\b.* (?:south|lindbergh?)\b/, "teb-sig-west": /\bsignature\b.* (?:west|industrial)\b/ };
+function fboRow(label, address = "") {
+  const street = streetOf(label) || streetOf(address);
+  return street ? FBO_STREETS.get(street) || "" : Object.keys(FBO_NAMES).find((id) => FBO_NAMES[id].test(norm(label))) || "";
+}
 const partsAfter = (text) => String(text ?? "").split(",").slice(1).map(norm);
 export const groundFor = (name) => (owns(GROUNDS, name) ? GROUNDS[name] : BY_ID.has(name) && owns(GROUNDS, BY_ID.get(name).zone) ? GROUNDS[BY_ID.get(name).zone] : null);
 
@@ -221,15 +226,18 @@ export function groundOf(zone, given, text) {
 
 export function groundSaved(zone, text) {
   const counts = NAMED_ZONES.includes(zone) && (listedAt(zone, text) || (groundNamed(text) === zone && !terminalOf(text) && !AIRPORT_HOTEL.test(lite(text))));
-  return counts ? fboRow(text) || zone : "";
+  return counts ? (zone === "teb" && fboRow(text)) || zone : "";
 }
 
 export function groundLabel(text, ground) {
   if (!ground) return text;
   const { name } = groundFor(ground);
-  if (` ${norm(text)} `.includes(` ${norm(name)} `)) return text;
+  const row = BY_ID.get(ground);
+  const street = row && row.kind === "fbo" && fboRow(text) !== ground ? row.sub.split(",")[0] : "";
+  const named = ` ${norm(text)} `.includes(` ${norm(name)} `);
+  if (named && !street) return text;
   const [head, ...rest] = String(text).split(",");
-  const label = [head, name, ...rest].map((part) => part.trim()).join(", ");
+  const label = [head, street, named ? "" : name, ...rest].map((part) => part.trim()).filter(Boolean).join(", ");
   return Array.from(label).length > 200 ? text : label;
 }
 
@@ -312,8 +320,10 @@ export function classifyText(text) {
   if (words.includes(" 11430 ") && /\s(?:jfk|kennedy)\s/.test(words)) return { zone: "jfk", id: "jfk" };
   if (words.includes(" 11371 ") && /\s(?:lga|laguardia|la guardia)\s/.test(words)) return { zone: "lga", id: "lga" };
   if (words.includes(" 07114 ") && /\s(?:ewr|newark liberty|newark airport|newark international)\s/.test(words)) return { zone: "ewr", id: "ewr" };
-  if (words.includes(" 07608 ") && /\s(?:teb|teterboro airport|aviation)\s/.test(words)) return { zone: "teb", id: "teb" };
   const named = groundBy(text, "names");
+  const row = named === "teb" ? fboRow(text) : "";
+  if (row) return { zone: "teb", id: row };
+  if (words.includes(" 07608 ") && /\s(?:teb|teterboro airport|aviation)\s/.test(words)) return { zone: "teb", id: "teb" };
   if (named) return { zone: GROUNDS[named].zone, id: "" };
   const plain = lite(text);
   if (ABROAD.test(plain.replace(/\./g, ""))) return { zone: !canadaRoad(textProvince(text)) ? "abroad" : TYPED_AIRPORT.test(plain) && !AIRPORT_HOTEL.test(plain) ? "airport-other" : "outside", id: "" };
@@ -485,7 +495,7 @@ function placeZone(details, label) {
 
 function fieldOf(details, label, zone) {
   if (zone === "abroad" || !details || placeLevel(details.types, zone)) return "";
-  if (NAMED_ZONES.includes(zone)) return [label, details.formattedAddress].some((text) => listedAt(zone, text)) ? fboRow(label) || zone : "";
+  if (NAMED_ZONES.includes(zone)) return [label, details.formattedAddress].some((text) => listedAt(zone, text)) ? (zone === "teb" && fboRow(label, details.formattedAddress)) || zone : "";
   const name = groundAt(details.location) || groundText(label) || groundText(details.formattedAddress);
   const state = String((partsOf(details).find((part) => typesOf(part).includes("administrative_area_level_1")) || {}).shortText || "");
   return name && GROUNDS[name].state === state ? name : "";

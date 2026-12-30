@@ -15,6 +15,7 @@ const TYPED = "67 Tower Road, West Harrison, NY 10604";
 const NAMED = "67 Tower Road, Westchester County Airport, West Harrison, NY";
 const NEWARK = "15 Brewster Road, Newark Liberty International Airport, Newark, NJ";
 const TOWN = "Pelham, NY 10803";
+const HOUSE = "38 Wolfe Lane, West Harrison, NY 10604";
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
 
 function freePort() {
@@ -167,6 +168,138 @@ for (const [engine, kind] of [["chromium", chromium], ["webkit", webkit]]) {
       await snap(page, `gb5-cards-${engine}-${viewport.width}`);
       assert.deepEqual(page.errors, []);
       await ctx.close();
+    });
+
+    await check(`GB6 ${at}: a typed private terminal reads like a picked one in the trip summary: the airport follows the street in the chip, the route, the check of the last step and the WhatsApp message from the first frame of the vehicle step, also after a reload, from a link, from the home page and as the return pickup, with the typed words left in the field and nothing for a house next door`, async () => {
+      const WITH = "67 Tower Road, Westchester County Airport, West Harrison, NY 10604", CHIP = "67 Tower Road, Westchester County Airport";
+      const read = (page) => page.evaluate(() => {
+        const t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : "");
+        return { chip: t(document.querySelector("#bk-sum .bk-chip .bk-nb")), route: t(document.querySelector("#bk-route .bk-route__p")), check: t(document.querySelector("#bk-check-route .bk-route__p")), field: document.getElementById("bk-from").value };
+      });
+      const watch = (page) => page.addInitScript(() => {
+        window.__seen = new Set();
+        const f = () => {
+          const form = document.getElementById("book-form"), chip = document.querySelector("#bk-sum .bk-chip .bk-nb"), route = document.querySelector("#bk-route:not([hidden]) .bk-route__p");
+          if (form && form.dataset.step === "options") for (const e of [chip, route]) if (e) window.__seen.add(e.textContent.replace(/\s+/g, " ").trim());
+          requestAnimationFrame(f);
+        };
+        requestAnimationFrame(f);
+      });
+      const write = async (page, id = "from") => {
+        await page.fill(`#bk-${id}`, "");
+        await page.click(`#bk-${id}`);
+        await page.keyboard.type(TYPED);
+        await page.locator(`#bk-${id}-list [role=option][data-kind=typed]`).filter({ hasText: "Westchester County Airport" }).click();
+      };
+      {
+        const { ctx, page } = await open(browser, "/robots.txt", viewport);
+        await watch(page);
+        await page.goto(`${G.base}${path("Westchester County Airport")}`, { waitUntil: "load" });
+        await write(page);
+        await cards(page);
+        const seen = { chip: CHIP, route: WITH, check: "", field: TYPED };
+        assert.deepEqual({ ...(await read(page)), check: "" }, seen);
+        assert.deepEqual(await page.evaluate(() => [...window.__seen].sort()), [CHIP, WITH], "from the first frame");
+        await snap(page, `gb6-summary-${engine}-${viewport.width}`);
+        await page.reload({ waitUntil: "load" });
+        await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && /\d/.test(document.getElementById("bk-p-suv").textContent));
+        await settled(page);
+        assert.deepEqual({ ...(await read(page)), check: "" }, seen, "after a reload");
+        await details(page);
+        assert.equal((await read(page)).check, WITH);
+        assert.match(decodeURIComponent(await page.evaluate(() => { xl(); return document.getElementById("q-wa").href; })), /Pickup: 67 Tower Road, Westchester County Airport, West Harrison, NY 10604/);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+      for (const [typed, chip, whole] of [[TYPED, CHIP, WITH], ["101 Charles A Lindbergh Drive, Teterboro, NJ 07608", "101 Charles A Lindbergh Drive, Teterboro Airport", "101 Charles A Lindbergh Drive, Teterboro Airport, Teterboro, NJ 07608"]]) {
+        const { ctx, page } = await open(browser, "/robots.txt", viewport);
+        await watch(page);
+        await page.goto(`${G.base}${path(typed)}`, { waitUntil: "load" });
+        await cards(page);
+        assert.deepEqual(await page.evaluate(() => [...window.__seen]), [chip], "from a link, from the first frame");
+        await details(page);
+        assert.deepEqual({ ...(await read(page)), route: "" }, { chip, route: "", check: whole, field: typed }, "from a link, where nobody typed");
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+      {
+        const { ctx, page } = await open(browser, "/", viewport);
+        await watch(page);
+        await write(page);
+        await page.fill("#bk-to", TOWN);
+        await page.evaluate((day) => { for (const [id, v] of [["bk-date", day], ["bk-time", "12:40"]]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); } }, DATE);
+        await page.click("#bk-view");
+        await page.waitForURL(/\/book#options$/);
+        await page.waitForFunction(() => /\d/.test((document.getElementById("bk-p-suv") || {}).textContent));
+        await settled(page);
+        assert.deepEqual({ ...(await read(page)), check: "" }, { chip: CHIP, route: WITH, check: "", field: TYPED }, "from the home page");
+        assert.deepEqual(await page.evaluate(() => [...window.__seen].sort()), [CHIP, WITH], "from the home page, from the first frame");
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+      {
+        const { ctx, page } = await open(browser, path("1535 Broadway, New York, NY 10036"), viewport);
+        await page.click('label[for="bk-return"]');
+        await page.click("#bk-ret-edit");
+        await write(page, "rfrom");
+        await cards(page);
+        assert.match(await page.evaluate(() => document.querySelector("#bk-sum .bk-chip:last-of-type").textContent), /, 67 Tower Road, Westchester County Airport to 1535 Broadway, New York$/, "the return pickup");
+        assert.deepEqual([await page.inputValue("#bk-rfrom"), page.errors], [TYPED, []]);
+        await ctx.close();
+      }
+      {
+        const { ctx, page } = await open(browser, path(HOUSE), viewport);
+        await cards(page);
+        await details(page);
+        assert.deepEqual({ ...(await read(page)), route: "" }, { chip: HOUSE.split(", ").slice(0, 2).join(", "), route: "", check: HOUSE, field: HOUSE }, "a house next door keeps its words");
+        await page.click("#bk-back");
+        await page.click("#bk-edit");
+        await page.fill("#bk-from", "constructor");
+        await page.fill("#bk-to", TOWN);
+        await page.waitForTimeout(700);
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+    });
+
+    await check(`GB7 ${at}: a private terminal typed by its name has the airport in the chip too, from the first frame when it was typed and with the price when it came with a link, and the WhatsApp message written before the price names the airport once and keeps the area of any other typed address`, async () => {
+      const NAME = "Million Air, White Plains, NY 10604", CHIP = "Million Air, Westchester County Airport", WHOLE = "Million Air, Westchester County Airport, White Plains, NY 10604", COURT = "100 Court St, Brooklyn, NY 11201";
+      const read = (page) => page.evaluate(() => {
+        const t = (e) => (e ? e.textContent.replace(/\s+/g, " ").trim() : "");
+        return [t(document.querySelector("#bk-sum .bk-chip .bk-nb")), t(document.querySelector("#bk-route .bk-route__p")), document.getElementById("bk-from").value];
+      });
+      const message = (page) => page.evaluate(() => { const a = [...document.querySelectorAll('a[href*="wa.me"][href*="text="]')].map((e) => /^(?:Pickup|Drop-off): .*$/gm[Symbol.match](decodeURIComponent(e.href.split("text=")[1]))); return a.find((x) => x) || []; });
+      const type = async (page, id, text, area) => {
+        await page.fill(`#bk-${id}`, "");
+        await page.click(`#bk-${id}`);
+        await page.keyboard.type(text);
+        await page.waitForFunction(([k, want, zone]) => C[k].ty && C[k].ty.t === want && C[k].ty.area === zone, [id, text, area]);
+        await page.keyboard.press("Escape");
+        await page.evaluate(() => document.activeElement.blur());
+        await page.waitForTimeout(450);
+      };
+      const { ctx, page } = await open(browser, path("Westchester County Airport"), viewport);
+      for (const [text, whole] of [[NAME, WHOLE], [TYPED, "67 Tower Road, Westchester County Airport, West Harrison, NY 10604"], ["67 tower rd, westchester county airport, west harrison, ny 10604", "67 tower rd, westchester county airport, west harrison, ny 10604"]]) {
+        await type(page, "from", text, "Westchester County Airport");
+        assert.equal((await message(page))[0], `Pickup: ${whole}`, "before the price");
+      }
+      await type(page, "to", COURT, "Brooklyn");
+      assert.equal((await message(page))[1], `Drop-off: ${COURT} (Brooklyn)`);
+      await type(page, "from", NAME, "Westchester County Airport");
+      await page.evaluate(() => { window.__chips = new Set(); const f = () => { const c = document.querySelector("#bk-sum .bk-chip .bk-nb"); if (document.getElementById("book-form").dataset.step === "options" && c) window.__chips.add(c.textContent); requestAnimationFrame(f); }; f(); });
+      await cards(page);
+      assert.deepEqual([await read(page), await page.evaluate(() => [...window.__chips])], [[CHIP, WHOLE, NAME], [CHIP]], "from the first frame");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+      await snap(page, `gb7-name-${engine}-${viewport.width}`);
+      assert.deepEqual(page.errors, []);
+      await ctx.close();
+      const link = await open(browser, path(NAME), viewport);
+      await cards(link.page);
+      await details(link.page);
+      assert.deepEqual([(await read(link.page))[0], await link.page.evaluate(() => document.querySelector("#bk-check-route .bk-route__p").textContent.replace(/\s+/g, " ").trim()), await link.page.inputValue("#bk-from")], [CHIP, WHOLE, NAME], "from a link");
+      assert.deepEqual(link.page.errors, []);
+      await link.ctx.close();
     });
 
     await check(`GB4 ${at}: paid, the confirmation page shows the pickup with the airport's name`, async () => {

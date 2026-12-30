@@ -405,6 +405,29 @@ for (const engine of RUN) {
     await close(page);
   });
 
+  await check(`${engine}: in a short phone window the sheet scrolls to its Continue and the price bar never stands on it, before and after the price lines open, and the bar comes back when the sheet closes`, async () => {
+    const page = await open(engine, BACK, { height: 420 });
+    await page.click("#bk-view");
+    await priced(page);
+    const up = () => page.evaluate(() => { const b = document.getElementById("bk-bar"), d = document.getElementById("bk-sd"), at = document.elementFromPoint(195, innerHeight - 30); return [b.checkVisibility({ checkVisibilityCSS: true }), !!at.closest("#bk-bar"), d.open && d.scrollHeight > d.clientHeight, d.contains(at)]; });
+    await page.waitForFunction(() => !document.getElementById("bk-bar").classList.contains("is-off"));
+    assert.deepEqual(await up(), [true, true, false, false]);
+    await page.click("#bk-bar-sum");
+    await page.waitForFunction(() => document.getElementById("bk-sd").open);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await up(), [false, false, true, true]);
+    await page.click("#price-more");
+    await page.waitForTimeout(200);
+    assert.deepEqual(await up(), [false, false, true, true]);
+    await page.locator("#bk-next").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
+    assert.deepEqual([(await up()).slice(0, 2), await inView(page, "bk-next")], [[false, false], true]);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("bk-bar").classList.contains("is-off"));
+    assert.deepEqual([await up(), await active(page)], [[true, true, false, false], "bk-bar-sum"]);
+    await close(page);
+  });
+
   await check(`${engine}: with the sheet open the status line speaks from inside it: Continue with a return before the first ride arrives says so there and stays, a second Continue goes on, and the sheet opens again with an empty line`, async () => {
     const page = await open(engine, TRIP);
     await page.click('label[for="bk-return"]');

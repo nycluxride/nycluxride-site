@@ -281,7 +281,7 @@ html[data-nav-open] :is([data-nav-toggle],.skip){visibility:hidden}
 .actionbar{container-type:inline-size;position:fixed;inset-inline:0;inset-block-end:0;z-index:50;display:grid;grid-template-columns:auto auto 1fr;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:var(--cream);box-shadow:var(--shadow-sheet)}
 .hdr-ready.has-bk .actionbar{translate:0 200%;visibility:hidden;transition:translate var(--dur-exit) var(--ease-exit),visibility 0s var(--dur-exit)}
 .hdr-ready.bar-on.has-bk .actionbar{translate:none;visibility:visible;transition:translate var(--dur-settle) var(--ease-settle)}
-html.is-typing:focus-within .actionbar{translate:0 200%;visibility:hidden}html:not(.hdr-ready):has(:is(input:not([type=checkbox],[type=radio]),textarea,select):focus) .actionbar{translate:0 200%;visibility:hidden}
+html.is-typing:focus-within .actionbar{translate:0 200%;visibility:hidden}:is(html:not(.hdr-ready) main):focus-within:has(:is(input:not([type=checkbox],[type=radio]),textarea,select):focus)~.actionbar{translate:0 200%;visibility:hidden}
 .actionbar__cell{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-inline-size:44px;min-block-size:44px;padding-inline:16px;border-radius:var(--radius-pill);background:var(--glass-light);color:var(--ink);font:500 var(--type-body-md) var(--font-sans);text-align:center;white-space:nowrap;transition:background-color var(--tb),color var(--tb)}
 .actionbar__cell .icon{inline-size:20px;block-size:20px}
 .actionbar__cell:not(.actionbar__cell--book){background:var(--white);box-shadow:inset 0 0 0 1px var(--gold-200)}

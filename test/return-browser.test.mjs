@@ -907,6 +907,75 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     await close(page);
   });
 
+  if (width < 768) for (const w of [390, 700]) await check(`${engine} ${w}, mouse: a calendar that opens above its field keeps its head in place when the month has fewer or more weeks, so two quick presses in one place go back a month and stay in the calendar, go on two months, and it has room for six weeks from the start, so no month covers its field, and it opens below when six weeks do not fit above`, async () => {
+    const page = await open(engine, "/book", { width: w, height: 844, now: LATE_DEC });
+    await when(page, "2026-12-31", "10:00");
+    const at = () => page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect(), k = r("#bk-cal"), b = [...document.querySelectorAll("#bk-cal .bk-cal__nav")].map((x) => x.getBoundingClientRect());
+      return { head: Math.round(r(".bk-cal__month").top), top: Math.round(k.top), height: Math.round(k.height), gap: Math.round(document.getElementById("bk-cal").parentNode.getBoundingClientRect().top - k.bottom), seen: k.top >= 0 && k.bottom <= innerHeight, back: [b[0].x + b[0].width / 2, b[0].y + b[0].height / 2], on: [b[1].x + b[1].width / 2, b[1].y + b[1].height / 2], rows: document.querySelectorAll("#bk-cal tbody tr").length };
+    });
+    const up = async (btn) => {
+      await page.evaluate((s) => { const f = document.querySelector(s).parentNode.getBoundingClientRect(); scrollTo({ top: scrollY + f.bottom - innerHeight + 60, behavior: "instant" }); }, btn);
+      const month = (await openCal(page, btn)).month;
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate((s) => document.querySelector(s).parentNode.classList.contains("is-up"), btn), true, `${btn} opens above`);
+      return [month, await at()];
+    };
+    const month = async () => { const c = await cal(page); return c === "closed" ? c : c.month; };
+    const [jan, a] = await up("#bk-rdate-btn");
+    assert.deepEqual([jan, a.rows, a.seen, a.gap], ["January 2027", 6, true, 4]);
+    await page.mouse.click(...a.back, { clickCount: 2, delay: 20 });
+    await page.waitForTimeout(300);
+    const b = await at();
+    assert.deepEqual([await month(), b.rows, b.head, b.top, b.gap], ["December 2026", 5, a.head, a.top, a.gap]);
+    await page.mouse.click(...a.back);
+    await page.waitForTimeout(200);
+    assert.equal(await month(), "December 2026", "a press on Previous month, which is off");
+    for (const want of ["January 2027", "February 2027"]) {
+      await page.mouse.click(...a.on);
+      assert.deepEqual([await month(), (await at()).head, (await at()).seen, (await at()).gap], [want, a.head, true, 4]);
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("bk-cal").hidden);
+    assert.deepEqual(await back24(page), ["2027-01-01", "10:00"], "nothing was picked");
+    const [dec, c] = await up("#bk-date-btn");
+    assert.deepEqual([dec, c.rows, c.seen, c.gap, c.height], ["December 2026", 5, true, 4, a.height]);
+    const days = await page.evaluate(() => { const all = [...document.querySelectorAll("#bk-cal .bk-cal__day")].map((x) => x.getBoundingClientRect()); return { sizes: [...new Set(all.map((r) => Math.round(r.height)))], steps: [...new Set(all.slice(7).map((r, i) => Math.round(r.top - all[i].top)))], room: Math.round(document.getElementById("bk-cal").getBoundingClientRect().bottom - all.at(-1).bottom) }; });
+    assert.deepEqual([days.sizes, days.steps, days.room >= 48 && days.room <= 60], [[40], [40], true], JSON.stringify(days));
+    await page.mouse.click(...c.on);
+    const d = await at();
+    assert.deepEqual([await month(), d.rows, d.head, d.top, d.seen, d.gap], ["January 2027", 6, c.head, c.top, true, 4]);
+    await page.mouse.click(...c.on);
+    assert.deepEqual([await month(), (await at()).head, (await at()).gap], ["February 2027", c.head, 4]);
+    await page.mouse.click(...c.back);
+    await page.mouse.click(...c.back);
+    assert.deepEqual([await month(), (await at()).head, (await at()).gap], ["December 2026", c.head, 4]);
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.getElementById("bk-cal").hidden);
+    const [again, e] = await up("#bk-date-btn");
+    assert.deepEqual([again, e.height, e.gap], [dec, c.height, 4]);
+    await page.mouse.click(5, 100);
+    await page.waitForFunction(() => document.getElementById("bk-cal").hidden);
+    for (const [free, above] of [[c.height - 20, false], [c.height + 12, true]]) {
+      await page.setViewportSize({ width: w, height: 844 });
+      const low = await page.evaluate((room) => {
+        const box = () => document.getElementById("bk-date-btn").parentNode.getBoundingClientRect(), edge = Math.max(parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0, document.querySelector(".site-header").getBoundingClientRect().bottom + 8);
+        scrollBy({ top: box().top - edge - room, behavior: "instant" });
+        return Math.abs(box().top - edge - room) <= 1 ? box().bottom : 0;
+      }, free);
+      assert.ok(low, `${free} px free above the field`);
+      await page.setViewportSize({ width: w, height: Math.round(low) + 100 });
+      await openCal(page, "#bk-date-btn");
+      await page.waitForTimeout(300);
+      const seen = await page.evaluate(() => { const f = document.getElementById("bk-date-btn").parentNode, k = document.querySelector("#bk-cal .bk-cal__head").getBoundingClientRect(); return [f.classList.contains("is-up"), k.top >= document.querySelector(".site-header").getBoundingClientRect().bottom, k.top > f.getBoundingClientRect().bottom]; });
+      assert.deepEqual(seen, [above, true, !above], `${free} px free above the field`);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => document.getElementById("bk-cal").hidden);
+    }
+    assert.deepEqual(page.errors, []);
+    await close(page);
+  });
+
   await check(`${tag}: after Book the return trip of a ride on December 31 the pickup calendar starts at that day, goes to January and back and stays open, and December 31 is picked again`, async () => {
     const page = await open(engine, "/rates", { width, now: LATE_DEC });
     await page.evaluate((d) => sessionStorage.setItem("nlr-book", JSON.stringify({ v: 1, fields: { trip_type: "one", from_text: "350 5th Ave, New York, NY 10118", from_id: "", to_text: "John F. Kennedy (JFK), Terminal 4", to_id: "jfk-t4", date: d, time: "", passengers: "1", class: "suv" }, stops: 0, return: false, step: "search", ret: { d, t: "14:00" } })), "2026-12-31");

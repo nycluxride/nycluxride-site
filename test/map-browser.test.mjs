@@ -2492,6 +2492,84 @@ for (const path of COMPACT) {
   }
 }
 
+const HELD = (ctx, fault = "") => {
+  let go;
+  const held = new Promise((resolve) => (go = resolve));
+  return ctx.route("**/__maps-mock.js*", async (route) => {
+    await held;
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `${await response.text()}\n;${fault}` });
+  }).then(() => go);
+};
+const JFK_TRIP = `/book?${new URLSearchParams({ "trip-type": "one", pickup: "John F. Kennedy (JFK)", dropoff: "350 5th Ave, New York, NY 10118", date: DATE, time: "12:40" })}`;
+
+for (const [name, b] of ENGINES) {
+  await check(`M73 ${name} 390 phone: a map that arrives while the price sheet is open goes onto the page above the summary card and not into the sheet, the sheet keeps its place and size with no price bar on it, and Escape brings the bar back with focus on it`, async () => {
+    const ctx = await context(M, { ...PHONE, engine: name }, b);
+    const arrive = await HELD(ctx);
+    const p = await open(ctx, M, JFK_TRIP);
+    await p.click("#bk-from");
+    await p.waitForFunction(() => document.querySelector("script[src*='__maps-mock']"));
+    await p.keyboard.press("Escape");
+    await view(p);
+    await p.waitForFunction(() => !document.getElementById("bk-bar").classList.contains("is-off"));
+    await p.click("#bk-bar-sum");
+    await p.waitForFunction(() => document.getElementById("bk-sd").open);
+    const sheet = () => p.evaluate(() => {
+      const d = document.getElementById("bk-sd"), r = d.getBoundingClientRect(), n = document.getElementById("bk-next").getBoundingClientRect(), at = document.elementFromPoint(195, innerHeight - 30);
+      return { top: r.top, height: r.height, scrolls: d.scrollHeight - d.clientHeight, next: n.top, map: !!d.querySelector("#bk-live"), bar: document.getElementById("bk-bar").checkVisibility({ checkVisibilityCSS: true }), over: !!at.closest("#bk-bar"), inside: d.contains(at) };
+    });
+    await settle(p, 300);
+    const s0 = await sheet();
+    assert.deepEqual([s0.map, s0.bar, s0.over, s0.inside], [false, false, false, true]);
+    arrive();
+    await live(p);
+    await settle(p, 500);
+    assert.deepEqual(await sheet(), s0);
+    const [moved, by] = await cls(p);
+    assert.equal(moved, 0, by.join(" | "));
+    await p.keyboard.press("Escape");
+    assert.deepEqual(await p.evaluate(() => [document.getElementById("bk-sd").open, document.querySelector(".bk-pay").parentNode.id, document.querySelector(".bk-pay").previousElementSibling.id, document.activeElement.id]), [false, "bk-side", "bk-live", "bk-bar-sum"]);
+    await p.waitForFunction(() => document.getElementById("bk-bar").checkVisibility({ checkVisibilityCSS: true }));
+    assert.deepEqual(p.errors, []);
+    await ctx.close();
+  });
+
+  const LIBRARY = (change) => `{const L = google.maps.importLibrary; google.maps.importLibrary = (n) => L(n).then((x) => (n === "maps" ? { ...x, ${change} } : x))}`;
+  for (const [what, fault, comes] of [
+    ["adds the first pin before the map has its layers", "{const O = google.maps.OverlayView.prototype, panes = O.getPanes; let n = 0; O.getPanes = function () { return n++ ? panes.call(this) : null; }}", true],
+    ["calls back before it can load a library", "{const L = google.maps.importLibrary; delete google.maps.importLibrary; setTimeout(() => (google.maps.importLibrary = L), 400)}", true],
+    ["calls back and never can load a library", "delete google.maps.importLibrary;", false],
+    ["throws when a library is asked for", "google.maps.importLibrary = () => { throw new Error('library'); };", false],
+    ["throws when the map is made", LIBRARY("Map: class { constructor() { throw new Error('map'); } }"), false],
+    ["throws when the route is drawn", LIBRARY("Polyline: class { constructor() { throw new Error('line'); } }"), false],
+  ]) await check(`M74 ${name} when Google ${what}, in the search step and in the vehicle step: no page error, ${comes ? "the map comes with both pins and the route" : "no half made map stays"}, and the price shows`, async () => {
+    for (const late of [false, true]) {
+      const ctx = await context(M, { ...PHONE, engine: name }, b);
+      const arrive = await HELD(ctx, fault);
+      const p = await open(ctx, M, JFK_TRIP);
+      if (!late) arrive();
+      await p.click("#bk-from");
+      await p.waitForFunction(() => document.querySelector("script[src*='__maps-mock']"));
+      await p.keyboard.press("Escape");
+      if (late) {
+        await view(p);
+        arrive();
+      }
+      await settle(p, 1400);
+      assert.deepEqual(p.errors, [], late ? "vehicle step" : "search step");
+      if (!late) await view(p);
+      const state = () => p.evaluate(() => [document.getElementById("book-form").classList.contains("bk--live"), !!document.getElementById("bk-live"), document.querySelectorAll(".bk-pin").length, window.__gmock.lines().length > 0]);
+      const want = comes ? [true, true, 2, true] : [false, false, 0, false];
+      for (let i = 0; i < 40 && JSON.stringify(await state()) !== JSON.stringify(want); i++) await settle(p, 50);
+      await settle(p, 200);
+      assert.deepEqual(await state(), want, late ? "vehicle step" : "search step");
+      assert.deepEqual(p.errors, []);
+      await ctx.close();
+    }
+  });
+}
+
 for (const [, b] of ENGINES) await b.close();
 if (failures) {
   console.error(`\n${failures} map browser check(s) failed`);
