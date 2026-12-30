@@ -15,10 +15,10 @@
 
 One way, per car, in either direction, with tolls, airport fees and the service fee included. Each price is to or from Times Square in Manhattan. Some classes cost the same from any Manhattan address, and the VIP First Class SUV from anywhere in New York City, Hoboken, Jersey City and Bayonne.
 
-- JFK to or from Manhattan: Executive Sedan $179, Business SUV $190, Business Premium SUV $225, Electric Class $250, First Class $303, VIP First Class SUV $350, Luxury Sprinter from $460.
+- JFK to or from Manhattan: Executive Sedan $179, Business SUV $188, Business Premium SUV $218, Electric Class $250, VIP First Class SUV $280, First Class $303, Luxury Sprinter from $460.
 - LaGuardia (LGA) to or from Manhattan: Executive Sedan $157, Business SUV $169, Business Premium SUV $198, Electric Class $215, First Class $257, VIP First Class SUV $300, Luxury Sprinter from $395.
-- Newark (EWR) to or from Manhattan: Executive Sedan $179, Business SUV $192, Business Premium SUV $225, Electric Class $250, First Class $304, VIP First Class SUV $350, Luxury Sprinter from $450.
-- Teterboro (TEB) to or from Manhattan: Executive Sedan $179, Business SUV $190, Business Premium SUV $225, Electric Class $250, First Class $304, VIP First Class SUV $350, Luxury Sprinter from $450.
+- Newark (EWR) to or from Manhattan: Executive Sedan $179, Business SUV $188, Business Premium SUV $218, Electric Class $250, VIP First Class SUV $280, First Class $304, Luxury Sprinter from $450.
+- Teterboro (TEB) to or from Manhattan: Executive Sedan $179, Business SUV $188, Business Premium SUV $218, Electric Class $250, VIP First Class SUV $280, First Class $304, Luxury Sprinter from $450.
 - Westchester (HPN) to or from Manhattan: Executive Sedan $207, Business SUV $240, Business Premium SUV $270, Electric Class $350, First Class $360, VIP First Class SUV $400.
 - Morristown (MMU) to or from Manhattan: VIP First Class SUV $400.
 
