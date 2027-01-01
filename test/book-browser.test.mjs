@@ -356,8 +356,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   });
   await check("B2 local ranking: the examples of the contract", async () => {
     const want = {
-      jfk: ["John F. Kennedy (JFK)", "Terminal 1, John F. Kennedy (JFK)", "Terminal 4, John F. Kennedy (JFK)", "Terminal 5, John F. Kennedy (JFK)", "Terminal 7, John F. Kennedy (JFK)", "Terminal 8, John F. Kennedy (JFK)"],
-      lga: ["LaGuardia (LGA)", "Terminal A, LaGuardia (LGA)", "Terminal B, LaGuardia (LGA)", "Terminal C, LaGuardia (LGA)"],
+      jfk: ["John F. Kennedy (JFK)", "Terminal 1, John F. Kennedy (JFK)", "Terminal 4, John F. Kennedy (JFK)", "Terminal 5, John F. Kennedy (JFK)", "Terminal 6, John F. Kennedy (JFK)", "Terminal 8, John F. Kennedy (JFK)"],
+      lga: ["LaGuardia (LGA)", "Terminal B, LaGuardia (LGA)", "Terminal C, LaGuardia (LGA)"],
       "terminal b": ["Terminal B, LaGuardia (LGA)", "Terminal B, Newark Liberty (EWR)"],
       teterboro: ["Teterboro (TEB)", "Teterboro (TEB), Atlantic Aviation", "Teterboro (TEB), Jet Aviation", "Teterboro (TEB), Signature Aviation East", "Teterboro (TEB), Signature Aviation South", "Teterboro (TEB), Signature Aviation West"],
       edition: [],
@@ -6126,7 +6126,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
 
 {
   const ctx = await context(P);
-  const rows = [["GB", "44 7911 123456"], ["GB", "447911123456"], ["GB", "44 07911 123456"], ["FR", "33 6 12 34 56 78"], ["RU", "7 912 345 67 89"], ["BR", "55 11 91234 5678"], ["BR", "55 99123 4567"], ["IN", "9123456789"], ["KZ", "7011234567"], ["IT", "3931234567"], ["FR", "3 33 12 34 56"], ["US", "2125550100"], ["US", "(212) 555-0100"], ["US", "1 212 555 0100"], ["US", "+1 1 212 555 0100"], ["US", "+1242 555 0100"], ["US", "555-0100"], ["US", "123 456 7890"], ["US", "212 155 0100"], ["US", "0207 946 0958"], ["US", "+44 7700 900123"], ["US", "0044 7700 900123"], ["US", "011 44 7700 900123"], ["GB", "7700 900123"], ["GB", "07700 900123"], ["GB", "+44 07700 900123"], ["GB", "+44 (0)20 7946 0958"], ["DE", "+49 171/1234567"], ["DE", "0171 1234567"], ["FR", "06 12 34 56 78"], ["AU", "0412 345 678"], ["IT", "06 1234 5678"], ["IT", "347 123 4567"], ["BJ", "01 97 12 34 56"], ["RU", "8 912 345 67 89"], ["RU", "812 123 45 67"], ["BY", "8 029 123 45 67"], ["BY", "029 123 45 67"], ["HU", "06 30 123 4567"], ["JP", "090-1234-5678"], ["JP", "＋８１ ９０１２３４５６７８"], ["AE", "+٩٧١٥٠١٢٣٤٥٦٧"], ["NU", "+683 1234"], ["CA", "+7 495 123 45 67"], [undefined, "2125550100"], ["ZZ", "7700 900123"], ["ZZ", "+44 7700 900123"], ["US", "+888 1234 5678"], ["US", "+1 212 555 0100 x2"], ["US", "call me"], ["BF", "07 12 34 56"], ["TJ", "01 123 4567"], ["US", "+226 07 12 34 56"], ["GB", "0"], ["US", ""], ["GB", "+888 1234 5678"], ["DE", "00888 1234 5678"], ["IT", "00888 1234 5678"], ["RU", "+0 1234 5678"], ["FR", "+999 123 456"]];
+  const rows = [["GB", "44 7911 123456"], ["GB", "447911123456"], ["GB", "44 07911 123456"], ["FR", "33 6 12 34 56 78"], ["RU", "7 912 345 67 89"], ["BR", "55 11 91234 5678"], ["BR", "55 99123 4567"], ["IN", "9123456789"], ["KZ", "7011234567"], ["IT", "3931234567"], ["FR", "3 33 12 34 56"], ["GB", "7700 900"], ["GB", "12345"], ["GB", "07700 90012"], ["US", "+44 7700 900"], ["US", "0044 7700 900"], ["JE", "7797 712"], ["IN", "98765"], ["IN", "98765 4321"], ["FR", "06 12 34 56 7"], ["ES", "612 34 56"], ["AU", "0412 345 67"], ["JP", "090-1234"], ["JP", "03-1234-5678"], ["AE", "050 12345"], ["AE", "04 123 4567"], ["IL", "050 12345"], ["IL", "03-123-4567"], ["AD", "312 345"], ["GL", "32 12 34"], ["NC", "28 12 34"], ["US", "2125550100"], ["US", "(212) 555-0100"], ["US", "1 212 555 0100"], ["US", "+1 1 212 555 0100"], ["US", "+1242 555 0100"], ["US", "555-0100"], ["US", "123 456 7890"], ["US", "212 155 0100"], ["US", "0207 946 0958"], ["US", "+44 7700 900123"], ["US", "0044 7700 900123"], ["US", "011 44 7700 900123"], ["GB", "7700 900123"], ["GB", "07700 900123"], ["GB", "+44 07700 900123"], ["GB", "+44 (0)20 7946 0958"], ["DE", "+49 171/1234567"], ["DE", "0171 1234567"], ["FR", "06 12 34 56 78"], ["AU", "0412 345 678"], ["IT", "06 1234 5678"], ["IT", "347 123 4567"], ["BJ", "01 97 12 34 56"], ["RU", "8 912 345 67 89"], ["RU", "812 123 45 67"], ["BY", "8 029 123 45 67"], ["BY", "029 123 45 67"], ["HU", "06 30 123 4567"], ["JP", "090-1234-5678"], ["JP", "＋８１ ９０１２３４５６７８"], ["AE", "+٩٧١٥٠١٢٣٤٥٦٧"], ["NU", "+683 1234"], ["CA", "+7 495 123 45 67"], [undefined, "2125550100"], ["ZZ", "7700 900123"], ["ZZ", "+44 7700 900123"], ["US", "+888 1234 5678"], ["US", "+1 212 555 0100 x2"], ["US", "call me"], ["BF", "07 12 34 56"], ["TJ", "01 123 4567"], ["US", "+226 07 12 34 56"], ["GB", "0"], ["US", ""], ["GB", "+888 1234 5678"], ["DE", "00888 1234 5678"], ["IT", "00888 1234 5678"], ["RU", "+0 1234 5678"], ["FR", "+999 123 456"]];
   await check("B111 the browser reads a mobile number exactly as the server does (owner request 3): the readPhone table of the spec plus the edge cases give the same ok and the same text", async () => {
     const p = await open(ctx, P, "/book");
     await p.evaluate(() => cf());
@@ -9797,7 +9797,7 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B263 at ${width} Electric Class chosen on a trip of 400 miles, 806 6th Street, Secaucus to Niagara Falls, reads Too far for an electric car in the price box and the bar, offers Choose another car and no Email or WhatsApp request, the fix picks the Business SUV at its price, and CLS stays 0`, async () => {
+    await check(`B263 at ${width} Electric Class chosen on a trip of 400 miles, 806 6th Street, Secaucus to Niagara Falls, reads Too far for an electric car in the price box and the bar, offers Choose another car and no Email or WhatsApp request, the fix picks the Business SUV at its price and it stays with another passenger, and CLS stays 0`, async () => {
       const p = await open(ctx, G, "/book");
       await typedRow(p, "from", "806 6th Street, Secaucus, NJ", "Outside New York City");
       await typedRow(p, "to", "Niagara Falls, NY 14303", "Outside New York City");
@@ -9822,6 +9822,10 @@ for (const width of [1440, 390]) {
       assert.deepEqual([await p.isChecked("#bk-c-suv"), (await panel(p)).total], [true, "$1,989.00"]);
       [value, shifts] = await cls(p);
       assert.equal(value, 0, shifts.join(" | "));
+      await pax(p, 2);
+      await priced(p);
+      await settle(p, 600);
+      assert.deepEqual([await p.isChecked("#bk-c-suv"), (await panel(p)).total], [true, "$1,989.00"], "another passenger does not bring the electric car back on a trip past its range");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
@@ -10893,6 +10897,7 @@ for (const width of [1440, 390]) {
 {
   const { CHILD_SEAT_CENTS } = await api("_rates.mjs");
   const { REASONS, HEADINGS, CHILD_LIMITS } = await api("_copy.mjs");
+  const ONE_ADULT_BAR = "With 2 adults, choose 5 passengers";
   const NAMED = { toddler: "child", infant: "infant", booster: "booster" };
   const more = (type) => `#bk-kids [aria-label="More ${NAMED[type]} seats"]`;
   const FEWER_SEATS = (type) => `#bk-kids [aria-label="Fewer ${NAMED[type]} seats"]`;
@@ -10971,7 +10976,7 @@ for (const width of [1440, 390]) {
       await p.click('label[for="bk-c-suv"]');
       await p.waitForSelector("#q-one-adult", { state: "visible" });
       s = await state(p);
-      assert.deepEqual([s.blocks, s.shown, s.bar], [fixBlock("one-adult"), [false, false, false, true], "Too many child seats for 1 adult"]);
+      assert.deepEqual([s.blocks, s.shown, s.bar], [fixBlock("one-adult"), [false, false, false, true], ONE_ADULT_BAR]);
       await settledCards(p);
       s = await state(p);
       assert.deepEqual(s.cards, [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["vip", true, "Fits 2 with 1 adult"], ["first", true, "Seats 3"], ["sedan", true, "Seats 3"], ["electric", true, "Seats 3"], ...vans(3 * CHILD_SEAT_CENTS)], "1 adult and 3 children");
@@ -11028,7 +11033,7 @@ for (const width of [1440, 390]) {
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
-    await check(`B261 at ${width} a Business SUV or Business Premium SUV takes at most SEATS_BY_PASSENGERS child seats for the passenger count: 2 adults and 3 children book 3 child seats at the car's total plus 3 seats, More turns off at 3 seats and a press on it says how many the car takes, 1 adult with the 3 children turns both SUVs off with Fits 2 with 1 adult, 6 passengers turn them off with No room for child seats and Show cars that fit, the Sprinter takes the seats the SUV cannot, and 6 passengers with no seat book the SUV`, async () => {
+    await check(`B261 at ${width} a Business SUV or Business Premium SUV takes at most SEATS_BY_PASSENGERS child seats for the passenger count: 2 adults and 3 children book 3 child seats at the car's total plus 3 seats, More turns off at 3 seats and a press on it says how many the car takes, or with 4 passengers how many it takes with 1 adult, 1 adult with the 3 children turns both SUVs off with Fits 2 with 1 adult, 6 passengers turn them off with No room for child seats and Show cars that fit, the Sprinter takes the seats the SUV cannot, and 6 passengers with no seat book the SUV`, async () => {
       const p = await open(ctx, P, "/book");
       await trip(p);
       await view(p);
@@ -11054,8 +11059,13 @@ for (const width of [1440, 390]) {
       assert.deepEqual([(await panel(p)).total, await p.isVisible("#bk-next")], [cash(START_OF("premium", "jfk") + 3 * CHILD_SEAT_CENTS), true], "2 adults and 3 children book 3 child seats in a Business Premium SUV");
       await pax(p, 4);
       await settledCards(p);
+      await p.click("#bk-xr-kids-b");
+      await p.click(more("booster"), { force: true });
+      await p.waitForSelector("#e-child_seats", { state: "visible" });
+      assert.deepEqual([await p.textContent("#e-child_seats"), await p.inputValue("#bk-k-booster"), await p.textContent("#bk-status")], ["With only 1 adult, an SUV takes up to 2 child seats.", "1", "With only 1 adult, an SUV takes up to 2 child seats."], "4 passengers with 3 seats leave 1 adult, so More says the limit of 1 adult");
+      await p.click("#bk-xr-kids-d .bk-xr__done");
       let s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 3), s.bar], ["premium", fixBlock("one-adult"), [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["vip", true, "Fits 2 with 1 adult"]], "Too many child seats for 1 adult"], "1 adult with 3 children");
+      assert.deepEqual([s.picked, s.blocks, s.cards.slice(0, 3), s.bar], ["premium", fixBlock("one-adult"), [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["vip", true, "Fits 2 with 1 adult"]], ONE_ADULT_BAR], "1 adult with 3 children");
       await pax(p, 6);
       await settledCards(p);
       s = await state(p);
@@ -11069,6 +11079,66 @@ for (const width of [1440, 390]) {
       await p.click('label[for="bk-c-suv"]');
       await priced(p);
       assert.deepEqual([(await panel(p)).total, await p.isVisible("#bk-next")], [cash(START_OF("suv", "jfk")), true], "6 passengers with no child seat book the Business SUV");
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+    });
+    await check(`B352 at ${width} 2 adults and 3 children who start with 2 passengers read With 2 adults, choose 5 passengers in the seats ${width < 1024 ? "sheet and the bar" : "popover"} and in the message, and after Show cars that fit the Business SUV comes back with 5 passengers or with one seat less, with its price and a word about it, while a Sprinter picked by hand stays`, async () => {
+      const p = await open(ctx, P, "/book");
+      await trip(p);
+      await view(p);
+      await priced(p);
+      await plain(p);
+      await pax(p, 2);
+      await priced(p);
+      const seats = async () => {
+        await p.click("#bk-xr-kids-b");
+        for (const type of ["toddler", "toddler", "booster"]) await p.click(more(type));
+        await p.waitForSelector("#q-one-adult", { state: "visible" });
+        await settledCards(p);
+        assert.equal(await p.textContent("#bk-xr-kids-d .bk-xr__sum"), ONE_ADULT_BAR);
+        assert.equal(await p.evaluate(() => { const r = document.querySelector("#bk-xr-kids-d .bk-xr__done").getBoundingClientRect(); return r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; }), true, "Done stays in view");
+        await p.click("#bk-xr-kids-d .bk-xr__done");
+      };
+      const back = async (total, words) => {
+        await p.waitForFunction((t) => document.querySelector("[name=class]:checked").value === "suv" && (document.getElementById("price-total").firstChild || {}).textContent === t, total);
+        assert.ok((await p.textContent("#bk-wait")).startsWith(words), await p.textContent("#bk-wait"));
+        await priced(p);
+        assert.deepEqual([(await panel(p)).total, await p.isVisible("#bk-next")], [total, true]);
+      };
+      const van = cash(AIRPORT_TOTALS["sprinter-executive"].jfk + 3 * CHILD_SEAT_CENTS);
+      await seats();
+      let s = await state(p);
+      assert.deepEqual([await p.inputValue("#bk-pax"), s.picked, s.blocks, s.bar, s.fix, s.wide], ["4", "suv", fixBlock("one-adult"), ONE_ADULT_BAR, "Show cars that fit", 0]);
+      assert.equal(s.blocks[0][2], "With only 1 adult, an SUV takes up to 2 child seats. With 2 adults, choose 5 passengers. Otherwise choose another car.");
+      if (width < 1024) assert.ok(await p.evaluate(() => document.getElementById("bk-bar").offsetHeight) <= 102, "the bar takes two lines at most");
+      await p.click("#q-fix");
+      await priced(p);
+      assert.deepEqual([(await state(p)).picked, (await panel(p)).total], ["sprinter", van]);
+      await pax(p, 5);
+      await back(cash(START_OF("suv", "jfk") + 3 * CHILD_SEAT_CENTS), "Changed to Business SUV for 5 passengers.");
+      await pax(p, 4);
+      await p.waitForSelector("#q-one-adult", { state: "visible" });
+      await settledCards(p);
+      await p.click("#q-fix");
+      await priced(p);
+      await p.click("#bk-xr-kids-b");
+      await p.click(FEWER_SEATS("booster"));
+      await back(cash(START_OF("suv", "jfk") + 2 * CHILD_SEAT_CENTS), "Changed to Business SUV for 4 passengers.");
+      await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 2);
+      await p.waitForSelector("#q-adult", { state: "visible" });
+      await pax(p, 4);
+      await priced(p);
+      if (await p.isVisible("#bk-sx")) await p.click("#bk-sx");
+      await p.click('label[for="bk-c-sprinter-executive"]');
+      await priced(p);
+      await p.click("#bk-xr-kids-b");
+      await p.click(more("booster"));
+      await priced(p);
+      await p.click("#bk-xr-kids-d .bk-xr__done");
+      await pax(p, 5);
+      await priced(p);
+      assert.deepEqual([(await state(p)).picked, (await panel(p)).total], ["sprinter", van], "the rider's own choice stays");
       assert.deepEqual([p.errors, p.failed], [[], []]);
       await p.close();
     });
@@ -11097,7 +11167,7 @@ for (const width of [1440, 390]) {
       await p.waitForSelector("#q-one-adult", { state: "visible" });
       await settledCards(p);
       s = await state(p);
-      assert.deepEqual([s.picked, s.blocks, s.bar, await p.textContent("#bk-xr-kids-d .bk-xr__sum"), await moreOff(p)], ["suv", fixBlock("one-adult"), "Too many child seats for 1 adult", "Too many child seats for 1 adult", ["true", "true", "true"]], "a Business SUV takes 2 children with 1 adult, and More turns off at the 3 seats it takes");
+      assert.deepEqual([s.picked, s.blocks, s.bar, await p.textContent("#bk-xr-kids-d .bk-xr__sum"), await moreOff(p)], ["suv", fixBlock("one-adult"), ONE_ADULT_BAR, ONE_ADULT_BAR, ["true", "true", "true"]], "a Business SUV takes 2 children with 1 adult, and More turns off at the 3 seats it takes");
       assert.deepEqual(s.cards, [["suv", true, "Fits 2 with 1 adult"], ["premium", true, "Fits 2 with 1 adult"], ["vip", true, "Fits 2 with 1 adult"], ["first", true, "Seats 3"], ["sedan", true, "Seats 3"], ["electric", true, "Seats 3"], ...vans(3 * CHILD_SEAT_CENTS)], "1 adult and 3 children");
       await p.click(FEWER_SEATS("toddler"));
       assert.deepEqual(await said(p), ["4", "4 passengers", "polite", ""], "a seat less keeps the passengers and clears the sentence");
@@ -13076,6 +13146,184 @@ for (const [name, b] of ENGINES) {
       }
     });
   }
+}
+
+{
+  const { samePlace, classifyText } = await api("_places.mjs");
+  const SAME = "The drop-off is the same as the pickup. Change one, or choose By the hour.";
+  const MANY = "350 5th Ave, New York, NY 10118";
+  const T4 = ["jfk t4", "John F. Kennedy (JFK), Terminal 4"];
+  const T8 = ["jfk t8", "John F. Kennedy (JFK), Terminal 8"];
+  const state = (p) => p.evaluate(() => [document.getElementById("book-form").dataset.step || "search", [...document.querySelectorAll("#bk-search .bk-e.is-on")].map((e) => [e.id, e.textContent, e.getClientRects().length > 0]), document.activeElement.id, document.getElementById("bk-to").getAttribute("aria-invalid"), (document.getElementById("bk-to").getAttribute("aria-describedby") || "").split(" ").includes("e-same-place")]);
+  const HELD = ["search", [["e-same-place", SAME, true]], "bk-to", "true", true];
+  for (const [width, height] of [[390, 844], [1440, 900]]) {
+    const ctx = await context(G, { viewport: { width, height } });
+    const held = async (p, why) => {
+      await p.click("#bk-view");
+      await p.waitForSelector("#e-same-place", { state: "visible" });
+      await p.waitForTimeout(200);
+      assert.deepEqual(await state(p), HELD, why);
+      assert.equal(await p.textContent("#bk-status"), "1 thing to fix: drop-off.", why);
+      assert.equal(await overflow(p), 0, why);
+    };
+    await check(`B353 at ${width} View prices with the same place as pickup and drop-off stays on the trip step with the reason under Drop-off and the focus in it and asks for no price, for an address typed twice or picked twice, for Avenue and Ave and for one terminal, one way and with a return, another place takes the reason away and is priced, two terminals, a stop on the way and By the hour go on, and two places typed in Chinese or Arabic go on while one typed twice stays`, async () => {
+      const p = await open(ctx, G, "/book");
+      const asks = [];
+      p.on("request", (r) => r.url().endsWith("/api/book") && asks.push(JSON.parse(r.postData() || "{}").action));
+      await trip(p, { from: [MANY], to: [MANY] });
+      await held(p, "typed twice");
+      await place(p, "to", "350 5th Avenue, New York, NY 10118, USA");
+      await held(p, "Avenue");
+      await place(p, "from", "1332 clinton", "1332 Clinton Street");
+      await p.waitForFunction(() => C.from.t.value);
+      await place(p, "to", "1332 clinton", "1332 Clinton Street");
+      await p.waitForFunction(() => C.to.t.value);
+      await held(p, "a Google place picked twice");
+      await p.reload({ waitUntil: "load" });
+      await p.waitForFunction(() => C.to.t.value && C.from.t.value);
+      await held(p, "a Google place picked twice, after a reload");
+      assert.deepEqual(await p.evaluate(() => { const other = (id) => ({ i: { value: C.to.i.value }, id: { value: "" }, t: { value: `v1.${btoa(JSON.stringify({ v: 1, id, z: "outside" })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.x` } }); return [LP(C.from, other("mock-clinton")), LP(C.from, other("mock-other??>>"))]; }), [true, false], "two places of Google with one name are two places");
+      await place(p, "from", ...T4);
+      assert.deepEqual((await state(p)).slice(0, 2), ["search", []], "another pickup takes the reason away");
+      await place(p, "to", ...T4);
+      await held(p, "one terminal");
+      await addReturn(p);
+      await pickDate(p, "#bk-rdate-btn", RDATE);
+      await setTime(p, "18:00", "#bk-rtime");
+      await held(p, "with a return");
+      await removeReturn(p);
+      assert.deepEqual(asks, [], "no price was asked for");
+      await place(p, "to", ...T8);
+      assert.deepEqual((await state(p)).slice(0, 2), ["search", []]);
+      await view(p);
+      await priced(p);
+      assert.match((await panel(p)).total, /^\$[1-9]/, "Terminal 4 to Terminal 8 has a price");
+      assert.deepEqual([p.errors, p.failed], [[], []]);
+      await p.close();
+      const s = await open(ctx, G, "/book");
+      await trip(s, { from: [MANY], to: [MANY] });
+      await s.click("#bk-addstop");
+      await place(s, "stop1", "277 Bedford Ave, Brooklyn, NY 11211");
+      await s.click("#bk-view");
+      await s.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+      await s.close();
+      const h = await open(ctx, G, "/book");
+      await trip(h, { from: [MANY], to: [MANY] });
+      await held(h, "before By the hour");
+      await h.click('label[for="bk-hour"]');
+      assert.deepEqual((await state(h))[1], []);
+      await view(h);
+      await priced(h);
+      assert.deepEqual([h.errors, h.failed], [[], []]);
+      await h.close();
+      const z = await open(ctx, G, "/book");
+      await trip(z, { from: ["第五大道 350号, 10118"], to: ["第五大道 350号, 10118"] });
+      await held(z, "Chinese letters twice");
+      await place(z, "to", "第八大道 350号, 10118");
+      assert.deepEqual((await state(z)).slice(0, 2), ["search", []]);
+      await view(z);
+      await priced(z);
+      assert.match((await panel(z)).total, /^\$[1-9]/, "5th to 8th Ave in Chinese has a price");
+      assert.deepEqual([z.errors, z.failed], [[], []]);
+      await z.close();
+      const n = await open(ctx, G, "/book");
+      await trip(n, { from: ["مطار كينيدي"], to: ["فندق بلازا"] });
+      await n.click("#bk-view");
+      await n.waitForFunction(() => document.getElementById("book-form").dataset.step === "options");
+      assert.deepEqual(n.errors, []);
+      await n.close();
+    });
+    await check(`B354 at ${width} the booking cards of the home page and the JFK page keep a trip from a place to itself on the page, a /book#options visit with one shows the reason on the trip step, and an answer of the server that names it does the same`, async () => {
+      for (const path of ["/", "/locations/jfk-airport"]) {
+        const p = await open(ctx, G, path);
+        await place(p, "from", ...T4);
+        await place(p, "to", ...T4);
+        await pickDate(p, "#bk-date-btn", DATE);
+        await setTime(p, "12:40");
+        await held(p, path);
+        assert.equal(new URL(p.url()).pathname, path);
+        assert.deepEqual(p.errors, [], path);
+        await p.close();
+      }
+      const fields = { trip_type: "one", from_text: MANY, to_text: MANY, date: DATE, time: "12:40", passengers: "2", class: "suv" };
+      const q = await open(ctx, G, "/rates");
+      await q.evaluate((s) => sessionStorage.setItem("nlr-book", JSON.stringify(s)), { v: 1, fields, stops: 0, return: false, step: "options" });
+      await q.goto(`${G.base}/book#options`, { waitUntil: "load" });
+      await q.waitForSelector("#e-same-place", { state: "visible" });
+      assert.deepEqual(await state(q), HELD);
+      await q.close();
+      const r = await open(ctx, G, "/book");
+      await r.route("**/api/book", (route) => route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ kind: "invalid", code: "same-place", field: "to_text", text: SAME }) }));
+      await trip(r);
+      await r.click("#bk-view");
+      await r.waitForSelector("#e-same-place", { state: "visible" });
+      await r.waitForFunction(() => (document.getElementById("book-form").dataset.step || "search") === "search");
+      assert.deepEqual((await state(r)).slice(1, 2), [[["e-same-place", SAME, true]]]);
+      assert.deepEqual(r.errors, []);
+      await r.close();
+    });
+    await ctx.close();
+  }
+  const ctx = await context(G);
+  await check("B355 the page never calls two places the same that the server keeps apart, and agrees with it on addresses, airports and terminals however they are typed, also in Chinese, Arabic, Cyrillic and Hindi letters", async () => {
+    const p = await open(ctx, G, "/book");
+    const words = [MANY, "350 5TH avenue, new york, ny 10118", "350 5th Ave, New York, NY 10118, USA", "350 West 42nd Street, New York, NY 10036", "350 W 42nd St, New York, NY 10036", "350 E 42nd St, New York, NY 10017", "JFK", "JFK Airport", "John F. Kennedy (JFK)", "JFK Terminal 4", "JFK T4", "John F. Kennedy (JFK), Terminal 4", "JFK Terminal 8", "Newark Liberty (EWR), Terminal A", "LaGuardia (LGA), Terminal B", "Teterboro Airport", "Teterboro (TEB), Signature Aviation South", "Westchester County Airport", "Republic (FRG), Main Terminal", "Republic Airport"];
+    const pairs = words.flatMap((a) => words.map((b) => [a, b]));
+    const got = await p.evaluate((list) => list.map(([a, b]) => { const c = (text) => ({ i: { value: text }, id: { value: "" }, t: { value: "" } }); return Boolean(LP(c(a), c(b))); }), pairs);
+    const end = (text) => ({ text, place: classifyText(text).id });
+    const want = pairs.map(([a, b]) => samePlace(end(a), end(b)));
+    assert.deepEqual(pairs.filter((pair, i) => got[i] !== want[i]), []);
+    assert.equal(want.filter(Boolean).length, 40);
+    const far = ["第五大道 350号, 10118", "第八大道 350号, 10118", "中央公园", "时代广场", "مطار كينيدي", "فندق بلازا", "Центральный парк", "Таймс-сквер", "Отель Плаза, New York, NY 10019", "Отель Шератон, New York, NY 10019", "होटल प्लाज़ा", "होटल पार्क", "東京ホテル", "Café Sabarsky, New York, NY 10028", "Cafe Sabarsky, New York, NY 10028", "JFK", "Отель JFK", "فندق Teterboro", "Teterboro Airport", "???", "!!!"];
+    const wide = far.flatMap((a) => far.map((b) => [a, b]));
+    const seen = await p.evaluate((list) => list.map(([a, b]) => { const c = (text) => ({ i: { value: text }, id: { value: "" }, t: { value: "" } }); return Boolean(LP(c(a), c(b))); }), [...wide, ["ОТЕЛЬ ПЛАЗА, New York, NY 10019, USA", far[8]], ["第五大道　350号，10118", far[0]]]);
+    assert.deepEqual(wide.filter(([a, b], i) => seen[i] !== (a === b && /\p{L}/u.test(a))), [], "in other letters only the same words are the same place");
+    assert.deepEqual(wide.filter(([a, b], i) => seen[i] !== samePlace(end(a), end(b))), []);
+    assert.deepEqual([seen.slice(-2), samePlace(end("ОТЕЛЬ ПЛАЗА, New York, NY 10019, USA"), end(far[8])), samePlace(end("第五大道　350号，10118"), end(far[0]))], [[true, true], true, true]);
+    const odd = ["Terminal 4, JFK Airport", "Hangar 5, Westchester County Airport", "John F. Kennedy International Airport, Queens, NY 11430"].flatMap((a) => words.map((b) => [a, b]));
+    const said = await p.evaluate((list) => list.map(([a, b]) => { const c = (text) => ({ i: { value: text }, id: { value: "" }, t: { value: "" } }); return Boolean(LP(c(a), c(b))); }), odd);
+    assert.deepEqual(odd.filter(([a, b], i) => said[i] && !samePlace(end(a), end(b))), []);
+    await p.close();
+  });
+  await ctx.close();
+}
+
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  const ctx = await context(P, { viewport: { width, height } });
+  await check(`B356 at ${width} a UK or Indian mobile with digits missing, the rider's or the passenger's, and an email with two dots in a row or a dot at an end of its name stop Book and pay online with the field's own words, and with every digit and one dot the tip question opens`, async () => {
+    const p = await open(ctx, P, "/book");
+    await trip(p);
+    await view(p);
+    await priced(p);
+    await next(p);
+    await priced(p);
+    await details(p, { name: ME.name, email: ME.email });
+    const pays = [];
+    p.on("request", (r) => r.url().endsWith("/api/book") && JSON.parse(r.postData() || "{}").action === "pay" && pays.push(r.url()));
+    const wrong = async (code, why) => {
+      await p.click("#bk-submit");
+      await p.waitForSelector(`#e-${code}`, { state: "visible" });
+      await p.waitForTimeout(200);
+      assert.deepEqual(await p.evaluate(() => [[...document.querySelectorAll("#bk-det .bk-e.is-on")].map((e) => [e.id, e.textContent]), document.activeElement.id, document.getElementById("bk-tipd").open]), [[[`e-${code}`, ERRORS[code].text]], `bk-${code}`, false], why);
+    };
+    await p.selectOption("#bk-phone-cc", "GB");
+    for (const text of ["7700 900", "12345", "07700 90012"]) { await p.fill("#bk-phone", text); await wrong("phone", `rider GB ${text}`); }
+    await p.fill("#bk-phone", "07700 900123");
+    await p.check("#bk-r-other");
+    await p.fill("#bk-pname", "Dana Reyes");
+    await p.selectOption("#bk-pphone-cc", "IN");
+    for (const text of ["98765", "98765 4321"]) { await p.fill("#bk-pphone", text); await wrong("pphone", `passenger IN ${text}`); }
+    await p.fill("#bk-pphone", "98765 43210");
+    for (const text of ["john..doe@example.com", ".john@example.com", "john.@example.com"]) { await p.fill("#bk-email", text); await wrong("email", text); }
+    await p.fill("#bk-email", "john.doe@example.com");
+    assert.deepEqual(pays, []);
+    await p.click("#bk-submit");
+    await p.waitForSelector("#bk-tipd[open]");
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("#bk-det .bk-e.is-on")].map((e) => e.id)), []);
+    assert.deepEqual([p.errors, p.failed], [[], []]);
+    await p.close();
+  });
+  await ctx.close();
 }
 
 for (const [name, b] of ENGINES.slice(1)) await b.close();

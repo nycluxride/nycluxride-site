@@ -4,7 +4,6 @@
 const TZ = "America/New_York";
 const SVG = "http://www.w3.org/2000/svg";
 const APP_NAME = "Dispatch & Booking";
-const DISPATCH_PHONE = "";
 const GUEST = /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/;
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
@@ -32,6 +31,9 @@ const LINK_DAYS = 6;
 const DAY_MS = 86400000;
 const TRIP_KEY = "rd-trip:";
 const SAVED_ON = ["network", "offline", "timeout"];
+const WARN_MS = 7000;
+const UNSENT_LOST = "Not sent. Tap again when you have signal.";
+const UNSENT = "Not sent. Tap again.";
 const SAVED_TITLES = { signal: "Saved copy, no signal", server: "Saved copy, dispatch did not answer" };
 const NOTICE_VERSION = 5;
 const NOTICE_ENOUGH = 4;
@@ -102,7 +104,7 @@ const KEEP_AWAKE = "Tap this page once when the car is stopped, so the screen st
 const KEEP_PLUGGED = "Your phone does not keep the screen on. Plug it in, and turn off Low Power Mode or battery saver.";
 const SPLIT = "To see Google Maps and this page at the same time, open recent apps while parked, tap the icon above this page and choose Split screen. Then choose Google Maps.";
 const CAR_STOPPED = "Do this only when the car is stopped. Dispatch can mark your steps.";
-const REACH = DISPATCH_PHONE ? "Call dispatch." : "Message dispatch in the chat where you got this link.";
+const CHAT = "message dispatch in the chat where you got this link.";
 const AGENT = navigator.userAgent;
 const ANDROID = /android/i.test(AGENT);
 const IOS = /iphone|ipad|ipod/i.test(AGENT);
@@ -149,6 +151,7 @@ const TRACK = {
   riderOff: "The rider turned off location for this ride. Stop the tracker.",
   unused: "The tracker app is not used now. Stop it.",
   over: "The ride is over, so no new place is stored. Stop the tracker. Leave it on only if your next ride starts now.",
+  left: "Stop the tracker, unless you drive another ride now.",
   open: "This ride is still open, and no new location counts. Is it over? Tap your last steps.",
   look: "Look in Traccar Client. Continuous tracking must be off.",
   again: "Did you install the app again? Connect it first.",
@@ -180,7 +183,7 @@ const fmt = {
   short: new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric" }),
 };
 
-const state = { ride: null, timeline: [], told: {}, far: null, said: false, view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", signed: "", saved: "", drawn: "", lockTimer: 0, stale: false };
+const state = { ride: null, timeline: [], told: {}, far: null, said: false, view: "", busy: false, refreshing: false, poll: 0, tick: 0, toastTimer: 0, hold: 0, gen: 0, finished: null, endTimer: 0, seen: 0, okAt: "", unsent: "", lost: false, kept: null, dispatch: null, signed: "", saved: "", drawn: "", lockTimer: 0, stale: false };
 const WORDS = {
   pickup_at: [1, "pickup time", "time"], return_at: [2, "pickup time", "time"], hours: [0, "hours", "time"], stop1_text: [1, "stops", "stops"], stop2_text: [1, "stops", "stops"],
   flight: [1, "flight", "flight"], return_flight: [2, "flight", "flight"], passengers: [0, "passengers", "passengers"], bags: [0, "bags", "bags"], child_seats: [0, "child seats", "seats"],
@@ -254,8 +257,14 @@ function waybillTime(value) {
   return `${part.month}/${part.day}/${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
 }
 
-const dispatchHref = () => `tel:${e164(DISPATCH_PHONE)}`;
-const dispatchLink = () => h("a", { class: "rd-link", href: dispatchHref() }, phoneText(e164(DISPATCH_PHONE)));
+const contactOf = ({ dispatch }) => (dispatch && digits(dispatch.phone) ? { phone: String(dispatch.phone), name: String(dispatch.name || "") } : null);
+const reachBy = () => (state.dispatch ? "call or message dispatch on WhatsApp." : CHAT);
+const reach = () => `${reachBy()[0].toUpperCase()}${reachBy().slice(1)}`;
+const worded = (text) => (typeof text === "function" ? text() : text);
+const dispatchIs = (...parts) => (state.dispatch ? parts.map((part) => state.dispatch[part]).filter(Boolean).join(", ") : "");
+const dispatchLink = (cls, kids, label = null) => (state.dispatch ? h("a", { class: cls, href: `https://wa.me/${digits(state.dispatch.phone)}`, target: "_blank", rel: "noopener noreferrer", "aria-label": label }, kids) : null);
+const dispatchName = () => h("span", {}, "WhatsApp dispatch, ", nowrap(dispatchIs("name", "phone")));
+const dispatchButton = (look = "") => dispatchLink(`rd-btn rd-btn--ghost rd-btn--block rd-wa rd-dispatch ${look}`.trim(), [icon("whatsapp", "rd-icon--fill"), dispatchName()]);
 const smsHref = (phone, text) => `sms:${e164(phone)}?&body=${encodeURIComponent(text)}`;
 const waHref = (phone, text) => `https://wa.me/${digits(e164(phone))}?text=${encodeURIComponent(text)}`;
 const hoursText = (n) => `${n} ${Number(n) === 1 ? "hour" : "hours"}`;
@@ -453,16 +462,17 @@ const MESSAGES = {
   auth: "Sign in did not answer. Try again.",
   database: "Dispatch did not answer. Try again.",
   server: "Dispatch had a problem. Wait a minute and try again.",
-  off: "The driver page is not switched on yet. Call dispatch.",
-  config: "The driver page is not set up yet. Call dispatch.",
-  "drivers-off": "Driver links are not on yet. Call dispatch.",
+  off: () => `The driver page is not switched on yet. ${reach()}`,
+  config: () => `The driver page is not set up yet. ${reach()}`,
+  "drivers-off": () => `Driver links are not on yet. ${reach()}`,
   page: "This page hit a problem. Close it and open the ride link again.",
   "tracker-needed": "The tracker app did not send in the last 2 minutes. Start it and try again.",
-  "tracker-limit": `Too many tries today. ${REACH}`,
+  "tracker-limit": () => `Too many tries today. ${reach()}`,
+  "step-changed": "Dispatch changed your step.",
 };
 const CODES = { network: "NETWORK", offline: "OFFLINE", timeout: "TIMEOUT", "slow-down": "BUSY", auth: "SIGNIN", database: "DATABASE", server: "SERVER", off: "OFF", config: "SETUP", "drivers-off": "LINKS-OFF", page: "PAGE" };
 const failureOf = (err) => (err instanceof Failure ? err : new Failure("page", 0));
-const message = (err) => MESSAGES[failureOf(err).code] || "Something went wrong. Try again.";
+const message = (err) => worded(MESSAGES[failureOf(err).code]) || "Something went wrong. Try again.";
 function codeOf(err) {
   const failure = failureOf(err);
   const base = CODES[failure.code] || String(failure.code || "error").toUpperCase().replace(/[^A-Z0-9]+/g, "-");
@@ -488,7 +498,7 @@ function show(view, node) {
   state.view = view;
   document.body.dataset.view = view;
   document.querySelector(".rd-bar")?.remove();
-  document.body.classList.remove("rd-has-bar");
+  document.body.classList.remove("rd-has-bar", "rd-has-note");
   if (view !== "ride") {
     clearTimeout(state.toastTimer);
     dropToasts();
@@ -498,10 +508,12 @@ function show(view, node) {
   shareSync();
 }
 
-function dispatchLine() {
-  if (!DISPATCH_PHONE) return null;
-  return h("p", { class: "rd-gate__foot" }, icon("phone"), h("span", {}, "Dispatch ", dispatchLink()));
+function dispatchLine(cls = "rd-gate__foot") {
+  const link = dispatchLink("rd-link", dispatchName());
+  return link ? h("p", { class: cls }, icon("whatsapp", "rd-icon--fill"), link) : null;
 }
+
+const chatLine = (said = "", cls = "rd-gate__foot") => (said.endsWith(CHAT.slice(1)) ? null : h("p", { class: cls }, icon("chat"), h("span", {}, reach())));
 
 function gate(view, kids, extra = "") {
   return h("main", { class: "rd-gate" }, h("div", { class: `rd-gate__card ${extra}`.trim() }, brand(), ...kids));
@@ -513,11 +525,11 @@ const NOTICES = {
   replaced: ["Dispatch sent a newer link", "This link was replaced by a newer link from dispatch. Open the newest ride link from dispatch and use the newest code.", "REPLACED"],
   locked: ["Too many tries", "This link is locked to keep the ride safe. Ask dispatch for a new link.", "LOCKED"],
   expired: ["This code has expired", "Ask dispatch to send the code again, then tap Enter new code.", "CODE-EXPIRED"],
-  used: ["This code was already used", "It opened the ride on another phone or browser. Call dispatch for a new link.", "CODE-USED"],
+  used: ["This code was already used", () => `It opened the ride on another phone or browser. For a new link, ${reachBy()}`, "CODE-USED"],
   cookies: ["This browser did not keep you signed in", "The code worked, but this browser blocks sign in. Open the link in Safari or Chrome, not inside another app, and ask dispatch for a new link.", "COOKIES"],
   closed: ["This ride has ended", "The ride is closed, so the details are hidden now. Thank you.", "CLOSED"],
-  changed: ["Dispatch changed this ride", "This link no longer works. Call dispatch if nobody told you.", "CHANGED"],
-  off: ["Driver links are not on yet", "Call dispatch for the ride details.", "LINKS-OFF"],
+  changed: ["Dispatch changed this ride", () => `This link no longer works. If nobody told you, ${reachBy()}`, "CHANGED"],
+  off: ["Driver links are not on yet", () => `For the ride details, ${reachBy()}`, "LINKS-OFF"],
 };
 
 function forgetFinished() {
@@ -526,28 +538,39 @@ function forgetFinished() {
   state.finished = null;
 }
 
+function stillSending(kind) {
+  const ride = state.ride || (state.finished && state.finished.ride);
+  return ["changed", "closed", "ended"].includes(kind) && Boolean(ride) && Boolean(ride.tracker_sending || (trackerOf(ride) || {}).heard);
+}
+
+const leftBlock = () => h("div", { class: "rd-track rd-track--done" }, mayStop(TRACK.left));
+
 function notice(kind, code = NOTICES[kind][2]) {
+  const sending = stillSending(kind);
   stopTimers();
   closeSheet();
   forgetFinished();
   forgetSheet(guestId());
-  const [title, text] = NOTICES[kind];
+  const [title, words] = NOTICES[kind];
+  const text = worded(words);
   show(kind, gate(kind, [
     h("span", { class: "rd-badge rd-badge--quiet", "aria-hidden": "true" }, icon(kind === "locked" || kind === "used" || kind === "cookies" ? "shield" : "clock")),
     h("h1", { tabindex: "-1" }, title),
     h("p", { class: "rd-muted rd-gap" }, text),
     codeLine(code),
+    sending ? leftBlock() : null,
     kind === "expired" ? h("button", { class: "rd-btn rd-btn--dark rd-btn--block", type: "button", onclick: (event) => {
       event.currentTarget.disabled = true;
       codeView();
     } }, "Enter new code") : null,
-    DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
+    dispatchButton() || chatLine(text),
   ], "rd-gate__card--notice"));
   app.querySelector("h1").focus();
 }
 
 function failed(err) {
   stopTimers();
+  const text = message(err);
   const again = h("button", { class: "rd-btn rd-btn--dark rd-btn--block", type: "button" }, "Try again");
   again.addEventListener("click", () => {
     if (again.disabled) return;
@@ -557,10 +580,10 @@ function failed(err) {
   });
   show("error", gate("error", [
     h("h1", { tabindex: "-1" }, "Could not open the ride"),
-    h("p", { class: "rd-muted rd-gap" }, message(err)),
+    h("p", { class: "rd-muted rd-gap" }, text),
     codeLine(codeOf(err)),
     again,
-    dispatchLine(),
+    dispatchLine() || chatLine(text),
   ]));
   app.querySelector("h1").focus();
 }
@@ -631,6 +654,7 @@ async function codeView() {
   stopTimers();
   const guest = guestId();
   if (!guest) return notice("incomplete");
+  state.dispatch = null;
   forgetSheet(guest);
   try {
     const link = await api("link-state", { guest });
@@ -697,6 +721,7 @@ async function codeView() {
     h("h1", {}, "Your ride"),
     h("p", { class: "rd-muted", id: "code-help" }, "Enter the code dispatch sent with this link. It comes in its own message. No code? Ask dispatch to send the code again."),
     form,
+    chatLine(),
     h("p", { class: "rd-gate__foot" }, icon("shield"), "This link works for one ride only."),
   ], "rd-gate__card--code"));
   input.focus();
@@ -718,7 +743,7 @@ function toast(text, tone = "") {
   const el = h("div", { class: `rd-toast ${tone}`.trim(), role: "status" }, icon(tone ? "clock" : "check"), h("span", {}, text));
   document.body.append(el);
   clearTimeout(state.toastTimer);
-  state.toastTimer = setTimeout(() => leave(el, "rd-toast", "rd-toast-out"), 3200);
+  state.toastTimer = setTimeout(() => leave(el, "rd-toast", "rd-toast-out"), tone ? WARN_MS : 3200);
 }
 
 let sheetClose = null;
@@ -728,7 +753,7 @@ function closeSheet() {
   if (sheetClose) sheetClose();
 }
 
-function sheet({ title, label, body, actions, className = "", onClose = null }) {
+function sheet({ title, label, body, actions, className = "", top = false, onClose = null }) {
   closeSheet();
   clearTimeout(state.toastTimer);
   dropToasts();
@@ -736,7 +761,7 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
   const main = app.firstElementChild;
   const bar = document.querySelector(".rd-bar");
   const panel = h("div", { class: `rd-sheet ${className}`.trim(), role: "dialog", "aria-modal": "true", "aria-label": label || title },
-    title ? h("h2", { class: "rd-sheet__title" }, title) : null, body, actions ? h("div", { class: "rd-sheet__actions" }, actions) : null);
+    title ? h("h2", { class: "rd-sheet__title", ...(top && { tabindex: "-1", "data-autofocus": true }) }, title) : null, body, actions ? h("div", { class: "rd-sheet__actions" }, actions) : null);
   const wrap = h("div", { class: "rd-sheet-wrap" }, panel);
   const onKey = (event) => {
     if (event.key === "Escape") {
@@ -748,7 +773,10 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
     if (!items.length) return;
     const first = items[0];
     const end = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (!items.includes(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? end : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       end.focus();
     } else if (!event.shiftKey && document.activeElement === end) {
@@ -788,7 +816,7 @@ function sheet({ title, label, body, actions, className = "", onClose = null }) 
   if (main) main.inert = true;
   if (bar) bar.inert = true;
   document.addEventListener("keydown", onKey);
-  (panel.querySelector("[data-autofocus]") || panel.querySelector("button")).focus();
+  (panel.querySelector("[data-autofocus]") || panel.querySelector("button")).focus({ preventScroll: top });
   return close;
 }
 
@@ -858,7 +886,13 @@ function fullView({ label, className, body, opener = null, onClose = null }) {
       wakeEnd("view");
       if (onClose) onClose();
       if (!popped && !quiet && history.state && history.state.rdView) history.back();
-      if (!quiet && opener && opener.isConnected) opener.focus();
+      const { kept } = state;
+      state.kept = null;
+      if (quiet) return;
+      if (kept && kept.gen === state.gen && state.view === "ride") takeRide(kept);
+      else if (kept && state.view === "finished") showFinished(kept.result, false);
+      const last = opener && document.querySelector(opener.hasAttribute("data-sign") ? "[data-sign]" : "[data-trip]");
+      if (last) last.focus();
     },
   });
   done.addEventListener("click", () => close());
@@ -1164,7 +1198,7 @@ function showSign(name, opener = null) {
 
 const share = { watching: false, watch: 0, timer: 0, slowTimer: 0, lostTimer: 0, fix: null, sent: null, held: [], steps: [], asks: new Set(), waiting: "", sending: false, polling: false,
   perm: "", asking: 0, permission: null, read: "", reading: false, readTimer: 0, slow: false, denied: 0, marked: 0, failed: false, sentAt: 0, startedAt: 0, lastFixAt: 0, lateUntil: 0, rough: null, refused: "", hidAt: 0, gap: null };
-const TRACK_NONE = { at: 0, open: false, had: false, link: "", busy: false, error: "", sure: false, no: false, went: 0, since: 0, until: 0, timer: 0, stopped: 0, sig: "", read: false };
+const TRACK_NONE = { at: 0, lost: false, open: false, had: false, link: "", busy: false, error: "", sure: false, no: false, went: 0, since: 0, until: 0, timer: 0, stopped: 0, sig: "", read: false };
 const track = { ...TRACK_NONE };
 
 const noticeOf = (ride) => (ride && ride.location && typeof ride.location === "object" ? ride.location : null);
@@ -1173,8 +1207,10 @@ const agreedNow = (ride) => Boolean(noticeOf(ride)) && seenOf(ride) >= NOTICE_EN
 const unread = (ride) => Boolean(noticeOf(ride)) && !agreedNow(ride) && share.read !== guestId();
 const trackerOf = (ride) => (noticeOf(ride) && ride.location.tracker && typeof ride.location.tracker === "object" ? ride.location.tracker : null);
 const trackerFresh = () => Date.now() - track.at < TRACK_OLD_MS;
-const trackerOn = (ride) => Boolean((trackerOf(ride) || {}).on) && trackerFresh();
-const trackerHeard = (ride) => Boolean((trackerOf(ride) || {}).heard) && trackerFresh();
+const trackerLost = () => track.lost && !trackerFresh();
+const trackerKnown = (ride) => trackerFresh() || LIVE.includes(ride.status);
+const trackerOn = (ride) => Boolean((trackerOf(ride) || {}).on) && trackerKnown(ride);
+const trackerHeard = (ride) => Boolean((trackerOf(ride) || {}).heard) && trackerKnown(ride);
 const trackerRule = (ride) => Boolean((trackerOf(ride) || {}).required) && !trackerOf(ride).free;
 const trackerNeeded = (ride) => trackerRule(ride) && ride.status === "assigned" && !trackerHeard(ride);
 const trackerEarly = (ride) => toDate(ride.starts_at).getTime() - Date.now() > TRACK_EARLY_MS;
@@ -1258,7 +1294,7 @@ function remindLine(ride) {
 function shareLine(ride) {
   if (stepsLocked(ride)) return { text: SHARE_LINES[share.perm !== "ask" ? share.perm : ANDROID ? "android" : IOS ? "iphone" : "ask"], warn: share.perm !== "ask", lock: true };
   if (!SHARING.includes(ride.status)) return { text: SHARE_LINES.assigned };
-  if (trackerOn(ride)) return { text: TRACK.on };
+  if (trackerOn(ride)) return trackerLost() ? { text: SHARE_LINES.failed, warn: true } : { text: TRACK.on };
   if (share.denied === 2) return { text: SHARE_LINES.lost, warn: true };
   if (share.fix && share.fix.acc > ROUGH_M) return { text: SHARE_LINES.rough, warn: true };
   if (share.failed) return { text: SHARE_LINES.failed, warn: true };
@@ -1272,7 +1308,7 @@ function howOn() {
   const ways = ANDROID ? ["android"] : IOS ? [/crios/i.test(AGENT) ? "chrome" : "safari"] : ["safari", "android"];
   return ["Tap Try again. If your phone asks, tap Allow.",
     ...ways.map((way) => `If it does not ask${ways.length > 1 ? (way === "android" ? " on Android" : " on iPhone") : ""}, ${HOW_ON[way]} Then tap Try again.`),
-    `Still off? ${REACH} Dispatch can mark your steps.`];
+    `Still off? ${reach()} Dispatch can mark your steps.`];
 }
 
 const gapText = (ride) => (share.gap && !(trackerOf(ride) || {}).was ? `Dispatch had no location from ${time(share.gap.from)} to ${time(share.gap.to)}. It is on again.` : "");
@@ -1287,7 +1323,7 @@ function shareCard(ride) {
   const more = overAt ? [] : off || (line.lock && share.perm === "ask") ? [live ? CAR_STOPPED : ""] : live && !line.lock && !trackerOn(ride) ? [gapText(ride), KEEP_OPEN, ANDROID ? SPLIT : "", awake.hard ? KEEP_PLUGGED : awake.refused ? KEEP_AWAKE : ""] : [];
   const opens = live && line.lock && !overAt && TRACK_PHONE && (trackerOf(ride) || {}).set && !trackerHeard(ride);
   const actions = [
-    off && DISPATCH_PHONE ? h("a", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", href: dispatchHref() }, icon("phone"), "Call dispatch") : null,
+    off ? dispatchButton("rd-btn--tall") : null,
     over && !overAt ? h("button", { class: "rd-btn rd-btn--quiet rd-btn--block rd-btn--tall", type: "button", "data-share": "over" }, "The ride is over") : null,
   ].filter(Boolean);
   return h("section", { class: `rd-card rd-share${line.warn ? " rd-share--warn" : ""}`, "aria-labelledby": "share-title" },
@@ -1466,7 +1502,7 @@ function permAsk() {
   if (!navigator.geolocation) return permSet("none");
   const turn = Date.now();
   share.asking = turn;
-  askFix({ enableHighAccuracy: false, maximumAge: PERM_AGE_MS, timeout: PERM_MS }).then(() => 0, (err) => (err && err.code) || 0).then((code) => {
+  askFix({ enableHighAccuracy: false, maximumAge: share.perm === "off" ? 0 : PERM_AGE_MS, timeout: PERM_MS }).then(() => 0, (err) => (err && err.code) || 0).then((code) => {
     if (share.asking !== turn) return;
     share.asking = 0;
     if (code === 1) permOff();
@@ -1656,8 +1692,8 @@ const stopLink = (look) => (TRACK_PHONE ? tapLink("stop", "Stop the tracker", TR
 const connectTool = (look = "rd-btn--dark") => (track.link ? tapLink("connect", "Connect the app", track.link, look) : tapButton("link", track.busy ? "One moment" : "Connect the app again", look, { disabled: track.busy }));
 const trackerHelp = (ride) => Boolean(track.went) && Date.now() - track.since >= TRACK_HELP_MS && !trackerHeard(ride);
 const tapAt = (status) => toDate((state.timeline.find((entry) => entry.status === status) || {}).at || "").getTime();
-const trackerBlind = (ride) => LIVE.includes(ride.status) && trackerHeard(ride) && !trackerOn(ride) && !(Date.now() - tapAt("on_the_way") < TRACK_FIRST_MS);
-const trackerSig = (ride) => [trackerNeeded(ride), trackerOn(ride), trackerHeard(ride), trackerHelp(ride), trackerBlind(ride)].join();
+const trackerBlind = (ride) => LIVE.includes(ride.status) && trackerFresh() && trackerHeard(ride) && !trackerOn(ride) && !(Date.now() - tapAt("on_the_way") < TRACK_FIRST_MS);
+const trackerSig = (ride) => [trackerNeeded(ride), trackerOn(ride), trackerHeard(ride), trackerHelp(ride), trackerBlind(ride), trackerLost()].join();
 const trackerDone = (ride) => trackerOn(ride) || (ride.status === "assigned" && trackerHeard(ride));
 const mayStop = (text) => [h("p", { class: "rd-track__line", role: "status" }, track.stopped ? TRACK.look : text), stopLink(track.stopped ? "rd-btn--ghost" : "rd-btn--dark") || (track.stopped ? null : h("p", {}, TRACK.look))];
 
@@ -1674,7 +1710,7 @@ function helpList(ride, tools = true) {
       `Server URL says ${ride.track_url}? If not, turn Continuous tracking off and tell dispatch.`,
       (TRACK_STEPS[TRACK_PHONE] || TRACK_STEPS.iphone).help,
       "Turn Continuous tracking off, then on.",
-      `Still nothing? ${REACH} Do not send a picture of the app, it shows your private code.`,
+      `Still nothing? ${reach()} Do not send a picture of the app, it shows your private code.`,
     ].map((text) => h("li", {}, text))),
     tools ? [connectTool("rd-btn--ghost"), startLink("rd-btn--dark")] : null];
 }
@@ -1696,7 +1732,7 @@ function inviteCard(ride, t) {
   const needed = trackerNeeded(ride);
   const able = TRACK_PHONE && !APP_BROWSER;
   const setup = tapButton("open", track.busy ? "One moment" : t.again ? "Connect the app" : "Set up the tracker app", needed && !t.other ? "rd-btn--dark" : "rd-btn--ghost", { disabled: track.busy });
-  if (t.other || t.free) return ride.status === "assigned" ? trackerFrame("Tracker app", [h("p", { class: "rd-track__line" }, t.free ? TRACK.free : `${TRACK.elsewhere} ${REACH}`), able ? setup : null], needed) : null;
+  if (t.other || t.free) return ride.status === "assigned" ? trackerFrame("Tracker app", [h("p", { class: "rd-track__line" }, t.free ? TRACK.free : `${TRACK.elsewhere} ${reach()}`), t.free ? null : dispatchButton("rd-btn--tall"), able ? setup : null], needed) : null;
   if (t.again) return trackerFrame("Connect the tracker app again", [
     h("p", { class: "rd-track__line" }, [TRACK.reconnect, needed ? ` ${TRACK.reconnectMust}` : ""].join("")),
     able ? setup : h("p", {}, TRACK_PHONE ? TRACK.browser : TRACK.desk),
@@ -1840,7 +1876,12 @@ function trackerElsewhere() {
 }
 
 function trackerTap(kind) {
-  const later = () => setTimeout(() => (state.view === "finished" ? redraw() : !sheetClose && draw()), 300);
+  const later = () => setTimeout(() => {
+    const left = document.querySelector(".rd-gate .rd-track--done");
+    if (left) morph(left, leftBlock());
+    else if (state.view === "finished") redraw();
+    else if (state.view === "ride" && !sheetClose) draw();
+  }, 300);
   if (kind === "stop") {
     track.stopped = Date.now();
     return later();
@@ -1882,9 +1923,14 @@ function statementView() {
 }
 
 function showStatement() {
-  const done = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button", "data-autofocus": true }, "Close");
-  const close = sheet({ title: STATEMENT_TITLE, body: statementRows(), actions: [done] });
+  const done = h("button", { class: "rd-btn rd-btn--dark rd-btn--block rd-btn--tall", type: "button" }, "Close");
+  const close = sheet({ title: STATEMENT_TITLE, body: statementRows(), actions: [done], className: "rd-sheet--read", top: true, onClose: () => setTimeout(askAgain, 0) });
   done.addEventListener("click", () => close());
+}
+
+function askAgain() {
+  if (state.ride) refresh();
+  if (state.finished) recheck();
 }
 
 const waits = (failure) => !failure.status || failure.status === 429 || failure.status >= 500;
@@ -1999,6 +2045,7 @@ function confirmFinish() {
     if (stepsLocked(state.ride)) return close();
     const asked = stepFix(LAST_STEP_MS);
     const guest = guestId();
+    const from = state.ride.status;
     state.busy = true;
     yes.disabled = true;
     no.disabled = true;
@@ -2006,7 +2053,7 @@ function confirmFinish() {
     state.gen += 1;
     try {
       await stepsFlush();
-      const result = await api("ride-status", { guest: guestId(), status: "completed" });
+      const result = await api("ride-status", { guest: guestId(), status: "completed", from });
       state.busy = false;
       close();
       shareStop(true);
@@ -2015,7 +2062,10 @@ function confirmFinish() {
     } catch (err) {
       state.busy = false;
       close();
+      if (guest !== guestId()) return;
       if (closedFailure(err)) return closedNotice(true);
+      notSent("completed", err);
+      if (err.code === "step-changed") setTimeout(refresh, 0);
       toast(`${message(err)} Ride Completed was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
     }
   });
@@ -2079,6 +2129,13 @@ function farSweep() {
   draw();
 }
 
+function notSent(status, err) {
+  Object.assign(state, { unsent: status, lost: SAVED_ON.includes(failureOf(err).code) });
+  draw();
+}
+
+const unsentText = (status) => (state.unsent !== status ? "" : state.lost ? UNSENT_LOST : UNSENT);
+
 async function mark(action, button, sure = false) {
   if (state.busy || stepsLocked(state.ride) || (action.status === "on_the_way" && trackerNeeded(state.ride))) return;
   if (action.status === "completed") return notOnboard(state.ride) ? undefined : confirmFinish();
@@ -2105,6 +2162,8 @@ async function mark(action, button, sure = false) {
     await stepsFlush();
     const result = await api("ride-status", { guest: guestId(), status: action.status, ...(at && { at }), ...(sure && { sure }) });
     state.seen = Date.now();
+    track.lost = false;
+    if (result && result.passenger_message && state.ride) state.ride.passenger_message = result.passenger_message;
     if (result && result.far !== undefined) {
       state.busy = false;
       state.unsent = "";
@@ -2138,13 +2197,13 @@ async function mark(action, button, sure = false) {
   } catch (err) {
     state.busy = false;
     if (!share.watching) wakeEnd("share");
+    if (guest !== guestId()) return;
     if (closedFailure(err)) return closedNotice(true);
     for (const el of buttons) el.removeAttribute("aria-busy");
     if (button) button.disabled = false;
     if (err.code === "tracker-needed" && trackerOf(state.ride)) state.ride.location.tracker.heard = false;
-    if (action.status === "arrived" || err.code === "tracker-needed") draw();
+    notSent(action.status, err);
     if (err.code === "tracker-needed") setTimeout(refresh, 0);
-    state.unsent = action.status;
     toast(`${message(err)} ${action.label} was not sent. Error code ${codeOf(err)}.`, "rd-toast--warn");
   }
 }
@@ -2156,7 +2215,7 @@ async function passed(status) {
     if (fresh && fresh.state === "finished") return showFinished(fresh);
     if (!fresh || fresh.state !== "live") return closedNotice();
     state.ride = fresh.ride;
-    track.at = Date.now();
+    Object.assign(track, { at: Date.now(), lost: false });
     state.timeline = Array.isArray(fresh.timeline) ? fresh.timeline : [];
     Object.assign(state, { told: fresh.told || {}, said: fresh.said === true });
   } catch (err) {
@@ -2164,6 +2223,7 @@ async function passed(status) {
     if (closedFailure(err)) return closedNotice();
     if (state.ride) state.ride.status = status;
   }
+  state.hold = Date.now() + HOLD_MS;
   draw();
   toast(`Dispatch already marked ${CHIP[status]}`);
 }
@@ -2310,13 +2370,17 @@ async function recheck() {
     if (!result || result.state !== "finished") return closedNotice();
     const same = JSON.stringify([result.ride, result.timeline, result.sheet_ends_at]) === JSON.stringify([state.finished.ride, state.finished.timeline, state.finished.ends]);
     const was = openUntil(state.finished.ride);
-    if ((!same || newDay()) && !sheetClose && !viewShut) {
+    const stale = !same || newDay();
+    if (stale && !sheetClose && !viewShut) {
       showFinished(result, false);
       const now = openUntil(state.finished.ride);
       if (now !== was) toast(now ? unlockText(now) : LOCKED_TEXT);
-    } else if (!same) {
-      pdfOff(result.ride);
-      unlockSync(result.ride);
+    } else {
+      if (viewShut) state.kept = stale ? { result, gen: state.gen } : null;
+      if (!same) {
+        pdfOff(result.ride);
+        unlockSync(result.ride);
+      }
     }
   } catch (err) {
     if (closedFailure(err)) await closedNotice();
@@ -2387,10 +2451,11 @@ const openLine = (ride) => (openUntil(ride) ? h("p", { class: "rd-trip__open", "
 
 function tripCard(ride) {
   const tlc = ride.tlc ? `TLC ${ride.tlc}` : "";
-  const ids = ride.plate ? [tlc, `plate ${ride.plate}`].filter(Boolean).join(", ") : [tlc ? `${tlc}.` : "", "No plate saved. Call dispatch."].filter(Boolean).join(" ");
+  const ids = ride.plate ? [tlc, `plate ${ride.plate}`].filter(Boolean).join(", ") : [tlc ? `${tlc}.` : "", `No plate saved. ${reach()}`].filter(Boolean).join(" ");
   return h("section", { class: "rd-card rd-trip", "aria-labelledby": "sheet-title" },
     h("div", { class: "rd-card__head" }, h("h2", { id: "sheet-title" }, "Trip sheet")),
     h("div", { class: "rd-trip__who" }, h("b", {}, ride.driver), ride.car_line ? h("span", { "data-car-line": "" }, ride.car_line) : null, h("span", { class: ride.plate ? "" : "rd-trip__warn" }, ids)),
+    ride.plate ? null : dispatchButton("rd-btn--tall"),
     h("button", { class: "rd-btn rd-btn--ghost rd-btn--block rd-btn--tall", type: "button", "data-trip": "" }, icon("doc"), "Show trip sheet"),
     openLine(ride));
 }
@@ -2464,11 +2529,12 @@ function goButtons(ride) {
       const waiting = needed && index === 1;
       const later = !done && (locked || waiting || (!next && !(state.said && action.status === "onboard" && ride.status === "on_the_way") && (action.status !== "completed" || notOnboard(ride))));
       const at = done ? statusTime(action.status) : "";
-      const note = done ? (at ? `Done at ${at}` : action.status === "arrived" && state.said ? "Not confirmed" : "Done") : locked ? (share.perm === "unsent" ? "Waiting for dispatch" : "Turn on location first") : waiting ? (trackerOf(ride).set ? "Start the tracker app first" : trackerOf(ride).again ? "Connect the tracker app first" : "Set up the tracker app first") : later ? `After ${ACTIONS[i - 1].label}` : action.hint;
+      const failed = done || later ? "" : unsentText(action.status);
+      const note = done ? (at ? `Done at ${at}` : action.status === "arrived" && state.said ? "Not confirmed" : "Done") : locked ? (share.perm === "unsent" ? "Waiting for dispatch" : "Turn on location first") : waiting ? (trackerOf(ride).set ? "Start the tracker app first" : trackerOf(ride).other ? "Message dispatch first" : trackerOf(ride).again ? "Connect the tracker app first" : "Set up the tracker app first") : later ? `After ${ACTIONS[i - 1].label}` : failed || action.hint;
       const cls = ["rd-go__btn", done ? "is-done" : "", next && !locked && !waiting ? "is-next" : "", later ? "is-later" : "", action.status === "completed" ? "is-final" : ""].filter(Boolean).join(" ");
       return h("button", { class: cls, type: "button", disabled: done || later, "data-status": action.status, "aria-current": next ? "step" : null },
         h("span", { class: "rd-go__n", "aria-hidden": "true" }, done ? icon("check") : String(index)),
-        h("span", { class: "rd-go__text" }, h("span", { class: "rd-go__label" }, action.label), h("small", {}, note), done ? toldLine(ride, action.status) : null),
+        h("span", { class: "rd-go__text" }, h("span", { class: "rd-go__label" }, action.label), h("small", { class: failed ? "rd-go__unsent" : null }, note), done ? toldLine(ride, action.status) : null),
         next && !locked && !waiting ? h("span", { class: "rd-go__tag", "aria-hidden": "true" }, "Next") : null);
     })));
 }
@@ -2485,10 +2551,12 @@ function nextBar(ride) {
   const button = tracker || (locked
     ? h("button", { class: "rd-btn rd-btn--tall rd-bar__go", type: "button", "data-share": share.perm === "unsent" ? "send" : "again" }, "Try again")
     : h("button", { class: `rd-btn rd-btn--tall rd-bar__go${action.status === "completed" ? " rd-btn--dark" : ""}`, type: "button", "data-status": action.status }, action.label));
+  const failed = locked || tracker ? "" : unsentText(action.status);
   return h("div", { class: "rd-bar", role: "region", "aria-label": "Next step" },
+    failed ? h("p", { class: "rd-bar__note" }, failed) : null,
     h("div", { class: "rd-bar__inner" },
       phone ? h("a", { class: "rd-bar__call", href: `tel:${phone}`, "aria-label": "Call the rider" }, icon("phone")) : null,
-      locked && DISPATCH_PHONE ? h("a", { class: "rd-bar__call", href: dispatchHref(), "aria-label": "Call dispatch" }, icon("phone")) : null,
+      locked ? dispatchLink("rd-bar__call", icon("whatsapp", "rd-icon--fill"), ["WhatsApp dispatch", dispatchIs("name")].filter(Boolean).join(", ")) : null,
       button));
 }
 
@@ -2526,7 +2594,7 @@ function draw() {
     goButtons(ride),
     h("footer", { class: "rd-foot" },
       h("p", {}, icon("shield"), h("span", {}, `After Ride Completed this link shows only the trip sheet, for 48 hours. If the ride is not completed, it closes ${midDay(ride.ends_at)} at ${time(ride.ends_at)}.${toDate(ride.ends_at).getTime() - Date.now() > LINK_DAYS * DAY_MS ? " It also stops if you do not open it for 7 days." : ""}`)),
-      DISPATCH_PHONE ? h("p", {}, icon("phone"), h("span", {}, "Dispatch ", dispatchLink())) : null));
+      dispatchLine("rd-foot__dispatch") || chatLine("", null)));
   const shown = state.view === "ride" && app.firstElementChild && app.firstElementChild.matches(".rd-ride") ? app.firstElementChild : null;
   const old = document.querySelector(".rd-bar");
   if (shown) {
@@ -2540,6 +2608,7 @@ function draw() {
     if (bar) document.body.append(bar);
   }
   document.body.classList.toggle("rd-has-bar", Boolean(bar));
+  document.body.classList.toggle("rd-has-note", Boolean(document.querySelector(".rd-bar__note")));
   window.scrollTo(0, scroll);
   const wait = state.hold - Date.now();
   const held = wait > 0 ? [...document.querySelectorAll(".rd-bar__go, .rd-go .is-next")] : [];
@@ -2573,6 +2642,37 @@ function tick() {
   if (el && state.ride) el.textContent = relative(state.ride.starts_at);
 }
 
+const CHANGED_TEXT = "Dispatch changed this ride";
+const changedSince = (was, now) => Boolean(changedOf(now)) && (changedOf(was) || {}).at !== changedOf(now).at;
+
+function movedText(was, now) {
+  const reached = STEPS.indexOf(now);
+  if (reached < STEPS.indexOf(was)) return `Dispatch took a step back. Your next step is ${ACTIONS[reached].label}.`;
+  return (stampOf(state.timeline, now) || {}).by === "driver" ? `${ACTIONS[reached - 1].label} sent to dispatch` : `Dispatch marked ${CHIP[now]}`;
+}
+
+function takeRide({ result, at }) {
+  const before = JSON.stringify([state.ride, state.timeline, state.told, state.said, state.dispatch]);
+  const old = state.ride;
+  const wasOpen = openUntil(old);
+  state.ride = result.ride;
+  if (!openUntil(state.ride)) delete state.ride.company;
+  track.at = at;
+  state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
+  const news = toldTake(result.told, state.ride);
+  state.said = result.said === true;
+  state.dispatch = contactOf(result);
+  const moved = old.status !== state.ride.status;
+  if (moved) Object.assign(state, { far: null, unsent: "", hold: Date.now() + HOLD_MS });
+  if (JSON.stringify([state.ride, state.timeline, state.told, state.said, state.dispatch]) === before && !newDay() && track.sig === trackerSig(state.ride)) return;
+  draw();
+  const nowOpen = openUntil(state.ride);
+  if (moved) toast(movedText(old.status, state.ride.status));
+  else if (changedSince(old, state.ride)) toast(CHANGED_TEXT);
+  else if (nowOpen !== wasOpen) toast(nowOpen ? unlockText(nowOpen) : LOCKED_TEXT);
+  else if (news) toast(news.text, news.warn ? "rd-toast--warn" : "");
+}
+
 async function refresh() {
   if (state.refreshing || state.busy || state.view !== "ride" || (sheetClose && !viewShut)) return;
   state.refreshing = true;
@@ -2580,36 +2680,25 @@ async function refresh() {
   try {
     const guest = guestId();
     const result = await api("ride", guest ? { guest } : {});
-    if (gen !== state.gen) return;
+    if (gen !== state.gen || guest !== guestId() || !state.ride) return;
     if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
-    if (viewShut) {
-      pdfOff(result.ride);
-      return unlockSync(result.ride);
-    }
-    const before = JSON.stringify([state.ride, state.timeline, state.told, state.said]);
-    const was = state.ride ? state.ride.status : "";
-    const wasChanged = changedOf(state.ride);
-    const wasOpen = openUntil(state.ride);
-    state.ride = result.ride;
-    track.at = Date.now();
-    state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
-    const news = toldTake(result.told, state.ride);
-    state.said = result.said === true;
-    if (was !== state.ride.status) state.far = null;
-    if ((JSON.stringify([state.ride, state.timeline, state.told, state.said]) !== before || newDay() || track.sig !== trackerSig(state.ride)) && state.view === "ride") {
-      draw();
-      const nowChanged = changedOf(state.ride);
-      const nowOpen = openUntil(state.ride);
-      if (nowChanged && (!wasChanged || wasChanged.at !== nowChanged.at)) toast("Dispatch changed this ride");
-      else if (nowOpen !== wasOpen) toast(nowOpen ? unlockText(nowOpen) : LOCKED_TEXT);
-      else if (news) toast(news.text, news.warn ? "rd-toast--warn" : "");
-      if (was && was !== state.ride.status && CHIP[state.ride.status]) announce(`Dispatch marked ${CHIP[state.ride.status]}`);
-    }
+    track.lost = false;
+    const fresh = { result, gen, at: Date.now() };
+    if (!viewShut) return takeRide(fresh);
+    const known = state.kept ? state.kept.result.ride : state.ride;
+    state.kept = fresh;
+    pdfOff(result.ride);
+    unlockSync(result.ride);
+    if (changedSince(known, result.ride)) toast(CHANGED_TEXT);
   } catch (err) {
     if (closedFailure(err)) await closedNotice();
     else if (err.code === "drivers-off") notice("off");
+    else {
+      track.lost = true;
+      trackerTick();
+    }
   } finally {
     state.refreshing = false;
   }
@@ -2631,12 +2720,13 @@ async function start() {
     if (result && (result.state === "finished" || result.state === "live")) {
       keepFiles();
       state.signed = "";
+      state.dispatch = contactOf(result);
     }
     if (result && result.state === "finished") return showFinished(result);
     if (!result || result.state !== "live") return closedNotice();
     state.seen = Date.now();
     state.ride = result.ride;
-    track.at = Date.now();
+    Object.assign(track, { at: Date.now(), lost: false });
     state.timeline = Array.isArray(result.timeline) ? result.timeline : [];
     Object.assign(state, { told: result.told || {}, said: result.said === true });
     draw();
@@ -2710,7 +2800,7 @@ window.addEventListener("hashchange", () => {
   state.lockTimer = 0;
   state.stale = false;
   state.ride = null;
-  Object.assign(state, { told: {}, far: null, said: false });
+  Object.assign(state, { told: {}, far: null, said: false, unsent: "", kept: null, dispatch: null });
   shareReset();
   closeSheet();
   forgetFinished();

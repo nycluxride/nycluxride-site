@@ -9,7 +9,7 @@ const load = (f) => import(pathToFileURL(join(ROOT, "api", f)).href);
 const { CLASSES, VEHICLES, HOURS, PASSENGERS, MAX_DOGS, MAX_BAGS, BAG_SIZES, LUGGAGE_FITS, BAG_INCHES, SEATS_BY_PASSENGERS, CHILD_SEAT_LIMITS, TIP_PERCENTS, TIP_DEFAULT, TIP_CUSTOM, CLASS_DEFAULT_VEHICLE } = await load("_rates.mjs");
 const { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, NOTES, POLICY, LABELS, SEATS, SPRINTER_NOTES, CHILD_LIMITS, TIP_SHARE, TIP_ASK, VIP_NOTE } = await load("_copy.mjs");
 const OLD_BUSY = "Due to high demand, if no Sprinter is free, we send two SUVs.";
-const { PLACE_LIST, norm } = await load("_places.mjs");
+const { PLACE_LIST, TERMINALS, terminalOf, norm } = await load("_places.mjs");
 const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
 
 const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
@@ -42,7 +42,7 @@ const STEP3_IDS = ["bk-det", "bk-back", "bk-det-h", "bk-who", "bk-r-other", "e-r
 const OWNER_TIPS = [25, 20, 15, 10];
 const REMOVED_IDS = ["bk-addret", "bk-ret-c", "bk-ret", "bk-rmret", "bk-sret", "bk-tc-10", "bk-tc-15", "bk-tc-20", "bk-tc-25", "bk-c-sprinter", "bk-p-sprinter", "bk-n-sprinter", "bk-m-sprinter", "bk-s-sprinter", "bk-b-sprinter", "bk-event-f", "bk-event", "e-event", "e-sprinter", "bk-help", "bk-wa", "bk-helpline", "bk-hl-wa", "bk-hl-h", "bk-noflight", "bk-addflight", "bk-from-address", "bk-to-address", "e-from_address", "e-to_address", "bk-class", "bk-estimate", "q-switch", "q-switch-fare", "q-class-airport", "q-first-lga", "q-call", "bk-bar-wa", "bk-bar-tel", "bk-msg", "bk-steps", "bk-r-me", "bk-email-h", "bk-notes-add-h", "bk-under", "bk-next3", "bk-meet-t57"];
 const ICON = (id) => `<svg class="icon" aria-hidden="true" focusable="false"><use href="#${id}"></use></svg>`;
-const MEET = ['<fieldset class="bk-meet" id="bk-meet-f" data-show="from-priced">', '<legend>Where we meet<span class="bk-nojs"> (airport pickups)</span></legend>', '<label class="bk-mrow" for="bk-meet"><input type="radio" id="bk-meet" name="meet" value="1"><span class="bk-mrow__t">Inside pickup</span><span class="bk-mrow__p" id="bk-meet-p"></span><span class="bk-mrow__s" id="bk-meet-h">Meet and greet. <span class="bk-mrow__m" id="bk-meet-bc">Your driver waits inside near baggage claim with a name sign. </span>Airport parking is charged after the ride.</span></label>', '<label class="bk-mrow" for="bk-meet-no"><input type="radio" id="bk-meet-no" name="meet" value="" checked><span class="bk-mrow__t">Curbside pickup</span><span class="bk-mrow__p">Included</span><span class="bk-mrow__s bk-mrow__m">Your driver confirms the exact spot by phone or WhatsApp once you have your bags.</span></label>', "</fieldset>"].join("\n");
+const MEET = ['<fieldset class="bk-meet" id="bk-meet-f" data-show="from-priced">', '<legend>Where we meet<span class="bk-nojs"> (airport pickups)</span></legend>', '<label class="bk-mrow" for="bk-meet"><input type="radio" id="bk-meet" name="meet" value="1"><span class="bk-mrow__t">Inside pickup</span><span class="bk-mrow__p" id="bk-meet-p"></span><span class="bk-mrow__s" id="bk-meet-h">Meet and greet. <span class="bk-mrow__m" id="bk-meet-bc">Your driver waits inside near baggage claim with a name sign. </span>Airport parking is charged after the ride.</span></label>', '<label class="bk-mrow" for="bk-meet-no"><input type="radio" id="bk-meet-no" name="meet" value="" checked><span class="bk-mrow__t">Curbside pickup</span><span class="bk-mrow__p">Included</span><span class="bk-mrow__s bk-mrow__m" id="bk-meet-cb">Your driver confirms the exact spot by phone or WhatsApp once you have your bags.</span></label>', "</fieldset>"].join("\n");
 const INCL = `<ul class="incl" id="bk-incl" role="list" aria-labelledby="bk-incl-h"><li data-show="from-airline">${ICON("i-plane-arrive")}<span>Free waiting</span> <small>after you land</small></li><li>${ICON("i-clock")}<span>15 minutes of free waiting</span> <small>at other pickups</small></li><li data-show="from-airline">${ICON("i-shield")}<span>Live flight tracking</span></li><li>${ICON("i-wifi")}<span>Free Wi-Fi</span> <small>in every class</small></li><li>${ICON("i-phone")}<span>We answer</span> <small>24 hours a&nbsp;day, every day</small></li></ul>`;
 const INCL_FACTS = ["Free waiting after you land", "15 minutes of free waiting at other pickups", "Live flight tracking", "Free Wi-Fi in every class", "We answer 24 hours a day, every day"];
 const PILLS = '<div class="bk-pills bk-js-only" id="bk-pills" aria-hidden="true"><button class="bk-pill" type="button" tabindex="-1" data-c="suv"><span>Business SUV</span><span id="bk-pp-suv"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="premium"><span>Business Premium SUV</span><span id="bk-pp-premium"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="vip"><span>VIP First Class SUV</span><span id="bk-pp-vip"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="first"><span>First Class</span><span id="bk-pp-first"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sedan"><span>Executive Sedan</span><span id="bk-pp-sedan"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="electric"><span>Electric Class</span><span id="bk-pp-electric"></span></button><button class="bk-pill" type="button" tabindex="-1" data-c="sprinter"><span>Luxury Sprinter</span><span id="bk-pp-sprinter"></span></button></div>';
@@ -443,7 +443,7 @@ check("step 1: the child seats fieldset sits in its own sheet behind the Child s
   for (const h of HOSTS) assert.ok(parts[h].includes(`<div class="bk-q" id="q-child-seats"><h3>${HEADINGS[REASONS["child-seats"].group]}</h3><p>${REASONS["child-seats"].text}</p></div>`), `${h}: the request block without JavaScript states the limits`);
   assert.ok(nt(new JSDOM(readFileSync(join(ROOT, "faq.html"), "utf8")).window.document.querySelector("#q-children-passengers").textContent).includes(`${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`), "the FAQ states the same limits");
   assert.ok(nt(new JSDOM(readFileSync(join(ROOT, "car-service-with-car-seat-nyc.html"), "utf8")).window.document.querySelector("main").textContent).includes(`${CHILD_LIMITS.sedan} ${CHILD_LIMITS.suv}`), "the car seat page states the same limits");
-  assert.ok(REASONS["child-seats"].text.includes("an SUV up to 3, none with 6 passengers") && REASONS["child-seats"].text.includes("or First Class takes 1 child seat") && REASONS.adult.text.includes("needs at least 1 adult") && REASONS["one-adult"].text === "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip.", "the full seat rules show when they apply");
+  assert.ok(REASONS["child-seats"].text.includes("an SUV up to 3, none with 6 passengers") && REASONS["child-seats"].text.includes("or First Class takes 1 child seat") && REASONS.adult.text.includes("needs at least 1 adult") && REASONS["one-adult"].text === "With only 1 adult, an SUV takes up to 2 child seats. With 2 adults, choose 5 passengers. Otherwise choose another car, or send us the trip.", "the full seat rules show when they apply");
   assert.ok($("bk-kids-h").matches("p.field__hint:not(.bk-e,.bk-js-only)") && nt($("bk-kids-h").textContent) === SEATS.hint && SEATS.hint === "Charged for each ride. Add ages and the seat you'd like in the notes." && SEATS.notes.includes("age, weight and height"));
   assert.equal($("bk-kids-n").outerHTML, `<p class="bk-nj" id="bk-kids-n"><a class="lnk" href="/rates#add-ons" target="_blank" rel="noopener">See the child seat price${EXT}</a></p>`);
   assert.ok($("e-child_seats").matches("p.bk-e.field__hint") && nt($("e-child_seats").textContent) === ERRORS.child_seats.text);
@@ -760,6 +760,8 @@ check("step 2: the step count, Your trip with Edit trip on top, the error summar
   assert.deepEqual(f("bk-email"), ["Your email", "email", "254", "email", "name@example.com", null, "next", null]);
   assert.deepEqual([$("bk-email").getAttribute("inputmode"), $("bk-email").getAttribute("spellcheck")], ["email", "false"]);
   assert.deepEqual(f("bk-phone"), ["Your mobile number", "tel", "32", "tel", "For example 212 555 0100", "bk-phone-h", "next", null]);
+  const mail = new RegExp(`^(?:${$("bk-email").getAttribute("pattern")})$`, "v");
+  for (const [text, ok] of [["a.b+c@mail.example.co", true], ["o'neil@example.ie", true], ["a_b-c.d%e@example.com", true], ["john..doe@example.com", false], [".john@example.com", false], ["john.@example.com", false], ["ana@example", false]]) assert.equal(mail.test(text), ok, text);
   assert.deepEqual(["bk-phone", "bk-pphone"].map((id) => $(id).getAttribute("pattern")), ["[+ \\(\\).\\-]*(?:[0-9][+ \\(\\).\\-]*){4,15}", "[+ \\(\\).\\-]*(?:[0-9][+ \\(\\).\\-]*){4,15}"]);
   assert.equal($("bk-phone").getAttribute("inputmode"), "tel");
   assert.deepEqual(f("bk-pname"), ["Passenger's full name (if someone else is riding)", "text", "80", null, "", null, "next", "words"]);
@@ -807,7 +809,7 @@ check("both mobile numbers have a country select that ships with only United Sta
 
 check("every ERRORS code has its message with the exact text in the place of its control, plus the browser-only messages", () => {
   const after = (id, prev) => () => $(id).previousElementSibling === $(prev);
-  const where = { code: "bk-code-in", tip_amount: "bk-tipamt-f", trip_type: after("e-trip_type", "bk-mode"), from: "bk-from-f", to: "bk-to-f", date: "bk-date-f", "date-past": "bk-date-f", "return-date": "bk-rdate-f", passengers: "bk-pax-f", hours: "bk-hours-f", class: "bk-cards", "sprinter-notice": after("e-sprinter-notice", "e-class"), "first-notice": after("e-first-notice", "e-sprinter-notice"), vehicle: "bk-vehicle-f", "sprinter-hours": "bk-hours-f", child_seats: "bk-kids", dogs: "bk-pets", bags: "bk-bags", flight: "bk-flight-f", return_flight: "bk-rflight-f", tip: () => $("bk-tipd").contains($("e-tip")) && $("e-tip").nextElementSibling === $("bk-tip"), form: after("e-form", "q-sent"), rider: after("e-rider", "bk-who"), reach: after("e-reach", "bk-reach"), name: "bk-name-f", email: "bk-email-f", phone: "bk-phone-f", pname: "bk-pname-f", pphone: "bk-pphone-f" };
+  const where = { code: "bk-code-in", tip_amount: "bk-tipamt-f", trip_type: after("e-trip_type", "bk-mode"), from: "bk-from-f", to: "bk-to-f", "same-place": after("e-same-place", "bk-to-pop"), date: "bk-date-f", "date-past": "bk-date-f", "return-date": "bk-rdate-f", passengers: "bk-pax-f", hours: "bk-hours-f", class: "bk-cards", "sprinter-notice": after("e-sprinter-notice", "e-class"), "first-notice": after("e-first-notice", "e-sprinter-notice"), vehicle: "bk-vehicle-f", "sprinter-hours": "bk-hours-f", child_seats: "bk-kids", dogs: "bk-pets", bags: "bk-bags", flight: "bk-flight-f", return_flight: "bk-rflight-f", tip: () => $("bk-tipd").contains($("e-tip")) && $("e-tip").nextElementSibling === $("bk-tip"), form: after("e-form", "q-sent"), rider: after("e-rider", "bk-who"), reach: after("e-reach", "bk-reach"), name: "bk-name-f", email: "bk-email-f", phone: "bk-phone-f", pname: "bk-pname-f", pphone: "bk-pphone-f" };
   assert.deepEqual(Object.keys(where).sort(), Object.keys(ERRORS).sort());
   for (const [code, { text }] of Object.entries(ERRORS)) {
     const p = $(`e-${code}`);
@@ -820,7 +822,11 @@ check("every ERRORS code has its message with the exact text in the place of its
   assert.equal(nt($("e-stop1").textContent), "Add the address of stop 1, or remove the stop.");
   assert.equal(nt($("e-stop2").textContent), "Add the address of stop 2, or remove the stop.");
   assert.ok($("e-time").matches("p.bk-e.field__hint") && $("bk-time-f").contains($("e-time")) && nt($("e-time").textContent) === "Add a pickup time.");
-  assert.equal(Object.keys(ERRORS).length, 29);
+  assert.equal(Object.keys(ERRORS).length, 30);
+  assert.deepEqual([ERRORS["same-place"].field, ERRORS["same-place"].text], ["to_text", "The drop-off is the same as the pickup. Change one, or choose By the hour."]);
+  const forms = all.filter((f) => read(f).includes('id="e-to"'));
+  assert.equal(forms.length, 86);
+  for (const f of forms) assert.equal(read(f).split(`<p class="bk-e field__hint" id="e-same-place">${ERRORS["same-place"].text}</p><p class="bk-e field__hint" id="e-to">${ERRORS.to.text}</p>`).length, 2, f);
   assert.ok($("bk-cards").contains($("e-sprinter-notice")) && $("e-sprinter-notice").nextElementSibling === $("e-first-notice") && $("e-first-notice").nextElementSibling === null, "the Sprinter and First Class notice messages close the vehicle cards");
   assert.ok($("e-dflight").matches("p.bk-e.field__hint") && $("e-dflight").previousElementSibling === $("bk-dflight") && nt($("e-dflight").textContent) === ERRORS.flight.text, "the step 3 flight number has its own message");
   assert.ok($("e-tip-amt").matches("p.bk-e.field__hint") && $("bk-tip-amt-f").contains($("e-tip-amt")) && nt($("e-tip-amt").textContent) === ERRORS.tip_amount.text, "the form's own amount has its own message, the text of the dialog's");
@@ -943,12 +949,14 @@ check("no other page loads the pay script, and only booking-confirmed.html loads
 const OPTION = (p) => {
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const uniq = (list) => [...new Set(list.map(norm))].join("|");
-  return `<option value="${esc(p.label)}" data-id="${p.id}" data-zone="${p.zone}" data-iata="${p.iata}" data-kind="${p.kind}"${p.parent ? ` data-parent="${p.parent}"` : ""}${p.aliases.length ? ` data-alias="${esc(uniq(p.aliases))}"` : ""} data-keys="${esc(uniq(p.keys))}">${p.sub.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`;
+  const closed = p.kind === "terminal" && TERMINALS[p.zone] && !TERMINALS[p.zone].includes(terminalOf(p.label));
+  return `<option${closed ? " disabled" : ""} value="${esc(p.label)}" data-id="${p.id}" data-zone="${p.zone}" data-iata="${p.iata}" data-kind="${p.kind}"${p.parent ? ` data-parent="${p.parent}"` : ""}${p.aliases.length ? ` data-alias="${esc(uniq(p.aliases))}"` : ""} data-keys="${esc(uniq(p.keys))}">${p.sub.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</option>`;
 };
-check("the datalist holds one option per PLACE_LIST row, in order, one per line, built from api/_places.mjs, in every copy", () => {
+check("the datalist holds one option per PLACE_LIST row, in order, one per line, built from api/_places.mjs, in every copy, and only a terminal its airport does not list is disabled, so no browser offers it", () => {
   const want = ['<datalist id="bk-places">', ...PLACE_LIST.map(OPTION), "</datalist>"].join("\n");
   for (const f of WIDGET) assert.ok(parts[f].includes(`\n${want}\n</form>`), f);
   assert.equal(doc.querySelectorAll("#bk-places option").length, PLACE_LIST.length);
+  assert.deepEqual([...doc.querySelectorAll("#bk-places option:disabled")].map((o) => o.dataset.id), ["jfk-t7", "lga-ta"]);
   assert.doesNotMatch(parts["book.html"], /data-addr|data-gid/);
 });
 

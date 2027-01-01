@@ -7,7 +7,7 @@ const MAX_LINE = 78;
 const WORD_BYTES = 39;
 const MAX_REPLY = 65536;
 const CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
-const ADDRESS = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const ADDRESS = /^[A-Za-z0-9_%+'-]+(\.[A-Za-z0-9_%+'-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const LINES = /\r\n|\r|\n/g;
 
 export const headerText = (value) => String(value ?? "").replace(CONTROLS, " ").replace(/ {2,}/g, " ").trim();

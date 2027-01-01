@@ -202,7 +202,9 @@ for (const engine of RUN) for (const width of [320, 390, 1440]) {
 }
 
 for (const engine of RUN) {
-  await check(`${engine}: each address reason opens the trip in the field it names, the return ends opened when it is one of them`, async () => {
+  const street = (page, id) => page.evaluate((i) => { const p = document.getElementById(`e-${i.slice(3)}-zip`), e = document.getElementById(i); return [p.checkVisibility(), p.textContent, e.getAttribute("aria-invalid"), (e.getAttribute("aria-describedby") || "").split(" ").includes(p.id)]; }, id);
+  const ASK_STREET = [true, "Add the street address.", "true", true];
+  await check(`${engine}: each address reason opens the trip in the field it names with Add the street address under it, the return ends opened when it is one of them, and the next letter typed clears it, and the ZIP hint has its own words back once the field is left`, async () => {
     for (const [reason, id, line] of [["pickup-address", "bk-from", "pickup "], ["street-address", "bk-to", ""], ["return-address", "bk-to", "drop-off "], ["return-pickup", "bk-rfrom", "return pickup "], ["return-dropoff", "bk-rto", "return drop-off "], ["stop-address", "bk-stop1", "stop "]]) {
       const page = await open(engine, TRIP);
       if (/^return/.test(reason)) {
@@ -225,11 +227,18 @@ for (const engine of RUN) {
       await page.click("#bk-bar-fix");
       await step(page, "search");
       assert.deepEqual([await active(page), await page.evaluate((i) => document.getElementById(i).checkVisibility(), id)], [id, true], reason);
+      assert.deepEqual(await street(page, id), ASK_STREET, reason);
+      await page.keyboard.press("End");
+      await page.keyboard.type("x");
+      assert.deepEqual((await street(page, id)).filter((x, i) => i !== 1), [false, null, false], `${reason}, after a letter`);
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => document.activeElement.blur());
+      await page.waitForFunction((i) => document.getElementById(`e-${i.slice(3)}-zip`).textContent !== "Add the street address.", id);
       await close(page);
     }
   });
 
-  await check(`${engine}: with two stops the gold Edit trip lands in the stop that has no street address, the first one when neither has`, async () => {
+  await check(`${engine}: with two stops the gold Edit trip lands in the stop that has no street address, the first one when neither has, and says there to add it`, async () => {
     const [full, part] = ["200 Park Ave, New York, NY 10166", "Queens, NY 11101"];
     for (const [one, two, id] of [[full, part, "bk-stop2"], [part, full, "bk-stop1"], [part, part, "bk-stop1"]]) {
       const page = await open(engine, TRIP);
@@ -244,6 +253,7 @@ for (const engine of RUN) {
       await page.click("#bk-bar-fix");
       await step(page, "search");
       assert.deepEqual([await active(page), await page.evaluate((i) => document.getElementById(i).value, id)], [id, part], `${one} then ${two}`);
+      assert.deepEqual(await street(page, id), ASK_STREET, `${one} then ${two}`);
       await close(page);
     }
   });

@@ -525,6 +525,8 @@ await test("headers: CR and LF are stripped from every value, long ASCII values 
   assert.equal(mailbox({ name: "Ana\r\nBcc: evil@example.org", address: "ana@example.com" }), '"Ana Bcc: evil@example.org" <ana@example.com>');
   assert.equal(mailbox({ name: "", address: "ana@example.com" }), "ana@example.com");
   assert.throws(() => mailbox({ name: "x", address: "ana@example.com>\r\nBcc: evil@example.org" }));
+  assert.equal(mailbox({ name: "", address: "a.b+c_d@mail.example.co" }), "a.b+c_d@mail.example.co");
+  for (const address of ["john..doe@example.com", ".john@example.com", "john.@example.com"]) assert.throws(() => mailbox({ name: "x", address }), address);
 });
 
 await test("one way trip, live: both emails' headers, the whole plain text and the HTML, with every price line and the total paid", async () => {
@@ -1083,7 +1085,11 @@ await test("the email wording is the confirmation page's wording, word for word,
   const page = new JSDOM(readFileSync(join(ROOT, "booking-confirmed.html"), "utf8")).window.document;
   const day = page.getElementById("cf-day").dataset;
   assert.deepEqual([MAIL.day.pickup, MAIL.day.meet, MAIL.day.bags, MAIL.day.bagsOther, MAIL.day.back, MAIL.day.backOther, MAIL.day.long], [day.p, day.m, day.b1, day.b2, day.r1, day.r2, day.x]);
-  assert.deepEqual(Object.keys(day).sort(), ["b1", "b2", "m", "p", "r1", "r2", "x"], "the page carries no Terminals 5 and 7 line");
+  assert.deepEqual(Object.keys(day).sort(), ["b1", "b2", "f1", "f2", "g1", "g2", "h1", "h2", "m", "p", "r1", "r2", "x"], "the page carries no Terminals 5 and 7 line");
+  assert.deepEqual([MAIL.where.lobby, MAIL.where.lobbyOther, MAIL.where.lobbySign, MAIL.where.lobbySignOther, MAIL.where.lobbyBack, MAIL.where.lobbyBackOther], [day.f1, day.f2, day.g1, day.g2, day.h1, day.h2], "a private terminal");
+  const pay = readFileSync(join(ROOT, "assets", readdirSync(join(ROOT, "assets")).find((f) => /^pay\..+\.js$/.test(f))), "utf8");
+  assert.ok(pay.includes(`PJ()?"${MAIL.where.lobby}":e.t`), "the Curbside row of the booking form says it too");
+  assert.deepEqual([MAIL.where.lobbyBack, MAIL.where.lobbyBackOther], [MAIL.where.lobby, MAIL.where.lobbyOther].map((text) => `On the return, y${text.slice(1)}`));
   assert.deepEqual(["terminals", "terminalsOther", "farCar", "farCarOther"].filter((k) => k in MAIL.day || k in MAIL.where), []);
   const next = [...page.querySelectorAll("#cf-next > li")].map((li) => [li.querySelector("b").textContent, li.querySelector("span") ? li.querySelector("span").textContent : ""]);
   assert.deepEqual(MAIL.steps, next.slice(0, 2));

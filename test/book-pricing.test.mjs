@@ -525,6 +525,19 @@ await test("the handler refuses a Sprinter pay post under 3 hours away with the 
   seenErrors.add(body.code);
 });
 
+await test("the handler refuses a trip from a place to the same place before Stripe, while checkTrip still reads one, so a saved booking with it opens and can be edited", async () => {
+  const { POST } = await import("../api/book.mjs");
+  const later = new Date(realNow() + 5 * 86400000).toISOString().slice(0, 10);
+  const fields = { ...FROM_JFK, to_text: FROM_JFK.from_text, to_id: "jfk-t4", date: later, name: "Ana Lopez", email: "ana@example.com", phone: "+1 212 555 0100" };
+  const res = await POST(new Request("https://www.nycluxride.com/api/book", { method: "POST", headers: { "content-type": "application/json", accept: "application/json", origin: "https://www.nycluxride.com" }, body: JSON.stringify(fields) }));
+  const body = await res.json();
+  assert.deepEqual([res.status, body], [422, { kind: "invalid", code: "same-place", field: "to_text", text: "The drop-off is the same as the pickup. Change one, or choose By the hour." }]);
+  seenErrors.add(body.code);
+  await isQuote({ ...FROM_JFK, to_text: FROM_JFK.from_text, to_id: "jfk-t4" }, "airport-to-airport");
+  await isQuote({ ...BASE, to_text: MANHATTAN, to_id: "" }, "no-airport");
+  assert.equal(REASONS["airport-to-airport"].text, "We can't price this trip online. We'll send you a price.");
+});
+
 await test("the handler refuses a First Class pay post under 90 minutes away with the first-notice code before Stripe, in a one-way trip, a round trip and by the hour", async () => {
   const { POST } = await import("../api/book.mjs");
   const ny = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -894,14 +907,14 @@ await test("checkDetails follows the order of 4.9.2 with JavaScript and without 
     ["US", "+44 7700 900123", true], ["US", "0044 7700 900123", true], ["US", "011 44 7700 900123", true], ["GB", "7700 900123", true], ["GB", "07700 900123", true], ["GB", "+44 07700 900123", true],
     ["GB", "+44 (0)20 7946 0958", true], ["DE", "0171 1234567", true], ["FR", "06 12 34 56 78", true], ["AU", "0412 345 678", true], ["IT", "06 1234 5678", true], ["IT", "347 123 4567", true],
     ["BJ", "01 97 12 34 56", true], ["RU", "8 912 345 67 89", true], ["RU", "812 123 45 67", true], ["BY", "8 029 123 45 67", true], ["BY", "029 123 45 67", true], ["HU", "06 30 123 4567", true],
-    ["JP", "090-1234-5678", true], ["NU", "+683 1234", true], ["CA", "+7 495 123 45 67", true], ["", "2125550100", true], ["ZZ", "7700 900123", false], ["ZZ", "+44 7700 900123", true],
+    ["JP", "090-1234-5678", true], ["NU", "+683 1234", true], ["GB", "7700 900", false], ["GB", "12345", false], ["IN", "98765", false], ["US", "+44 7700 900", false], ["CA", "+7 495 123 45 67", true], ["", "2125550100", true], ["ZZ", "7700 900123", false], ["ZZ", "+44 7700 900123", true],
     ["US", "+888 1234 5678", false], ["US", "call me", false], ["ZZ", "212 555 0100", false], ["GB", "+1 212 555 0100", true],
   ];
   for (const [phone_cc, phone, valid] of COUNTRY_CASES) {
     assert.equal(code({ ...ok, phone, phone_cc }, true), valid ? "" : "phone", `${phone_cc} ${phone}`);
     assert.equal(code({ ...ok, rider: "other", pname: "Ben Ortiz", pphone: phone, pphone_cc: phone_cc }, true), valid ? "" : "pphone", `passenger ${phone_cc} ${phone}`);
   }
-  for (const [email, valid] of [["a.b+c@mail.example.co", true], ["o'neil@example.ie", true], ["ana@example", false], ["ana@@example.com", false], ["ana@example.c", false], [`${"a".repeat(250)}@example.com`, false]]) assert.equal(code({ ...ok, email }, true), valid ? "" : "email", email);
+  for (const [email, valid] of [["a.b+c@mail.example.co", true], ["o'neil@example.ie", true], ["a_b-c.d%e@example.com", true], ["john..doe@example.com", false], [".john@example.com", false], ["john.@example.com", false], ["ana@example", false], ["ana@@example.com", false], ["ana@example.c", false], [`${"a".repeat(250)}@example.com`, false]]) assert.equal(code({ ...ok, email }, true), valid ? "" : "email", email);
 });
 
 const GREENWICH = "Greenwich, CT 06830";
@@ -3663,7 +3676,7 @@ await test("child seat limits per class: the Executive Sedan, Electric Class and
   assert.deepEqual(["child-seats", "adult", "one-adult"].map((r) => [REASONS[r].group, REASONS[r].text]), [
     ["phone", "An Executive Sedan, Electric Class or First Class takes 1 child seat, an SUV up to 3, none with 6 passengers. Choose another car or send the trip."],
     ["phone", "Every car needs at least 1 adult on board. Children count as passengers. Add an adult, or send us the trip."],
-    ["phone", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip."],
+    ["phone", "With only 1 adult, an SUV takes up to 2 child seats. With 2 adults, choose 5 passengers. Otherwise choose another car, or send us the trip."],
   ]);
 });
 

@@ -212,8 +212,31 @@ await test("T7 a place row keeps its own place only for a text that names the sa
   assert.equal((await end("LaGuardia (LGA), Terminal B", "jfk")).place, "lga-tb", "another airport is not the row's place");
   assert.equal((await end("Teterboro (TEB), Terminal 4", "teb")).place, "teb", "Teterboro has no terminal choice and resolves as before");
   assert.equal((await end("John F. Kennedy (JFK), Terminal 4")).place, "jfk-t4");
-  assert.equal((await end("John F. Kennedy (JFK), Terminal 6")).place, "jfk");
+  assert.equal((await end("John F. Kennedy (JFK), Terminal 6")).place, "jfk-t6", "typed with no row it is the row of Terminal 6, as Terminal 4 is");
   assert.equal((await end("JFK Terminal 4")).place, "jfk-t4");
+});
+
+const NEAR = `${baseTree("8e6dfb8")}/api`;
+await test("T9 JFK Terminal 6 typed in any form has a price in every car, the airport's own to Manhattan and its row's by the mile, and every other airport text, JFK Terminal 7 and LaGuardia Terminal A too, costs to the cent what it cost before the row", async () => {
+  const WAS = await import(`${NEAR}/book.mjs`);
+  const totals = async (M, text, id, to) => { const { answer } = await ask(M, { trip_type: "one", from_text: text, from_id: id, to_text: to, class: "suv" }, "options"); return [answer.kind, ...(answer.classes || []).map((c) => [c.class, c.total_cents]), ...(answer.vehicles || []).map((v) => [v.vehicle, v.total_cents])]; };
+  const PELHAM = "Pelham, NY 10803";
+  const typed = await totals(NEW, "JFK Terminal 6", "", MAN);
+  assert.equal(typed[0], "options", "JFK Terminal 6 typed has a price");
+  const mile = await totals(NEW, label("jfk-t6"), "jfk-t6", PELHAM);
+  const flat = await totals(NEW, label("jfk"), "jfk", MAN);
+  assert.ok(flat[0] === "options" && flat.length === 14 && flat.slice(1).every(([, cents]) => cents > 0), JSON.stringify(flat));
+  assert.ok(mile[0] === "options" && mile.length === 14, JSON.stringify(mile));
+  for (const text of ["JFK Terminal 6", "jfk t6", "Terminal 6 JFK", "JFK Airport Terminal 6", "JFK Terminal 6, Queens, NY", "JFK Terminal 6, Jamaica, NY 11430"]) {
+    const [near, far] = [await totals(NEW, text, "", MAN), await totals(NEW, text, "", PELHAM)];
+    for (const c of ["suv", "sedan", "vip", "first"]) assert.deepEqual(near.find(([k]) => k === c), flat.find(([k]) => k === c), `${text} ${c}`);
+    assert.deepEqual(far, mile, text);
+  }
+  for (const text of ["JFK", "JFK Terminal 1", "JFK Terminal 4", "JFK Terminal 5", "JFK Terminal 7", "John F. Kennedy (JFK), Terminal 7", "JFK Terminal 8", "LaGuardia", "LGA Terminal A", "LaGuardia (LGA), Terminal A", "LGA Terminal B", "LGA Terminal C", "Newark Airport", "EWR Terminal A", "EWR Terminal B", "EWR Terminal C"]) for (const to of [MAN, PELHAM]) {
+    const was = await totals(WAS, text, "", to);
+    assert.ok(was[0] === "options" && was.length === 14, `${text} to ${to}`);
+    assert.deepEqual(await totals(NEW, text, "", to), was, `${text} to ${to}`);
+  }
 });
 
 let paidSerial = 0;

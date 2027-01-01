@@ -1331,6 +1331,15 @@ async function engineChecks(engine, b) {
         assert.deepEqual(words["driver wait"], ["q-meet-and-greet", "q-flight-delay", "q-jfk-pickup-point", "q-complimentary-waiting", "q-waiting-charges", "q-no-show"]);
         assert.deepEqual(words["will the driver wait"], ["q-jfk-pickup-point", "q-waiting-charges"]);
       });
+      const RATES = ["q-airport-rates"], TIPS = ["q-tolls-and-gratuity"], CANCEL = ["q-cancellation", "q-changes"];
+      const FINDS = { "JFK price": RATES, "price JFK": RATES, prices: RATES, pricing: RATES, "airport prices": RATES, "price to LaGuardia": RATES, "price newark": RATES, "how much to JFK": RATES, "how much is JFK": RATES, "JFK fare": RATES, gratuity: TIPS, "is gratuity included": TIPS, tips: TIPS, tipping: TIPS, "cancel booking": CANCEL, "cancel my booking": CANCEL };
+      const found = {};
+      try {
+        for (const q of Object.keys(FINDS)) found[q] = await shown(q);
+      } catch (e) {
+        found.error = String(e.message).split("\n")[0];
+      }
+      check(`${engine}: /faq: a search for an airport price finds the airport rates, gratuity the tips answer, and cancel my booking the cancellation policy with the changes answer`, () => assert.deepEqual(found, FINDS));
     }
     let none;
     try {

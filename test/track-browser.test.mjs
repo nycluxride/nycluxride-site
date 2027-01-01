@@ -121,6 +121,13 @@ const press = async (page) => {
   await page.keyboard.press("Enter");
 };
 const focus = (page) => page.evaluate(() => document.activeElement.id);
+const order = (page) => page.evaluate(() => {
+  const seen = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible";
+  const all = ["cf-h", "cf-track-t", "cf-track-b", "cf-help", "cf-home"].map((i) => document.getElementById(i)).filter(seen);
+  const top = [...all].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((e) => e.id);
+  const tabs = [...document.querySelectorAll("#cf a[href], #cf button")].filter(seen).map((e) => e.id || e.closest("[id]").id);
+  return [top, tabs];
+});
 async function paused(page) {
   await page.waitForFunction(() => document.getElementById("cf").classList.contains("is-paid"));
   for (let i = 0; i < 50 && !page.context().asks.length; i++) await page.waitForTimeout(100);
@@ -153,6 +160,7 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     await seen(page);
     assert.deepEqual(await block(page), { shown: true, heading: TRACKING.title, text: TRACKING.on, button: TRACKING.turnOff, status: "" });
     assert.deepEqual(page.context().asks.map((a) => a.body), [{ op: "rider-tracking", token: trip.token }], "one read, with no on");
+    assert.deepEqual((await order(page))[0], ["cf-h", "cf-help", "cf-home", "cf-track-t", "cf-track-b"], "after a payment Car location comes last, as before");
     await press(page);
     await page.waitForFunction((t) => document.getElementById("cf-track-b").textContent === t, TRACKING.turnOn);
     assert.deepEqual(await block(page), { shown: true, heading: TRACKING.title, text: TRACKING.off, button: TRACKING.turnOn, status: TRACKING.off });
@@ -242,6 +250,8 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("cf-track").classList.contains("is-wait"), (window.__cls = 0)]), [true, 0], "the block keeps its place while the state loads");
     await seen(page);
     assert.deepEqual(await block(page), { shown: true, heading: "", text: TRACKING.on, button: TRACKING.turnOff, status: "" });
+    assert.deepEqual(await order(page), [["cf-h", "cf-track-t", "cf-track-b", "cf-help", "cf-home"], ["cf-track-b", "cf-help", "cf-help", "cf-home"]], "the state and its button come right under the heading, on the screen and for the Tab key");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("cf-track-b").getBoundingClientRect().bottom <= innerHeight, document.documentElement.scrollWidth <= innerWidth]), [true, true]);
     assert.deepEqual(await page.evaluate(() => [document.querySelector("h1").textContent, location.search, window.__gtagAt.includes("tracking"), sessionStorage.getItem("nlr-track")]), [TRACKING.page.replace("{ref}", trip.ref), "", false, trip.token]);
     assert.deepEqual(await page.evaluate(() => ["cf-receipt", "cf-trip", "cf-next", "cf-policy", "cf-noref", "cf-none", "cf-missing"].filter((i) => document.getElementById(i).getClientRects().length > 0)), []);
     assert.equal(await page.evaluate(() => document.querySelector(".bk-seal").hidden), true);
@@ -262,6 +272,7 @@ for (const engine of RUN) for (const width of [390, 1440]) {
       await page.goto(`${S.base}/booking-confirmed?tracking=${trip.token}`, { waitUntil: "load" });
       await seen(page);
       assert.deepEqual(await block(page), { shown: true, heading: "", text: line, button: "", status: "" });
+      assert.deepEqual((await order(page))[0], ["cf-h", "cf-track-t", "cf-help", "cf-home"], line);
       assert.equal(page.context().asks.length, 1);
       assert.deepEqual(page.errors, []);
       await page.context().close();
@@ -271,6 +282,14 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     await seen(page);
     assert.deepEqual(await block(page), { shown: true, heading: "", text: TRACKING.unknown, button: "", status: "" });
     assert.deepEqual(await page.evaluate(() => [document.querySelector("h1").textContent, location.search, sessionStorage.getItem("nlr-track")]), [TRACKING.title, "", null]);
+    assert.deepEqual((await order(page))[0], ["cf-h", "cf-track-t", "cf-help", "cf-home"]);
+    const gap = await page.evaluate(() => {
+      const text = document.createRange();
+      text.selectNodeContents(document.getElementById("cf-track-t"));
+      return [Math.round(document.getElementById("cf-help").getBoundingClientRect().top - text.getBoundingClientRect().bottom), window.__cls];
+    });
+    assert.ok(gap[0] >= 16 && gap[0] <= 48, `${gap[0]} px between the line and the phone line`);
+    assert.equal(gap[1], 0);
     assert.equal(page.context().asks.length, 0);
     assert.deepEqual(page.errors, []);
     await page.context().close();

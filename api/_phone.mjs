@@ -247,6 +247,8 @@ export const COUNTRIES = [
 export const MAIN_BY_DIAL = { 1: "US", 7: "RU", 39: "IT", 44: "GB", 47: "NO", 61: "AU", 212: "MA", 262: "RE", 358: "FI", 590: "GP", 599: "CW" };
 export const TRUNK = { BF: "", BJ: "", CG: "", CI: "", GA: "", IT: "", SM: "", TJ: "", VA: "", BY: "80", HU: "06", KZ: "8", RU: "8" };
 
+export const MIN_NATIONAL = { 44: 10, 91: 10, 33: 9, 34: 9, 61: 9, 81: 9, 971: 8, 972: 8 };
+
 const DIALS = new Map(COUNTRIES.map(([iso, , dial]) => [iso, dial]));
 const COUNTRY_BY_DIAL = new Map(COUNTRIES.map(([iso, , dial]) => [dial, MAIN_BY_DIAL[dial] || iso]));
 const PHONE = /^\+?[0-9 ().-]+$/;
@@ -303,6 +305,6 @@ export function readPhone(text, cc) {
   if (trunk && all.startsWith(trunk) && (trunk[0] !== "8" || all.length === 11)) rest = dropDigits(rest, trunk.length);
   else if (trunk && all[0] === "0") rest = dropDigits(rest, 1);
   const national = digitsOf(rest);
-  if (national.length < 4 || dial.length + national.length < 7 || dial.length + national.length > 15) return bad;
+  if (national.length < (MIN_NATIONAL[dial] ?? 4) || dial.length + national.length < 7 || dial.length + national.length > 15) return bad;
   return { ok: true, text: `+${dial} ${rest.replace(/\D+/g, " ").trim()}`, dial };
 }

@@ -6,11 +6,12 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
-const { CLASSES, VEHICLES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
+const { CLASSES, VEHICLES, MAX_BAGS, AIRPORT_TOTALS, AIRPORT_FARES, OWNER_FLATS, TIP_DEFAULT, CHILD_SEAT_CENTS, LUGGAGE_FITS, percentCents } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { ERRORS, REASONS } = await import(pathToFileURL(join(ROOT, "api", "_copy.mjs")).href);
 const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "PAY_BLACKOUT_DATES", "STRIPE_SECRET_KEY", "VERCEL_ENV", "GOOGLE_MOCK", "FLIGHT_MOCK", "MAP_MOCK", "GOOGLE_MAPS_JS", "GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET"];
 const DATE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 3 * 864e5));
 const START = AIRPORT_TOTALS.suv.jfk + percentCents(AIRPORT_FARES.suv.jfk, String(TIP_DEFAULT));
+const FIRST = OWNER_FLATS.first.jfk;
 const NOTE = "Too many bags for this car. We accommodate and help with extra luggage. Choose a bigger car.";
 const NONE = "Too many bags for any of our cars. We accommodate and help with extra luggage. Send us the trip.";
 const NONE_BLOCK = "Too many bags for any of our cars. Send us the trip.";
@@ -618,7 +619,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual([sent.class, sent.passengers, sent.large_bags, sent.medium_bags, sent.small_bags], ["sprinter", "6", "2", "3", "3"]);
     assert.deepEqual(page.errors, []);
   });
-  await check(`BG20 ${width}: with too many bags for the chosen car and a bigger car that takes them, Choose a bigger car is the gold button ${width < 1024 ? "in the bar and " : ""}in the panel with no Email or WhatsApp buttons, the block says Too many bags for this car with no request steps, and the fix picks the car that takes them at its total with Continue: the owner's 6 passengers go to the Executive Luxury Sprinter, First Class with 1 large and 2 medium suitcases to the Business SUV`, async () => {
+  await check(`BG20 ${width}: with too many bags for the chosen car and a bigger car that takes them, Choose a bigger car is the gold button ${width < 1024 ? "in the bar and " : ""}in the panel with no Email or WhatsApp buttons, the block says Too many bags for this car with no request steps, and the fix picks the car that takes them at its total with Continue: the owner's 6 passengers go to the Executive Luxury Sprinter, First Class with 1 large and 2 medium suitcases to the Business SUV, and First Class comes back at its total once its bags fit again`, async () => {
     const state = (page) => page.evaluate(() => {
       const shown = (id) => { const e = document.getElementById(id); return e.checkVisibility() && e.getBoundingClientRect().height > 0; };
       const [fix, alt] = ["bk-fix", "q-mail"].map((id) => document.getElementById(id).getBoundingClientRect());
@@ -659,6 +660,8 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     assert.deepEqual(await state(first), want, "First Class with 1 large and 2 medium suitcases");
     await first.click(width < 1024 ? "#bk-bar-fix" : "#bk-fix");
     await fixed(first, "suv", START);
+    await first.evaluate(() => { const s = document.querySelector("[name=medium_bags]"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await fixed(first, "first", FIRST);
     assert.deepEqual(first.errors, []);
   });
   await ctx.close();

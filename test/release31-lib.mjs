@@ -1,5 +1,6 @@
 import { TRACKING } from "../api/_copy.mjs";
 import { trackLink, carLink } from "../api/_tracking.mjs";
+import { classifyText, lobbyAt } from "../api/_places.mjs";
 
 export const RIDE_HEAD = /^\d{1,9} \d{1,9} \d{1,9} \d{1,9} \d{1,9} \d{1,5} [ftx][ftx]$/;
 const NAMED = /^(?:metadata|payment_intent_data\[metadata\])\[([a-z_]+)\]$/;
@@ -46,8 +47,35 @@ function cardRides(out, round) {
   return problems;
 }
 
+const privateEnd = (text) => { const { zone, id } = classifyText(text); return lobbyAt({ zone, place: id, text }); };
+
+function lobbyFlags(out) {
+  const problems = [];
+  const trip = out.trip || {};
+  const fields = trip.fields || {};
+  const back = trip.rt || { from_text: fields.to_text, from_id: fields.to_id, zf: trip.zt };
+  const pickup = out.whatsapp ? (/^Pickup: (.*?)(?: \([A-Za-z ]+\))?$/m.exec(new URL(out.whatsapp).searchParams.get("text")) || [])[1] : null;
+  const want = out.kind === "options" ? [privateEnd(pickup || ""), false] : null;
+  const paid = out.trip && [lobbyAt({ zone: trip.zf, place: fields.from_id, text: fields.from_text }), Boolean(fields.return) && lobbyAt({ zone: back.zf, place: back.from_id, text: back.from_text })];
+  for (const [node, due] of [[out, want], [trip, paid || [false, false]]]) ["lobby", "lobby_back"].forEach((key, i) => {
+    const value = node[key];
+    delete node[key];
+    if (value !== undefined && value !== true || (due ? due[i] !== (value === true) : value === true && out.kind !== "pay")) problems.push(`${key} ${JSON.stringify(value)} for ${pickup || fields.from_text}`);
+  });
+  return problems;
+}
+
+export function sessionLater(answer) {
+  const out = structuredClone(answer);
+  const problems = lobbyFlags(out);
+  if (problems.length) out.release41 = problems;
+  return out;
+}
+
 export function cardsLater(answer, checked = true) {
   const out = structuredClone(answer);
+  const lobby = lobbyFlags(out);
+  if (checked && lobby.length) out.release41 = lobby;
   const problems = cardRides(out, out.kind === "options" && out.legs === 2);
   if (checked && problems.length) out.release35 = problems;
   return out;
@@ -57,6 +85,8 @@ export function answerLater(answer, back = answer.legs === 2) {
   const out = structuredClone(answer);
   const problems = [];
   const round = out.kind === "options" && back;
+  const lobby = lobbyFlags(out);
+  if (lobby.length) out.release41 = lobby;
   if (out.price) {
     const rides = out.price.rides;
     if (round !== Array.isArray(rides)) problems.push(`price.rides ${JSON.stringify(rides)} on a trip of ${out.legs} legs`);
@@ -137,6 +167,13 @@ export const COPY_35 = [
   ["CHILD_LIMITS.suv", "A Business SUV or Business Premium SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult.", "An SUV takes up to 3 child seats, or 2 with only 1 adult. It takes none with 6 passengers. Every car needs at least 1 adult."],
   ["REASONS.one-adult.text", "With only 1 adult, a Business SUV or Business Premium SUV takes up to 2 child seats. Choose another car, or send us the trip.", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip."],
   ["MAIL.pay.note", "This link works until {until} New York time. Stripe emails your receipt.", "Opens a Stripe payment page. This link works until {until} New York time. Stripe emails your receipt."],
+];
+export const COPY_41 = [
+  ["REASONS.one-adult.text", "With only 1 adult, an SUV takes up to 2 child seats. Choose another car, or send us the trip.", "With only 1 adult, an SUV takes up to 2 child seats. With 2 adults, choose 5 passengers. Otherwise choose another car, or send us the trip."],
+  ["REASONS.airport-to-airport.text", "For a trip between two airports, we'll send you a price.", "We can't price this trip online. We'll send you a price."],
+  ["ERRORS.same-place", undefined, { field: "to_text", text: "The drop-off is the same as the pickup. Change one, or choose By the hour." }],
+  ["MAIL.where.lobbyBack", undefined, "On the return, your driver meets you in the lobby or at the aircraft, subject to airport access and rules."],
+  ["MAIL.where.lobbyBackOther", undefined, "On the return, your driver meets them in the lobby or at the aircraft, subject to airport access and rules."],
 ];
 export const COPY_36 = [
   ["CHECKOUT.afterSubmitSoon", "Your pickup is soon. We'll confirm your car and driver in writing shortly. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference {ref}.", "Your pickup is soon. Your driver's name and phone number come by email as soon as a driver is assigned. To change or cancel, email info@nycluxride.com or message us on WhatsApp with your reference {ref}."],
@@ -222,6 +259,7 @@ export const COPY_CHANGES = [
   ["CHECKOUT.submitOutTolled", undefined, "You pay the total shown today, including tolls for the ride out. Tolls for the return and parking are charged to this card after the ride, with a receipt."],
   ["MAIL.routeReturnOwn", undefined, "{from} to {to}, return {rfrom} to {rto}, {when}"],
   ["MAIL.labels.backTo", undefined, "Return drop-off"],
+  ...COPY_41,
   ...COPY_35,
   ...COPY_36,
 ];

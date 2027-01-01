@@ -170,6 +170,27 @@ for (const [engine, kind] of [["chromium", chromium], ["webkit", webkit]]) {
       await ctx.close();
     });
 
+    await check(`GB8 ${at}: the arrow of the trip summary keeps its 4 px from a name that ends in a bracket, John F. Kennedy (JFK) and the four other airports, as from any other name, also at 320 px`, async () => {
+      for (const name of ["John F. Kennedy (JFK)", "LaGuardia (LGA)", "Newark Liberty (EWR)", "Teterboro (TEB)", "Westchester County (HPN)", "John F. Kennedy (JFK), Terminal 4"]) {
+        const { ctx, page } = await open(browser, path(name), viewport);
+        await page.click("#bk-view");
+        await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && document.querySelector("#bk-sum .bk-chip .bk-nb"));
+        for (const width of viewport.width === 390 ? [390, 320] : [viewport.width]) {
+          await page.setViewportSize({ ...viewport, width });
+          const [text, gap] = await page.evaluate(() => {
+            const box = document.querySelector("#bk-sum .bk-chip .bk-nb"), range = document.createRange(), arrow = box.nextElementSibling;
+            range.selectNodeContents(box);
+            const end = [...range.getClientRects()].at(-1), a = arrow.getBoundingClientRect();
+            return [box.textContent, a.top > end.bottom ? null : a.left - end.right];
+          });
+          assert.ok(text.startsWith(name.split(" (")[0].split(",")[0]), text);
+          assert.ok(gap === null ? width === 320 : gap >= 3 && gap <= 5, `${text} at ${width}: ${gap} px`);
+        }
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+    });
+
     await check(`GB6 ${at}: a typed private terminal reads like a picked one in the trip summary: the airport follows the street in the chip, the route, the check of the last step and the WhatsApp message from the first frame of the vehicle step, also after a reload, from a link, from the home page and as the return pickup, with the typed words left in the field and nothing for a house next door`, async () => {
       const WITH = "67 Tower Road, Westchester County Airport, West Harrison, NY 10604", CHIP = "67 Tower Road, Westchester County Airport";
       const read = (page) => page.evaluate(() => {

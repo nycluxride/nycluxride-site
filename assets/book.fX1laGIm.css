@@ -540,7 +540,7 @@ html.pills-on .site-header{box-shadow:none}
 .bk-route>li:last-child{padding-bottom:0}
 .bk-route time,.bk-route .bk-route__t{position:relative;top:2px;grid-column:1;font:var(--t5);color:var(--ink-2);white-space:nowrap}
 .bk-route .bk-route__p{grid-column:3;font:400 16px/24px var(--font-sans);color:var(--ink);overflow-wrap:anywhere}
-.bk-nb{display:inline-block;text-indent:0;text-decoration:inherit}
+.bk-nb{display:inline-block;text-indent:0;text-decoration:inherit;hanging-punctuation:none}
 .bk-route>li::before{content:"";position:absolute;grid-column:2/3;top:8px;left:6px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
 .bk-route>li+li:last-child::before{background:var(--gold-650)}
 .bk-route>li:not(:last-child)::after{content:"";position:absolute;grid-column:2/3;top:16px;bottom:-8px;left:9px;width:2px;background:var(--ink);transform-origin:50% 0}

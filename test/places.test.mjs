@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { PLACE_LIST, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch, textState } from "../api/_places.mjs";
+import { PLACE_LIST, TERMINALS, terminalOf, ZONES, AIRPORT_ZONES, AREA_LABELS, NEIGHBORHOODS, norm, lite, zipBorough, classifyText, classifyPlace, placeRegion, placeFits, textRegion, textProvince, zipRegion, zoneRegion, inNewYork, localById, areaText, routeText, placeLevel, clearMatch, textState } from "../api/_places.mjs";
 import { mockDetails, mockLocate } from "../api/_mock.mjs";
 import { TICKET, TICKET_TTL, ticketKey, labelHash, signTicket, verifyTicket, placeProof, proofOk } from "../api/_ticket.mjs";
 import { PLACES, AIRPORT_FARES, AIRPORT_TOTALS, NYC_TAX_AREA, ALL_IN_RATES, NY_NJ_CENTS } from "../api/_rates.mjs";
@@ -15,7 +15,7 @@ const NOW = Date.parse("2026-10-01T16:00:00.000Z");
 const ENV_KEYS = ["GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "GOOGLE_MAPS_SIGNING_SECRET", "PLACE_TICKET_SECRET", "GOOGLE_MOCK", "FLIGHT_MOCK", "VERCEL_ENV"];
 const DASHES = /[\u2013\u2014;]/;
 const IDS = [
-  "jfk", "jfk-t1", "jfk-t4", "jfk-t5", "jfk-t7", "jfk-t8", "lga", "lga-ta", "lga-tb", "lga-tc", "ewr", "ewr-ta", "ewr-tb", "ewr-tc",
+  "jfk", "jfk-t1", "jfk-t4", "jfk-t5", "jfk-t6", "jfk-t7", "jfk-t8", "lga", "lga-ta", "lga-tb", "lga-tc", "ewr", "ewr-ta", "ewr-tb", "ewr-tc",
   "teb", "teb-atlantic", "teb-jet", "teb-sig-east", "teb-sig-south", "teb-sig-west", "hpn", "hpn-million", "hpn-atlantic", "hpn-signature",
   "isp", "swf", "swf-atlantic", "swf-signature", "frg", "frg-main", "frg-atlantic", "frg-modern",
 ];
@@ -99,7 +99,7 @@ const details = ({ state, county, sub, city, zip, country, types = ["street_addr
   types,
 });
 
-await test("PLACE_LIST holds the 32 rows of the table in order, frozen, with the record shape", () => {
+await test("PLACE_LIST holds the 33 rows of the table in order, frozen, with the record shape", () => {
   assert.deepEqual(PLACE_LIST.map((row) => row.id), IDS);
   assert.ok(Object.isFrozen(PLACE_LIST) && PLACE_LIST.every((row) => Object.isFrozen(row) && Object.isFrozen(row.aliases) && Object.isFrozen(row.keys)));
   for (const row of PLACE_LIST) {
@@ -150,6 +150,15 @@ await test("the labels of the owner examples exist", () => {
   assert.equal(localById("lga").sub, "LaGuardia Airport, East Elmhurst, NY 11371");
   assert.equal(localById("nope"), null);
   assert.equal(localById(undefined), null);
+});
+
+await test("each terminal the airports list has a row, JFK Terminal 6 typed in any form is the airport and no street in Queens, and the two the airports do not list, JFK Terminal 7 and LaGuardia Terminal A, keep their rows for typed text and old links", () => {
+  for (const [zone, open] of Object.entries(TERMINALS)) for (const t of open) assert.equal(localById(`${zone}-t${t.toLowerCase()}`)?.label, `${localById(zone).label}, Terminal ${t}`);
+  assert.equal(localById("jfk-t6").addr, "John F. Kennedy International Airport Terminal 6, Queens, NY 11430");
+  for (const text of ["John F. Kennedy (JFK), Terminal 6", "JFK Terminal 6", "jfk t6", "Terminal 6 JFK", "JFK Airport Terminal 6", "Kennedy Airport Terminal 6", "JFK Terminal 6, Queens, NY", "JFK Terminal 6, Jamaica, NY 11430"]) assert.deepEqual(classifyText(text), { zone: "jfk", id: "jfk-t6" }, text);
+  for (const text of ["John F. Kennedy (JFK), Terminal 7", "JFK Terminal 7", "jfk t7", "JFK Terminal 7, Queens, NY"]) assert.deepEqual(classifyText(text), { zone: "jfk", id: "jfk-t7" }, text);
+  for (const text of ["LaGuardia (LGA), Terminal A", "LGA Terminal A"]) assert.deepEqual(classifyText(text), { zone: "lga", id: "lga-ta" }, text);
+  assert.deepEqual(PLACE_LIST.filter((row) => row.kind === "terminal" && TERMINALS[row.zone] && !TERMINALS[row.zone].includes(terminalOf(row.label))).map((row) => row.id), ["jfk-t7", "lga-ta"]);
 });
 
 await test("norm and lite follow 4.2", () => {

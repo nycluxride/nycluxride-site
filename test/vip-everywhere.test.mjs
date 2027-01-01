@@ -325,9 +325,9 @@ await test("V3 nothing else moved: every _rates.mjs export deep equals release 3
   }
   assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TEXTS"]);
   assert.deepEqual(Object.keys(C).filter((name) => name !== "TEXTS"), Object.keys(OLD_C));
-  const before = L.copyBefore(C, [...L.COPY_35, ...L.COPY_36]);
+  const before = L.copyBefore(C, [...L.COPY_41, ...L.COPY_35, ...L.COPY_36]);
   assert.equal(before.release31, undefined, JSON.stringify(before.release31));
-  assert.deepEqual([L.COPY_35.length, L.COPY_36.length], [5, 7]);
+  assert.deepEqual([L.COPY_41.length, L.COPY_35.length, L.COPY_36.length], [5, 5, 7]);
   for (const name of Object.keys(OLD_C).filter((item) => !["VIP_NOTE", "TRACKING"].includes(item))) {
     if (typeof OLD_C[name] === "function") assert.equal(String(C[name]), String(OLD_C[name]), name);
     else assert.deepEqual(before[name], OLD_C[name], name);
@@ -638,7 +638,7 @@ await test("V6 every other class stays the same: on 2026-12-23, 2027-01-15 and 2
             const [oldSession, newSession] = [sessionOf(paidWas.call), sessionOf(paidNow.call)];
             assert.deepEqual(mask(lettersOf(MAIL, newSession).map((letter) => L.letterBefore(MAIL, letter, ref, SESSION)), ref), mask(lettersOf(OLD_MAIL, oldSession).map((letter) => L.letterBefore32(OLD_MAIL, letter, oldRef, SESSION)), oldRef), `${pickText} emails`);
             assert.deepEqual(mask(beside(MAIL, newSession), ref), mask(beside(OLD_MAIL, oldSession), oldRef), `${pickText} text and calendar`);
-            if (paid % 40 === 0) assert.deepEqual(mask(sessionBare(await sessionAnswer(NEW, paidNow.call)), ref), mask(sessionBare(await sessionAnswer(OLD, paidWas.call)), oldRef), `${pickText} session`);
+            if (paid % 40 === 0) assert.deepEqual(mask(sessionBare(L.sessionLater(await sessionAnswer(NEW, paidNow.call))), ref), mask(sessionBare(await sessionAnswer(OLD, paidWas.call)), oldRef), `${pickText} session`);
           }
           compared += 1;
         }
@@ -756,7 +756,7 @@ await test("V9 against release 34, every trip of V6's grid under the factory boo
         const [session, oldSession] = [sessionOf(paidNow.call), sessionOf(paidWas.call)];
         assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession).map(L.stepLater), beside(WAS_MAIL, oldSession)], text);
         assert.deepEqual(beside(MAIL, session).slice(0, 1), beside(WAS_MAIL, session).slice(0, 1), text);
-        if (paid % 10 === 0) assert.deepEqual(await sessionAnswer(NEW, paidWas.call), await sessionAnswer(WAS, paidWas.call), text);
+        if (paid % 10 === 0) assert.deepEqual(L.sessionLater(await sessionAnswer(NEW, paidWas.call)), await sessionAnswer(WAS, paidWas.call), text);
       }
     }
   } finally {
@@ -804,7 +804,7 @@ await test("V9 against release 34, the VIP: on every trip of V6's grid, also wit
         assert.deepEqual(mine, its, `${text} emails`);
         assert.deepEqual([lettersOf(MAIL, oldSession), beside(MAIL, oldSession)], [lettersOf(WAS_MAIL, oldSession).map(L.stepLater), beside(WAS_MAIL, oldSession)], `${text} booked before the release`);
         const [seen, saw] = [await sessionAnswer(NEW, paidNow.call), await sessionAnswer(NEW, paidWas.call)];
-        assert.deepEqual(saw, await sessionAnswer(WAS, paidWas.call), `${text} the confirmation of a ride booked before the release`);
+        assert.deepEqual(L.sessionLater(saw), await sessionAnswer(WAS, paidWas.call), `${text} the confirmation of a ride booked before the release`);
         assert.deepEqual(seen.notes, now.answer.price.notes, text);
         assert.ok(!seen.lines.some((item) => item.label === "Tolls"), text);
         if (!tolled) {

@@ -7,7 +7,7 @@ import { retrieveSession, updateMetadata } from "./_stripe.mjs";
 import { buildMessage, smtpSend, addressOk } from "./_smtp.mjs";
 import { smsSettings, sendText, fitText } from "./_sms.mjs";
 import { calendarSettings, addEvents, updateEvents } from "./_calendar.mjs";
-import { localById, privateTerminal } from "./_places.mjs";
+import { localById, lobbyAt } from "./_places.mjs";
 import { trackLink, carLink } from "./_tracking.mjs";
 
 const POLICIES_URL = `${SITE_ORIGIN}/rates#policies`;
@@ -203,7 +203,7 @@ export function whereText(b, leg) {
   const airport = airportOf(spot, zone);
   const flight = back ? f("return_flight") : f("flight");
   const o = b.other;
-  const fbo = airport === "teb" || (localById(spot) || {}).kind === "fbo" || privateTerminal(start.text);
+  const fbo = lobbyAt({ zone: airport, place: spot, text: start.text });
   const parts = [];
   if (fbo) parts.push(!back && f("meet") === "1" ? (o ? W.lobbySignOther : W.lobbySign) : o ? W.lobbyOther : W.lobby);
   else if (airport && !back && f("meet") === "1") parts.push(o ? W.insideOther : W.inside);

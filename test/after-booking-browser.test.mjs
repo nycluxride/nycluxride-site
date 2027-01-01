@@ -2,6 +2,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 
@@ -15,6 +16,16 @@ const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 const ENGINES = { chromium, webkit };
 const RUN = process.env.ENGINE ? [process.env.ENGINE] : ["chromium", "webkit"];
 const LINKS = ["cf-gcal", "cf-share", "cf-wa", "cf-print"];
+const TEB = "Teterboro (TEB)";
+const TOWER = "67 Tower Road, West Harrison, NY 10604";
+const TOWER_NAMED = "67 Tower Road, Westchester County Airport, West Harrison, NY 10604";
+const PHILLY = "1500 Market St, Philadelphia, PA 19102";
+const LGA_B = "LaGuardia (LGA), Terminal B";
+const LOBBY = "Your driver meets you in the lobby or at the aircraft, subject to airport access and rules.";
+const LOBBY_SIGN = "Your driver meets you in the lobby or at the aircraft with a name sign, subject to airport access and rules.";
+const BACK_LOBBY = "On the return, your driver meets you in the lobby or at the aircraft, subject to airport access and rules.";
+const FORM_LOBBY = "Meet and greet. Your driver waits in the FBO lobby with a name sign. Airport parking is charged after the ride.";
+const CURB = "Your driver confirms the exact spot by phone or WhatsApp once you have your bags.";
 
 function freePort() {
   return new Promise((resolve) => {
@@ -111,6 +122,71 @@ const taps = (page, ids) => page.evaluate((list) => list.map((id) => {
   const own = (y) => { const t = document.elementFromPoint(r.left + r.width / 2, y); return Boolean(t && (t === e || e.contains(t))); };
   return [id, Math.round(r.height), own(r.top + 1), own(r.bottom - 1)];
 }), ids);
+
+const bookLink = (fields) => `/book?${new URLSearchParams(Object.fromEntries(Object.entries(fields).filter(([, v]) => v)))}`;
+const oneTrip = (pickup, dropoff) => bookLink({ "trip-type": "one", pickup, dropoff, date: TRIP.date, time: TRIP.time });
+const setDate = (page, id, day, time) => page.evaluate(([i, d, t]) => {
+  for (const [k, v] of [["date", d], ["time", t]]) {
+    const e = document.getElementById(`bk-${i}${k}`);
+    e.value = v;
+    e.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}, [id, day, time]);
+async function sharing(ctx) {
+  await ctx.addInitScript(() => Object.defineProperty(navigator, "share", { configurable: true, value: (o) => { window.__share = o.text; return Promise.resolve(); } }));
+}
+async function book(page, { view = true, typed = "", inside = false, guest = "" } = {}) {
+  if (typed) {
+    await page.fill("#bk-from", "");
+    await page.click("#bk-from");
+    await page.keyboard.type(typed);
+    await page.locator("#bk-from-list [role=option][data-kind=typed]").filter({ hasText: "Airport" }).click();
+    await page.waitForFunction(() => document.getElementById("bk-from-area").textContent);
+  }
+  if (view) await page.click("#bk-view");
+  await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "options" && !document.getElementById("price").hidden && /\d/.test((document.getElementById("price-total").firstChild || {}).textContent || "") && !document.getElementById("price-total").getAttribute("aria-busy") && !document.getElementById("bk-wait").textContent.startsWith("Finding"));
+  const rows = await page.evaluate(() => ["bk-meet", "bk-meet-no"].map((i) => document.querySelector(`label[for=${i}] .bk-mrow__s`).textContent.trim()));
+  if (inside) {
+    await page.click('label[for="bk-meet"]');
+    await page.waitForFunction(() => /Meet and greet/.test(document.getElementById("price-lines").textContent) && !document.getElementById("price-total").getAttribute("aria-busy"));
+  }
+  await page.click("#bk-next");
+  await page.waitForFunction(() => document.getElementById("book-form").dataset.step === "details");
+  for (const k of ["name", "email", "phone"]) await page.fill(`#bk-${k}`, TRIP[k]);
+  if (guest) {
+    await page.click('label[for="bk-r-other"]');
+    await page.fill("#bk-pname", guest);
+    await page.fill("#bk-pphone", "+1 212 555 0133");
+  }
+  await page.click("#bk-submit");
+  await page.waitForSelector("#bk-tipd[open]");
+  await page.check("#bk-t-0");
+  await page.click("#bk-tipd-go");
+  await page.waitForURL(/\/booking-confirmed/);
+  await state(page, "is-paid");
+  return rows;
+}
+async function told(page) {
+  const seen = await page.evaluate(() => ({ day: document.querySelector("#cf-day span").textContent, route: [...document.querySelectorAll("#cf-route .bk-route__p")].map((e) => [...e.childNodes].filter((n) => n.nodeName !== "SMALL").map((n) => n.textContent).join("")), rows: [...document.querySelectorAll("#cf-rows > div")].map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]), gcal: new URL(document.getElementById("cf-gcal").href).searchParams.toString() }));
+  assert.ok(!/undefined|null/.test(JSON.stringify(seen)), JSON.stringify(seen));
+  const guest = (text) => text.replace(/(\n|\\n)Passenger: .*?(?=\1|$)/, "");
+  const google = new URLSearchParams(seen.gcal);
+  seen.gcal = [google.get("text"), google.get("dates").split("/")[0], google.get("location"), guest(google.get("details"))];
+  seen.rows = seen.rows.filter(([k]) => k !== "Passenger");
+  await page.click("#cf-share");
+  const share = await page.waitForFunction(() => window.__share).then((h) => h.jsonValue());
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#cf-ics")]);
+  return { ...seen, share, ics: readFileSync(await file.path(), "utf8").replace(/\r\n /g, "").replace(/(DTSTAMP|DTEND):\w+/g, "$1").split("\r\n").map(guest) };
+}
+async function newTab(ctx, page) {
+  const id = await page.evaluate(() => JSON.parse(sessionStorage.getItem("nlr-cf")).id);
+  const other = await open(ctx, `/booking-confirmed?session_id=${id}`);
+  await state(other, "is-paid");
+  const seen = await told(other);
+  assert.deepEqual(other.errors, []);
+  await other.close();
+  return seen;
+}
 
 let seq = 0;
 for (const engine of RUN) for (const width of [390, 1440]) {
@@ -219,6 +295,75 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     await state(page, "is-none");
     assert.deepEqual(await drawn(page, ["cf-refrow", "cf-paid", "cf-fail", "cf-receipt"]), []);
     await other.close();
+    await ctx.close();
+  });
+
+  const seesMe = (text) => text.replace("meets you", "meets them");
+  for (const [name, path, how, want, form] of [
+    ["a pickup at Teterboro with Inside pickup", oneTrip(TEB, TRIP.to_text), { inside: true }, LOBBY_SIGN, [FORM_LOBBY, LOBBY]],
+    ["a pickup at Teterboro with Curbside pickup", oneTrip(TEB, TRIP.to_text), {}, LOBBY, [FORM_LOBBY, LOBBY]],
+    ["a pickup at 67 Tower Road, typed and not picked, for someone else with Inside pickup", oneTrip(TEB, TRIP.to_text), { typed: TOWER, inside: true, guest: "Ben Ortiz" }, seesMe(LOBBY_SIGN), [FORM_LOBBY, LOBBY]],
+    ["a return that starts at 67 Tower Road", bookLink({ action: "options", trip_type: "return", from_text: TRIP.to_text, to_text: TOWER, date: TRIP.date, time: TRIP.time, return_date: nyDate(6), return_time: "18:00" }), { view: false }, `Your driver comes to the pickup address. You get 15 minutes of free waiting from the pickup time. ${BACK_LOBBY}`, null],
+    ["a pickup at JFK with Curbside pickup, which keeps its words", oneTrip("John F. Kennedy (JFK), Terminal 4", TRIP.to_text), {}, "Once you have your bags, your driver calls or messages you with the exact spot.", ["Meet and greet. Your driver waits inside near baggage claim with a name sign. Airport parking is charged after the ride.", CURB]],
+  ]) await check(`AB8 ${tag}: the vehicle step and On the day name the same meeting place as the booking email, the lobby or the aircraft for a private terminal, in the tab that paid and in a new tab, and a typed private terminal carries its airport's name, for ${name}`, async () => {
+    const ctx = await context(engine, width);
+    await sharing(ctx);
+    const page = await open(ctx, path);
+    const rows = await book(page, how);
+    const here = await told(page);
+    assert.equal(here.day, want);
+    if (form) assert.deepEqual(rows, form);
+    if (/67 Tower/.test(name)) assert.ok(here.route.join("|").includes(TOWER_NAMED) && here.share.includes(TOWER_NAMED) && here.ics.join("|").includes(TOWER_NAMED.replace(/,/g, "\\,")), here.route.join("|"));
+    assert.deepEqual(await newTab(ctx, page), here, "a new tab");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    assert.deepEqual(page.errors, []);
+    await ctx.close();
+  });
+
+  const base = { action: "options", trip_type: "return", from_text: TEB, to_text: TRIP.to_text, date: TRIP.date, time: TRIP.time, return_date: nyDate(6), return_time: "18:00" };
+  const typed = async (page) => {
+    await page.fill("#bk-to", TRIP.to_text);
+    await page.keyboard.press("Escape");
+    await page.click('label[for="bk-return"]');
+    await setDate(page, "r", nyDate(6), "18:00");
+    if (!(await page.isVisible("#bk-rfrom"))) await page.click("#bk-ret-edit");
+    await page.fill("#bk-rfrom", "");
+    await page.keyboard.press("Escape");
+    await page.fill("#bk-rto", LGA_B);
+    await page.keyboard.press("Escape");
+  };
+  const retyped = (from, to) => async (page) => {
+    await page.fill("#bk-to", TRIP.to_text);
+    await page.keyboard.press("Escape");
+    await page.click('label[for="bk-return"]');
+    await setDate(page, "r", nyDate(6), "18:00");
+    if (!(await page.isVisible("#bk-rfrom"))) await page.click("#bk-ret-edit");
+    for (const [id, text] of [["bk-rfrom", from], ["bk-rto", to]]) {
+      await page.fill(`#${id}`, "somewhere");
+      await page.fill(`#${id}`, text);
+      await page.keyboard.press("Escape");
+    }
+  };
+  for (const [name, path, fill, from, to] of [
+    ["a link with both ends of the return", bookLink({ ...base, return_from_text: PHILLY, return_to_text: LGA_B }), null, PHILLY, LGA_B],
+    ["a link with only the return drop-off", bookLink({ ...base, return_to_text: LGA_B }), null, TRIP.to_text, LGA_B],
+    ["a typed return drop-off with the return pickup left empty", bookLink({ pickup: TEB, date: TRIP.date, time: TRIP.time }), typed, TRIP.to_text, LGA_B],
+    ["a plain return, which names its pickup alone", bookLink(base), null, TRIP.to_text, ""],
+    ["a return with Change opened and both ends left empty, which is a plain return", bookLink({ pickup: TEB, date: TRIP.date, time: TRIP.time }), retyped("", ""), TRIP.to_text, ""],
+    ["a return with Change opened and the same two ends typed again, which is a plain return", bookLink({ pickup: TEB, date: TRIP.date, time: TRIP.time }), retyped(TRIP.to_text, TEB), TRIP.to_text, ""],
+  ]) await check(`AB9 ${tag}: the tab that paid and a new tab name the same return, on the page, in the calendar file, in the Google link and in Share, for ${name}`, async () => {
+    const ctx = await context(engine, width);
+    await sharing(ctx);
+    const page = await open(ctx, path);
+    if (fill) await fill(page);
+    await book(page, { view: Boolean(fill) });
+    const here = await told(page);
+    assert.ok(here.rows.find(([k]) => k === "Return")[1].endsWith(`From ${from}${to && ` to ${to}`}`), JSON.stringify(here.rows));
+    const events = here.ics.join("\n").split("BEGIN:VEVENT").slice(1);
+    assert.equal(events.length, 2);
+    assert.ok(events[1].includes(`LOCATION:${from.replace(/,/g, "\\,")}\n`) && events[1].includes(`Drop-off: ${(to || TEB).replace(/,/g, "\\,")}`), events[1]);
+    assert.deepEqual(await newTab(ctx, page), here, "a new tab");
+    assert.deepEqual(page.errors, []);
     await ctx.close();
   });
 

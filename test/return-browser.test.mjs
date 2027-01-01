@@ -294,9 +294,9 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     }
   });
 
-  await check(`${tag}: View prices on the Return tab with an untouched closed block books the return 24 hours after the pickup and says so on the trip line, and a return time the rider left empty opens the block, shows the return date message, says 1 thing to fix, moves focus to Return pickup time and sends nothing`, async () => {
+  await check(`${tag}: View prices on the Return tab with a return nobody touched books it 24 hours after the pickup, as the block a link with both addresses opens says, and says so on the trip line, and a return time the rider left empty opens the block, shows the return date message, says 1 thing to fix, moves focus to Return pickup time and sends nothing`, async () => {
     const page = await open(engine, `/book?pickup=${encodeURIComponent("John F. Kennedy (JFK), Terminal 4")}&dropoff=${encodeURIComponent(MAN)}&date=${DATE}&time=12:40`, { width });
-    assert.deepEqual([await tab(page), await shown(page, "bk-ret-f"), await value(page, "bk-rdate"), await value(page, "bk-rtime")], [["bk-return"], false, nyDate(5), "12:40"]);
+    assert.deepEqual([await tab(page), await shown(page, "bk-ret-f"), await value(page, "bk-rdate"), await value(page, "bk-rtime")], [["bk-return"], true, nyDate(5), "12:40"]);
     await view(page);
     assert.deepEqual([lastAsk(page).trip_type, lastAsk(page).return_date, lastAsk(page).return_time], ["return", nyDate(5), "12:40"]);
     assert.match(await page.evaluate(() => document.querySelector("#bk-sum .bk-chip:nth-of-type(3)").textContent), /^Change Return: .+, 12:40 PM$/);
@@ -418,6 +418,35 @@ for (const engine of RUN) for (const width of [390, 1440]) {
     await jfk.waitForFunction(() => document.getElementById("book-form").classList.contains("is-js"));
     assert.deepEqual([await tab(jfk), await value(jfk, "bk-from")], [["bk-return"], "John F. Kennedy (JFK)"]);
     await close(jfk);
+  });
+
+  await check(`${tag}: a link with both addresses that opens on Return shows the return date and time from the first frame with no layout shift, trip-type=return wins over an airport drop-off, View prices sends the return the rider saw, and the ride back link in its old shape, trip-type=one, trip-type=hour and a pickup alone keep it closed`, async () => {
+    const jfk = "John F. Kennedy (JFK)", when24 = { date: DATE, time: "12:40" };
+    for (const [fields, want, open24] of [
+      [{ pickup: jfk, dropoff: MAN, ...when24 }, "bk-return", true],
+      [{ pickup: jfk, dropoff: MAN }, "bk-return", true],
+      [{ "trip-type": "return", pickup: MAN, dropoff: jfk, ...when24 }, "bk-return", true],
+      [{ "trip-type": "return", pickup: MAN, dropoff: SEC, ...when24 }, "bk-return", true],
+      [{ pickup: MAN, dropoff: jfk, passengers: "2", class: "suv" }, "bk-one", false],
+      [{ "trip-type": "one", pickup: jfk, dropoff: MAN, ...when24 }, "bk-one", false],
+      [{ "trip-type": "hour", pickup: MAN, dropoff: SEC, ...when24 }, "bk-hour", false],
+      [{ "trip-type": "return", pickup: jfk, ...when24 }, "bk-return", false],
+    ]) {
+      const query = new URLSearchParams(fields).toString();
+      const page = await open(engine, `/book?${query}`, { width });
+      const seen = [await tab(page), await shown(page, "bk-ret-f"), await shown(page, "bk-rdate-btn")];
+      await page.waitForTimeout(200);
+      assert.deepEqual([...seen, await page.evaluate(() => window.__cls)], [[want], open24, open24, 0], query);
+      if (open24 && fields.date) {
+        assert.deepEqual([await value(page, "bk-rdate"), await value(page, "bk-rtime")], [nyDate(5), "12:40"], query);
+        const says = await page.evaluate(() => ["bk-rdate-btn", "bk-rtime-btn"].map((i) => document.getElementById(i).textContent));
+        assert.ok(says[0].includes(String(Number(nyDate(5).slice(8)))) && says[1].includes("12:40 PM"), `${query}: ${says}`);
+        await view(page);
+        assert.deepEqual([lastAsk(page).trip_type, lastAsk(page).return_date, lastAsk(page).return_time], ["return", nyDate(5), "12:40"], query);
+      }
+      assert.deepEqual(page.errors, [], query);
+      await close(page);
+    }
   });
 
   await check(`${tag}: a widget page hands a Return trip with its own return pickup to /book, which opens on Return with the block and the return ends open, the return pickup kept and the return priced as the one way ride of its own route`, async () => {

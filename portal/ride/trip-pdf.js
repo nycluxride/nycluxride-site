@@ -8,6 +8,7 @@ const LEAD = 1.25;
 const FOOT = 8;
 const SIZES = [11, 10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7];
 const WIN = { 338: 140, 339: 156, 352: 138, 353: 154, 376: 159, 381: 142, 382: 158, 402: 131, 710: 136, 732: 152, 8211: 150, 8212: 151, 8216: 145, 8217: 146, 8218: 130, 8220: 147, 8221: 148, 8222: 132, 8224: 134, 8225: 135, 8226: 149, 8230: 133, 8240: 137, 8249: 139, 8250: 155, 8364: 128, 8482: 153 };
+const PLAIN = { "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "ı": "i", "Ħ": "H", "ħ": "h", "Ŧ": "T", "ŧ": "t", "Ə": "E", "ə": "e", "ʻ": "'", "ʼ": "'" };
 const REGULAR = [
   278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
   556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
@@ -43,9 +44,13 @@ const BOLD = [
 const STRONG = /(?:^|[-_])(?:key|place|term)\b/;
 
 const clean = (text) => String(text || "").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
-const codes = (text) => [...clean(text).normalize("NFC")].map((ch) => {
+const code = (ch) => {
   const n = ch.codePointAt(0);
-  return (n > 31 && n < 127) || (n > 159 && n < 256) ? n : WIN[n] || 63;
+  return (n > 31 && n < 127) || (n > 159 && n < 256) ? n : WIN[n];
+};
+const codes = (text) => (clean(text).normalize("NFC").match(/\P{M}\p{M}*/gu) || []).map((letter) => {
+  const [ch] = letter;
+  return code(ch) || code(PLAIN[ch] || [...ch.normalize("NFD")][0]) || 63;
 });
 const width = (list, bold, size) => (list.reduce((sum, n) => sum + (bold ? BOLD : REGULAR)[n - 32], 0) * size) / 1000;
 const num = (n) => String(Math.round(n * 100) / 100);

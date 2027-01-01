@@ -111,7 +111,9 @@ const MAP = () => {
   const c = pin.querySelector("circle"), cx = c.cx.baseVal.value, cy = c.cy.baseVal.value, ctr = at(c, cx, cy), rim = at(c, cx + c.r.baseVal.value + parseFloat(getComputedStyle(c).strokeWidth) / 2, cy), r = Math.hypot(rim[0] - ctr[0], rim[1] - ctr[1]);
   const man = [...svg.querySelectorAll("text")].find((t) => t.textContent.trim() === "Manhattan"), label = pin.querySelector("text");
   const gm = glyphs(man), gl = glyphs(label);
-  return [gm.some((a) => gl.some((b) => meet(a, b))), gm.some((a) => near(a, ctr, r)), gl.some((a) => near(a, ctr, r))];
+  const names = [...svg.querySelectorAll("text")].filter((t) => t.checkVisibility()).map((t) => [t.textContent.trim().replace(/\s+/g, " "), glyphs(t)]);
+  const pairs = names.flatMap(([a, ga], i) => names.slice(i + 1).filter(([, gb]) => ga.some((x) => gb.some((y) => meet(x, y)))).map(([b]) => `${a} touches ${b}`));
+  return [gm.some((a) => gl.some((b) => meet(a, b))), gm.some((a) => near(a, ctr, r)), gl.some((a) => near(a, ctr, r)), pairs.join(", ")];
 };
 const AREA_MAPS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "soho", "financial-district", "upper-east-side", "upper-west-side", "long-island-city", "midtown-manhattan", "jfk-airport", "laguardia-airport", "newark-airport"];
 async function maps(engine, browser) {
@@ -124,11 +126,11 @@ async function maps(engine, browser) {
       await p.goto(`${base}/locations/${slug}`, { waitUntil: "load" });
       await p.evaluate(() => document.fonts.ready);
       const m = await p.evaluate(MAP);
-      if (m && m.some(Boolean)) bad.push(`${slug}: ${["Manhattan touches the area name", "Manhattan runs into the pin", "the area name runs into the pin"].filter((_, i) => m[i]).join(", ")}`);
+      if (m && m.some(Boolean)) bad.push(`${slug}: ${["Manhattan touches the area name", "Manhattan runs into the pin", "the area name runs into the pin", m[3]].filter((_, i) => m[i]).join(", ")}`);
       await p.close();
     }
     await ctx.close();
-    await check(`${engine} ${width}px: on every area map the borough name Manhattan, the page's own pin and its label keep clear of one another`, () => assert.deepEqual(bad, []));
+    await check(`${engine} ${width}px: on every area map the borough name Manhattan, the page's own pin and its label keep clear of one another, and no two names on the map touch`, () => assert.deepEqual(bad, []));
   }
 }
 

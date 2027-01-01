@@ -75,7 +75,7 @@ import {
   CODE_FLOOR_CENTS,
 } from "./_rates.mjs";
 import { LABELS, NOTES, POLICY, MESSAGE, MAIL, BUSY_LINES, CANADA_SWAP, CODE_COPY, SPRINTER_NOTES } from "./_copy.mjs";
-import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants, groundFor, groundOf, groundText, groundLabel, groundAddress, placeGround, apart } from "./_places.mjs";
+import { AIRPORT_ZONES, AREA_LABELS, norm, classifyText, classifyPlace, placeRegion, placeZip, placeFits, endRegion, zoneRegion, inNewYork, canadaRoad, provinceMissing, localById, areaText, routeText, typedZip, textState, terminalPlace, terminalVariants, groundFor, groundOf, groundText, groundLabel, groundAddress, placeGround, apart, samePlace } from "./_places.mjs";
 import { GROUNDS } from "./_grounds.mjs";
 import { TICKET, TICKET_TTL, ROUTE, verifyTicket, placeTicket, routeKey, freeKey, signRoute, routeRide, readRoute } from "./_ticket.mjs";
 import { clean, clientBudget, instanceBudget, production, googleMock } from "./_http.mjs";
@@ -95,7 +95,7 @@ const RADIAN = Math.PI / 180;
 const EARTH_RADIUS_MILES = 3958.8;
 const NONCE = /^[A-Za-z0-9-]{16,64}$/;
 export const FLIGHT = /^(?:[A-Za-z]\d|\d[A-Za-z]|[A-Za-z]{2,3})\s?-?\d{1,4}[A-Za-z]?$/;
-const EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
+const EMAIL = /^[A-Za-z0-9_%+'-]+(\.[A-Za-z0-9_%+'-]+)*@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const INTEGER = /^\d+$/;
@@ -423,6 +423,7 @@ function backOf(trip) {
 const backAgain = (legs) => legs.map((item) => ({ ...item, back: true }));
 export const ownRoute = (trip) => ownTrip(trip);
 export const rideOut = (trip) => outOf(trip);
+export const sameEnds = (trip) => trip.trip_type === "one" && Boolean(trip.ends) && !trip.ends.stop1 && !trip.ends.stop2 && samePlace(trip.ends.from, trip.ends.to);
 export const rideBack = (trip) => backOf(trip);
 
 export function legsOf(trip) {

@@ -514,7 +514,7 @@ export function lineKeys(price, basis) {
   const sprinter = Object.hasOwn(VEHICLES, first.rate) && VEHICLES[first.rate].cls === "sprinter";
   const keys = [
     { key: basis.every((item) => item.key === first.key) ? first.key : null },
-    { key: "rule.fee", ...(basis.every((item) => item.fixed) && { note: "Inside your fixed price" }) },
+    { key: "rule.fee", ...(basis.every((item) => item.fixed) && { note: basis.some((item) => item.basis === "distance") ? "Inside this price" : "Inside your fixed price" }) },
     ...(price.lines.some((item) => item.label.startsWith("Tolls")) ? [{ key: null, note: "From the toll tables" }] : []),
     ...(price.meet ? [{ key: sprinter ? "extra.meet-sprinter" : "extra.meet" }] : []),
     ...(price.stops ? [{ key: "extra.stop" }] : []),

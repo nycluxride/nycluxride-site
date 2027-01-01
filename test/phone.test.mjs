@@ -66,6 +66,9 @@ test("every TRUNK key is a country of the list, with a national prefix of digits
   }
 });
 
+const LEAST = { 44: 10, 91: 10, 33: 9, 34: 9, 61: 9, 81: 9, 971: 8, 972: 8 };
+const sample = (dial) => ({ 10: "1234 567890", 9: "1234 56789" })[LEAST[dial]] || "1234 5678";
+
 const TABLE = [
   ["US", "2125550100", "+1 212 555 0100"],
   ["US", "(212) 555-0100", "+1 212 555 0100"],
@@ -99,6 +102,26 @@ const TABLE = [
   ["JP", "＋８１ ９０１２３４５６７８", "+81 9012345678"],
   ["AE", "+٩٧١٥٠١٢٣٤٥٦٧", "+971 501234567"],
   ["NU", "+683 1234", "+683 1234"],
+  ["GB", "7700 900", ""],
+  ["GB", "12345", ""],
+  ["GB", "07700 90012", ""],
+  ["US", "+44 7700 900", ""],
+  ["JE", "7797 712", ""],
+  ["IN", "98765", ""],
+  ["IN", "98765 4321", ""],
+  ["FR", "06 12 34 56 7", ""],
+  ["ES", "612 34 56", ""],
+  ["AU", "0412 345 67", ""],
+  ["JP", "090-1234", ""],
+  ["AE", "050 12345", ""],
+  ["IL", "050 12345", ""],
+  ["GB", "7700 900123", "+44 7700 900123"],
+  ["JP", "03-1234-5678", "+81 3 1234 5678"],
+  ["AE", "04 123 4567", "+971 4 123 4567"],
+  ["IL", "03-123-4567", "+972 3 123 4567"],
+  ["AD", "312 345", "+376 312 345"],
+  ["GL", "32 12 34", "+299 32 12 34"],
+  ["NC", "28 12 34", "+687 28 12 34"],
   ["CA", "+7 495 123 45 67", "+7 495 123 45 67"],
   [undefined, "2125550100", "+1 212 555 0100"],
   ["ZZ", "7700 900123", ""],
@@ -134,15 +157,16 @@ test("readPhone gives the table of the spec: the code from the picker or the + n
 test("readPhone reads its own text back the same way, so the server can check the stored number again", () => {
   for (const [cc, input, text] of TABLE) if (text) assert.deepEqual(readPhone(text, cc), readPhone(input, cc), `${cc} ${input}`);
   for (const [iso, , dial] of COUNTRIES) {
-    const first = readPhone(dial === "1" ? "212 555 0100" : "0 1234 5678", iso);
+    const first = readPhone(dial === "1" ? "212 555 0100" : `0 ${sample(dial)}`, iso);
+    assert.equal(first.ok, true, iso);
     assert.deepEqual(readPhone(first.text, iso), first, iso);
   }
 });
 
 test("every country reads a national number and the same number written with + and its code", () => {
   for (const [iso, , dial] of COUNTRIES) {
-    const local = dial === "1" ? "212 555 0100" : "1234 5678";
-    const text = dial === "1" ? "+1 212 555 0100" : `+${dial} 1234 5678`;
+    const local = dial === "1" ? "212 555 0100" : sample(dial);
+    const text = dial === "1" ? "+1 212 555 0100" : `+${dial} ${sample(dial)}`;
     assert.deepEqual(readPhone(local, iso), { ok: true, text, dial }, iso);
     assert.deepEqual(readPhone(`+${dial} ${local}`, iso), { ok: true, text, dial }, iso);
     assert.deepEqual(readPhone(`00${dial} ${local}`, iso), { ok: true, text, dial }, iso);
@@ -174,6 +198,18 @@ test("011 starts an international number only with a +1 country, and the 8 of Ru
   assert.deepEqual(readPhone("01 123 4567", "TJ"), { ok: true, text: "+992 01 123 4567", dial: "992" });
   assert.deepEqual(readPhone("+992 917 123 456", "TJ"), { ok: true, text: "+992 917 123 456", dial: "992" });
   assert.deepEqual(readPhone("06 1234 5678", "SM"), { ok: true, text: "+378 06 1234 5678", dial: "378" });
+});
+
+test("a number of the UK, India, France, Spain, Australia, Japan, the Emirates or Israel needs the digits its shortest numbers have, written with + or not, and every other country keeps 4", () => {
+  for (const [iso, , dial] of COUNTRIES) {
+    if (dial === "1") continue;
+    const least = LEAST[dial] || Math.max(4, 7 - dial.length);
+    for (const [count, ok] of [[least - 1, false], [least, true]]) {
+      const digits = "234567891".padEnd(count, "2").slice(0, count);
+      assert.equal(readPhone(`+${dial} ${digits}`, iso).ok, ok, `${iso} + ${digits}`);
+      assert.equal(readPhone(digits, iso).ok, ok, `${iso} ${digits}`);
+    }
+  }
 });
 
 test("readPhone needs 4 national digits and 7 to 15 digits with the code, and keeps a bad number as typed up to 32 characters", () => {

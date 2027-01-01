@@ -5,6 +5,7 @@ const TZ = "America/New_York";
 const SVG = "http://www.w3.org/2000/svg";
 const STAFF_ROLES = ["owner", "dispatcher"];
 const API_MS = 20000;
+const AGAIN_MS = 4000;
 const STEPS = ["assigned", "on_the_way", "arrived", "onboard", "completed"];
 const LIVE = ["on_the_way", "arrived", "onboard"];
 const STATUS = {
@@ -207,6 +208,10 @@ const shortWhen = (value) => relativeDay(value) || day(value);
 const dateOnly = (value) => formats.date.format(new Date(`${value}T00:00:00Z`));
 const money = (cents) => `$${(Number(cents || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const digits = (value) => String(value || "").replace(/\D/g, "");
+const phoneFull = (value) => {
+  const n = digits(value);
+  return /^\s*(\+|00|011)/.test(value) ? n.length >= 8 : n.length === 10 || (n.length === 11 && n[0] === "1");
+};
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const initials = (name) => String(name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "NL";
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
@@ -773,11 +778,14 @@ function boardWhere(loc, now = Date.now()) {
   return { text: age > STALE_MS ? `No location for ${span(age)}` : `Location ${agoOf(age)}` };
 }
 
+const trackingEnd = (b) => ((b && b.events) || []).filter((x) => x.kind === "tracking_off").at(-1);
+const staffTrackingEnd = (e) => `${e.actor || "Dispatch"} turned tracking off at ${stamp(e.at)}`;
+
 function trackingText(b) {
-  const e = ((b && b.events) || []).filter((x) => x.kind === "tracking_off").at(-1);
+  const e = trackingEnd(b);
   const gone = "No location is shared on this ride, and what was saved is deleted.";
   if (!e) return `Tracking is off. ${gone}`;
-  return `${e.actor_role === "system" ? `Rider turned tracking off at ${stamp(e.at)}` : `${e.actor || "Dispatch"} turned tracking off at ${stamp(e.at)}`}. ${gone}`;
+  return `${e.actor_role === "system" ? `Rider turned tracking off at ${stamp(e.at)}` : staffTrackingEnd(e)}. ${gone}`;
 }
 
 const TRACK_LATE_MS = 5 * 60000;
@@ -1003,7 +1011,7 @@ function whereBlock(b, leg, refresh = () => {}) {
     mapNow.set(leg.assignment_id, loc.route_map);
     const button = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-route-map": "" }, icon("pin"), "Route map");
     button.addEventListener("click", () => {
-      const map = mapNow.get(leg.assignment_id);
+      const map = { ...mapNow.get(leg.assignment_id) };
       mapOpen.set(leg.assignment_id, map);
       const shown = box.querySelector(".leg__route");
       const img = mapImage(map, leg.leg);
@@ -1034,9 +1042,16 @@ function whereBlock(b, leg, refresh = () => {}) {
   return box;
 }
 
-const mapImage = (map, n) => h("figure", { class: "leg__route", "data-keep": `map-${n}` },
-  h("img", { class: "leg__map", loading: "lazy", src: map.src, width: String(map.width), height: String(map.height), referrerpolicy: "strict-origin-when-cross-origin", alt: "Route driven so far, from the first position (A) to the last (B)" }),
-  map.from && map.to ? h("figcaption", { class: "small muted" }, `A is the first position, ${stamp(map.from)}. B is the last, ${stamp(map.to)}.`) : null);
+function mapImage(map, n) {
+  if (map.lost) return h("p", { class: "leg__route small muted" }, "Map not loaded. Tap Route map to try again.");
+  const lose = (event) => {
+    map.lost = true;
+    event.target.closest(".leg__route").replaceWith(mapImage(map, n));
+  };
+  return h("figure", { class: "leg__route", "data-keep": `map-${n}` },
+    h("img", { class: "leg__map", loading: "lazy", src: map.src, width: String(map.width), height: String(map.height), referrerpolicy: "strict-origin-when-cross-origin", alt: "Route driven so far, from the first position (A) to the last (B)", onerror: lose }),
+    map.from && map.to ? h("figcaption", { class: "small muted" }, `A is the first position, ${stamp(map.from)}. B is the last, ${stamp(map.to)}.`) : null);
+}
 
 function alertFor(leg) {
   const state = legState(leg);
@@ -1256,6 +1271,13 @@ function empty(title, text, { glyph = "calendar", action = null, error = false, 
   return h("div", { class: `empty${error ? " empty--error" : ""}${quiet ? " empty--quiet" : ""}`, role: error ? "alert" : null },
     h("span", { class: "empty__mark", "aria-hidden": "true" }, icon(glyph)),
     h("b", {}, title), text ? h("p", {}, text) : null, action);
+}
+
+const againButton = (error, run) => h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-again": error && error.code === "network" ? "" : null, onclick: run }, "Try again");
+
+function loadAgain() {
+  const button = document.querySelector("#main [data-again]");
+  if (button && !button.closest('[aria-busy="true"]')) button.click();
 }
 
 function rideBones(n = 4) {
@@ -1814,14 +1836,18 @@ function refocus(root, ...keys) {
 function failure(main, error, retry) {
   fill(main, empty("Could not load this page", errorText(error), {
     glyph: "alert", error: true,
-    action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: retry }, "Try again"),
+    action: againButton(error, retry),
   }));
 }
 
 const twinRefs = (twins) => (Array.isArray(twins) ? twins.map((t) => `#${t.ref}`).join(", ") : "");
 const twinText = (twins) => (twinRefs(twins) ? `Possible duplicate of ${twinRefs(twins)}` : "");
 
-const trackingNote = (b) => (b.tracking === false ? h("p", { class: "notice notice--info", "data-key": "tracking", "data-tracking": "" }, icon("pin"), h("span", {}, "Rider turned tracking off.")) : null);
+function trackingNote(b) {
+  if (b.tracking !== false) return null;
+  const e = trackingEnd(b);
+  return h("p", { class: "notice notice--info", "data-key": "tracking", "data-tracking": "" }, icon("pin"), h("span", {}, e && e.actor_role !== "system" ? `${staffTrackingEnd(e)}.` : "Rider turned tracking off."));
+}
 
 function twinNote(b) {
   if (!Array.isArray(b.twins) || !b.twins.length) return null;
@@ -1996,7 +2022,9 @@ const WATCH_MS = 30000;
 const WATCH_OLD_MS = 90000;
 const MAP_WAIT_MS = 120000;
 const MAP_MOVE_M = 200;
+const MAP_TRIES = 3;
 const WATCH_SOON_MS = 3 * 3600000;
+const WATCH_DONE_MS = 3 * 3600000;
 const WATCH_NOTE = "Rides from 3 hours ago to the next 24 hours.";
 const SOFT_FLAGS = ["paused", "still-open"];
 const isRed = (leg) => Boolean(leg.flag) && !SOFT_FLAGS.includes(leg.flag) && !SOFT_ALERTS.includes(leg.flag);
@@ -2021,13 +2049,24 @@ function flagText(leg, now) {
   return loc.mark && loc.mark.kind === "paused" ? `${quiet}. The ride page is in the background on ${first}'s phone` : quiet;
 }
 
+const mapLost = () => h("span", { class: "watch__lost" }, "Map not loaded. Open in Maps.");
+
 function carMap(leg) {
   const { last, map } = leg.location || {};
   if (!last || !map) return null;
-  const kept = carMaps.get(leg.assignment_id);
-  if (!kept || (Date.now() - kept.at >= MAP_WAIT_MS && metersOf(kept, last) >= MAP_MOVE_M)) carMaps.set(leg.assignment_id, { src: map.src, lat: last.lat, lng: last.lng, at: Date.now() });
-  return h("a", { class: "watch__map", href: mapsAt(last), target: "_blank", rel: "noopener noreferrer", "aria-label": `Open ${firstName(leg.driver)}'s car in Google Maps`, "data-keep": `map-${leg.assignment_id}` },
-    h("img", { loading: "lazy", referrerpolicy: "strict-origin-when-cross-origin", src: carMaps.get(leg.assignment_id).src, width: String(map.width), height: String(map.height), alt: "" }));
+  const id = leg.assignment_id;
+  const kept = carMaps.get(id);
+  const waited = kept && Date.now() - kept.at >= MAP_WAIT_MS;
+  const again = !kept || (kept.lost ? waited || kept.misses < MAP_TRIES : waited && metersOf(kept, last) >= MAP_MOVE_M);
+  if (again) carMaps.set(id, { src: map.src, lat: last.lat, lng: last.lng, at: Date.now(), misses: kept && kept.lost ? kept.misses : 0, lost: false });
+  const { src, lost } = carMaps.get(id);
+  const lose = (event) => {
+    const missed = carMaps.get(id);
+    carMaps.set(id, { ...missed, at: Date.now(), misses: missed.misses + 1, lost: true });
+    event.target.replaceWith(mapLost());
+  };
+  return h("a", { class: "watch__map", href: mapsAt(last), target: "_blank", rel: "noopener noreferrer", "aria-label": `Open ${firstName(leg.driver)}'s car in Google Maps`, "data-keep": `map-${id}` },
+    lost ? mapLost() : h("img", { loading: "lazy", referrerpolicy: "strict-origin-when-cross-origin", src, width: String(map.width), height: String(map.height), alt: "", onerror: lose }));
 }
 
 function watchWhere(leg, now) {
@@ -2078,7 +2117,7 @@ function watchRow(row, now, reload) {
   const where = live ? watchWhere(leg, now) : "";
   const target = ["on_the_way", "arrived"].includes(leg.status) ? ["Car to pickup", leg.from] : leg.status === "onboard" && leg.to ? ["Car to drop-off", leg.to] : null;
   const last = live && leg.location && leg.location.last;
-  const step = leg.status && leg.status !== "assigned" ? `${state === "completed" ? "at" : "since"} ${time(leg.status_at)}${leg.step_by === "dispatch" ? ", marked by dispatch" : ""}` : "";
+  const step = leg.status && leg.status !== "assigned" ? `${state === "completed" ? goesAt(leg.status_at) : `since ${time(leg.status_at)}`}${leg.step_by === "dispatch" ? ", marked by dispatch" : ""}` : "";
   const job = watchJob(leg, now);
   const tracker = watchTracker(leg, now);
   const toBooking = (label, key, ghost) => h("a", { class: cls("btn btn--sm", ghost && "btn--ghost"), href: `#/booking/${leg.booking_id}`, "data-focus": `${key}-${id}` }, label);
@@ -2121,7 +2160,7 @@ function jumpText(leg, now) {
 
 function watchBody(board, now, { old = false, reload }) {
   const rides = board.rides;
-  const done = rides.filter((leg) => leg.status === "completed");
+  const done = rides.filter((leg) => leg.status === "completed" && now - Date.parse(leg.status_at) <= WATCH_DONE_MS);
   const open = rides.filter((leg) => leg.status !== "completed");
   const red = open.filter(isRed);
   const soon = red.filter((leg) => leg.flag !== "no-driver" || Date.parse(leg.starts_at) - now <= WATCH_SOON_MS);
@@ -2299,6 +2338,11 @@ async function driveSelf(leg, after, button) {
 const WHEN = [["upcoming", "Upcoming"], ["today", "Today"], ["past", "Past"], ["all", "All"]];
 const WINDOWS = [...WHEN, ["soon", "Next 48 hours"], ["week", "Next 7 days"]];
 const FILTERS = [["any", "Any status"], ["unassigned", "Needs a driver"], ["assigned", "Assigned"], ["live", "On the road"], ["completed", "Completed"], ["refunded", "Refunded"]];
+
+const oneOf = (value, list, fallback) => (list.some(([key]) => key === value) ? value : fallback);
+const windowOf = (query) => oneOf(query.get("when"), WINDOWS, "upcoming");
+const filterName = (list, value) => list.find(([key]) => key === value)[1];
+const listLabel = (view, when) => (view === "calendar" || when === "all" ? "All bookings" : filterName(WINDOWS, when));
 
 const thumbs = new ResizeObserver((entries) => {
   for (const entry of entries) placeThumb(entry.target);
@@ -2962,14 +3006,15 @@ function calendar(filters, hooks) {
   function emptyItem(key) {
     if (state.error && !state.week) {
       return h("li", { class: "agenda__empty", "data-key": "error" }, empty("Could not load the calendar", errorText(state.error), {
-        glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => retry() }, "Try again"),
+        glyph: "alert", error: true, action: againButton(state.error, () => retry()),
       }));
     }
     const past = key < todayKey();
     const next = h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": "next-day", onclick: (event) => jumpAhead(event.currentTarget) }, filtered() ? "Next match" : "Next day with rides", icon("arrow"));
     const clear = h("button", { class: "btn btn--quiet btn--sm", type: "button", "data-focus": "show-all", onclick: () => hooks.clearAll() }, "Show all rides");
+    const every = filters.q ? h("button", { class: "btn btn--ghost btn--sm", type: "button", "data-focus": "search-all", onclick: () => hooks.searchAll() }, "Search all bookings") : null;
     const card = filtered()
-      ? empty("No matching rides this day", "", { quiet: true, action: h("div", { class: "btn-row" }, next, clear) })
+      ? empty("No matching rides this day", "", { quiet: true, action: h("div", { class: "btn-row" }, next, every, clear) })
       : past ? empty("No rides that day", "", { quiet: true }) : empty("No rides this day", "Nothing is booked yet.", { quiet: true, action: next });
     return h("li", { class: "agenda__empty", "data-key": `empty-${filtered() ? "f" : past ? "p" : "n"}` }, card);
   }
@@ -3629,10 +3674,9 @@ const storedView = () => (storeGet(VIEW_KEY) === "calendar" ? "calendar" : "list
 
 async function bookingsView(ctx, { query }) {
   const main = ctx.view;
-  const pick = (value, list, fallback) => (list.some(([key]) => key === value) ? value : fallback);
   const asked = query.get("view");
   const filters = {
-    q: (query.get("q") || "").slice(0, 80), when: pick(query.get("when"), WINDOWS, "upcoming"), status: pick(query.get("status"), FILTERS, "any"),
+    q: (query.get("q") || "").slice(0, 80), when: windowOf(query), status: oneOf(query.get("status"), FILTERS, "any"),
     view: query.has("when") ? "list" : asked === "calendar" || asked === "list" ? asked : storedView(),
     day: isKey(query.get("day")) ? query.get("day") : "",
     range: ["week", "month"].includes(query.get("range")) ? query.get("range") : storeGet(RANGE_KEY) === "month" ? "month" : "week",
@@ -3646,9 +3690,24 @@ async function bookingsView(ctx, { query }) {
   let cal = null;
   let rows = [];
   let total = 0;
+  let others = 0;
   let ticket = 0;
   const alive = () => ctx.mine === renderToken;
+  const label = h("span", { class: "eyebrow__label" }, listLabel(filters.view, filters.when));
+  const searchAll = () => {
+    choose("when", "all");
+    choose("status", "any");
+    if (filters.view === "calendar") return toView("list");
+    keep();
+    load();
+    groups.when.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  };
   const nodes = () => {
+    if (!rows.length && others) {
+      return [empty(`No match in ${filterName(WINDOWS, filters.when)}${filters.status === "any" ? "" : `, ${filterName(FILTERS, filters.status)}`}`, `${plural(others, "ride")} found for "${filters.q}" in all bookings.`, {
+        glyph: "search", action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: searchAll }, others === 1 ? "Show it" : "Show them"),
+      })];
+    }
     if (!rows.length) {
       const filtered = filters.q || filters.status !== "any" || filters.when !== "upcoming";
       return [filters.q
@@ -3670,12 +3729,18 @@ async function bookingsView(ctx, { query }) {
   };
   const settle = () => {
     count.textContent = plural(total, "ride");
+    label.textContent = listLabel(filters.view, filters.when);
     fill(more, moreButton());
     idle();
     watchLive(list);
   };
-  const failed = (err) => [empty("Could not load bookings", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") })];
-  const ask = (offset, limit = 50) => api("bookings", { q: filters.q, when: filters.when, status: filters.status, offset, limit });
+  const failed = (err) => [empty("Could not load bookings", errorText(err), { glyph: "alert", error: true, action: againButton(err, () => load()) })];
+  const ask = async (offset, limit = 50) => {
+    const { q, when, status } = filters;
+    const page = await api("bookings", { q, when, status, offset, limit });
+    const wider = q && !page.total && (when !== "all" || status !== "any");
+    return { ...page, others: wider ? (await api("bookings", { q, when: "all", status: "any", offset: 0, limit: 1 })).total : 0 };
+  };
   const again = async (shown) => {
     const first = await ask(0, Math.min(shown, 200));
     let got = first.rows;
@@ -3703,6 +3768,7 @@ async function bookingsView(ctx, { query }) {
       const known = quiet ? hrefs(list) : null;
       rows = append ? rows.concat(page.rows) : page.rows;
       total = page.total;
+      others = page.others;
       if (append) {
         patch(list, nodes(), {
           vt: false,
@@ -3820,15 +3886,19 @@ async function bookingsView(ctx, { query }) {
       reload();
       if (searched) search.blur();
     },
+    searchAll,
   };
-  const switcher = viewSwitch(filters.view, (value) => {
-    if (filters.view === value) return;
+  const toView = (value) => {
     filters.view = value;
-    storeSet(VIEW_KEY, value);
     for (const button of switcher.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.value === value));
     placeThumb(switcher);
     keep();
     show({ animate: true });
+  };
+  const switcher = viewSwitch(filters.view, (value) => {
+    if (filters.view === value) return;
+    storeSet(VIEW_KEY, value);
+    toView(value);
   });
   const swapBody = (update) => {
     if (!canMove() || !body.isConnected) {
@@ -3857,6 +3927,7 @@ async function bookingsView(ctx, { query }) {
     const calendarView = filters.view === "calendar";
     whenSeg.hidden = calendarView;
     count.hidden = calendarView;
+    label.textContent = listLabel(filters.view, filters.when);
     if (head) head.classList.toggle("page-head--cal", calendarView);
     toolbar.classList.toggle("toolbar--cal", calendarView);
     clearInterval(poll);
@@ -3910,6 +3981,7 @@ async function bookingsView(ctx, { query }) {
       if (!alive() || filters.view !== "list") return;
       rows = page.rows;
       total = page.total;
+      others = page.others;
       fill(list, nodes());
       count.textContent = plural(total, "ride");
       fill(more, moreButton());
@@ -3932,7 +4004,7 @@ async function bookingsView(ctx, { query }) {
   keep();
   await show();
   if (!alive()) return;
-  head = h("div", { class: cls("page-head", filters.view === "calendar" && "page-head--cal") }, h("div", {}, h("span", { class: "eyebrow" }, h("span", { class: "eyebrow__label" }, "All bookings"), count), h("h1", { class: "title", tabindex: "-1" }, "Bookings")), h("div", { class: "page-head__side" }, switcher));
+  head = h("div", { class: cls("page-head", filters.view === "calendar" && "page-head--cal") }, h("div", {}, h("span", { class: "eyebrow" }, label, count), h("h1", { class: "title", tabindex: "-1" }, "Bookings")), h("div", { class: "page-head__side" }, switcher));
   fill(main, head, toolbar, body);
   await commit(ctx, () => {
     watchLive(main);
@@ -4770,10 +4842,11 @@ const carKey = (make, model) => `${make || ""} ${model || ""}`.toLowerCase().rep
 const CAR_KNOWN = new Map(CAR_LIST.flatMap(([make, models]) => models.map((model) => [carKey(make, model), [make, model]])));
 const BIG_SUVS = ["chevrolet suburban", "gmc yukon xl denali", "gmc yukon denali", "gmc yukon xl", "lincoln navigator", "lincoln navigator l"];
 const ESCALADES = ["cadillac escalade esv", "cadillac escalade"];
+const ANY_ESCALADE = /^cadillac .*\bescalade/;
 const TOP_SEDANS = ["mercedes-benz s-class", "bmw 7 series", "audi a8"];
 const CAR_FIT = {
   suv: { is: "a Chevrolet Suburban or similar, a GMC Denali or a Lincoln Navigator", fits: BIG_SUVS, also: ESCALADES },
-  premium: { is: "a Cadillac Escalade ESV", fits: ["cadillac escalade esv"], also: [] },
+  premium: { is: "a Cadillac Escalade ESV or any other Escalade", fits: ESCALADES, also: [] },
   vip: { is: "a 2026 or 2027 Cadillac Escalade ESV", fits: ["cadillac escalade esv"], also: [], years: [2026, 2027] },
   first: { is: "a Mercedes-Benz S-Class or a BMW 7 Series", fits: ["mercedes-benz s-class", "bmw 7 series"], also: [] },
   sedan: { is: "a Mercedes-Benz E-Class or similar", fits: ["mercedes-benz e-class", "bmw 5 series", "audi a6"], also: [...TOP_SEDANS, ...BIG_SUVS, ...ESCALADES] },
@@ -4809,7 +4882,8 @@ function carFit(d, b, leg) {
   const name = className(b.car_class);
   if (!name) return ["", ""];
   if (!d.car_line) return ["none", ""];
-  const key = carKey(d.car_make, d.car_model);
+  const saved = carKey(d.car_make, d.car_model);
+  const key = ANY_ESCALADE.test(saved) && !ESCALADES.includes(saved) ? "cadillac escalade" : saved;
   if (b.car_class === "sprinter") return vanFit(d, b, key);
   const rule = CAR_FIT[b.car_class];
   const picked = b.service === "hourly" && PICKED[b.vehicle];
@@ -5010,6 +5084,8 @@ const editCard = (title, ...kids) => h("section", { class: "card edit-card", "ar
 const selectOf = (id, options, value) => h("select", { class: "select", id }, options.map(([key, name]) => h("option", { value: key, selected: key === value }, name)));
 const countsGroup = (prefix, kinds, counts, max) => h("div", { class: "counts wide" }, kinds.map(([key, name]) => editField(name, numberInput(`${prefix}-${key}`, counts ? counts[key] : 0, 0, max))));
 const readCounts = (root, prefix, kinds) => Object.fromEntries(kinds.map(([key]) => [key, Number(root.querySelector(`#${prefix}-${key}`).value || 0)]));
+const countFields = (lead) => Object.fromEntries([["bags", "b", BAG_SIZES], ["seats", "s", SEAT_KINDS], ["dogs", "d", DOG_SIZES]].flatMap(([name, prefix, kinds]) => kinds.map(([key]) => [`${name}_${key}`, `${lead}${prefix}-${key}`])));
+const refusedText = (err, input) => (err.code === "edit-bad" && input && input.type === "number" ? `${input.labels[0].textContent} must be a whole number from ${input.min} to ${input.max}.` : errorText(err));
 const sameCounts = (a, b) => Boolean(a && b) && Object.keys(a).every((k) => Number(a[k]) === Number(b[k]));
 const DRAFTS_KEY = "nlr-edit-drafts";
 const TELL_KEY = "nlr-tell";
@@ -5301,8 +5377,9 @@ async function editView(ctx, { id }) {
   });
   const form = h("form", {
     class: "stack edit", novalidate: true,
-    oninput: () => {
+    oninput: (event) => {
       error.textContent = "";
+      event.target.removeAttribute("aria-invalid");
       sync();
     },
     onchange: () => sync(),
@@ -5328,12 +5405,13 @@ async function editView(ctx, { id }) {
         if (err instanceof SignedOut) return expired(err);
         await release();
         if (err.code === "booking-changed") return freshEdit(b);
-        closedText(error, err, back);
-        toast(errorText(err), { warn: true, quiet: true, top: true });
-        const field = (err.body && err.body.field) || { "return-before": "return_time", flight: Object.hasOwn(fields, "flight") ? "flight" : "return_flight" }[err.code];
+        const field = err.body && err.body.field;
+        const input = { time: clockIn, return_time: backTime, flight, return_flight: backFlight, hours, passengers, rider_name: riderName, rider_phone: riderPhone, rider_email: riderEmail, passenger_name: paxName, passenger_phone: paxPhone }[field] || document.getElementById(countFields("")[field]);
+        const text = refusedText(err, input);
+        closedText(error, err, back, text);
+        toast(text, { warn: true, quiet: true, top: true });
         const target = { from, stop1, stop2, to, return_from: rfrom, return_to: rto }[field];
         if (err.code === "place-pick" && target) return target.invalid();
-        const input = { time: clockIn, return_time: backTime, flight, return_flight: backFlight, rider_phone: riderPhone, passenger_phone: paxPhone }[field];
         if (input && !input.closest("[hidden]")) {
           input.setAttribute("aria-invalid", "true");
           input.focus();
@@ -5348,8 +5426,8 @@ async function editView(ctx, { id }) {
   hourly ? null : editCard("Return", h("div", { class: "wide btn-row" }, toggleReturn), returnNote, returnFields),
   editCard("Car", editField("Car", cls), vehicleField),
   editCard("Passengers and bags", editField("Passengers", passengers), h("div", { class: "wide" }), textNote(b.bags, bags), countsGroup("b", BAG_SIZES, bags, 14), textNote(b.child_seats, seats), countsGroup("s", SEAT_KINDS, seats, 60), textNote(b.dogs, dogs), countsGroup("d", DOG_SIZES, dogs, 3)),
-  editCard("Passenger and rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone), editField("Rider email", riderEmail), editField("Contact by", contact), editField("Passenger name", paxName, { hint: "Only when someone else rides" }), editField("Passenger mobile", paxPhone)),
-  editCard("Sign and notes", h("label", { class: "check wide", "data-field": "e-meet" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }), editField("Notes", notes, { wide: true })),
+  editCard("Passenger and rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone, { hint: PHONE_HINT }), editField("Rider email", riderEmail), editField("Contact by", contact), editField("Passenger name", paxName, { hint: "Only when someone else rides" }), editField("Passenger mobile", paxPhone, { hint: PHONE_HINT })),
+  editCard("Sign and notes", h("label", { class: "check wide", "data-field": "e-meet" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }), editField("Notes", notes, { wide: true, hint: NOTES_HINT })),
   h("div", { class: "form-foot edit__foot" }, error, review, h("a", { class: "btn btn--quiet", href: back, onclick: () => draftWrite(b.id, version, null) }, "Cancel")));
   fill(main,
     h("a", { class: "back", href: back }, icon("chevron"), `Trip ${b.ref}`),
@@ -5369,21 +5447,27 @@ const PAY_TEXT = Object.fromEntries(PAYS);
 const PAY_LINE = { cash: "Pays by cash.", square: "Pays by Square.", zelle: "Pays by Zelle.", link: "Pays by card pay link." };
 const NEW_NOTE = "For a ride booked by phone or WhatsApp. It gets its own trip number. Send the rider the confirmation yourself.";
 const PHONE_HINT = "Optional. Outside the US, start with + and the country code, like +44 7700 900123.";
+const NOTES_HINT = "The driver sees these notes. Keep prices out.";
 const TRIP_KINDS = [["one", "One way"], ["round", "Round trip"], ["hour", "By the hour"]];
 const NEW_TICKS = { past: "The time is right.", twins: "This is a different ride.", price: "The price is right." };
 const TWIN_WHY = { mobile: "same mobile", name: "same rider name", place: "same pickup place" };
-const NEW_FIELDS = { date: "n-date", time: "n-time", from: "n-from", stop1: "n-stop1", stop2: "n-stop2", to: "n-to", return_date: "n-rdate", return_time: "n-rtime", return_from: "n-rfrom", return_to: "n-rto", hours: "n-hours", class: "n-class",
-  rider_name: "n-rname", rider_phone: "n-rphone", passenger_phone: "n-pphone", method: "n-method", price: "n-price", paid: "n-paid", note: "n-paynote" };
+const NEW_FIELDS = { date: "n-date", time: "n-time", flight: "n-flight", from: "n-from", stop1: "n-stop1", stop2: "n-stop2", to: "n-to", return_date: "n-rdate", return_time: "n-rtime", return_flight: "n-rflight", return_from: "n-rfrom", return_to: "n-rto", hours: "n-hours", class: "n-class", passengers: "n-pax", ...countFields("n"),
+  rider_name: "n-rname", rider_phone: "n-rphone", rider_email: "n-remail", passenger_name: "n-pname", passenger_phone: "n-pphone", method: "n-method", price: "n-price", paid: "n-paid", note: "n-paynote" };
 const wordsClock = (time) => {
   const [hh, mm] = time.split(":").map(Number);
   return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")} ${hh < 12 ? "AM" : "PM"}`;
 };
 const dayWords = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
 const wordsWhen = (date, time) => (/^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) ? `${dayWords.format(new Date(`${date}T12:00:00Z`))}, ${wordsClock(time)}` : "");
-const dollarsOf = (input) => {
-  const value = Number(String(input.value).replace(/[$,\s]/g, ""));
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
-};
+const AMOUNT_FORM = /^(\d{1,6}|\d{1,3},\d{3})(\.\d{0,2})?$/;
+const AMOUNT_TEXT = "Use dollars and cents, like 20.00.";
+const LOWEST_TEXT = "The lowest price is $1.00.";
+function readCents(text) {
+  const typed = text.trim().replace(/^\$\s*/, "");
+  if (!typed) return 0;
+  return AMOUNT_FORM.test(typed) ? Math.round(Number(typed.replace(",", "")) * 100) : NaN;
+}
+const dollarsOf = (input) => readCents(input.value) || 0;
 
 function confirmRow(b) {
   const texts = b.rider_texts;
@@ -5618,10 +5702,10 @@ async function newBookingView(ctx) {
     sync();
   };
   const mark = (id, text) => {
-    const el = main.querySelector(`#${id}`);
-    if (!el) return void (error.textContent = text);
-    el.setAttribute("aria-invalid", "true");
     error.textContent = text;
+    const el = id && main.querySelector(`#${id}`);
+    if (!el || el.closest("[hidden]")) return review.focus({ preventScroll: true });
+    el.setAttribute("aria-invalid", "true");
     el.focus();
   };
   const problem = () => {
@@ -5632,7 +5716,8 @@ async function newBookingView(ctx) {
     if (kind === "round" && (!backDate.value || !backTime.value)) return ["n-rtime", "Type the return date and time."];
     if (riderName.value.trim().length < 2) return ["n-rname", "Type the rider name."];
     if (!method.value) return ["n-method", "Pick how the rider pays."];
-    if (owner && price.value.trim() && dollarsOf(price) < 100) return ["n-price", "The lowest price is $1.00."];
+    for (const input of owner ? [price, paid] : []) if (Number.isNaN(readCents(input.value))) return [input.id, AMOUNT_TEXT];
+    if (owner && price.value.trim() && dollarsOf(price) < 100) return ["n-price", LOWEST_TEXT];
     if (owner && dollarsOf(price) && dollarsOf(paid) > dollarsOf(price)) return ["n-paid", "Paid already is more than the price."];
     return null;
   };
@@ -5654,14 +5739,19 @@ async function newBookingView(ctx) {
       if (err instanceof SignedOut) return expired(err);
       await release();
       const field = err.body && err.body.field;
-      if (err.code === "place-pick" && places[field]) return places[field].invalid();
-      if (field && NEW_FIELDS[field]) return mark(NEW_FIELDS[field], errorText(err));
-      error.textContent = errorText(err);
+      const text = refusedText(err, document.getElementById(NEW_FIELDS[field]));
+      toast(text, { warn: true, quiet: true, top: true });
+      mark(NEW_FIELDS[field], text);
+      if (err.code === "place-pick" && places[field]) places[field].invalid();
     }
   };
   const form = h("form", {
     class: "stack edit", novalidate: true,
-    oninput: () => sync(),
+    oninput: (event) => {
+      error.textContent = "";
+      event.target.removeAttribute("aria-invalid");
+      sync();
+    },
     onchange: () => sync(),
     onfocusin: (event) => requestAnimationFrame(() => uncover(event.target)),
     onsubmit: (event) => {
@@ -5683,13 +5773,12 @@ async function newBookingView(ctx) {
   editCard("Rider", editField("Rider name", riderName), editField("Rider mobile", riderPhone, { hint: PHONE_HINT }), emailField, editField("Contact by", contact),
     editField("Passenger name", paxName, { hint: "Only when someone else rides" }), editField("Passenger mobile", paxPhone, { hint: PHONE_HINT })),
   editCard("Sign and notes", h("label", { class: "check wide" }, meet, "Meet and greet inside the airport"), editField("Name on the sign", sign, { hint: "Up to 45 letters" }),
-    editField("Notes for the driver", notes, { wide: true, hint: "The driver sees these notes. Keep prices out." })),
+    editField("Notes for the driver", notes, { wide: true, hint: NOTES_HINT })),
   editCard("Payment", editField("How the rider pays", method),
     owner ? editField("Price", price, { hint: "Leave it empty to take the website price for this trip, with no gratuity. Type a price to change it." }) : h("p", { class: "small muted wide" }, "The website price is used. Only the owner sees it."),
     owner ? editField("Paid already", paid, { hint: "Leave it empty if nothing is paid yet. Money paid later goes in with Paid another way." }) : null,
     noteField),
-  h("div", { class: "form-foot edit__foot" }, review, h("a", { class: "btn btn--quiet", href: "#/", onclick: () => newDraftWrite(null) }, "Cancel")),
-  error);
+  h("div", { class: "form-foot edit__foot" }, error, review, h("a", { class: "btn btn--quiet", href: "#/", onclick: () => newDraftWrite(null) }, "Cancel")));
   fill(main,
     h("a", { class: "back", href: "#/" }, icon("chevron"), "Today"),
     h("div", { class: "page-head" }, h("div", {}, h("span", { class: "eyebrow" }, "Bookings"), h("h1", { class: "title", tabindex: "-1" }, "New booking"), h("p", { class: "muted" }, NEW_NOTE))),
@@ -5749,9 +5838,9 @@ function uncover(el) {
   if (bars.some((bar) => rect.bottom > bar.top && rect.top < bar.bottom && rect.right > bar.left && rect.left < bar.right)) el.scrollIntoView({ block: "center" });
 }
 
-function closedText(error, err, back) {
-  if (err.code === "booking-closed") fill(error, errorText(err), " ", h("a", { class: "link", href: back }, "Open the booking"));
-  else error.textContent = errorText(err);
+function closedText(error, err, back, text = errorText(err)) {
+  if (err.code === "booking-closed") fill(error, text, " ", h("a", { class: "link", href: back }, "Open the booking"));
+  else error.textContent = text;
 }
 
 function freshEdit(b) {
@@ -5791,14 +5880,15 @@ function priceBox(p, { name = "price", optional = false } = {}) {
     const picked = site && site.checked ? "website" : other.checked ? "set" : "keep";
     if (picked === "keep") return now;
     if (picked === "website") return p.website_cents;
-    const value = Number(String(dollars.value).replace(/[$,\s]/g, ""));
-    return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : 0;
+    return readCents(dollars.value);
   };
+  const low = () => (Number.isNaN(centsOf()) ? AMOUNT_TEXT : LOWEST_TEXT);
   const blank = () => optional && open && other.checked && !String(dollars.value).trim();
   const update = () => {
     const cents = centsOf();
     const left = now - p.paid_cents;
-    outcome.textContent = keep.checked ? (left ? `No money moves. ${money(Math.abs(left))} is still left to settle.` : "No money moves.") : cents >= 100 ? `${outcomeText(p, cents)}${linkStops(p, cents - p.paid_cents)}` : blank() ? "Leave it empty to set the price later." : other.checked ? "The lowest price is $1.00." : "";
+    dollars.removeAttribute("aria-invalid");
+    outcome.textContent = keep.checked ? (left ? `No money moves. ${money(Math.abs(left))} is still left to settle.` : "No money moves.") : cents >= 100 ? `${outcomeText(p, cents)}${linkStops(p, cents - p.paid_cents)}` : blank() ? "Leave it empty to set the price later." : other.checked ? low() : "";
   };
   const el = h("div", { class: "price-box", oninput: update, onchange: update },
     h("div", { class: "money price-box__now" },
@@ -5811,7 +5901,7 @@ function priceBox(p, { name = "price", optional = false } = {}) {
       open ? null : h("label", { class: "choice" }, keep, h("span", {}, h("b", {}, `Keep ${money(now)}`))),
       site ? h("label", { class: "choice" }, site, h("span", {}, h("b", {}, `Use ${money(p.website_cents)}`))) : null,
       h("label", { class: "choice" }, other, h("span", {}, h("b", {}, "Other price")))),
-    h("div", { class: "field" }, h("label", { class: "field__label", for: dollars.id }, "New price in dollars"), dollars, h("span", { class: "field__hint", id: `${name}-low` }, "The lowest price is $1.00.")),
+    h("div", { class: "field" }, h("label", { class: "field__label", for: dollars.id }, "New price in dollars"), dollars, h("span", { class: "field__hint", id: `${name}-low` }, LOWEST_TEXT)),
     outcome);
   dollars.addEventListener("input", () => {
     other.checked = true;
@@ -5824,7 +5914,12 @@ function priceBox(p, { name = "price", optional = false } = {}) {
       const choice = site && site.checked ? "website" : other.checked ? "set" : "keep";
       return { choice, cents: centsOf(), version: p.version, ...(choice === "website" && { website: p.website_cents, route: p.route || "" }) };
     },
-    valid: () => keep.checked || centsOf() >= 100,
+    problem: () => {
+      if (keep.checked || centsOf() >= 100) return "";
+      dollars.setAttribute("aria-invalid", "true");
+      dollars.focus();
+      return low();
+    },
     keep: () => keep.checked,
     blank,
     owed: () => (keep.checked ? 0 : centsOf() - p.paid_cents),
@@ -5904,6 +5999,7 @@ function editReview(b, check, fields, returnTo) {
     error,
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Back to the changes")),
   ], { returnTo, top: true });
+  if (box) box.el.addEventListener("input", () => (error.textContent = ""));
   yes.addEventListener("click", async () => {
     error.textContent = "";
     if (unticked) unticked.textContent = "";
@@ -5913,10 +6009,8 @@ function editReview(b, check, fields, returnTo) {
       return;
     }
     const unpriced = Boolean(box && box.blank());
-    if (box && !unpriced && !box.valid()) {
-      error.textContent = "The lowest price is $1.00.";
-      return;
-    }
+    const wrong = box && !unpriced ? box.problem() : "";
+    if (wrong) return void (error.textContent = wrong);
     const release = busy(yes);
     try {
       const priced = box && !unpriced && (!box.keep() || Boolean(check.price.check));
@@ -6015,33 +6109,47 @@ function settleSheet(b, kind, refresh) {
   const yes = h("button", { class: "btn", type: "button" }, "Save");
   const error = h("p", { class: "error-text", role: "alert" });
   const title = kind === "paid-outside" ? "Paid another way" : "Refunded another way";
+  const linked = p.link && p.link.state === "open";
   const s = sheet(title, [
     h("p", { class: "muted" }, kind === "paid-outside" ? "Use this when the rider paid by cash, Zelle or another way." : "Use this when you gave money back outside Stripe."),
     kind === "refunded-outside" && b.state === "confirmed" && p.payment_intent && p.card_cents === 0 ? h("p", { class: "link-state link-state--warn", "data-no-cancel": "" }, icon("alert"), h("span", {}, "This does not cancel the ride. The card was refunded in full already, so a refund in Stripe cannot cancel it either. To cancel the ride, tap Cancel booking, keep fee.")) : null,
+    linked ? h("p", { class: "link-state", "data-link-stops": "" }, icon("alert"), h("span", {}, `The pay link for ${money(p.link.cents)} stops.`)) : null,
     h("div", { class: "field" }, h("label", { class: "field__label", for: amount.id }, "Amount in dollars"), amount),
     h("div", { class: "field" }, h("label", { class: "field__label", for: note.id }, "Note"), note, h("span", { class: "field__hint" }, "Optional. Like Cash on the day.")),
     h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")),
     error,
   ], { returnTo: () => document.querySelector(`[data-settle="${kind}"]`) });
-  yes.addEventListener("click", async () => {
-    const value = Number(String(amount.value).replace(/[$,\s]/g, ""));
-    if (!Number.isFinite(value) || value <= 0) {
-      error.textContent = "Enter the amount in dollars.";
-      amount.setAttribute("aria-invalid", "true");
-      return;
-    }
+  const tidy = () => {
+    error.textContent = "";
+    amount.removeAttribute("aria-invalid");
+  };
+  amount.addEventListener("input", tidy);
+  const save = async (cents) => {
     const release = busy(yes);
     try {
-      await api("price-settle", { id: b.id, version: p.version, kind, cents: Math.round(value * 100), note: note.value });
+      await api("price-settle", { id: b.id, version: p.version, kind, cents, note: note.value });
       await release({ reset: false });
       s.close({ silent: true });
-      toast("Saved");
+      toast(linked ? "Saved. The pay link stopped." : "Saved", { warn: linked });
       refresh({ focus: `[data-settle="${kind}"]` });
     } catch (err) {
       if (err instanceof SignedOut) return expired(err);
       await release();
       error.textContent = errorText(err);
     }
+  };
+  yes.addEventListener("click", () => {
+    const cents = readCents(amount.value);
+    tidy();
+    if (!(cents > 0)) {
+      error.textContent = Number.isNaN(cents) ? AMOUNT_TEXT : "Enter the amount in dollars.";
+      amount.setAttribute("aria-invalid", "true");
+      amount.focus();
+      return;
+    }
+    if (kind !== "paid-outside" || cents <= p.owed_cents) return save(cents);
+    const [heading, owes] = b.source === "manual" && !p.set ? ["No price yet", "This ride has no price yet."] : p.owed_cents > 0 ? ["More than the rider owes", `The rider owes ${money(p.owed_cents)}.`] : ["Nothing is owed", "The rider owes nothing."];
+    askSheet(heading, `${owes} Save ${money(cents)}?`, "Save", () => save(cents));
   });
 }
 
@@ -6060,12 +6168,8 @@ async function changePriceSheet(b, refresh, button) {
   const yes = h("button", { class: "btn", type: "button" }, "Save price");
   const error = h("p", { class: "error-text", role: "alert" });
   const s = sheet("Change price", [box.el, h("div", { class: "btn-row" }, yes, h("button", { class: "btn btn--quiet", type: "button", onclick: () => s.close() }, "Not now")), error], { returnTo: () => document.querySelector("[data-change-price]"), top: true });
+  box.el.addEventListener("input", () => (error.textContent = ""));
   const send = async (confirm) => {
-    error.textContent = "";
-    if (!box.valid()) {
-      error.textContent = "The lowest price is $1.00.";
-      return;
-    }
     const release2 = busy(yes);
     try {
       const out = await api("price-set", { id: b.id, ...box.value(), confirm });
@@ -6088,6 +6192,8 @@ async function changePriceSheet(b, refresh, button) {
       s.close();
       return toast("Price kept");
     }
+    error.textContent = box.problem();
+    if (error.textContent) return;
     const owed = box.owed();
     if (!quote.completed || owed === 0) return send(false);
     const on = quote.auto && !quote.ready;
@@ -6128,7 +6234,7 @@ function priceBlock(b, refresh) {
   const unmailed = !manual && Boolean(link && link.mailed && link.mailed !== "sent");
   const waiting = !manual && Boolean(link && link.state === "sending");
   const stuck = waiting && !link.session && Date.now() - Date.parse(link.created_at) > 60000;
-  const canLink = manual && b.state === "confirmed" && p.set && p.owed_cents >= 50 && !p.check && !(link && link.state === "open");
+  const canLink = b.state === "confirmed" && p.set && p.owed_cents >= 50 && !p.check && (manual ? !(link && link.state === "open") : p.auto && !link && p.steps.some((s) => s.kind === "price" && s.state === "open"));
   const payWa = manual && texts.pay_whatsapp ? h("a", { class: "btn btn--sm wa", href: texts.pay_whatsapp, target: "_blank", rel: "noopener noreferrer", "data-pay-wa": "" }, icon("whatsapp", "icon--fill"), "Send pay link on WhatsApp") : null;
   return h("div", { class: "card__pad price-now", "data-key": "price-now" },
     h("div", { class: "money" },
@@ -6663,7 +6769,7 @@ async function driversView(ctx, { query }) {
       if (err instanceof SignedOut) return expired(err);
       await dim();
       if (mineSearch !== ticket || ctx.mine !== renderToken) return;
-      patch(grid, [empty("Could not load drivers", errorText(err), { glyph: "alert", error: true, action: h("button", { class: "btn btn--ghost btn--sm", type: "button", onclick: () => load() }, "Try again") })], { after: idle });
+      patch(grid, [empty("Could not load drivers", errorText(err), { glyph: "alert", error: true, action: againButton(err, () => load()) })], { after: idle });
     }
   };
   let timer = 0;
@@ -6901,8 +7007,8 @@ async function driverForm(ctx, { id }) {
       const mine = carNow();
       const checks = [
         [name, name.value.trim().length >= 2, "Fill in the full name."],
-        [phone, digits(phone.value).length >= 10, "Enter a full mobile number."],
-        [wa, same.checked || !wa.value.trim() || digits(wa.value).length >= 8, "Enter a full WhatsApp number, or tick same number."],
+        [phone, phoneFull(phone.value), "Type a 10 digit US number, or start with + and the country code."],
+        [wa, same.checked || !wa.value.trim() || phoneFull(wa.value), "Type a 10 digit US number for WhatsApp, or start with + and the country code."],
         [tlc, /^[A-Za-z0-9]{5,12}$/.test(tlc.value.replace(/[\s-]/g, "")), "TLC license numbers have 5 to 12 letters or digits."],
         [plate, !plate.value.trim() || /^[A-Za-z0-9]{2,8}$/.test(plate.value.replace(/[\s-]/g, "")), "Plates have 2 to 8 letters or digits."],
         [year, !mine || (/^\d{4}$/.test(mine.year) && Number(mine.year) >= CAR_FIRST_YEAR && Number(mine.year) <= lastYear), mine && /^\d{4}$/.test(mine.year) ? `The car year must be between ${CAR_FIRST_YEAR} and ${lastYear}.` : `Type the year of the car with 4 digits, like ${lastYear - 1}.`],
@@ -6935,9 +7041,10 @@ async function driverForm(ctx, { id }) {
         await release();
         error.textContent = errorText(err);
         toast(error.textContent, { warn: true, quiet: true, top: true });
-        if (err.code === "tlc-taken") {
-          describe(tlc, true);
-          tlc.focus();
+        const wrong = { "tlc-taken": tlc, "phone-bad": err.body && err.body.field === "whatsapp" && !same.checked ? wa : phone }[err.code];
+        if (wrong) {
+          describe(wrong, true);
+          wrong.focus();
         }
       }
     },
@@ -7212,7 +7319,7 @@ const UNIT_LABELS = { hours: "Hours", factor: "Percent more", fee: "Percent of t
 const PATTERNS = { hours: /^\d{1,2}$/, factor: /^\d{1,2}(\.\d{1,3})?$/, fee: /^\d{1,2}(\.\d{1,2})?$/ };
 
 function readTyped(row, text) {
-  const typed = text.trim().replace(/^\$/, "").replace(/%$/, "").replace(/,(\d{1,2})$/, ".$1").replace(/,/g, "").trim();
+  const typed = text.trim().replace(/^\$\s*/, "").replace(/\s*%$/, "").replace(/^(\d+),(\d{1,2})$/, "$1.$2").replace(/^(\d{1,3}),(\d{3})(?=\.|$)/, "$1$2");
   if (row.unit === "hours") return PATTERNS.hours.test(typed) ? Number(typed) : NaN;
   if (row.unit === "factor") return PATTERNS.factor.test(typed) ? 100000 + Math.round(Number(typed) * 1000) : NaN;
   if (row.unit === "fee") return PATTERNS.fee.test(typed) ? Math.round(Number(typed) * 100) : NaN;
@@ -7880,7 +7987,10 @@ function codeSheet(code, onSaved, returnTo) {
   };
   const read = () => {
     const kind = form.querySelector('[name="c-kind"]:checked').value;
-    const num = (input) => (input.value.trim() === "" ? null : /^\d{1,6}$/.test(input.value.trim().replace(/^\$/, "").replace(/,/g, "")) ? Number(input.value.trim().replace(/^\$/, "").replace(/,/g, "")) : NaN);
+    const num = (input) => {
+      const typed = input.value.trim().replace(/^\$\s*/, "");
+      return typed === "" ? null : /^(\d{1,6}|\d{1,3},\d{3})$/.test(typed) ? Number(typed.replace(",", "")) : NaN;
+    };
     const value = num(amount);
     const out = {
       code: codeInput.value.toUpperCase().replace(/[\s-]+/g, ""),
@@ -8128,7 +8238,7 @@ function checkResult(data, opened, toggle) {
     const how = car.how.length || car.offers.length ? [h("h3", { class: "check-how__title" }, "How this price was made"), h("ul", { class: "check-how", role: "list" }, [...car.how, ...car.offers].map((line) => h("li", { class: "check-line" }, h("span", { class: "check-line__text" }, line.text), line.key ? changeLink(line.key, line.text) : null)))] : [];
     const panel = h("div", { class: "check-car__panel", id, hidden: !open },
       car.reason_text ? h("p", { class: "small" }, car.reason_text) : null,
-      shown === null ? null : [data.staged ? h("h3", { class: "check-how__title" }, "With your changes") : null, lines, how, car.notes.length ? h("ul", { class: "check-notes", role: "list", "aria-label": "Notes for the customer" }, car.notes.map((note) => h("li", { class: "small muted" }, note))) : null]);
+      shown === null ? null : [data.staged ? h("h3", { class: "check-how__title" }, "With your changes") : null, lines, how, car.notes.length ? h("ul", { class: "check-notes", role: "list", "aria-label": "Notes" }, car.notes.map((note) => h("li", { class: "small muted" }, note))) : null]);
     return h("li", { class: `check-car${open ? " is-open" : ""}`, "data-key": `check-${car.rate}-${car.vehicle}` },
       h("button", { class: "check-car__go", type: "button", "aria-expanded": String(open), "aria-controls": id, "data-focus": `check-car-${i}`, onclick: () => toggle(i) },
         h("span", { class: "check-car__name" }, car.name),
@@ -8397,7 +8507,7 @@ function frameFor(top, id, extra) {
   if (top === "bookings") {
     const query = route().query;
     const view = query.has("when") ? "list" : ["list", "calendar"].includes(query.get("view")) ? query.get("view") : storedView();
-    const frame = head([h("span", { class: "eyebrow__label" }, "All bookings"), h("span", { class: "count", role: "status", hidden: view === "calendar" })], "Bookings", "", h("div", { class: "page-head__side" }, viewSwitch(view)));
+    const frame = head([h("span", { class: "eyebrow__label" }, listLabel(view, windowOf(query))), h("span", { class: "count", role: "status", hidden: view === "calendar" })], "Bookings", "", h("div", { class: "page-head__side" }, viewSwitch(view)));
     if (view === "calendar") frame.classList.add("page-head--cal");
     return [frame];
   }
@@ -8541,7 +8651,11 @@ function start(options = {}) {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && session.refresh) session.refresh();
     });
-    window.addEventListener("online", () => offline(false));
+    window.addEventListener("online", () => {
+      offline(false);
+      loadAgain();
+      setTimeout(loadAgain, AGAIN_MS);
+    });
     setInterval(() => {
       if (shellReady() && !document.hidden && Date.now() - session.seen > BADGE_MS) refreshBadge();
     }, BADGE_MS);

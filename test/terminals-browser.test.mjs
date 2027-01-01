@@ -189,7 +189,7 @@ for (const [engine, browser] of ENGINES) {
       await ctx.close();
     });
 
-    await check(`TB2 ${at}: JFK Terminal 4 picked from the list shows Terminal 4 as chosen, Terminal 6 and Not sure yet keep the Terminal 4 row and the same total, and a closed Terminal 7 picked from the list shows as chosen next to the open ones`, async () => {
+    await check(`TB2 ${at}: JFK Terminal 4 picked from the list shows Terminal 4 as chosen, Terminal 6 and Not sure yet keep the Terminal 4 row and the same total, and a closed Terminal 7 from an old link shows as chosen next to the open ones`, async () => {
       const { ctx, page } = await open(browser, url("JFK Terminal 4", MAN), viewport);
       await details(page);
       const total = await shown(page);
@@ -280,7 +280,7 @@ for (const [engine, browser] of ENGINES) {
       await ctx.close();
     });
 
-    await check(`TB6 ${at}: JFK Terminal 5 or 7 picked from the list, changed to Terminal 8 or 6 or kept, and Terminal 5 chosen on the JFK row all get the Where we meet and booking confirmed wording of every JFK terminal, with no Howard Beach note`, async () => {
+    await check(`TB6 ${at}: JFK Terminal 5 picked from the list or Terminal 7 from an old link, changed to Terminal 8 or 6 or kept, and Terminal 5 chosen on the JFK row all get the Where we meet and booking confirmed wording of every JFK terminal, with no Howard Beach note`, async () => {
       const wheres = new Set();
       for (const [from, terminal, place] of [["JFK Terminal 5", "8", "jfk-t5"], ["JFK Terminal 7", "6", "jfk-t7"], ["JFK", "5", "jfk"], ["JFK Terminal 7", null, "jfk-t7"]]) {
         const name = `${from}${terminal ? ` then Terminal ${terminal}` : ""}`;
@@ -342,6 +342,62 @@ for (const [engine, browser] of ENGINES) {
         await details(page);
         assert.equal((await field(page, end)).shown, true, `${from} to ${to || "by the hour"}`);
         assert.deepEqual(await hint(page, end), [["return", RETURN_HINT[end], false]], `${from} to ${to || "by the hour"}: ${end}`);
+        assert.deepEqual(page.errors, []);
+        await ctx.close();
+      }
+    });
+
+    await check(`TB9 ${at}: both location fields offer exactly the terminals each airport lists, JFK Terminal 6 typed or from the list has a price, and JFK Terminal 7 and LaGuardia Terminal A are not offered and still have one when typed`, async () => {
+      const { ctx, page } = await open(browser, "/book?trip-type=one", viewport);
+      const offered = async (end, text) => {
+        await page.click(`#bk-${end}`);
+        await page.fill(`#bk-${end}`, text);
+        await page.waitForSelector(`#bk-${end}-list [role=option]`);
+        return page.$$eval(`#bk-${end}-list [role=option]`, (rows) => rows.filter((r) => r.dataset.kind === "local").map((r) => r.dataset.id));
+      };
+      for (const end of ["from", "to"]) {
+        for (const zone of ["jfk", "lga", "ewr"]) assert.deepEqual(await offered(end, zone.toUpperCase()), [zone, ...TERMINALS[zone].map((t) => `${zone}-t${t.toLowerCase()}`)], `${end} ${zone}`);
+        const letter = await offered(end, "terminal a");
+        assert.deepEqual([letter[0], letter.filter((id) => ["lga-ta", "jfk-t7"].includes(id))], ["ewr-ta", []], `${end} terminal a`);
+        for (const [text, want] of [["terminal 7", []], ["t7", []], ["JFK Terminal 7", []], ["LGA Terminal A", ["lga-tb", "lga-tc"]], ["terminal 6", ["jfk-t6"]], ["jfk t6", ["jfk-t6"]]]) assert.deepEqual(await offered(end, text), want, `${end} ${text}`);
+        await snap(page, `tb9-jfk-t6-${end}-${tag}`);
+        await page.keyboard.press("Escape");
+      }
+      await offered("from", "JFK Terminal 6");
+      await snap(page, `tb9-jfk-terminal-6-${tag}`);
+      await ctx.close();
+      for (const [from, id, list] of [["JFK Terminal 6", "jfk-t6", options("jfk")], ["JFK Terminal 7", "jfk-t7", options("jfk", ["7"])], ["LGA Terminal A", "lga-ta", options("lga", ["A"])]]) {
+        const typed = await open(browser, `/book?trip-type=one&dropoff=${encodeURIComponent(MAN)}&date=${DATE}&time=12:40`, viewport);
+        await typed.page.click("#bk-from");
+        await typed.page.keyboard.type(from);
+        const row = typed.page.locator("#bk-from-list [role=option][data-kind=typed]");
+        assert.deepEqual([await row.locator(".bk-opt__main").textContent(), await row.locator(".bk-opt__area").count()], [`Use “${from}”`, 0], "no ZIP code is asked for");
+        await row.click();
+        assert.equal(await typed.page.inputValue("#bk-from-id"), id, from);
+        assert.match(await details(typed.page), /^\$\d/, from);
+        assert.deepEqual([(await field(typed.page, "from")).options, (await field(typed.page, "from")).value], [list, from.slice(-1)], from);
+        assert.deepEqual(typed.page.errors, []);
+        await typed.ctx.close();
+      }
+    });
+
+    await check(`TB10 ${at}: a flight that lands at JFK Terminal 6 sets the pickup to that terminal, and one whose data still says Terminal 7 sets and offers none, on JFK, on Terminal 4 and on LaGuardia`, async () => {
+      for (const [from, terminal, id, button, line] of [["JFK", "6", "jfk-t6", null, "Pickup set to Terminal 6 from your flight."], ["JFK Terminal 4", "6", "jfk-t4", "Pick up at Terminal 6", ""], ["JFK", "7", "jfk", null, ""], ["JFK Terminal 4", "7", "jfk-t4", null, ""], ["LaGuardia", "7", "lga", "Change pickup to JFK", ""]]) {
+        const { ctx, page } = await open(browser, url(from, MAN), viewport);
+        const flight = { number: "EI 105", airline: "Aer Lingus", status: "Unknown", origin: { iata: "DUB", city: "Dublin" }, destination: { iata: "JFK", city: "New York" }, scheduled: `${DATE} 12:40`, terminal };
+        await page.route("**/api/flight", (route) => ((route.request().postData() || "").includes('"number"') ? route.fulfill({ contentType: "application/json", body: JSON.stringify({ kind: from === "LaGuardia" ? "elsewhere" : "ok", flight }) }) : route.continue()));
+        await page.fill("#bk-flight", "EI105");
+        const name = `${from}, the flight says Terminal ${terminal}`;
+        await page.waitForFunction(() => document.querySelector("#bk-flight-status .bk-flc, .bk-flw button"));
+        await page.waitForTimeout(200);
+        const seen = await page.evaluate(() => ({ text: (document.getElementById("bk-flight-status").textContent || "") + [...document.querySelectorAll(".bk-flw")].map((e) => e.textContent).join(" "), buttons: [...new Set([...document.querySelectorAll("#bk-flight-status button, .bk-flw button")].map((b) => b.textContent))].filter((t) => /Pick up at|Change pickup/.test(t)) }));
+        assert.equal(await page.inputValue("#bk-from-id"), id, name);
+        assert.deepEqual(seen.buttons, button ? [button] : [], name);
+        assert.ok(seen.text.includes(line) && (from === "LaGuardia" || seen.text.includes(`at Terminal ${terminal}`)), `${name}: ${seen.text}`);
+        if (button) {
+          await page.locator("#bk-flight-status button, .bk-flw button", { hasText: button }).first().click();
+          assert.equal(await page.inputValue("#bk-from-id"), terminal === "7" ? "jfk" : "jfk-t6", `${name}, after ${button}`);
+        }
         assert.deepEqual(page.errors, []);
         await ctx.close();
       }

@@ -1,10 +1,11 @@
 import { CLASSES, VEHICLES, TIP_PERCENTS, TIP_CUSTOM, STRIPE_MAX_CENTS, SITE_ORIGIN, CHECKOUT_ORIGINS, CONSENT_TERMS_LIVE, percentCents } from "./_rates.mjs";
 import { HEADINGS, REASONS, ERROR_BLOCK, ERRORS, BUSY_NOTES, CODE_COPY, SPRINTER_HOURS_TEXT } from "./_copy.mjs";
 import { json, redirect, readBody, originAllowed, clientBudget, instanceBudget, wantsJson, production } from "./_http.mjs";
-import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf, pickupAt, returnEnds, legSides } from "./_trip.mjs";
+import { readInput, readSettings, resolveTrip, checkTrip, checkDetails, priceTrip, requestRef, contactLinks, receipt, shownLines, classReason, firstSlot, serviceOf, chargedTrip, hourlyStart, noticeReason, sprinterFrom, sessionNote, sprinterNote, busyNote, canadaNote, nycToUtc, bookingData, vehicleName, classPrice, applyCode, fill, money, meetFor, minHoursOf, pickupAt, returnEnds, legSides, sameEnds } from "./_trip.mjs";
 import { sessionParams, createSession, retrieveSession, expireSession, secretKey, liveKey, keyProblem, stripeKey, EXPIRES_AFTER_S } from "./_stripe.mjs";
 import { googleUp, mapSize, routeMap } from "./_google.mjs";
 import { mailBooking, mailSoon } from "./_mail.mjs";
+import { lobbyAt } from "./_places.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
 import { trackToken, carToken } from "./_tracking.mjs";
@@ -176,6 +177,7 @@ function optionsBody(trip, ref, check, now, size, draw, coded = null, codes = fa
     sprinter_from: sprinterFrom(now),
     ...(trip.route && { route: trip.route }),
     ...(trip.named && { named: trip.named }),
+    ...lobbies(trip.ends.from),
     ...rideBody(trip, size, draw),
     ...contactLinks(done && done.price ? { ...trip, codeShown: coded.code } : trip, ref, price ? price.total : undefined),
     ...(codes && { codes: true }),
@@ -272,8 +274,9 @@ function rememberMock(params) {
 
 const TRIP_FIELDS = ["from_text", "to_text", "stop1_text", "stop2_text", "date", "time", "return_date", "return_time", "hours", "meet", "large_bags", "medium_bags", "small_bags"];
 
-function ownView(data) {
-  const ends = returnEnds(data);
+const lobbies = (from, back) => ({ ...(from && lobbyAt(from) && { lobby: true }), ...(back && lobbyAt(back) && { lobby_back: true }) });
+
+function ownView(ends) {
   if (!ends || !ends.own) return {};
   const id = (end) => (end.place && /^[a-z0-9-]{2,24}$/.test(end.place) ? end.place : "");
   return { rt: { from_text: ends.from.text, from_id: id(ends.from), to_text: ends.to.text, to_id: id(ends.to), zf: ends.from.zone, zt: ends.to.zone } };
@@ -289,6 +292,7 @@ function tripView(metadata) {
   if (text("from_place")) fields.from_id = text("from_place");
   if (text("to_place")) fields.to_id = text("to_place");
   if (text("rider") === "other") fields.rider = "other";
+  const ends = returnEnds(data);
   const cls = text("class");
   const own = Object.hasOwn(VEHICLES, text("vehicle")) && VEHICLES[text("vehicle")].cls === cls ? VEHICLES[text("vehicle")] : null;
   const model = own ? own.model || (own.name && Object.hasOwn(CLASSES, cls) ? CLASSES[cls].name : "") : (Object.values(VEHICLES).find((vehicle) => vehicle.cls === cls) || {}).model || "";
@@ -299,7 +303,8 @@ function tripView(metadata) {
     cn: [vehicleName(cls, text("vehicle"), text("event") === "1"), model],
     zf: text("from_zone"),
     zt: text("to_zone"),
-    ...ownView(data),
+    ...ownView(ends),
+    ...lobbies({ zone: text("from_zone"), place: text("from_place"), text: text("from_text") }, ends && ends.from),
     ...(text("legs") === "1" && /^\d{1,4}$/.test(text("minutes")) && { dm: Number(text("minutes")) }),
   };
 }
@@ -368,6 +373,7 @@ async function handlePost(request, seen) {
   if (trip.busy) return fail(503, "busy", contactLinks(trip, ref));
   const check = checkTrip(trip, now, settings);
   if (check.kind === "invalid") return invalid(check.code);
+  if (sameEnds(trip)) return invalid("same-place");
   const late = noticeReason(trip, trip.class, now);
   if (late && trip.action === "pay") return invalid(late);
   const store = codeStore({ mock: mockMode() });
@@ -403,6 +409,7 @@ async function handlePost(request, seen) {
     const untipped = { ...trip, tip: 0, tip_amount: "" };
     return json(409, { ...optionsBody(trip, ref, check, now, null, false, coded, Boolean(store)), ...contactLinks(done && done.price ? { ...untipped, codeShown: coded.code } : untipped, ref, price.total - price.tip), changed, text: CODE_COPY.guard[changed].replace("{from}", money(shown)).replace("{to}", money(price.total)) });
   }
+  const stands = lobbies(trip.ends.from, trip.ends.return_from);
   const until = new Date((Math.floor(Number(now) / 1000) + EXPIRES_AFTER_S) * 1000).toISOString();
   const hold = async (key) => {
     if (!done || !done.price) return { ref: paid };
@@ -416,7 +423,7 @@ async function handlePost(request, seen) {
     if (!held.ref) return holdFailed(held);
     const url = `/booking-confirmed?session_id=${rememberMock(sessionParams(trip, price, paid, settings, now, origin))}`;
     if (done && done.price) store.paid(paid);
-    return reply(200, { kind: "pay", ref: paid, url }, url);
+    return reply(200, { kind: "pay", ref: paid, url, ...stands }, url);
   }
   const key = stripeKey();
   if (!key || !clientBudget(request, "create", CLIENT_CALLS_PER_WINDOW) || !stripeBudget("stripe-create", STRIPE_CALLS_PER_WINDOW)) {
@@ -439,7 +446,7 @@ async function handlePost(request, seen) {
     return fail(502, "stripe", contactLinks(shownTrip, ref, price.total));
   }
   if (done && done.price && typeof result.body.id === "string") await store.session(paid, result.body.id);
-  return reply(200, { kind: "pay", ref: paid, url: result.body.url }, result.body.url);
+  return reply(200, { kind: "pay", ref: paid, url: result.body.url, ...stands }, result.body.url);
 }
 
 async function handleGet(request) {

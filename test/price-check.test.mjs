@@ -195,7 +195,7 @@ async function suite(api, named) {
     assert.ok(raised > 1000 && held > 40, `${raised} raised, ${held} held`);
   });
 
-  await test(named("lineKeys names a key for the fare and each extra from the price fields in the order the website shows the lines, notes the fee inside fixed prices and the toll tables, and the lines add up to the total"), async () => {
+  await test(named("lineKeys names a key for the fare and each extra from the price fields in the order the website shows the lines, notes the fee inside fixed prices and prices by distance and the toll tables, and the lines add up to the total"), async () => {
     let checked = 0;
     for (const [, , table] of BOOKS) {
       for (const [trip, made] of ALL) {
@@ -208,7 +208,7 @@ async function suite(api, named) {
           assert.deepEqual(lines.map((line) => [line.label, line.cents]), T.shownLines(price.lines).map((line) => [line.label, line.cents]), at);
           assert.equal(lines.reduce((sum, line) => sum + line.cents, 0), price.total, at);
           assert.equal(lines[0].key, basis.every((item) => item.key === basis[0].key) ? basis[0].key : null, at);
-          assert.deepEqual([lines[1].key, lines[1].note || ""], ["rule.fee", basis.every((item) => item.fixed) ? "Inside your fixed price" : ""], at);
+          assert.deepEqual([lines[1].key, lines[1].note || ""], ["rule.fee", !basis.every((item) => item.fixed) ? "" : basis.some((item) => item.basis === "distance") ? "Inside this price" : "Inside your fixed price"], at);
           const rest = lines.slice(2).map((line) => [line.key, line.note || ""]);
           const expected = [
             ...((price.service === "airport" && cls !== "vip") || price.tolls ? [[null, "From the toll tables"]] : []),

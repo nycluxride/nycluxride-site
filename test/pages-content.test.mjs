@@ -880,6 +880,21 @@ check("rates.html, services.html and corporate-car-service-nyc.html: the airport
   const at = [...read("services.html").document.querySelectorAll("#airport-transfers p")].find((p) => norm(p.textContent).startsWith("At JFK and the other airports, your chauffeur meets you at the curb or the car service pickup area"));
   assert.deepEqual([...at.querySelectorAll("a")].map((a) => [a.getAttribute("href"), norm(a.textContent)]), [["/locations/jfk-airport", "JFK"], ["/rates#add-ons", "meet and greet"]]);
 });
+check("corporate-car-service-nyc.html: the car list has every class of api/_rates.mjs once, in its order, each with its seats", () => {
+  const rows = [...read("corporate-car-service-nyc.html").document.querySelectorAll("#fleet ul.assure li")].map((li) => [norm(li.querySelector("b").textContent), Number(/up to (\d+) passengers/i.exec(norm(li.querySelector(":scope > span").textContent))?.[1])]);
+  assert.deepEqual(rows, Object.values(CLASSES).map((c) => [c.name, c.seats]));
+});
+
+check("every Child seats row has the child icon, never the shield of Licensed and insured, on each page that has one", () => {
+  const found = {};
+  for (const dir of ["", "blog/", "locations/", "long-distance-car-service/"]) for (const file of readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".html")).map((f) => dir + f)) for (const name of [...read(file).document.querySelectorAll("main li > b, main dt")].filter((n) => norm(n.textContent) === "Child seats")) {
+    const icon = (name.matches("dt") ? name : name.parentNode).querySelector("svg use");
+    if (icon) (found[icon.getAttribute("href")] ||= []).push(file);
+  }
+  assert.deepEqual(Object.keys(found), ["#i-child"], JSON.stringify({ ...found, "#i-child": undefined }));
+  assert.ok(found["#i-child"].length >= 70, String(found["#i-child"].length));
+});
+
 check("corporate-car-service-nyc.html: services.html #corporate and the corporate checklist post link the page in their copy, and the page leaves out the executive fleet Wi-Fi line until the owner confirms it", () => {
   const svc = [...read("services.html").document.querySelectorAll('#corporate .prose a[href="/corporate-car-service-nyc"]')].map((a) => norm(a.textContent));
   assert.deepEqual(svc, ["corporate car service"]);

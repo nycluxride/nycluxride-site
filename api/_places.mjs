@@ -11,6 +11,7 @@ const ROWS = [
   ["jfk-t1", "John F. Kennedy (JFK), Terminal 1", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 1|terminal 1 jfk|jfk t1|jfk airport terminal 1|kennedy airport terminal 1", "terminal 1|t1", "John F. Kennedy International Airport Terminal 1, Queens, NY 11430"],
   ["jfk-t4", "John F. Kennedy (JFK), Terminal 4", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 4|terminal 4 jfk|jfk t4|jfk airport terminal 4|kennedy airport terminal 4", "terminal 4|t4", "John F. Kennedy International Airport Terminal 4, Queens, NY 11430"],
   ["jfk-t5", "John F. Kennedy (JFK), Terminal 5", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 5|terminal 5 jfk|jfk t5|jfk airport terminal 5|kennedy airport terminal 5", "terminal 5|t5", "John F. Kennedy International Airport Terminal 5, Queens, NY 11430"],
+  ["jfk-t6", "John F. Kennedy (JFK), Terminal 6", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 6|terminal 6 jfk|jfk t6|jfk airport terminal 6|kennedy airport terminal 6", "terminal 6|t6", "John F. Kennedy International Airport Terminal 6, Queens, NY 11430"],
   ["jfk-t7", "John F. Kennedy (JFK), Terminal 7", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 7|terminal 7 jfk|jfk t7|jfk airport terminal 7|kennedy airport terminal 7", "terminal 7|t7", "John F. Kennedy International Airport Terminal 7, Queens, NY 11430"],
   ["jfk-t8", "John F. Kennedy (JFK), Terminal 8", JFK, "jfk", "JFK", "terminal", "jfk", "jfk terminal 8|terminal 8 jfk|jfk t8|jfk airport terminal 8|kennedy airport terminal 8", "terminal 8|t8", "John F. Kennedy International Airport Terminal 8, Queens, NY 11430"],
   ["lga", "LaGuardia (LGA)", LGA, "lga", "LGA", "airport", "", "lga|laguardia|la guardia|laguardia airport|la guardia airport|lga airport", "lga|laguardia|la guardia|laguardia airport", LGA],
@@ -213,6 +214,7 @@ export const groundNamed = (text) => GROUND_NAMES.find((name) => partsAfter(text
 const groundStreet = (text) => groundBy(text, "streets") || groundBy(text, "main") || (/^\d/.test(norm(text)) ? groundNamed(text) : "");
 export const groundText = (text) => groundStreet(text) || groundBy(text, "names");
 export const privateTerminal = (text) => Boolean(groundBy(text, "streets") || groundBy(text, "names"));
+export const lobbyAt = ({ zone, place, text }) => zone === "teb" || (localById(place) || {}).kind === "fbo" || privateTerminal(text);
 export const apart = (ways, own) => ways.map((way, i) => (way && way.address && [ways.at(i - 1), ways[(i + 1) % ways.length]].some((next) => next && next !== way && next.address === way.address) ? own(i) : way));
 export const groundAddress = (name) => (owns(GROUNDS, name) && GROUNDS[name].addr) || BY_ID.get(name).addr;
 const listedAt = (zone, text) => ["streets", "names"].some((part) => GROUNDS[zone][part] && GROUNDS[zone][part].test(norm(text)));
@@ -270,6 +272,34 @@ export function withTerminal(text, terminal) {
 export const terminalFree = (text) => ` ${norm(text)}`.replace(TERMINAL_WORDS, "").trim();
 
 export const terminalPlace = (row, text) => Boolean(row) && Object.hasOwn(TERMINALS, row.zone) && [row.label, ...row.aliases].some((name) => terminalFree(name) === terminalFree(text));
+
+const STREET_SHORT = { avenue: "ave", street: "st", road: "rd", drive: "dr", boulevard: "blvd", place: "pl", lane: "ln", east: "e", west: "w", north: "n", south: "s" };
+const streetText = (text) =>
+  String(text ?? "")
+    .replace(/,? USA$/, "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[^\p{L}\p{M}\p{N}' ]/gu, " ")
+    .replace(/ +/g, " ")
+    .trim()
+    .replace(/[a-z]+/g, (word) => (Object.hasOwn(STREET_SHORT, word) ? STREET_SHORT[word] : word));
+
+const OTHER_LETTER = /(?![a-z])\p{L}/iu;
+
+function placeKey({ text, place }) {
+  const row = place ? localById(place) : null;
+  if (!row) return place || "";
+  if (OTHER_LETTER.test(text) || ![row.label, ...row.aliases].some((name) => terminalFree(name) === terminalFree(text))) return "";
+  return `${row.kind === "terminal" && Object.hasOwn(TERMINALS, row.parent) ? row.parent : row.id} ${terminalOf(text)}`;
+}
+
+export function samePlace(from, to) {
+  if (!from || !to || !from.text || !to.text) return false;
+  const [a, b] = [placeKey(from), placeKey(to)];
+  const text = streetText(from.text);
+  return a && b ? a === b : text !== "" && text === streetText(to.text);
+}
 
 export function terminalVariants(text, zone) {
   if (!Object.hasOwn(TERMINAL_NAMES, zone)) return [];

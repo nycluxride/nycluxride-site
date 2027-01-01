@@ -302,6 +302,7 @@ const PLACE_AT = new Map([
   ["John F. Kennedy International Airport Terminal 1, Queens, NY 11430", [40.643365, -73.789667]],
   ["John F. Kennedy International Airport Terminal 4, Queens, NY 11430", [40.644166, -73.782425]],
   ["John F. Kennedy International Airport Terminal 5, Queens, NY 11430", [40.645545, -73.776574]],
+  ["John F. Kennedy International Airport Terminal 6, Queens, NY 11430", [40.647409, -73.780121]],
   ["John F. Kennedy International Airport Terminal 7, Queens, NY 11430", [40.648706, -73.783089]],
   ["John F. Kennedy International Airport Terminal 8, Queens, NY 11430", [40.646648, -73.789688]],
   ["LaGuardia Airport, East Elmhurst, NY 11371", [40.776927, -73.873966]],

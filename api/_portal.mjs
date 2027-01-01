@@ -8,6 +8,7 @@ const PUBLISHABLE = /^sb_publishable_[A-Za-z0-9_-]{20,}$/;
 const SECRET = /^sb_secret_[A-Za-z0-9_-]{20,}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const B64URL = /^[A-Za-z0-9_-]+$/;
+const DISPATCH_NUMBER = /^\+[1-9](?:[\s().-]{0,2}\d){7,14}$/;
 const CALL_MS = 8000;
 const KEYS_MS = 600000;
 const KEYS_RETRY_MS = 60000;
@@ -39,6 +40,14 @@ export const isUuid = (value) => typeof value === "string" && UUID.test(value);
 const text = (value) => String(value ?? "").trim();
 
 export const portalWave = (env = process.env) => (text(env.PORTAL_WAVE) === "2" ? 2 : 1);
+
+export function dispatchContact(env = process.env) {
+  const phone = text(env.DISPATCH_WHATSAPP);
+  if (!phone) return null;
+  if (DISPATCH_NUMBER.test(phone)) return { phone, name: text(env.DISPATCH_NAME).slice(0, 40) };
+  console.error("portal-dispatch-contact");
+  return null;
+}
 
 export function portalSettings(env = process.env) {
   const url = text(env.SUPABASE_URL).replace(/\/+$/, "");

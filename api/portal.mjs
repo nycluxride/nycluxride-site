@@ -1,7 +1,7 @@
 import { jsonRequest, clientBudget, clientKey, instanceBudget, production } from "./_http.mjs";
 import {
   portalSettings, authCall, adminCall, rpc, verifyAccess, roleOf, resolveSession, sessionCookies, sessionShape, clearCookies, readCookies, deviceOf, deviceCookie, newDevice, tryHash,
-  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, staffOff, heldGuests, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS,
+  endGuests, guestEmail, guestEmails, isUuid, GUEST_DOMAIN, signOut, portalWave, dispatchContact, staffOff, heldGuests, STAFF, STAFF_DAYS, CODE_HOURS, DRIVER_HOURS, SHEET_HOURS,
 } from "./_portal.mjs";
 import { addressesFor, placesOf } from "./_addresses.mjs";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, OWNER_PLACES, FLAT_TOWNS, CODE_AMOUNT, CODE_MINIMUM, LONG_EXAMPLE, LONG_PREVIEWS, TRIP_AIRPORT_PREVIEW, HAMPTONS_EXAMPLE, PAIR_EXAMPLE, HPN_EXAMPLE, HOURS, PASSENGERS, MAX_DOGS, ELECTRIC_RANGE_MILES, NOTICE_MINUTES, MIN_NOTICE_MINUTES, SPRINTER_NOTICE_HOURS, FREE_WAIT_MINUTES, CANCEL_TIERS, TIP_PERCENTS, PA_TOLLS, TOLL_CLASS, CONTACT } from "./_rates.mjs";
@@ -18,7 +18,7 @@ import { tellRider, riderMails } from "./_details.mjs";
 import { tellStep, placePickups, arriveAsk } from "./_notices.mjs";
 import { calendarSettings, moveEvents, updateEvents } from "./_calendar.mjs";
 import { keyProblem, secretKey, retrieveSession, updateMetadata } from "./_stripe.mjs";
-import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, driveWanted, driveMinutes, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later } from "./_edits.mjs";
+import { editsOn, planEdit, EditRefusal, changeRows, changeLines, pairsOf, driverLines, driverLegs, rideWarnings, driveWanted, driveMinutes, reuseOf, overlay, viewLegs, letterId, websitePrice, zipUnknown, wallOf, terminalsOf, PRICE_KEYS, RIDER_KEYS, later, phoneOf } from "./_edits.mjs";
 import { pricesOn, readiness, descriptorOf, rideLine, sendPlan, closeLink, probe } from "./_price-steps.mjs";
 import { addressOk } from "./_smtp.mjs";
 import { CODE_SHAPE, CODE_TRIPS, codesOn } from "./_codes.mjs";
@@ -77,8 +77,9 @@ const TWIN_MS = 3600000;
 const TWIN_WINDOWS = 8;
 const DRIVER_APP = "Dispatch & Booking";
 const TRIP_COMPANY = { name: "NYC LUX RIDE", phone: phoneShown(CONTACT.tel), email: CONTACT.email, website: new URL(SITE).host };
-const PASSENGER_TEXT = "This is your driver for NYC LUX RIDE. I'm on my way.";
+const PASSENGER_TEXT = { way: "This is your driver for NYC LUX RIDE. I'm on my way.", there: "This is your driver for NYC LUX RIDE. I'm at the pickup." };
 const MESSAGE_STEPS = ["assigned", "on_the_way", "arrived"];
+const passengerText = (status, said) => (MESSAGE_STEPS.includes(status) ? { passenger_message: PASSENGER_TEXT[status === "arrived" || said === true ? "there" : "way"] } : {});
 
 class Refusal extends Error {
   constructor(status, code, extra) {
@@ -170,11 +171,16 @@ function carInput(car) {
   return year || make || model || color ? { year, make, model, color } : null;
 }
 
-const driverSheet = (state, ride, home) => ({
+const driverSheet = ({ state, ride, said }, home) => ({
   ...sheetOf(ride), ...(Date.parse(ride.sheet_unlocked_until) > Date.now() && { company: TRIP_COMPANY }),
-  ...(state === "live" && MESSAGE_STEPS.includes(ride.status) && { passenger_message: PASSENGER_TEXT }),
+  ...(state === "live" && passengerText(ride.status, said)),
   ...(ride.location && ride.location.tracker && { track_url: `${home}${TRACKER_PATH}` }),
 });
+
+async function sameStep(ctx, from) {
+  const mine = await user(ctx, "my_ride");
+  if (mine && mine.state === "live" && STATUSES.indexOf(mine.ride.status) < STATUSES.indexOf(from)) throw new Refusal(409, "step-changed");
+}
 
 async function tripRecord(ctx, d) {
   const assignment = needId(d.assignment);
@@ -952,7 +958,7 @@ function checkCar(trip, cls, vehicle, now) {
   const late = noticeReason(car, cls, now);
   const price = priceTrip(car);
   const basis = legBasis(car, rate);
-  return { ...shown, total_cents: price.total, tag: CHECK_TAGS[basis[0].basis], ...(late && { reason_text: CAR_REASONS[late] }), notes: price.notes, lines: lineKeys(price, basis), how: legLines(basis, howLines), offers: legLines(basis, offerLines) };
+  return { ...shown, total_cents: price.total, tag: CHECK_TAGS[basis[0].basis], ...(late && { reason_text: CAR_REASONS[late] }), notes: price.notes.map((note) => note.replace("charged to your card", "charged to the rider's card")), lines: lineKeys(price, basis), how: legLines(basis, howLines), offers: legLines(basis, offerLines) };
 }
 
 async function priceCheck(ctx, d) {
@@ -1688,8 +1694,8 @@ const OPS = {
       const car = Object.hasOwn(d, "car");
       if ((pdf || car) && !Object.hasOwn(d, "plate")) throw new Refusal(400, "invalid");
       return revokeFrom(ctx, await user(ctx, "save_driver", {
-        p_id: d.id === undefined || d.id === null ? null : needId(d.id), p_full_name: str(d.name, 80), p_phone: phoneE164(d.phone),
-        p_whatsapp: phoneE164(d.whatsapp) || null, p_tlc_license: str(d.tlc_license, 20), p_tlc_expires: expires || null,
+        p_id: d.id === undefined || d.id === null ? null : needId(d.id), p_full_name: str(d.name, 80), p_phone: phoneOf(d.phone, "phone") || "",
+        p_whatsapp: phoneOf(d.whatsapp, "whatsapp"), p_tlc_license: str(d.tlc_license, 20), p_tlc_expires: expires || null,
         p_notes: str(d.notes, 500), p_active: d.active !== false, ...(Object.hasOwn(d, "plate") ? { p_plate: str(d.plate, 20) } : {}),
         ...(car ? { p_car: carInput(d.car) } : {}), ...(pdf ? { p_pdf_allowed: d.pdf_allowed === true } : {}),
       }), "driver-off");
@@ -1776,7 +1782,9 @@ const OPS = {
       const mine = await user(ctx, "my_ride");
       if (mine && mine.state === "finished") keepFor(ctx, (Date.parse(mine.sheet_ends_at) - Date.now()) / 1000);
       if (mine && mine.state === "ended") ctx.cookies = clearCookies(ctx.guest);
-      return mine && ["live", "finished"].includes(mine.state) ? { ...mine, ride: driverSheet(mine.state, mine.ride, appHome(ctx.request)) } : mine;
+      if (!mine || !["live", "finished"].includes(mine.state)) return mine;
+      const dispatch = dispatchContact();
+      return { ...mine, ride: driverSheet(mine, appHome(ctx.request)), ...(dispatch && { dispatch }) };
     },
   },
   "ride-status": {
@@ -1787,9 +1795,10 @@ const OPS = {
       if (!status) throw new Refusal(400, "bad-status");
       const [fix] = pointsOf(status === "arrived" && d.at ? [d.at] : []) || [];
       if (status === "arrived") await mailSoon(placePickups(ctx.settings, ctx.claims.sub), STEP_WAIT_MS);
+      if (status === "completed" && STATUSES.includes(d.from)) await sameStep(ctx, d.from);
       const { assignment_id: assignment, ...result } = await revokeFrom(ctx, await user(ctx, "driver_status", { p_status: status, p_ask: withTracker(status === "arrived" ? arriveAsk(fix, d.sure === true) : null) }), "completed");
       if (result.status === "completed") keepFor(ctx, SHEET_HOURS * 3600);
-      return TOLD_STEPS.includes(result.status) && result.far === undefined ? { ...result, ...(await tellSoon(ctx, assignment, result.status)) } : result;
+      return { ...result, ...passengerText(result.status, result.said), ...(TOLD_STEPS.includes(result.status) && result.far === undefined && (await tellSoon(ctx, assignment, result.status))) };
     },
   },
   "ride-tracker": { roles: ["driver"], run: (ctx, d) => trackerRun(ctx, d, { user, Refusal, origin: appHome(ctx.request) }) },

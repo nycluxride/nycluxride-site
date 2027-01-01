@@ -360,7 +360,7 @@ check("services.html: the Rates list names the three bookable extras, with pets 
   const items = [...pages.get("services.html").document.querySelectorAll("#rates ul.assure li")].map((li) => [li.querySelector("use").getAttribute("href"), squash(li.querySelector("b").textContent), squash(li.querySelector("span").textContent)]);
   assert.deepEqual(items, [
     ["#i-plane-arrive", "Meet and greet", "Your chauffeur waits inside the terminal with a name sign, for an extra charge, plus any airport parking"],
-    ["#i-shield", "Child seats", "Child, infant and booster seats, $20 per seat, charged at booking."],
+    ["#i-child", "Child seats", "Child, infant and booster seats, $20 per seat, charged at booking."],
     ["#i-check", "Pets", "Small and large dogs, for an extra charge per booking. Service animals ride free"],
   ]);
   assert.equal(squash(pages.get("schedule.html").document.getElementById("s-notes-hint").textContent), "The seat you'd like and each child's age, weight and height for child seats, pets, extra stops, a car waiting between meetings, or anything your chauffeur should know.");
@@ -1202,7 +1202,7 @@ check("llms.txt names none of Supabase, Vercel, AeroDataBox and API.Market", () 
 const TERMINAL_NOTES = /Terminals 5 and(?: |&nbsp;|\u00a0)7|lot at the Howard Beach|Howard Beach AirTrain station lot|New Terminal One|Terminal One and|being built|being upgraded|construction (?:has|will)|terminal work|What changes at JFK/i;
 check("the terminal note ban catches the Howard Beach lot rule and the JFK construction notes, while Howard Beach as a place and the AirTrain fares pass", () => {
   for (const t of ["For now, JFK pickups at Terminals 5 and 7 are at the Howard Beach AirTrain station lot, a free AirTrain ride from your terminal.", "Terminal 5: for now, a lot at the Howard Beach AirTrain station, a free AirTrain ride from the terminal.", "Terminals 5 and\u00a07", "The new Terminal One and Terminal 6 join the list when they open.", "A new Terminal One and a new Terminal 6 are being built.", "At JFK, construction has moved some pickups away from the terminals.", "the JFK terminal work running into 2027", "What changes at JFK in 2026 and 2027", "The system is being upgraded."]) assert.match(t, TERMINAL_NOTES, t);
-  for (const t of ["In the south: Jamaica, Ozone Park, Howard Beach, Broad Channel and the Rockaways.", "The A train goes to the Howard Beach AirTrain station.", "The Cell Phone Lot near the JFK Expressway is closest to Terminals 5, 7 and 8.", "Terminal 5: the curb or the car service pickup area for your terminal."]) assert.doesNotMatch(t, TERMINAL_NOTES, t);
+  for (const t of ["In the south: Jamaica, Ozone Park, Howard Beach, Broad Channel and the Rockaways.", "The A train goes to the Howard Beach AirTrain station.", "The Cell Phone Lot near the JFK Expressway is closest to Terminals 5, 6 and 8.", "Terminal 5: the curb or the car service pickup area for your terminal."]) assert.doesNotMatch(t, TERMINAL_NOTES, t);
 });
 for (const [file, p] of pages) {
   check(`${file}: no Howard Beach lot rule for JFK Terminals 5 and 7 and none of the listed airport construction phrases in text, attributes, metas or json-ld`, () => {
@@ -1214,14 +1214,29 @@ check("llms.txt has no Howard Beach lot rule for JFK Terminals 5 and 7 and none 
   assert.deepEqual(llmsText.split("\n").filter((l) => TERMINAL_NOTES.test(l)), []);
 });
 
-check("blog/jfk-lga-ewr-airport-transfer-guide-april-17.html: the JFK paragraph puts the passenger terminals on one loop road with no count or list of them, and names terminals only in its lines as of September 2026", () => {
+check("blog/jfk-lga-ewr-airport-transfer-guide-april-17.html: the JFK paragraph puts the passenger terminals on one loop road with no count or list of them, and names terminals only in its lines as of December 2026, each with the airlines the airport's own list has there", () => {
   const block = pages.get("blog/jfk-lga-ewr-airport-transfer-guide-april-17.html").blocks.filter((b) => b.startsWith("JFK is in Jamaica, Queens, on Jamaica Bay."));
   assert.equal(block.length, 1);
-  const [lead, ...dated] = block[0].split(" As of September 2026, ");
+  const [lead, ...dated] = block[0].split(" As of December 2026, ");
   assert.equal(lead, "JFK is in Jamaica, Queens, on Jamaica Bay. Cars come in from the north on the Van Wyck Expressway (I-678) and from the west on the JFK Expressway off the Belt Parkway. Its passenger terminals are on one loop road, linked by the AirTrain.");
   assert.equal(dated.length, 1);
-  assert.ok(dated[0].startsWith("Terminal 1 serves international airlines"), dated[0]);
+  assert.equal(dated[0], "Terminal 1 serves international airlines including Air France, Lufthansa, Korean Air and Turkish Airlines. Terminal 4 is Delta, with Virgin Atlantic, Emirates and others. Terminal 5 is JetBlue. Terminal 6 carries Aer Lingus, ANA, Cathay Pacific and Icelandair, and Terminal 8 is American Airlines with British Airways, Iberia and Qatar Airways.");
 });
+
+check("blog/whatsapp-airport-pickup-coordination-nyc-april-24.html: the JFK Cell Phone Lot is closest to Terminals 5, 6 and 8, as the airport's page has it", () => {
+  const block = pages.get("blog/whatsapp-airport-pickup-coordination-nyc-april-24.html").blocks.filter((b) => b.startsWith("JFK has two waiting lots."));
+  assert.equal(block.length, 1);
+  assert.ok(block[0].startsWith("JFK has two waiting lots. The Cell Phone Lot near the JFK Expressway is closest to Terminals 5, 6 and 8, and less than 5 minutes from each terminal."), block[0]);
+});
+
+const CLOSED_JFK = /\bTerminals? (?:\d(?:, | and |, and | or ))*[237]\b/;
+const said = (p) => { const kept = new Set([...p.document.querySelectorAll("#bk-places option:disabled")].map((o) => o.value)); const body = p.document.body.cloneNode(true); for (const el of body.querySelectorAll("script, style, template, datalist")) el.remove(); return [p.title, squash(body.textContent), ...p.copy.map(([, v]) => v).filter((v) => !kept.has(v)), ...p.strings]; };
+check("the closed terminal ban catches JFK Terminals 2, 3 and 7 alone and in a list, while the open ones pass", () => {
+  for (const t of ["Terminal 7 carries Aer Lingus", "Terminals 5, 7 and 8", "Terminals 1, 4 and 7", "Terminal 2", "Terminals 2 and 3"]) assert.match(t, CLOSED_JFK, t);
+  for (const t of ["Terminals 5, 6 and 8", "Terminal 1", "Terminals 1 and 4", "Terminal 4 to JFK in 20 minutes", "Terminals B and C"]) assert.doesNotMatch(t, CLOSED_JFK, t);
+});
+for (const [file, p] of pages) check(`${file}: names no JFK terminal the airport does not list, in text, copy attributes, metas or json-ld`, () => assert.deepEqual(said(p).filter((v) => CLOSED_JFK.test(v)).map((v) => v.slice(Math.max(0, v.search(CLOSED_JFK) - 60), v.search(CLOSED_JFK) + 60)), []));
+check("llms.txt names no JFK terminal the airport does not list", () => assert.doesNotMatch(llmsText, CLOSED_JFK));
 
 check("the 17 CANADA_COPY pages are pages of the site", () => {
   assert.equal(new Set(CANADA_COPY).size, 17);

@@ -2,7 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { CLASSES, VEHICLES, CLASS_DEFAULT_VEHICLE, BAG_SIZES, CHILD_SEATS, DOG_SIZES, MAX_BAGS, MAX_DOGS, AIRPORT_PLACES, AIRPORT_TOTALS, TIP_PERCENTS, ALL_IN_RATES, TRUE_NORTH_AREAS, HAMPTONS_ZIPS } from "./_rates.mjs";
 import { FLIGHT, nycToUtc, clockChange, validDate, vehicleName, minHoursOf, classReason, rateKey, emailOk, bookingData, readInput, resolveTrip, checkTrip, priceTrip, dogParts, shownLines, applyCode, CODE_CLASSES, ZIP_ZONES, returnRide, returnEnds } from "./_trip.mjs";
 import { CODE_TRIPS } from "./_codes.mjs";
-import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree, groundLabel, groundSaved } from "./_places.mjs";
+import { classifyText, localById, norm, typedZip, AIRPORT_ZONES, TERMINALS, terminalOf, terminalFree, groundLabel, groundSaved, samePlace } from "./_places.mjs";
 import { placeTicket, signTicket, sealKeys } from "./_ticket.mjs";
 import { withTables, tables } from "./_book.mjs";
 import { loadBook } from "./_prices.mjs";
@@ -124,18 +124,18 @@ export function countsText(counts, sizes, words) {
   return sizes.filter((k) => counts[k] > 0).map((k) => (words ? `${counts[k]} ${words[k][counts[k] === 1 ? 0 : 1]}` : `${counts[k]} ${k}`)).join(", ") || null;
 }
 
-function countsInput(value, sizes, most) {
+function countsInput(value, sizes, most, name) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw bad();
   const out = {};
   for (const k of sizes) {
     const n = value[k] === undefined || value[k] === "" ? 0 : count(Number(value[k]), 0, most);
-    if (Number.isNaN(n)) throw bad();
+    if (Number.isNaN(n)) throw bad("edit-bad", { field: `${name}_${k}` });
     out[k] = n;
   }
   return out;
 }
 
-function phoneOf(value, field) {
+export function phoneOf(value, field) {
   const raw = clean(value, 40);
   if (!raw) return null;
   const read = readPhone(raw, "US");
@@ -196,7 +196,7 @@ export function planEdit(b, input, now = Date.now()) {
     const [day, clock] = wallOf(b.pickup_at);
     const date = has(f, "date") ? clean(f.date, 10) : day;
     const time = has(f, "time") ? clean(f.time, 5) : clock;
-    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date");
+    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date", { field: "time" });
     next.pickup_at = iso(date, time);
   }
   if (has(f, "return")) {
@@ -210,10 +210,10 @@ export function planEdit(b, input, now = Date.now()) {
     const [day, clock] = wallOf(b.return_at);
     const date = has(f, "return_date") ? clean(f.return_date, 10) : day;
     const time = has(f, "return_time") ? clean(f.return_time, 5) : clock;
-    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date");
+    if (!validDate(date) || !TIME.test(time) || clockChange(date, time)) throw bad("bad-date", { field: "return_time" });
     next.return_at = iso(date, time);
   }
-  if (f.return === true && !next.return_at) throw bad("bad-date");
+  if (f.return === true && !next.return_at) throw bad("bad-date", { field: "return_time" });
   for (const end of ENDS) {
     if (!has(f, end)) continue;
     if (hourly && (end === "stop1" || end === "stop2")) throw bad();
@@ -244,12 +244,12 @@ export function planEdit(b, input, now = Date.now()) {
     ends[end] = { ...saved, seal: sealOf(end, saved.place, saved.zone, text, saved.zip) };
   }
   next.zips = Object.fromEntries(Object.entries(b.zips && typeof b.zips === "object" ? b.zips : {}).filter(([end, zip]) => [...ENDS, ...RETURN_ENDS].includes(end) && zipOk(zip) && same(b[`${end}_text`], next[`${end}_text`])));
-  if (has(f, "flight")) next.flight = flightOf(f.flight);
-  if (has(f, "return_flight")) next.return_flight = flightOf(f.return_flight);
+  if (has(f, "flight")) next.flight = flightOf(f.flight, "flight");
+  if (has(f, "return_flight")) next.return_flight = flightOf(f.return_flight, "return_flight");
   if (has(f, "hours")) {
     if (!hourly) throw bad();
     next.hours = count(Number(f.hours), 1, HOURS_MAX);
-    if (Number.isNaN(next.hours)) throw bad();
+    if (Number.isNaN(next.hours)) throw bad("edit-bad", { field: "hours" });
   }
   if (has(f, "class") || has(f, "vehicle")) {
     const cls = has(f, "class") ? f.class : b.car_class;
@@ -264,13 +264,13 @@ export function planEdit(b, input, now = Date.now()) {
   }
   if (has(f, "passengers")) {
     next.passengers = count(Number(f.passengers), 1, PASSENGERS_MAX);
-    if (Number.isNaN(next.passengers)) throw bad();
+    if (Number.isNaN(next.passengers)) throw bad("edit-bad", { field: "passengers" });
   }
-  if (has(f, "bags")) next.bags = countsText(countsInput(f.bags, BAG_SIZES, MAX_BAGS), BAG_SIZES, BAG_WORDS);
-  if (has(f, "seats")) next.child_seats = countsText(countsInput(f.seats, CHILD_SEATS, PASSENGERS_MAX), CHILD_SEATS);
-  if (has(f, "dogs")) next.dogs = countsText(countsInput(f.dogs, DOG_SIZES, MAX_DOGS), DOG_SIZES);
+  if (has(f, "bags")) next.bags = countsText(countsInput(f.bags, BAG_SIZES, MAX_BAGS, "bags"), BAG_SIZES, BAG_WORDS);
+  if (has(f, "seats")) next.child_seats = countsText(countsInput(f.seats, CHILD_SEATS, PASSENGERS_MAX, "seats"), CHILD_SEATS);
+  if (has(f, "dogs")) next.dogs = countsText(countsInput(f.dogs, DOG_SIZES, MAX_DOGS, "dogs"), DOG_SIZES);
   const seats = countsOf(next.child_seats, CHILD_SEATS);
-  if (seats && Object.values(seats).reduce((sum, n) => sum + n, 0) > next.passengers) throw bad("seats-many");
+  if (seats && Object.values(seats).reduce((sum, n) => sum + n, 0) > next.passengers) throw bad("seats-many", { field: "passengers" });
   if (has(f, "meet")) {
     if (typeof f.meet !== "boolean") throw bad();
     next.meet_greet = f.meet;
@@ -280,14 +280,14 @@ export function planEdit(b, input, now = Date.now()) {
   for (const name of ["rider_name", "passenger_name"]) {
     if (!has(f, name)) continue;
     const value = clean(f[name], NAME_MAX);
-    if (value && (Array.from(value).length < NAME_MIN || Array.from(value).length > NAME_MAX)) throw bad("edit-invalid");
-    if (!value && name === "rider_name") throw bad("edit-invalid");
+    if (value && (Array.from(value).length < NAME_MIN || Array.from(value).length > NAME_MAX)) throw bad("edit-invalid", { field: name });
+    if (!value && name === "rider_name") throw bad("edit-invalid", { field: name });
     next[name] = value || (name === "rider_name" ? "" : null);
   }
   for (const name of ["rider_phone", "passenger_phone"]) if (has(f, name)) next[name] = phoneOf(f[name], name);
   if (has(f, "rider_email")) {
     const value = clean(f.rider_email, 254).toLowerCase();
-    if (value && !emailOk(value)) throw bad("edit-invalid");
+    if (value && !emailOk(value)) throw bad("edit-invalid", { field: "rider_email" });
     next.rider_email = value || null;
   }
   if (has(f, "contact_by")) {
@@ -295,12 +295,12 @@ export function planEdit(b, input, now = Date.now()) {
     next.contact_by = f.contact_by || null;
   }
   const pickup = Date.parse(next.pickup_at);
-  if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - (b.source === "manual" ? MANUAL_BACK_MS : BEFORE_BOOKED_DAYS * DAY_MS)) throw bad("bad-date");
+  if (pickup > now + AHEAD_DAYS * DAY_MS || pickup < Date.parse(b.booked_at) - (b.source === "manual" ? MANUAL_BACK_MS : BEFORE_BOOKED_DAYS * DAY_MS)) throw bad("bad-date", { field: "time" });
   const finished = (n) => ((b.legs || []).find((item) => item.leg === n) || {}).status === "completed";
   if (b.source === "manual" && !same(b.pickup_at, next.pickup_at) && pickup < now - MANUAL_BACK_MS && !finished(1)) throw bad("manual-past", { field: "time" });
   if (b.source === "manual" && next.return_at && !same(b.return_at, next.return_at) && Date.parse(next.return_at) < now - MANUAL_BACK_MS && !finished(2)) throw bad("manual-past", { field: "return_time" });
-  if (next.return_at && Date.parse(next.return_at) <= pickup) throw bad("return-before");
-  if (next.return_at && Date.parse(next.return_at) > now + AHEAD_DAYS * DAY_MS) throw bad("bad-date");
+  if (next.return_at && Date.parse(next.return_at) <= pickup) throw bad("return-before", { field: "return_time" });
+  if (next.return_at && Date.parse(next.return_at) > now + AHEAD_DAYS * DAY_MS) throw bad("bad-date", { field: "return_time" });
   const flatCar = (row) => Boolean(has(AIRPORT_TOTALS[rateKey(row.car_class, row.vehicle)], row.airport));
   if (!hourly && (Object.keys(placed).length || flatCar(b) !== flatCar(next))) {
     const saved = { ...(b.ends || {}), ...ends };
@@ -376,10 +376,10 @@ function returnRoute(b, f, next, ends, now) {
   });
 }
 
-function flightOf(value) {
+function flightOf(value, field) {
   const text = clean(value, 12).toUpperCase();
   if (!text) return null;
-  if (!FLIGHT.test(text)) throw bad("flight");
+  if (!FLIGHT.test(text)) throw bad("flight", { field });
   return text;
 }
 
@@ -488,6 +488,11 @@ export function rideWarnings(b, plan, now = Date.now(), { times = true, minutes 
   }
   if (Number.isFinite(minutes) && driveWanted(b, plan) && Date.parse(n.return_at) < Date.parse(n.pickup_at) + minutes * MINUTE_MS) out.push("The return pickup is before the first ride arrives. Check the return time.");
   if (plan.added || plan.changed.some((key) => ["from_text", "to_text"].includes(key))) if (n.return_at) out.push(`The return goes from ${String(n.to_text || "").replace(/, USA$/, "")} to ${String(n.from_text || "").replace(/, USA$/, "")}.`);
+  const spot = (end) => {
+    const found = plan.ends && has(plan.ends, end) ? plan.ends[end] : (b.ends || {})[end];
+    return { text: n[`${end}_text`] || "", place: (found && found.place) || "" };
+  };
+  if (n.service !== "hourly" && !n.stop1_text && !n.stop2_text && plan.changed.some((key) => ["from_text", "to_text", "stop1_text", "stop2_text"].includes(key)) && samePlace(spot("from"), spot("to"))) out.push("Pickup and drop-off are the same place.");
   const trip = {
     trip_type: n.service === "hourly" ? "hour" : "one", passengers: String(n.passengers || 1), hours: String(n.hours || ""), class: n.car_class, vehicle: n.vehicle || CLASS_DEFAULT_VEHICLE[n.car_class] || "",
     bags: Object.fromEntries(Object.entries(countsOf(n.bags, BAG_SIZES) || {}).map(([k, v]) => [k, String(v)])),
