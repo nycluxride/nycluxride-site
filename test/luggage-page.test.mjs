@@ -1,5 +1,5 @@
-import { readFileSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, dirname, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
@@ -9,7 +9,7 @@ const ORIGIN = "https://www.nycluxride.com";
 const FILE = "extra-luggage-car-service-nyc.html";
 const ROUTE = "/extra-luggage-car-service-nyc";
 const URL_ = `${ORIGIN}${ROUTE}`;
-const TODAY = "2026-12-23";
+const TODAY = "2027-01-01";
 const LUGGAGE = "We accommodate and help with extra luggage.";
 const { LUGGAGE_FITS, CLASSES, VEHICLES, BAG_INCHES, MAX_BAGS } = await import(pathToFileURL(join(ROOT, "api", "_rates.mjs")).href);
 const { bodyBlocks, measure } = await import(pathToFileURL(join(ROOT, "test", "uniqueness-lib.mjs")).href);
@@ -130,10 +130,11 @@ check("what fits in each car comes from LUGGAGE_FITS: the sedan list, the SUV li
   assert.deepEqual(LUGGAGE_FITS.vip, LUGGAGE_FITS.suv);
   const text = norm(mainCopy.textContent);
   const [van] = LUGGAGE_FITS.sprinter;
-  assert.ok(text.includes(`A Luxury Sprinter takes ${van.large} large and ${van.small} small bags, or one small bag for each seat.`));
+  const [limo, jet] = ["sprinter-limo", "sprinter-luxury-jet"].map((k) => LUGGAGE_FITS[k][0].large);
+  assert.ok(text.includes(`In the Luxury Sprinter class, the Presidential Sprinter and the Executive Luxury Sprinter take ${van.large} large and ${van.small} small bags, or one small bag for each seat. The three Limo Sprinters take ${limo} bags, and the Jet Sprinter has room for ${jet}.`));
   assert.ok(text.includes(`car takes up to ${CLASSES.sedan.seats} passengers and one of these mixes of bags:`));
   assert.ok(text.includes(`takes up to ${CLASSES.suv.seats} passengers and one of these:`));
-  for (const key of Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")) assert.deepEqual(LUGGAGE_FITS[key].at(-1), { large: 0, medium: 0, small: VEHICLES[key].seats }, key);
+  for (const key of Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter")) assert.deepEqual(LUGGAGE_FITS[key], ["sprinter-presidential", "sprinter-executive"].includes(key) ? [van, { large: 0, medium: 0, small: VEHICLES[key].seats }] : [{ large: key === "sprinter-luxury-jet" ? jet : limo, medium: 0, small: 0 }], key);
 });
 
 check("the Suburban, Escalade and Sprinter answers and the large suitcase line come from LUGGAGE_FITS, CLASSES and VEHICLES", () => {
@@ -142,7 +143,7 @@ check("the Suburban, Escalade and Sprinter answers and the large suitcase line c
   const [van] = LUGGAGE_FITS.sprinter;
   assert.equal(ans("q-suv-bags"), `${suv.large} large and ${suv.small} small bags, with up to ${CLASSES.suv.seats} passengers. That is the ${CLASSES.suv.name}, a ${VEHICLES["suv-suburban"].model}, and the ${CLASSES.premium.name}, a ${VEHICLES.premium.model}. The list on this page gives the other mixes.`);
   const seats = [...new Set(Object.values(VEHICLES).filter((v) => v.cls === "sprinter").map((v) => v.seats))].sort((a, b) => a - b);
-  assert.equal(ans("q-sprinter-bags"), `${van.large} large and ${van.small} small bags, or one small bag for each seat, in any of our Sprinters. No vehicle you can book online takes more. They seat ${seats.slice(0, -1).join(", ")} or ${seats.at(-1)} passengers, by model.`);
+  assert.equal(ans("q-sprinter-bags"), `${van.large} large and ${van.small} small bags, or one small bag for each seat, in the Presidential and Executive Luxury Sprinters. A Limo Sprinter takes ${LUGGAGE_FITS["sprinter-limo"][0].large} bags, and the Jet Sprinter has room for ${LUGGAGE_FITS["sprinter-luxury-jet"][0].large}. Our Sprinters seat ${seats.slice(0, -1).join(", ")} or ${seats.at(-1)} passengers, by model.`);
   const most = Math.max(...["sedan", "electric", "first", "suv", "premium", "vip"].flatMap((k) => LUGGAGE_FITS[k].map((r) => r.large)));
   assert.equal(most, 3);
   assert.ok(norm(mainCopy.textContent).includes(`Four or more large suitcases need one, since no car or SUV takes more than ${most}.`));
@@ -174,7 +175,7 @@ check("the bag sizes, the per-size limit and the rail facts come from BAG_INCHES
     Bags: `Free. Up to ${MAX_BAGS} of each size on one booking.`,
     Cars: `${CLASSES.sedan.name}, ${CLASSES.electric.name} and ${CLASSES.first.name}: ${CLASSES.sedan.seats} passengers with ${first("sedan").large} large and ${first("sedan").small} small bag.`,
     SUVs: `${CLASSES.suv.name} and ${CLASSES.premium.name}: ${CLASSES.suv.seats} passengers with ${first("suv").large} large and ${first("suv").small} small bags.`,
-    Sprinters: `${CLASSES.sprinter.name}: up to ${CLASSES.sprinter.seats} passengers with ${first("sprinter").large} large and ${first("sprinter").small} small bags.`,
+    Sprinters: `${CLASSES.sprinter.name}: up to ${CLASSES.sprinter.seats} passengers with ${first("sprinter").large} large and ${first("sprinter").small} small bags, or fewer in a Jet or Limo Sprinter.`,
     "Booking ahead": "30 minutes online, 90 for First Class, 3 hours for a Sprinter. Sooner by email or WhatsApp if a car is free.",
   });
   assert.equal(rail["Booking ahead"], norm([...pet.querySelectorAll("aside.rail dt")].find((dt) => norm(dt.textContent) === "Booking ahead").nextElementSibling.textContent));
@@ -280,19 +281,50 @@ check("the FAQ answer on extra luggage links the new page from its own words, an
   assert.ok(link, "no link to the luggage page");
   assert.equal(norm(link.textContent), "extra luggage");
   const answer = norm(body.textContent);
-  assert.equal(answer, "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs and Sprinters take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.");
+  assert.equal(answer, "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.");
   const ld = nodes(faq).find((n) => n["@type"] === "FAQPage").mainEntity.find((q) => q.name === "Do you help with extra luggage?");
   assert.equal(ld.acceptedAnswer.text, answer);
 });
 
 check("uniqueness: at least 500 words of body text no other service page shares and at most 30% of its 8-word phrases on any one, and the other service pages keep theirs", () => {
-  const SERVICES = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "corporate-car-service-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", FILE];
+  const SERVICES = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "corporate-car-service-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "black-car-service-nyc.html", "sightseeing-car-service-nyc.html", "luxury-shopping-car-service-nyc.html", "vip-transportation-nyc.html", "cadillac-escalade-chauffeur-service-nyc.html", "conference-transportation-nyc.html", "travel-agency-car-service-nyc.html", "concert-sporting-event-transportation-nyc.html", FILE];
   const all = new Map(SERVICES.map((f) => [f, bodyBlocks(read(f))]));
   for (const f of SERVICES) {
     const r = measure(f, all.get(f), [...all].filter(([o]) => o !== f));
     assert.ok(r.unique >= 500, `${f}: ${r.unique} unique words`);
     assert.ok(r.shared[0][1] <= 0.3, `${f}: ${(r.shared[0][1] * 100).toFixed(1)}% with ${r.shared[0][0]}`);
   }
+});
+
+check("no page gives the 10 large bags of the roomiest Sprinters to every Sprinter: each line says up to, names the Presidential or the Executive Luxury Sprinter or adds fewer in a Jet or Limo Sprinter, and the cards, lists and tables of one van are counted", () => {
+  const walk = (dir) => readdirSync(dir).flatMap((name) => {
+    if (["node_modules", "test", "assets", "fleet", "portal", "api", "scripts", "dist"].includes(name)) return [];
+    const full = join(dir, name);
+    return statSync(full).isDirectory() ? walk(full) : name.endsWith(".html") ? [relative(ROOT, full)] : [];
+  });
+  const roomy = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter" && LUGGAGE_FITS[k][0].large === 10).map((k) => VEHICLES[k].model);
+  assert.deepEqual(roomy.length, 2, roomy.join());
+  const OWN = { "faq.html": 1, "fleet.html": 4, "index.html": 1, "sprinters-and-coach-buses-nyc.html": 2 };
+  const LEAF = "p, li, dd, td, th, figcaption, h1, h2, h3, summary";
+  const bad = [], own = {};
+  let seen = 0;
+  for (const f of walk(ROOT)) {
+    const d = load(f), body = copyText(d), strings = [];
+    (function dig(v) {
+      if (Array.isArray(v)) v.forEach(dig);
+      else if (v && typeof v === "object") Object.values(v).forEach(dig);
+      else if (typeof v === "string") strings.push(v);
+    })(graphs(d));
+    const lines = [...[...body.querySelectorAll(LEAF)].filter((el) => !el.querySelector(LEAF)).map((el) => el.textContent), ...[...d.querySelectorAll("title, meta[content]")].map((m) => m.getAttribute("content") || m.textContent), ...strings].map(norm).filter((t) => /\b10 large\b/.test(t));
+    for (const t of lines) {
+      seen++;
+      if (/^10 large(,| and) 2 small( bags)?(, or)?$/.test(t)) own[f] = (own[f] || 0) + 1;
+      else for (const s of t.split(/(?<=[.?!])\s+(?=[A-Z])/).filter((x) => /\b10 large\b/.test(x))) if (!/\bup to 10 large\b|Up to 10 large\b/.test(s) && !/or fewer in a Jet or Limo Sprinter/.test(s) && !/Presidential/.test(t)) bad.push(`${f}: ${s}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  assert.deepEqual(own, OWN);
+  assert.ok(seen > 60, String(seen));
 });
 
 if (failures) {

@@ -15,8 +15,8 @@ const CLOSES = [
   "corporate-car-service-nyc.html",
   ...["teterboro-airport", "westchester-airport", "hoboken"].map((a) => `locations/${a}.html`),
   "long-distance-car-service.html",
-  ...["nyc-to-philadelphia", "nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`),
-  "pet-friendly-car-service-nyc.html", "extra-luggage-car-service-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html",
+  ...["nyc-to-philadelphia", "nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut", "nyc-to-niagara-falls", "nyc-to-toronto", "nyc-to-montreal", "nyc-to-baltimore", "nyc-to-virginia"].map((r) => `long-distance-car-service/${r}.html`),
+  "pet-friendly-car-service-nyc.html", "extra-luggage-car-service-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "black-car-service-nyc.html", "sightseeing-car-service-nyc.html", "luxury-shopping-car-service-nyc.html", "vip-transportation-nyc.html", "cadillac-escalade-chauffeur-service-nyc.html", "conference-transportation-nyc.html", "travel-agency-car-service-nyc.html", "concert-sporting-event-transportation-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html", "sprinters-and-coach-buses-nyc.html",
   ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan"].map((a) => `locations/${a}.html`),
 ];
 const AIRPORT_DISTANCE = ["westchester-airport", "philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport"].map((a) => `locations/${a}.html`);
@@ -266,7 +266,7 @@ check("no link opens an airport column of the Times Square price table, whose he
 
 check("family-airport-transportation-nyc.html: each bag count in the cars table stays on one line, as on the fleet page", () => {
   const cells = [...pages.get("family-airport-transportation-nyc.html").document.querySelectorAll("table.rate-table--text tbody td:last-child")];
-  assert.deepEqual(cells.map((td) => td.innerHTML), ["2 large", "3 large", "10 large"].map((l, i) => `<span class="nowrap">${l}</span>, <span class="nowrap">${["1 small", "2 small", "2 small"][i]}</span>`));
+  assert.deepEqual(cells.map((td) => td.innerHTML), ["2 large", "3 large", "10 large"].map((l, i) => `${i === 2 ? "Up to " : ""}<span class="nowrap">${l}</span>, <span class="nowrap">${["1 small", "2 small", "2 small"][i]}</span>`));
 });
 
 if (failures) {

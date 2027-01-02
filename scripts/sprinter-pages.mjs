@@ -3,6 +3,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MEET_AND_GREET_SPRINTER, SPRINTER_NOTICE_HOURS, VEHICLES } from "../api/_rates.mjs";
 import { TIP_SHARE } from "../api/_copy.mjs";
+import { bagText } from "./sprinters.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ORIGIN = "https://www.nycluxride.com";
@@ -48,7 +49,7 @@ export const FAQ = [
   ["How many passengers fit in a Sprinter?", "Up to 14. Each card above shows how many seats that Sprinter has."],
   ["How far ahead do I book a Sprinter?", AHEAD],
   ["Is there an hourly minimum?", "Yes, 4 hours in every Sprinter."],
-  ["How much luggage fits in a Sprinter?", `10 large and 2 small bags, or one small bag for each seat, in any of our Sprinters. No vehicle you can book online takes more. They seat ${SEAT_COUNTS.slice(0, -1).join(", ")} or ${SEAT_COUNTS.at(-1)} passengers, by model.`],
+  ["How much luggage fits in a Sprinter?", `10 large and 2 small bags, or one small bag for each seat, in the Presidential and Executive Luxury Sprinters. A Limo Sprinter takes 4 bags, and the Jet Sprinter has room for 3. Our Sprinters seat ${SEAT_COUNTS.slice(0, -1).join(", ")} or ${SEAT_COUNTS.at(-1)} passengers, by model.`],
   ["What if no Sprinter is available?", "For an 8 or 10 seat Sprinter, we will send two SUVs. For a 14 seat Sprinter, we will send three SUVs."],
   ["What does meet and greet cost?", `${MEET}.`],
   ["Do I tip the chauffeur?", `Tips are optional, and ${TIP_SHARE.field}.`],
@@ -120,7 +121,7 @@ const sprinterCard = (s, first) => `<article class="fleet-card" data-seats="${s.
 </div>
 <ul class="fleet-card__specs" role="list">
 <li>${icon("user")}Up to <span class="nowrap">${s.seats} passengers</span></li>
-<li>${icon("case")}10 large and 2 small bags</li>
+<li>${icon("case")}${bagText(s.id)}</li>
 </ul>
 <ul class="fleet-card__feats" role="list">
 <li>${icon("clock")}Hourly, <span class="nowrap">4-hour</span> minimum</li>
@@ -226,7 +227,7 @@ export function build() {
     `</aside>`,
     `<div class="prose c1-8">`,
     `<h2 id="h-bags">Sprinter luggage</h2>`,
-    `<p>Each Sprinter takes 10 large and 2 small bags, or one small bag per seat for a full group. Extra luggage is welcome. Tell us about it in the notes when you book.</p>`,
+    `<p>The Presidential Sprinter and the Executive Luxury Sprinter take 10 large and 2 small bags, or one small bag per seat for a full group. The three Limo Sprinters take 4 bags, and the Jet Sprinter has room for 3. Extra luggage is welcome. Tell us about it in the notes when you book.</p>`,
     `<h2 id="prices">Sprinter prices</h2>`,
     `<p>${PRICES}</p>`,
     `</div>`,

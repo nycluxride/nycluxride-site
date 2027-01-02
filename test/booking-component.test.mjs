@@ -15,7 +15,7 @@ const { COUNTRIES, MAIN_BY_DIAL, TRUNK } = await load("_phone.mjs");
 const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
 const HOSTS = ["book.html", "index.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const AREAS = ["manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city"];
-const SEARCH_HOSTS = ["services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
+const SEARCH_HOSTS = ["services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...AREAS.map((a) => `locations/${a}.html`), "locations/westchester-airport.html", "locations/hoboken.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "black-car-service-nyc", "sightseeing-car-service-nyc", "luxury-shopping-car-service-nyc", "vip-transportation-nyc", "cadillac-escalade-chauffeur-service-nyc", "conference-transportation-nyc", "travel-agency-car-service-nyc", "concert-sporting-event-transportation-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut", "nyc-to-niagara-falls", "nyc-to-toronto", "nyc-to-montreal", "nyc-to-baltimore", "nyc-to-virginia"].map((r) => `long-distance-car-service/${r}.html`)];
 const WIDGET = [...HOSTS, ...SEARCH_HOSTS];
 const BANNER_PAGES = [...SEARCH_HOSTS, "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html"];
 const AIRPORT_PAGES = { "locations/jfk-airport.html": ["John F. Kennedy (JFK)", "jfk"], "locations/laguardia-airport.html": ["LaGuardia (LGA)", "lga"], "locations/newark-airport.html": ["Newark Liberty (EWR)", "ewr"], "locations/teterboro-airport.html": ["Teterboro (TEB)", "teb"] };
@@ -83,7 +83,7 @@ const HOURLY = [
   ['class="bk-adds bk-js-only" id="bk-adds"', 'class="bk-adds bk-js-only is-shown" id="bk-adds"'],
   ['class="field is-shown" id="bk-hours-f"', 'class="field" id="bk-hours-f"'],
 ];
-const HOURLY_HOSTS = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "roadshow-transportation-nyc.html", "wedding-car-service-nyc.html", "holiday-car-service-nyc.html"];
+const HOURLY_HOSTS = ["chauffeur-service-nyc.html", "limousine-service-nyc.html", "roadshow-transportation-nyc.html", "wedding-car-service-nyc.html", "holiday-car-service-nyc.html", "sightseeing-car-service-nyc.html", "luxury-shopping-car-service-nyc.html"];
 const revertSearch = (f, part) => (HOURLY_HOSTS.includes(f) ? HOURLY.reduce((t, [a, b]) => (t.split(a).length === 2 ? t.replace(a, b) : t + "\nmissing " + a), unprivate(f, part)) : unprivate(f, part));
 const derive = (full) => {
   const t = full.replace(START, SEARCH_START).replace(VIEW, SEARCH_VIEW);
@@ -509,13 +509,14 @@ check("step 1: the bags, three counts in the sheet behind the Bags row, right un
   const answer = nt(faq.querySelector("#q-passengers-and-bags .acc__body").textContent);
   const phrase = (r) => [r.large && `${r.large} large`, r.medium && `${r.medium} medium`, r.small && `${r.small} small`].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " and ");
   const ROOM = Math.max(...VANS.map((v) => VEHICLES[v].seats));
-  const PER_SEAT = [`${phrase(LUGGAGE_FITS.sprinter[0])} bags, or`, `one small bag per seat, so ${ROOM} small in a ${ROOM}-seat Sprinter.`];
-  for (const v of VANS) assert.deepEqual(LUGGAGE_FITS[v].slice(1), [{ large: 0, medium: 0, small: VEHICLES[v].seats }], `${v}: one small bag per seat`);
-  assert.ok(answer.includes(`with ${PER_SEAT.join(" ")}`), "the FAQ lists both Sprinter rows");
+  const PER_SEAT = [`${phrase(LUGGAGE_FITS.sprinter[0])} bags, or`, `one small bag per seat, so ${ROOM} small.`];
+  const ROOMY = ["sprinter-presidential", "sprinter-executive"];
+  for (const v of VANS) assert.deepEqual(LUGGAGE_FITS[v].slice(1), ROOMY.includes(v) ? [{ large: 0, medium: 0, small: VEHICLES[v].seats }] : [], `${v}: one small bag per seat in the two roomy ones only`);
+  assert.ok(answer.includes(`with ${PER_SEAT.join(" ")} The three Limo Sprinters take ${LUGGAGE_FITS["sprinter-limo"][0].large} bags, and the Jet Sprinter has room for ${LUGGAGE_FITS["sprinter-luxury-jet"][0].large}.`), "the FAQ lists both Sprinter rows, then the Limo and the Jet count");
   for (const k of ["sedan", "suv"]) assert.ok(answer.includes(`with ${LUGGAGE_FITS[k].map((r, i) => phrase(r) + (i ? "" : r.small === 1 ? " bag" : " bags")).join(", or ")}.`), `the FAQ lists every row of the ${k} chart`);
   const lists = [...faq.querySelectorAll("#q-passengers-and-bags .acc__body > ul")].map((ul) => [nt(ul.previousElementSibling.textContent), [...ul.children].map((li) => [li.tagName, nt(li.textContent)])]);
   const rows = (k) => LUGGAGE_FITS[k].map((r, i, all) => ["LI", phrase(r) + (i ? "" : r.small === 1 ? " bag" : " bags") + (i < all.length - 1 ? ", or" : ".")]);
-  assert.deepEqual(lists, [["An Executive Sedan, Electric Class or First Class car takes up to 3 passengers with", rows("sedan")], ["A Business SUV, Business Premium SUV or VIP First Class SUV takes up to 6 passengers with", rows("suv")], [`A Luxury Sprinter takes up to ${ROOM} passengers with`, PER_SEAT.map((t) => ["LI", t])]], "each car with more than one luggage row lists one row a line");
+  assert.deepEqual(lists, [["An Executive Sedan, Electric Class or First Class car takes up to 3 passengers with", rows("sedan")], ["A Business SUV, Business Premium SUV or VIP First Class SUV takes up to 6 passengers with", rows("suv")], [`In the Luxury Sprinter class, the Presidential Sprinter or the Executive Luxury Sprinter takes up to ${ROOM} passengers with`, PER_SEAT.map((t) => ["LI", t])]], "each car with more than one luggage row lists one row a line");
   for (const [k, d] of Object.entries(BAG_INCHES)) assert.ok(answer.includes(d.join(" x ")), `the FAQ gives the ${k} size`);
   assert.ok(!answer.includes("counts as a large one") && !faq.querySelector("main").textContent.includes("counts as a large one"), "a medium suitcase no longer counts as a large one");
   const ld = JSON.parse([...faq.querySelectorAll('script[type="application/ld+json"]')].map((x) => x.textContent).find((t) => t.includes("FAQPage")));
@@ -542,7 +543,7 @@ check("every class card states its luggage chart as data-fits from LUGGAGE_FITS,
   }
   const SEDAN = "2,0,1 1,1,1 0,2,2 0,0,4";
   const SUV = "3,0,2 2,1,2 2,2,0 1,3,1 0,4,2 0,0,6";
-  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.fits), [SUV, SUV, SUV, SEDAN, SEDAN, SEDAN, ...VANS.map((v) => `10,0,2 0,0,${VEHICLES[v].seats}`)]);
+  assert.deepEqual([...$("bk-cards").querySelectorAll("label.bk-card")].map((c) => c.dataset.fits), [SUV, SUV, SUV, SEDAN, SEDAN, SEDAN, "3,0,0", "4,0,0", "10,0,2 0,0,14", "10,0,2 0,0,14", "4,0,0", "4,0,0"]);
   for (const h of HOSTS) for (const k of ["suv", "premium", "vip", "first", "sedan", "electric", ...VANS]) assert.ok(new RegExp(`for="bk-c-${k}" data-seats="\\d+"( data-kids="\\d+"( data-adults="\\d+")?( data-kids1="\\d+")?( data-kidsp="[\\d,]+")?)?( data-min="\\d+")? data-fits="${rows(k)}">`).test(parts[h]), `${h} ${k}`);
 });
 
@@ -659,16 +660,17 @@ check("the VIP First Class SUV card follows the Business Premium SUV card with i
   assert.deepEqual(link && link[1].split("|"), Object.keys(CLASSES), "a /book?class= link may choose every class, the VIP First Class SUV third");
 });
 
-check("each Sprinter row follows VEHICLES like a class row: a radio whose value is its Sprinter, the seats of that Sprinter, its 4-hour minimum, the class luggage with its spoken form and one small bag per seat, the owner's photo of it, an empty price and the check, shown with and without JavaScript, with no Luxury Sprinter row and no picker to show", () => {
+check("each Sprinter row follows VEHICLES like a class row: a radio whose value is its Sprinter, the seats of that Sprinter, its 4-hour minimum, its own luggage with its spoken form, 3 bags in the Jet Sprinter, 4 in each Limo Sprinter and the class luggage or one small bag per seat in the other two, the owner's photo of it, an empty price and the check, shown with and without JavaScript, with no Luxury Sprinter row and no picker to show", () => {
+  const FEW = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
   for (const v of VANS) {
     const card = form.querySelector(`label[for="bk-c-${v}"]`), radio = $(`bk-c-${v}`), seats = VEHICLES[v].seats;
     assert.ok(card.matches("label.bk-card:not(.bk-js-only)") && card.firstElementChild === radio && radio.matches(`input[type=radio][name=class][value="${v}"][data-v="${v}"]`) && !radio.checked, v);
-    assert.deepEqual([card.dataset.seats, card.dataset.min, card.dataset.fits], [String(seats), String(VEHICLES[v].minHours), `10,0,2 0,0,${seats}`], v);
+    assert.deepEqual([card.dataset.seats, card.dataset.min, card.dataset.fits], [String(seats), String(VEHICLES[v].minHours), FEW[v] ? `${FEW[v]},0,0` : `10,0,2 0,0,${seats}`], v);
     assert.deepEqual([radio.getAttribute("aria-labelledby"), radio.getAttribute("aria-describedby")], [`bk-n-${v} bk-p-${v}`, `bk-m-${v} bk-s-${v} bk-b-${v} bk-o-${v}`], v);
     assert.deepEqual([nt($(`bk-n-${v}`).textContent), nt($(`bk-m-${v}`).textContent), $(`bk-m-${v}`).previousElementSibling === $(`bk-n-${v}`)], [VEHICLES[v].name, CLASSES.sprinter.name, true], v);
     const cap = $(`bk-s-${v}`), bags = $(`bk-b-${v}`);
     assert.deepEqual([nt(cap.querySelector('[aria-hidden="true"]:not(svg)').textContent), nt(cap.querySelector(".sr-only").textContent), !!cap.querySelector('use[href="#i-user"]')], [String(seats), `Up to ${seats} passengers`, true], v);
-    assert.deepEqual([nt(bags.querySelector('[aria-hidden="true"]:not(svg)').textContent), nt(bags.querySelector(".sr-only").textContent), [...bags.querySelectorAll('[aria-hidden="true"]:not(svg) > span.nowrap')].map((n) => n.textContent)], ["10 large, 2 small", "10 large and 2 small bags", ["10 large,", "2 small"]], v);
+    assert.deepEqual([nt(bags.querySelector('[aria-hidden="true"]:not(svg)').textContent), nt(bags.querySelector(".sr-only").textContent), [...bags.querySelectorAll('[aria-hidden="true"]:not(svg) > span.nowrap')].map((n) => n.textContent)], FEW[v] ? [`${FEW[v]} bags`, `${FEW[v]} bags`, [`${FEW[v]} bags`]] : ["10 large, 2 small", "10 large and 2 small bags", ["10 large,", "2 small"]], v);
     assert.deepEqual([$(`bk-p-${v}`).matches("span.bk-card__price"), $(`bk-p-${v}`).textContent, !!card.querySelector('svg.bk-card__check use[href="#i-check"]')], [true, "", true], v);
     const img = card.querySelector("picture > img");
     assert.ok(VAN_PHOTOS[v] && card.querySelectorAll(".bk-ph").length === 0, v);
@@ -825,7 +827,7 @@ check("every ERRORS code has its message with the exact text in the place of its
   assert.equal(Object.keys(ERRORS).length, 30);
   assert.deepEqual([ERRORS["same-place"].field, ERRORS["same-place"].text], ["to_text", "The drop-off is the same as the pickup. Change one, or choose By the hour."]);
   const forms = all.filter((f) => read(f).includes('id="e-to"'));
-  assert.equal(forms.length, 86);
+  assert.equal(forms.length, 99);
   for (const f of forms) assert.equal(read(f).split(`<p class="bk-e field__hint" id="e-same-place">${ERRORS["same-place"].text}</p><p class="bk-e field__hint" id="e-to">${ERRORS.to.text}</p>`).length, 2, f);
   assert.ok($("bk-cards").contains($("e-sprinter-notice")) && $("e-sprinter-notice").nextElementSibling === $("e-first-notice") && $("e-first-notice").nextElementSibling === null, "the Sprinter and First Class notice messages close the vehicle cards");
   assert.ok($("e-dflight").matches("p.bk-e.field__hint") && $("e-dflight").previousElementSibling === $("bk-dflight") && nt($("e-dflight").textContent) === ERRORS.flight.text, "the step 3 flight number has its own message");

@@ -277,12 +277,13 @@ for (const [name, b] of ENGINES) {
     }
   });
 
-  await check(`${name}: a full 14-seat Sprinter with 14 small bags books online: the 14-seat Sprinters are priced and the smaller ones say Seats N`, async () => {
+  await check(`${name}: a full 14-seat Sprinter with 14 small bags books online: the Presidential and the Executive Luxury Sprinter are priced, the Limo Sprinter for 14 says Too many bags for this car and the smaller ones say Seats N`, async () => {
     const page = await open(b, [390, 844], url({ passengers: "14", small_bags: "14" }));
     await options(page);
     const state = await page.evaluate((vans) => vans.map((v) => [v, document.querySelector(`label[for="bk-c-${v}"]`).classList.contains("is-small"), document.getElementById(`bk-p-${v}`).textContent.trim()]), VANS);
     for (const [v, small, price] of state) {
-      if (VEHICLES[v].seats >= 14) assert.ok(!small && /\$\d/.test(price), `${v} ${price}`);
+      if (v === "sprinter-limo") assert.deepEqual([small, price], [true, "Too many bags for this car"], v);
+      else if (VEHICLES[v].seats >= 14) assert.ok(!small && /\$\d/.test(price), `${v} ${price}`);
       else assert.ok(small, v);
     }
     assert.equal(await page.isVisible("#bk-bagfit"), false);

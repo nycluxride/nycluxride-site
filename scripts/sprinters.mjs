@@ -42,7 +42,8 @@ const article = (name) => (/^[AEIOU]/.test(name) ? "an" : "a");
 const counts = () => [...new Set(SPRINTERS.map(suvsOf))];
 const dollars = (cents) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const plain = (cents) => String(cents % 100 ? (cents / 100).toFixed(2) : cents / 100);
-const [{ large, small }] = LUGGAGE_FITS.sprinter;
+const bagParts = (key) => LUGGAGE_FITS[key].slice(0, 1).flatMap(({ large, small }) => (small ? [`${large} large`, `${small} small`] : [`${large} bags`]));
+export const bagText = (key) => `${bagParts(key).join(" and ")}${bagParts(key).length > 1 ? " bags" : ""}`;
 const fitsOf = (key) => LUGGAGE_FITS[key].map((fit) => `${fit.large},${fit.medium},${fit.small}`).join(" ");
 const seatsRange = () => [Math.min(...SPRINTERS.map((key) => VEHICLES[key].seats)), Math.max(...SPRINTERS.map((key) => VEHICLES[key].seats))];
 
@@ -55,7 +56,7 @@ function formCard(key) {
   const id = key;
   const kids = CHILD_SEAT_LIMITS.sprinter;
   const sizes = "(min-width: 600px) 128px, 96px";
-  return `<label class="bk-card" for="bk-c-${id}" data-seats="${v.seats}" data-kids="${kids.seats}" data-adults="${kids.adults}" data-min="${v.minHours}" data-fits="${fitsOf(key)}"><input type="radio" id="bk-c-${id}" name="class" value="${key}" data-v="${key}" aria-labelledby="bk-n-${id} bk-p-${id}" aria-describedby="bk-m-${id} bk-s-${id} bk-b-${id} bk-o-${id}"><picture>${sources(card, sizes, [300, 400])}<img src="/fleet/${card}-300.webp" width="960" height="1192" alt="${alt}" loading="lazy" decoding="async"></picture><span class="bk-card__name" id="bk-n-${id}">${v.name}</span><span class="bk-card__model" id="bk-m-${id}">${CLASSES.sprinter.name}</span><span class="bk-card__cap" id="bk-s-${id}">${icon("user")}<span aria-hidden="true">${v.seats}</span><span class="sr-only">Up to ${v.seats} passengers</span></span><span class="bk-card__bags" id="bk-b-${id}">${icon("case")}<span aria-hidden="true"><span class="nowrap">${large} large,</span> <span class="nowrap">${small} small</span></span><span class="sr-only">${large} large and ${small} small bags</span></span><span class="bk-card__note" id="bk-o-${id}">${noteOf(key)}</span><span class="bk-card__price" id="bk-p-${id}"></span>${icon("check", " bk-card__check")}</label>`;
+  return `<label class="bk-card" for="bk-c-${id}" data-seats="${v.seats}" data-kids="${kids.seats}" data-adults="${kids.adults}" data-min="${v.minHours}" data-fits="${fitsOf(key)}"><input type="radio" id="bk-c-${id}" name="class" value="${key}" data-v="${key}" aria-labelledby="bk-n-${id} bk-p-${id}" aria-describedby="bk-m-${id} bk-s-${id} bk-b-${id} bk-o-${id}"><picture>${sources(card, sizes, [300, 400])}<img src="/fleet/${card}-300.webp" width="960" height="1192" alt="${alt}" loading="lazy" decoding="async"></picture><span class="bk-card__name" id="bk-n-${id}">${v.name}</span><span class="bk-card__model" id="bk-m-${id}">${CLASSES.sprinter.name}</span><span class="bk-card__cap" id="bk-s-${id}">${icon("user")}<span aria-hidden="true">${v.seats}</span><span class="sr-only">Up to ${v.seats} passengers</span></span><span class="bk-card__bags" id="bk-b-${id}">${icon("case")}<span aria-hidden="true">${bagParts(key).map((part, i, all) => `<span class="nowrap">${part}${i < all.length - 1 ? "," : ""}</span>`).join(" ")}</span><span class="sr-only">${bagText(key)}</span></span><span class="bk-card__note" id="bk-o-${id}">${noteOf(key)}</span><span class="bk-card__price" id="bk-p-${id}"></span>${icon("check", " bk-card__check")}</label>`;
 }
 
 const quote = (ask) => `Hi NYC LUX RIDE, I would like a ${ask} quote.`;
@@ -149,7 +150,7 @@ function fleetCard(key) {
 </div>
 <ul class="fleet-card__specs" role="list">
 <li>${icon("user")}Up to <span class="nowrap">${v.seats} passengers</span></li>
-<li>${icon("case")}${large} large and ${small} small bags</li>
+<li>${icon("case")}${bagText(key)}</li>
 ${feature ? `<li>${icon("sparkle")}${feature}</li>\n` : ""}</ul>
 <ul class="fleet-card__feats" role="list">
 <li>${icon("clock")}Hourly, <span class="nowrap">${v.minHours}-hour</span> minimum</li>
@@ -159,7 +160,7 @@ ${feature ? `<li>${icon("sparkle")}${feature}</li>\n` : ""}</ul>
 `;
 }
 
-const fitRow = (key) => `<tr>\n<th scope="row">${VEHICLES[key].name}<small class="rate-table__class">${CLASSES.sprinter.name}</small></th>\n<td>${CLASSES.sprinter.name}</td>\n<td>${VEHICLES[key].seats}</td>\n<td><span class="nowrap">${large} large</span>, <span class="nowrap">${small} small</span></td>\n</tr>\n`;
+const fitRow = (key) => `<tr>\n<th scope="row">${VEHICLES[key].name}<small class="rate-table__class">${CLASSES.sprinter.name}</small></th>\n<td>${CLASSES.sprinter.name}</td>\n<td>${VEHICLES[key].seats}</td>\n<td>${bagParts(key).map((part) => `<span class="nowrap">${part}</span>`).join(", ")}</td>\n</tr>\n`;
 
 export function seatsLine() {
   const [low, high] = seatsRange();

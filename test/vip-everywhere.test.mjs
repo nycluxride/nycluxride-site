@@ -321,6 +321,7 @@ await test("V3 nothing else moved: every _rates.mjs export deep equals release 3
     else if (name === "ROUTE_CAPS") same(Object.fromEntries(Object.entries(R[name]).map(([route, rule]) => [route, { ...rule, totals: drop(rule.totals) }])), OLD_R[name], name);
     else if (name === "AIRPORT_TOTALS") same(back(R[name], 35000), OLD_R[name], name);
     else if (name === "AIRPORT_FARES") same({ ...R[name], vip: OLD_R[name].vip }, OLD_R[name], name);
+    else if (name === "LUGGAGE_FITS") same(R[name], { ...OLD_R[name], "sprinter-luxury-jet": [{ large: 3, medium: 0, small: 0 }], ...Object.fromEntries(["sprinter-limo-10", "sprinter-limo", "sprinter-white-limo"].map((key) => [key, [{ large: 4, medium: 0, small: 0 }]])) }, name);
     else assert.deepEqual(R[name], OLD_R[name], name);
   }
   assert.deepEqual(Object.keys(C).filter((name) => !Object.hasOwn(OLD_C, name)), ["TEXTS"]);

@@ -140,6 +140,11 @@ const SLOTS = {
   "long-distance-car-service/nyc-to-atlantic-city.html": ["Questions", "Other routes", "Book"],
   "long-distance-car-service/nyc-to-boston.html": ["Questions", "Other routes", "Book"],
   "long-distance-car-service/nyc-to-connecticut.html": ["Questions", "Other routes", "Book"],
+  "long-distance-car-service/nyc-to-niagara-falls.html": ["Questions", "Other routes", "Book"],
+  "long-distance-car-service/nyc-to-toronto.html": ["Questions", "Other routes", "Book"],
+  "long-distance-car-service/nyc-to-montreal.html": ["Questions", "Other routes", "Book"],
+  "long-distance-car-service/nyc-to-baltimore.html": ["Questions", "Other routes", "Book"],
+  "long-distance-car-service/nyc-to-virginia.html": ["Questions", "Other routes", "Book"],
   "long-distance-car-service/nyc-to-washington-dc.html": ["Questions", "Other routes", "Book"],
 };
 const SLOT_H2 = {
@@ -195,6 +200,11 @@ const SLOT_H2 = {
   "long-distance-car-service/nyc-to-atlantic-city.html": ["Questions about New York to Atlantic City", "More trips from New York"],
   "long-distance-car-service/nyc-to-boston.html": ["Questions about New York to Boston", "More trips from New York"],
   "long-distance-car-service/nyc-to-connecticut.html": ["Questions about New York to Connecticut", "More trips from New York"],
+  "long-distance-car-service/nyc-to-niagara-falls.html": ["Questions about New York to Niagara Falls", "More trips from New York"],
+  "long-distance-car-service/nyc-to-toronto.html": ["Questions about New York to Toronto", "More trips from New York"],
+  "long-distance-car-service/nyc-to-montreal.html": ["Questions about New York to Montreal", "More trips from New York"],
+  "long-distance-car-service/nyc-to-baltimore.html": ["Questions about New York to Baltimore", "More trips from New York"],
+  "long-distance-car-service/nyc-to-virginia.html": ["Questions about New York to Virginia", "More trips from New York"],
   "long-distance-car-service/nyc-to-washington-dc.html": ["Questions about New York to Washington", "More trips from New York"],
 };
 

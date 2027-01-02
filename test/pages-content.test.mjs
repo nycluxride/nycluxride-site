@@ -20,9 +20,11 @@ const OUTSIDE = {
 };
 const COUNTIES = { "locations/hudson-county-nj.html": "Hudson County", "locations/bergen-county-nj.html": "Bergen County", "locations/essex-county-nj.html": "Essex County", "locations/morris-county-nj.html": "Morris County", "locations/passaic-county-nj.html": "Passaic County", "locations/union-county-nj.html": "Union County", "locations/middlesex-county-nj.html": "Middlesex County", "locations/somerset-county-nj.html": "Somerset County", "locations/monmouth-county-nj.html": "Monmouth County", "locations/ocean-county-nj.html": "Ocean County", "locations/mercer-county-nj.html": "Mercer County", "locations/hunterdon-county-nj.html": "Hunterdon County", "locations/sussex-county-nj.html": "Sussex County", "locations/warren-county-nj.html": "Warren County", "locations/burlington-county-nj.html": "Burlington County", "locations/camden-county-nj.html": "Camden County", "locations/gloucester-county-nj.html": "Gloucester County", "locations/salem-county-nj.html": "Salem County", "locations/cumberland-county-nj.html": "Cumberland County", "locations/atlantic-county-nj.html": "Atlantic County", "locations/cape-may-county-nj.html": "Cape May County" };
 Object.assign(OUTSIDE, COUNTIES);
-const ROUTES = { "long-distance-car-service/nyc-to-philadelphia.html": "NYC to Philadelphia", "long-distance-car-service/nyc-to-boston.html": "NYC to Boston", "long-distance-car-service/nyc-to-washington-dc.html": "NYC to Washington, DC", "long-distance-car-service/nyc-to-atlantic-city.html": "NYC to Atlantic City", "long-distance-car-service/nyc-to-connecticut.html": "NYC to Connecticut" };
+const ROUTES = { "long-distance-car-service/nyc-to-philadelphia.html": "NYC to Philadelphia", "long-distance-car-service/nyc-to-boston.html": "NYC to Boston", "long-distance-car-service/nyc-to-washington-dc.html": "NYC to Washington, DC", "long-distance-car-service/nyc-to-atlantic-city.html": "NYC to Atlantic City", "long-distance-car-service/nyc-to-connecticut.html": "NYC to Connecticut", "long-distance-car-service/nyc-to-niagara-falls.html": "NYC to Niagara Falls", "long-distance-car-service/nyc-to-toronto.html": "NYC to Toronto", "long-distance-car-service/nyc-to-montreal.html": "NYC to Montreal", "long-distance-car-service/nyc-to-baltimore.html": "NYC to Baltimore", "long-distance-car-service/nyc-to-virginia.html": "NYC to Virginia" };
 const MONEY = { "chauffeur-service-nyc.html": ["/services", "Services", "Chauffeur service"], "limousine-service-nyc.html": ["/services", "Services", "Limousine service"], "black-car-service-brooklyn.html": ["/locations", "Service areas", "Black car service, Brooklyn"], "car-service-with-car-seat-nyc.html": ["/services", "Services", "Car seats"], "long-distance-car-service.html": ["/services", "Services", "Long-distance car service"],
-  "pet-friendly-car-service-nyc.html": ["/services", "Services", "Pet friendly car service"], "extra-luggage-car-service-nyc.html": ["/services", "Services", "Extra luggage car service"], "family-airport-transportation-nyc.html": ["/services", "Services", "Family airport transportation"], "holiday-car-service-nyc.html": ["/services", "Services", "Holiday car service"], "hotel-car-service-nyc.html": ["/services", "Services", "Hotel car service"], "private-jet-car-service-nyc.html": ["/services", "Services", "Private jet car service"], "roadshow-transportation-nyc.html": ["/services", "Services", "Roadshow transportation"],
+  "pet-friendly-car-service-nyc.html": ["/services", "Services", "Pet friendly car service"], "extra-luggage-car-service-nyc.html": ["/services", "Services", "Extra luggage car service"], "family-airport-transportation-nyc.html": ["/services", "Services", "Family airport transportation"], "holiday-car-service-nyc.html": ["/services", "Services", "Holiday car service"], "hotel-car-service-nyc.html": ["/services", "Services", "Hotel car service"],
+  "black-car-service-nyc.html": ["/services", "Services", "Black car service"], "sightseeing-car-service-nyc.html": ["/services", "Services", "Sightseeing car service"], "luxury-shopping-car-service-nyc.html": ["/services", "Services", "Shopping car service"], "vip-transportation-nyc.html": ["/services", "Services", "VIP transportation"], "cadillac-escalade-chauffeur-service-nyc.html": ["/services", "Services", "Cadillac Escalade service"], "conference-transportation-nyc.html": ["/services", "Services", "Conference transportation"], "travel-agency-car-service-nyc.html": ["/services", "Services", "Travel agency car service"], "concert-sporting-event-transportation-nyc.html": ["/services", "Services", "Concert and event transportation"],
+  "private-jet-car-service-nyc.html": ["/services", "Services", "Private jet car service"], "roadshow-transportation-nyc.html": ["/services", "Services", "Roadshow transportation"],
   "sprinter-van-service-nyc.html": ["/services", "Services", "Sprinter van service"], "cruise-terminal-car-service-nyc.html": ["/services", "Services", "Cruise terminal car service"], "wedding-car-service-nyc.html": ["/services", "Services", "Wedding car service"] };
 
 const PHOTO = {
@@ -100,12 +102,25 @@ const PHOTO = {
   "long-distance-car-service/nyc-to-atlantic-city.html": "/fleet/page-rates-900.webp",
   "long-distance-car-service/nyc-to-boston.html": "/fleet/page-404-900.webp",
   "long-distance-car-service/nyc-to-connecticut.html": "/fleet/page-queens-900.webp",
+  "long-distance-car-service/nyc-to-niagara-falls.html": "/fleet/page-schedule-900.webp",
+  "long-distance-car-service/nyc-to-toronto.html": "/fleet/page-contact-900.webp",
+  "long-distance-car-service/nyc-to-montreal.html": "/fleet/page-rates-900.webp",
+  "long-distance-car-service/nyc-to-baltimore.html": "/fleet/page-long-island-city-900.webp",
+  "long-distance-car-service/nyc-to-virginia.html": "/fleet/page-staten-island-900.webp",
   "long-distance-car-service/nyc-to-washington-dc.html": "/fleet/page-about-900.webp",
   "pet-friendly-car-service-nyc.html": "/fleet/page-contact-900.webp",
   "extra-luggage-car-service-nyc.html": "/fleet/page-schedule-900.webp",
   "family-airport-transportation-nyc.html": "/fleet/page-jfk-airport-900.webp",
   "holiday-car-service-nyc.html": "/fleet/page-contact-900.webp",
   "hotel-car-service-nyc.html": "/fleet/page-about-900.webp",
+  "black-car-service-nyc.html": "/fleet/page-upper-east-side-900.webp",
+  "sightseeing-car-service-nyc.html": "/fleet/page-locations-900.webp",
+  "luxury-shopping-car-service-nyc.html": "/fleet/page-soho-900.webp",
+  "vip-transportation-nyc.html": "/fleet/page-teterboro-airport-900.webp",
+  "cadillac-escalade-chauffeur-service-nyc.html": "/fleet/page-brooklyn-900.webp",
+  "conference-transportation-nyc.html": "/fleet/page-financial-district-900.webp",
+  "travel-agency-car-service-nyc.html": "/fleet/page-services-900.webp",
+  "concert-sporting-event-transportation-nyc.html": "/fleet/page-manhattan-900.webp",
   "private-jet-car-service-nyc.html": "/fleet/page-laguardia-airport-900.webp",
   "roadshow-transportation-nyc.html": "/fleet/page-manhattan-900.webp",
   "sprinter-van-service-nyc.html": "/fleet/page-fleet-900.webp",
@@ -187,12 +202,25 @@ const GOLD = {
   "long-distance-car-service/nyc-to-atlantic-city.html": "NYC to Atlantic City",
   "long-distance-car-service/nyc-to-boston.html": "NYC to Boston",
   "long-distance-car-service/nyc-to-connecticut.html": "NYC to Connecticut",
+  "long-distance-car-service/nyc-to-niagara-falls.html": "NYC to Niagara Falls",
+  "long-distance-car-service/nyc-to-toronto.html": "NYC to Toronto",
+  "long-distance-car-service/nyc-to-montreal.html": "NYC to Montreal",
+  "long-distance-car-service/nyc-to-baltimore.html": "NYC to Baltimore",
+  "long-distance-car-service/nyc-to-virginia.html": "NYC to Virginia",
   "long-distance-car-service/nyc-to-washington-dc.html": "NYC to Washington, DC",
   "pet-friendly-car-service-nyc.html": "Pet friendly",
   "extra-luggage-car-service-nyc.html": "extra luggage",
   "family-airport-transportation-nyc.html": "Family",
   "holiday-car-service-nyc.html": "Holiday car service",
   "hotel-car-service-nyc.html": "Hotel car service",
+  "black-car-service-nyc.html": "black car service",
+  "sightseeing-car-service-nyc.html": "Sightseeing car",
+  "luxury-shopping-car-service-nyc.html": "Luxury shopping transportation",
+  "vip-transportation-nyc.html": "VIP transportation",
+  "cadillac-escalade-chauffeur-service-nyc.html": "Cadillac Escalade",
+  "conference-transportation-nyc.html": "Conference and convention",
+  "travel-agency-car-service-nyc.html": "travel agencies and hotels",
+  "concert-sporting-event-transportation-nyc.html": "Concert and sporting event",
   "private-jet-car-service-nyc.html": "Private jet",
   "roadshow-transportation-nyc.html": "Roadshow transportation",
   "sprinter-van-service-nyc.html": "Sprinter airport transfers",
@@ -427,7 +455,7 @@ check("every page with a trail has it in one place, the first thing in the frame
     assert.deepEqual([tagOf(box), box.firstElementChild === nav, Boolean(head?.matches(".banner, .band")), document.querySelectorAll(":is(.banner, .band) nav.crumbs").length], ["div.frame", true, true, 0], file);
     seen.push(file);
   }
-  assert.equal(seen.length, 114);
+  assert.equal(seen.length, 127);
 });
 
 const BREAD = (document) => {
@@ -460,7 +488,7 @@ for (const [slug, area] of Object.entries(IN_AREA)) RAILS[`locations/${slug}.htm
 for (const [slug, at] of [["jfk-airport", "JFK"], ["laguardia-airport", "LaGuardia"], ["newark-airport", "Newark"]]) RAILS[`locations/${slug}.html`] = [["Where we meet you", `How we meet you at ${at}`], ["Flight tracking", "We move the pickup if your flight lands early or late."], PRICE("New York City address"), FREE, CHILD, AHEAD];
 RAILS["locations/newark-airport.html"][2] = PRICE();
 RAILS["chauffeur-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], PRICE("New York City address"), CHILD, AHEAD];
-RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with 10 large and 2 small bags."], HOUR, ["No smoking", "In any of our vehicles."], AHEAD];
+RAILS["limousine-service-nyc.html"] = [["Seats", "Up to 14 in a Luxury Sprinter, with up to 10 large and 2 small bags."], HOUR, ["No smoking", "In any of our vehicles."], AHEAD];
 RAILS["black-car-service-brooklyn.html"] = [PRICE("address in Brooklyn"), FREE, HOUR, CHILD, AHEAD];
 const DISTANCE = ["Your price", "You see the price when you book, and you can pay online."];
 const DOGS = ["Dogs", "Small and large dogs, charged once per booking. Service animals ride free."];
@@ -483,16 +511,29 @@ RAILS["long-distance-car-service/nyc-to-boston.html"] = [["Distance", "About 210
 RAILS["long-distance-car-service/nyc-to-washington-dc.html"] = [["Distance", "About 228 miles from Midtown to Capitol Hill."], ["Drive", "Close to 4 hours 50 minutes with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 RAILS["long-distance-car-service/nyc-to-atlantic-city.html"] = [["Distance", "About 128 miles from Midtown to the Boardwalk."], ["Drive", "Close to 2 hours 45 minutes with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 RAILS["long-distance-car-service/nyc-to-connecticut.html"] = [["Distance", "About 31 miles to Greenwich, 78 miles to New Haven and 138 miles to Foxwoods."], ["Drive", "About 50 minutes to Greenwich and close to 2 hours to New Haven with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
+RAILS["long-distance-car-service/nyc-to-niagara-falls.html"] = [["Distance", "About 400 miles from Midtown to the falls."], ["Drive", "About 8 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
+RAILS["long-distance-car-service/nyc-to-toronto.html"] = [["Distance", "About 480 miles from Midtown to downtown Toronto."], ["Drive", "About 9 to 10 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
+RAILS["long-distance-car-service/nyc-to-montreal.html"] = [["Distance", "About 367 miles from Midtown to downtown Montreal."], ["Drive", "About 7 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
+RAILS["long-distance-car-service/nyc-to-baltimore.html"] = [["Distance", "About 190 miles from Midtown to the Inner Harbor."], ["Drive", "About 3 hours 30 minutes to 4 hours with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
+RAILS["long-distance-car-service/nyc-to-virginia.html"] = [["Distance", "About 235 miles to Alexandria, 335 to Richmond and 355 to Virginia Beach."], ["Drive", "About 5 hours to Alexandria, and 7 to 8 hours to Virginia Beach with light traffic."], DISTANCE, STOPS, CHILD, DOGS];
 RAILS["pet-friendly-car-service-nyc.html"] = [["Dogs", "Up to 3 small and 3 large dogs on one booking, in any class."], ["Dog price", `${DOG_PRICE}, charged once per booking.`], ["Service animals", "Free on every trip, as the law requires."], CHILD, AHEAD];
-RAILS["extra-luggage-car-service-nyc.html"] = [["Bags", "Free. Up to 14 of each size on one booking."], ["Cars", "Executive Sedan, Electric Class and First Class: 3 passengers with 2 large and 1 small bag."], ["SUVs", "Business SUV and Business Premium SUV: 6 passengers with 3 large and 2 small bags."], ["Sprinters", "Luxury Sprinter: up to 14 passengers with 10 large and 2 small bags."], AHEAD];
+RAILS["extra-luggage-car-service-nyc.html"] = [["Bags", "Free. Up to 14 of each size on one booking."], ["Cars", "Executive Sedan, Electric Class and First Class: 3 passengers with 2 large and 1 small bag."], ["SUVs", "Business SUV and Business Premium SUV: 6 passengers with 3 large and 2 small bags."], ["Sprinters", "Luxury Sprinter: up to 14 passengers with 10 large and 2 small bags, or fewer in a Jet or Limo Sprinter."], AHEAD];
 RAILS["private-jet-car-service-nyc.html"] = [["Airfields", "Six private airfields around New York"], ["Teterboro price", PRICE("New York City address")[1]], ["Other airfields", "Cars at Westchester have a fixed price. For a Sprinter there and at the others, you see the price when you book."], ["For a passenger", "Add their name and mobile number, and the receipt comes to you."], CHILD, AHEAD];
 RAILS["roadshow-transportation-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Where it starts", "Any address in the five boroughs, JFK or LaGuardia."], ["Between meetings", "The same car and chauffeur stay with you all day."], ["For a guest", "Book with the passenger's name and mobile."], AHEAD];
-RAILS["sprinter-van-service-nyc.html"] = [["Seats", "Up to 14 passengers in one van."], ["Bags", "10 large and 2 small bags."], ["Your price", "Airport transfers have a flat price. Other Sprinter trips show their price when you book."], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Booking ahead", "Book a Sprinter at least 3 hours ahead."]];
+RAILS["sprinter-van-service-nyc.html"] = [["Seats", "Up to 14 passengers in one van."], ["Bags", "10 large and 2 small bags, or fewer in a Jet or Limo Sprinter."], ["Your price", "Airport transfers have a flat price. Other Sprinter trips show their price when you book."], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Booking ahead", "Book a Sprinter at least 3 hours ahead."]];
 RAILS["cruise-terminal-car-service-nyc.html"] = [["Terminals", "Manhattan, Brooklyn and Cape Liberty in Bayonne."], DISTANCE, ["Pier to airport", PRICE("New York City address")[1]], CHILD, AHEAD];
 RAILS["wedding-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Wedding party", "Up to 14 guests in one Luxury Sprinter."], ["Outside the city", DISTANCE[1]], CHILD, AHEAD];
 RAILS["family-airport-transportation-nyc.html"] = [CHILD, ["Passengers", "Count children and infants as passengers."], PRICE("New York City address"), FREE, AHEAD];
 RAILS["holiday-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], ["Prices", "Hourly bookings have set prices with no surge, shown before you pay."], CHILD, AHEAD];
 RAILS["hotel-car-service-nyc.html"] = [PRICE("New York City address"), ["For a guest", "Add their name and mobile number, and the receipt comes to you."], FREE, HOUR, AHEAD];
+RAILS["black-car-service-nyc.html"] = [DISTANCE, STOPS, ["Tolls", "In the price of a ride between two addresses. By the hour, they're charged after the ride."], FREE, AHEAD];
+RAILS["sightseeing-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], ["Tour guide", "None in the car. You can bring your own."], ["Seats", "Up to 6 in an SUV, or 3 in a sedan."], CHILD];
+RAILS["luxury-shopping-car-service-nyc.html"] = [["By the hour", "3 to 12 hours online, with a 3-hour minimum. A Sprinter by the hour has a 4-hour minimum."], ["Between stops", "The same car and chauffeur wait for you."], ["Bags", "2 large and 1 small in a sedan, 3 large and 2 small in an SUV."], AHEAD];
+RAILS["vip-transportation-nyc.html"] = [["The car", "2026 or 2027 Cadillac Escalade ESV, up to 6 passengers."], ["Markings", "No company name and no roof sign."], ["For a guest", "Add their name and mobile number, and the receipt comes to you."], ["Private flights", "Pickup in the lobby or at the aircraft, subject to airport access and rules."], AHEAD];
+RAILS["cadillac-escalade-chauffeur-service-nyc.html"] = [["Seats", "Up to 6 passengers."], ["Bags", "3 large and 2 small bags."], CHILD, ["By the hour", "3 to 12 hours online, with a 3-hour minimum."], AHEAD];
+RAILS["conference-transportation-nyc.html"] = [["Javits Center", "655 West 34th Street, on Eleventh Avenue."], HOUR, ["For a guest", "Add their name and mobile number, and the receipt comes to you."], ["Bookings", "One for each car and each day."], AHEAD];
+RAILS["travel-agency-car-service-nyc.html"] = [["For a guest", "Add their name and mobile number, and the receipt comes to you."], ["Payment", "By card online, or by a secure payment link."], ["Reference", "Add yours to the notes when you book."], ["Changes", "By email or WhatsApp, with our booking reference."], AHEAD];
+RAILS["concert-sporting-event-transportation-nyc.html"] = [["Meeting place", "A corner we agree on when you book."], HOUR, FREE, DISTANCE, AHEAD];
 RAILS["car-service-with-car-seat-nyc.html"] = [CHILD, ["Your chauffeur", "Always helps with the luggage and the car seat, and opens the door for you."], ["How to ask", "Choose the seats when you book online, or tell us by phone, email or WhatsApp."], ["Passengers", "Count children and infants as passengers."], PRICE("New York City address"), FREE];
 
 for (const [file, rows] of Object.entries(RAILS)) {

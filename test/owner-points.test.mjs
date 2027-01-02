@@ -40,7 +40,7 @@ const BAG_LINES = {
   "locations/jfk-airport.html": "Tell us how many bags you have when you book, and we'll send the right class. We accommodate and help with extra luggage.",
   "locations/laguardia-airport.html": "With a family and a lot of luggage, an SUV is the easy choice. We accommodate and help with extra luggage.",
   "locations/newark-airport.html": "Count children and infants as passengers, and tell us how many bags you have when you book. We accommodate and help with extra luggage.",
-  "locations/teterboro-airport.html": "has room for 10 large and 2 small bags. We accommodate and help with extra luggage.",
+  "locations/teterboro-airport.html": "has room for up to 10 large and 2 small bags. We accommodate and help with extra luggage.",
 };
 const FIVE = ["Low fares", `Tips optional, ${TIP_SHARE.short}`, "Child seats", "Pets welcome", WELCOME];
 const TIP_SENTENCE = `, and the tip is optional, with ${TIP_SHARE.short}.`;
@@ -162,7 +162,7 @@ check("faq.html: the extra luggage question closes the Fleet and amenities group
   const q = doc.getElementById("q-extra-luggage");
   assert.equal(q.previousElementSibling.id, "q-smoking");
   assert.equal(q.nextElementSibling, null, "it closes the Fleet and amenities group");
-  const want = "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs and Sprinters take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.";
+  const want = "Yes. We accommodate and help with extra luggage. Each class lists the bags it takes, and the SUVs take more than the sedans. If your bags don't fit, the booking form offers a bigger car, or you can send us the trip.";
   const ld = Object.fromEntries(graph(doc).filter((n) => n["@type"] === "FAQPage").flatMap((n) => n.mainEntity).map((x) => [x.name, x.acceptedAnswer.text]));
   assert.deepEqual([norm(q.querySelector("summary").textContent), norm(q.querySelector(".acc__body").textContent), ld["Do you help with extra luggage?"]], ["Do you help with extra luggage?", want, want]);
   assert.deepEqual([...q.querySelectorAll("a")].map((a) => a.getAttribute("href")), ["/extra-luggage-car-service-nyc", "#q-passengers-and-bags"]);

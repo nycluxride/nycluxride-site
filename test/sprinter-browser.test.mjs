@@ -197,11 +197,12 @@ await check("S3 the Sprinter cards work from the keyboard and read well to a scr
   await page.keyboard.press("ArrowDown");
   assert.deepEqual([await page.evaluate(() => document.activeElement.id), await picked(page)], [`bk-c-${SPRINTERS[0]}`, ["sprinter", SPRINTERS[0]]]);
   await totalIs(page, total(SPRINTERS[0], 4));
+  const FEW = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
   for (const key of SPRINTERS) {
     const radio = page.getByRole("radio", { name: new RegExp(`^${VEHICLES[key].name} ${cash(total(key, 4)).replace(/[$.]/g, "\\$&")} ?for 4 hours$`) });
     assert.equal(await radio.count(), 1, key);
     const described = await page.$eval(`#bk-c-${key}`, (r) => r.getAttribute("aria-describedby").split(" ").map((id) => document.getElementById(id).textContent.replace(/\s+/g, " ").trim()).join(" | "));
-    assert.equal(described, `Luxury Sprinter | ${VEHICLES[key].seats}Up to ${VEHICLES[key].seats} passengers | 10 large, 2 small10 large and 2 small bags | ${SPRINTER_NOTES[VEHICLES[key].seats <= 10 ? 2 : 3]}`, key);
+    assert.equal(described, `Luxury Sprinter | ${VEHICLES[key].seats}Up to ${VEHICLES[key].seats} passengers | ${FEW[key] ? `${FEW[key]} bags${FEW[key]} bags` : "10 large, 2 small10 large and 2 small bags"} | ${SPRINTER_NOTES[VEHICLES[key].seats <= 10 ? 2 : 3]}`, key);
   }
   assert.equal(await page.$eval("#bk-sprinter", (s) => s.checkVisibility() || s.tabIndex >= 0 && s.offsetParent !== null), false);
   await page.focus("#bk-c-sprinter-executive");

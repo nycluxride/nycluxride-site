@@ -18,7 +18,7 @@ const RUN = process.env.ENGINE ? [process.env.ENGINE] : ["chromium", "webkit"];
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
 const MAN = "350 5th Ave, New York, NY 10118";
 const SEC = "Secaucus, NJ 07094";
-const HOURLY = ["/chauffeur-service-nyc", "/limousine-service-nyc", "/roadshow-transportation-nyc", "/wedding-car-service-nyc", "/holiday-car-service-nyc"];
+const HOURLY = ["/chauffeur-service-nyc", "/limousine-service-nyc", "/roadshow-transportation-nyc", "/wedding-car-service-nyc", "/holiday-car-service-nyc", "/sightseeing-car-service-nyc", "/luxury-shopping-car-service-nyc"];
 const REMOVED = ["bk-addret", "bk-sret", "bk-rmret", "bk-ret", "bk-ret-c"];
 const RGB = { gold100: "rgb(246, 239, 223)", gold300: "rgb(235, 201, 106)", gold650: "rgb(168, 133, 28)", gold700: "rgb(133, 104, 35)", line: "rgb(230, 223, 210)" };
 

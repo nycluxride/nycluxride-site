@@ -1153,7 +1153,7 @@ check("privacy-policy.html: section 5 links its two opt-out addresses, each open
 const CANADA_PLACE = /\b(?:canada|ontario|qu[eé]bec|toronto|montr[eé]al|ottawa|cn tower|london,? (?:on|ontario)\b)|\bniagara falls,? (?:on|ontario|canada)\b/i;
 const NOT_PLACES = [/\bAir Canada\b/g];
 const BILLING = /billed monthly|monthly billing|monthly invoice|invoice (?:a|each) month|bill (?:us|you|them) monthly|(?:on )?one invoice|corporate accounts?\b|account holders?|priority scheduling|(?:enters?|entering) a card (?:each time|for each ride)|no payment per ride|open an account|on the account\b|accounts? (?:are |is )?billed/i;
-const CANADA_COPY = ["blog/flying-from-new-jersey-jfk-laguardia-november-19.html", "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html", "book.html", "extra-luggage-car-service-nyc.html", "faq.html", "index.html", "locations.html", "locations/bradley-airport.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "rates.html", "services.html", "sprinter-van-service-nyc.html"];
+const CANADA_COPY = ["black-car-service-nyc.html", "blog/flying-from-new-jersey-jfk-laguardia-november-19.html", "blog/jfk-lga-ewr-airport-transfer-guide-april-17.html", "book.html", "extra-luggage-car-service-nyc.html", "faq.html", "index.html", "locations.html", "locations/bradley-airport.html", "locations/jfk-airport.html", "locations/laguardia-airport.html", "locations/newark-airport.html", "locations/teterboro-airport.html", "long-distance-car-service.html", "long-distance-car-service/nyc-to-niagara-falls.html", "long-distance-car-service/nyc-to-toronto.html", "long-distance-car-service/nyc-to-montreal.html", "pet-friendly-car-service-nyc.html", "rates.html", "services.html", "sprinter-van-service-nyc.html"];
 const llmsText = readFileSync(join(ROOT, "llms.txt"), "utf8");
 
 check("the place and billing bans catch what they should: Canada places, Niagara Falls on the Canadian side and every monthly billing or account promise, while Air Canada, Niagara Falls, New York and the receipt or invoice lines of the corporate checklist pass", () => {
@@ -1238,8 +1238,8 @@ check("the closed terminal ban catches JFK Terminals 2, 3 and 7 alone and in a l
 for (const [file, p] of pages) check(`${file}: names no JFK terminal the airport does not list, in text, copy attributes, metas or json-ld`, () => assert.deepEqual(said(p).filter((v) => CLOSED_JFK.test(v)).map((v) => v.slice(Math.max(0, v.search(CLOSED_JFK) - 60), v.search(CLOSED_JFK) + 60)), []));
 check("llms.txt names no JFK terminal the airport does not list", () => assert.doesNotMatch(llmsText, CLOSED_JFK));
 
-check("the 17 CANADA_COPY pages are pages of the site", () => {
-  assert.equal(new Set(CANADA_COPY).size, 17);
+check("the 21 CANADA_COPY pages are pages of the site", () => {
+  assert.equal(new Set(CANADA_COPY).size, 21);
   assert.deepEqual(CANADA_COPY.filter((file) => !pages.has(file)), []);
 });
 

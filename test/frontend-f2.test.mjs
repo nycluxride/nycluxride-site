@@ -145,25 +145,28 @@ await check("owner request 3: /fleet has a short Coach buses entry after the Spr
   assert.equal(s.previousElementSibling.id, "luxury-sprinter");
 });
 
-await check("owner request 4: every Sprinter keeps 10 large and 2 small and also fits one small bag per seat, so a full 14-seat Sprinter with 14 small bags books online", async () => {
+await check("owner request 4 and his bag counts of 2027-01-01: the Presidential and the Executive Luxury Sprinter keep 10 large and 2 small and also fit one small bag per seat, so a full one with 14 small bags books online, the Jet Sprinter takes 3 bags and each Limo Sprinter 4", async () => {
   assert.deepEqual(LUGGAGE_FITS.sprinter, [{ large: 10, medium: 0, small: 2 }]);
-  for (const key of VANS) assert.deepEqual(LUGGAGE_FITS[key], [{ large: 10, medium: 0, small: 2 }, { large: 0, medium: 0, small: VEHICLES[key].seats }], key);
+  const FEW = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
+  for (const key of VANS) assert.deepEqual(LUGGAGE_FITS[key], FEW[key] ? [{ large: FEW[key], medium: 0, small: 0 }] : [{ large: 10, medium: 0, small: 2 }, { large: 0, medium: 0, small: VEHICLES[key].seats }], key);
   const full = { ...TRIP, passengers: "14", small_bags: "14" };
   const r = await post({ ...full, class: "sprinter-executive" }, { ip: "198.51.100.81" });
   assert.ok(r.body.price.total_cents > 0, "the chosen Executive Sprinter is priced");
-  assert.deepEqual(r.body.vehicles.filter((v) => v.total_cents).map((v) => v.vehicle), VANS.filter((k) => VEHICLES[k].seats >= 14));
-  assert.equal(bagsFit(readInput({ ...full, class: "sprinter-limo" }), "sprinter"), true);
-  assert.equal(bagsFit(readInput({ ...full, passengers: "8", class: "sprinter-luxury-jet" }), "sprinter"), false, "the 8-seat Luxury Jet takes 8 small, or 12 within 10 large and 2 small");
-  assert.equal(bagsFit(readInput({ ...full, small_bags: "8", passengers: "8", class: "sprinter-luxury-jet" }), "sprinter"), true);
+  assert.deepEqual(r.body.vehicles.filter((v) => v.total_cents).map((v) => v.vehicle), ["sprinter-presidential", "sprinter-executive"]);
+  for (const [key, most] of Object.entries(FEW)) for (const size of ["large_bags", "medium_bags", "small_bags"]) assert.deepEqual([most, most + 1].map((count) => bagsFit(readInput({ ...TRIP, passengers: "8", [size]: String(count), class: key }), "sprinter")), [true, false], `${key} ${size}`);
+  assert.equal(bagsFit(readInput({ ...full, class: "sprinter-limo" }), "sprinter"), false);
+  assert.equal(bagsFit(readInput({ ...full, passengers: "8", class: "sprinter-luxury-jet" }), "sprinter"), false, "14 small bags are more than the Jet Sprinter takes");
+  assert.equal(bagsFit(readInput({ ...full, small_bags: "8", passengers: "8", class: "sprinter-luxury-jet" }), "sprinter"), false, "one small bag per seat is too many in the Jet Sprinter");
   assert.equal(bagsFit(readInput({ ...full, large_bags: "10", small_bags: "3", class: "sprinter-executive" }), "sprinter"), false);
-  for (const f of HOSTS) for (const key of VANS) assert.equal(doc(f).querySelector(`label[for="bk-c-${key}"]`).dataset.fits, `10,0,2 0,0,${VEHICLES[key].seats}`, `${f} ${key}`);
+  for (const f of HOSTS) for (const key of VANS) assert.equal(doc(f).querySelector(`label[for="bk-c-${key}"]`).dataset.fits, FEW[key] ? `${FEW[key]},0,0` : `10,0,2 0,0,${VEHICLES[key].seats}`, `${f} ${key}`);
 });
 
 await check("owner request 4: the /faq fit table lists the Sprinter's one small bag per seat, and its JSON-LD answer equals the visible text", () => {
   const d = doc("faq.html");
   const q = d.getElementById("q-passengers-and-bags");
   const lists = [...q.querySelectorAll("ul")];
-  assert.deepEqual([...lists[2].querySelectorAll("li")].map(text), ["10 large and 2 small bags, or", "one small bag per seat, so 14 small in a 14-seat Sprinter."]);
+  assert.deepEqual([...lists[2].querySelectorAll("li")].map(text), ["10 large and 2 small bags, or", "one small bag per seat, so 14 small."]);
+  assert.ok(text(lists[2].nextElementSibling).startsWith("The three Limo Sprinters take 4 bags, and the Jet Sprinter has room for 3. The Jet Sprinter seats 8,"));
   const answer = ld(d).flatMap((g) => g["@graph"] || [g]).flatMap((n) => n.mainEntity || []).find((e) => e.name === text(q.querySelector("summary")));
   assert.equal(answer.acceptedAnswer.text, text(q.querySelector(".acc__body")));
 });

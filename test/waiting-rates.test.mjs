@@ -39,13 +39,18 @@ const FARE_CONFIRMED = ["We confirm your car, class and fare in writing before t
 const LUX = /assets\/lux\.[A-Za-z0-9_-]+\.js/g;
 const LUX_CSS = /assets\/lux\.[A-Za-z0-9_-]+\.css/g;
 const FOOTER = ["Fixed airport prices, cars by the hour across the five boroughs, and corporate accounts billed monthly.", "Fixed airport prices and cars by the hour across the five boroughs."];
+const COPYRIGHT = ['<p>Copyright 2026 <span class="nowrap">NYC LUX RIDE,</span>', '<p>Copyright 2027 <span class="nowrap">NYC LUX RIDE,</span>'];
 const CANADA_LINE = '<dt>Canada</dt><dd><a href="/long-distance-car-service#canada">We drive to Canada</a>, to Toronto, Montreal and the rest of Ontario and Quebec. Electric Class takes trips under 400 miles. Canada trips run 24/7 in the Executive Sedan, Business SUV and Business Premium SUV, with a car within an hour for a last-minute call. The price shows when you book and you can pay online</dd>\n';
 const LIVE_RAW = (await import(`${REL3}/_rates-template.mjs`)).TEMPLATE;
 const H_FONT = '<link rel="preload" href="/assets/fonts/archivo-wordmark.QzNMtliG.woff2" as="font" type="font/woff2" crossorigin>';
 const H_MARK = /<svg class="wordmark-foot"[^\n]*?<\/svg>/;
 const H_AREAS = '<li><a href="/locations/newark-airport">Newark Airport</a></li>\n<li><a href="/locations/soho">';
 const H_NEW = ['<span aria-hidden="true">NYC <span>LUX</span> RIDE</span>', H_AREAS.replace("\n", '\n<li><a href="/locations/teterboro-airport">Teterboro Airport</a></li>\n')];
-const LIVE_TEMPLATE = LIVE_RAW.replace(H_FONT, "").replace(H_MARK, H_NEW[0]).replace(H_AREAS, H_NEW[1]).replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
+const MENU_TOP = '<ul class="nav-panel__list" role="list">\n', H_MENU = `${MENU_TOP}<li><a href="/services">Services</a></li>\n`;
+const between = (from, to) => TEMPLATE.slice(TEMPLATE.indexOf(from), TEMPLATE.indexOf(to, TEMPLATE.indexOf(from)));
+const MENU = between(MENU_TOP, '<li><a href="/fleet">Fleet</a></li>\n'), MORE = between('<nav class="site-footer__more"', '<div class="site-footer__bottom">');
+const H_LINKS = '<li><a href="/services">Services</a></li>\n<li><a href="/chauffeur-service-nyc">', LINKS = H_LINKS.replace("\n", '\n<li><a href="/black-car-service-nyc">Black car service NYC</a></li>\n'), H_BOTTOM = '<div class="site-footer__bottom">';
+const LIVE_TEMPLATE = LIVE_RAW.replace(H_MENU, () => MENU).replace(H_LINKS, LINKS).replace(H_BOTTOM, () => MORE + H_BOTTOM).replace(H_FONT, "").replace(H_MARK, H_NEW[0]).replace(H_AREAS, H_NEW[1]).replaceAll(...FARE_CONFIRMED).replaceAll(...FOOTER).replace(...COPYRIGHT).replace(LUX, TEMPLATE.match(LUX)[0]).replace(LUX_CSS, TEMPLATE.match(LUX_CSS)[0]);
 const unlabel = (node) => (Array.isArray(node) ? node.map(unlabel) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => node["@type"] !== "Offer" || !["name", "description"].includes(key)).map(([key, value]) => [key, unlabel(value)])) : node);
 const G_HEADS = ["JFK", "Newark", "Teterboro", "LaGuardia"];
 const H_CITY = /<div class="table-scroll" role="region" tabindex="0" aria-labelledby="hpn-caption">\n<table class="rate-table" id="airport-hpn">\n<caption id="hpn-caption">Westchester \(HPN\) to or from any address in <span class="nowrap">New York City<\/span>, one way\.<\/caption>\n<thead>\n<tr>\n<th scope="col">Class<\/th>\n<th scope="col">Price<\/th>\n<\/tr>\n<\/thead>\n<tbody>\n((?:<tr id="hpn-[a-z]+" data-seats="[36]">\n<th scope="row">[A-Za-z ]+<span class="fits-yes">Fits your group<\/span><span class="fits-no">Seats [36]<\/span><\/th>\n<td class="num">\$\d+<\/td>\n<\/tr>\n){6})<\/tbody>\n<tfoot>\n<tr>\n<td colspan="2">Tolls, airport fees and the service fee included\. Sprinters show their total before you pay\.<\/td>\n<\/tr>\n<\/tfoot>\n<\/table>\n<\/div>/g;
@@ -117,11 +122,15 @@ async function pay(fields) {
   return [...sent[before].entries()].filter(([key]) => /description/.test(key)).map(([, value]) => value).join(" ");
 }
 
-await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the footer's serif name and its Teterboro Airport link with no third font, the lede with no every trip and with the lowest airport price, the Sprinter airport table with a column for each airport and the hourly cells with their labels, the Westchester table and the Seats 8 to 14 of the two Luxury Sprinter rows, all folded back, and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's five rows, its table foot sentence, its Westchester price, its Morristown line and its nine offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
+await test("with the starting values the rendered rates page is byte for byte the page the live release renders apart from the airport labels of the template, the reworded fare confirmed answer, the footer line with no monthly billing, the footer's year, its serif name and its Teterboro Airport link with no third font, the services of the menu and of the footer, the lede with no every trip and with the lowest airport price, the Sprinter airport table with a column for each airport and the hourly cells with their labels, the Westchester table and the Seats 8 to 14 of the two Luxury Sprinter rows, all folded back, and the Child seats line with no comma after its link and the seats charged for each ride, with the same prices on those lines and the Canada line in both, and the VIP First Class SUV's five rows, its table foot sentence, its Westchester price, its Morristown line and its nine offers, checked on their own, and every waiting row and the range line show today's rates", async () => {
   assert.equal(TEMPLATE.split(FARE_CONFIRMED[1]).length - 1, 2);
   assert.deepEqual([H_FONT, H_MARK, H_AREAS].map((part) => LIVE_RAW.split(part).length - 1), [1, 1, 1]);
   assert.deepEqual([H_FONT, H_MARK, H_AREAS, ...H_NEW].map((part) => TEMPLATE.split(part).length - 1), [0, 0, 0, 1, 1]);
+  assert.deepEqual([H_MENU, H_LINKS, H_BOTTOM].map((part) => LIVE_RAW.split(part).length - 1), [1, 1, 1]);
+  assert.deepEqual([H_MENU, H_LINKS, MENU, LINKS, MORE].map((part) => TEMPLATE.split(part).length - 1), [0, 0, 1, 1, 1]);
+  assert.deepEqual([MENU, MORE].map((part) => [part.split("<a href=").length - 1, moneyOf(part).length]), [[15, 0], [14, 0]]);
   assert.deepEqual([LIVE_RAW.split(FOOTER[0]).length - 1, LIVE_RAW.split(CANADA_LINE).length - 1, TEMPLATE.split(FOOTER[1]).length - 1, TEMPLATE.includes(FOOTER[0]), TEMPLATE.split(CANADA_LINE).length - 1], [2, 1, 2, false, 1]);
+  assert.deepEqual([LIVE_RAW, TEMPLATE].map((page) => COPYRIGHT.map((part) => page.split(part).length - 1)), [[1, 0], [0, 1]]);
   const page = fold(TEMPLATE);
   const rendered = fold(await renderRates(TEMPLATE, P.tablesOf(P.FACTORY_BOOK)));
   const skip = vipRows(page.split("\n"));

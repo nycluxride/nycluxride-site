@@ -3475,6 +3475,7 @@ await test("the receipt rebuilds the dog lines from the dogs metadata, with the 
 });
 
 const BAGS = { large_bags: "4", medium_bags: "3", small_bags: "2" };
+const FEW_BAGS = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
 
 await test("bags: BAG_SIZES is large, medium and small and MAX_BAGS is 14 in api/_rates.mjs, next to the pets, each size with its own form field read as a count, LUGGAGE_FITS holds the rows of the owner's luggage chart for each class, each row large, medium and small, BAG_INCHES the three sizes, and CLASSES states the first row", () => {
   assert.deepEqual([RATES.BAG_SIZES, RATES.MAX_BAGS], [["large", "medium", "small"], 14]);
@@ -3487,8 +3488,8 @@ await test("bags: BAG_SIZES is large, medium and small and MAX_BAGS is 14 in api
   const SEDAN = [row(2, 0, 1), row(1, 1, 1), row(0, 2, 2), row(0, 0, 4)];
   const SUV = [row(3, 0, 2), row(2, 1, 2), row(2, 2, 0), row(1, 3, 1), row(0, 4, 2), row(0, 0, 6)];
   const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
-  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, vip: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)], ...Object.fromEntries(VANS.map((k) => [k, [row(10, 0, 2), row(0, 0, VEHICLES[k].seats)]])) });
-  assert.deepEqual(Object.keys(RATES.LUGGAGE_FITS), [...Object.keys(CLASSES), ...VANS], "each Sprinter also takes one small bag per seat");
+  assert.deepEqual(RATES.LUGGAGE_FITS, { suv: SUV, premium: SUV, vip: SUV, first: SEDAN, sedan: SEDAN, electric: SEDAN, sprinter: [row(10, 0, 2)], ...Object.fromEntries(VANS.map((k) => [k, FEW_BAGS[k] ? [row(FEW_BAGS[k], 0, 0)] : [row(10, 0, 2), row(0, 0, VEHICLES[k].seats)]])) });
+  assert.deepEqual(Object.keys(RATES.LUGGAGE_FITS), [...Object.keys(CLASSES), ...VANS], "the Presidential and the Executive Luxury Sprinter also take one small bag per seat, the Jet Sprinter takes 3 bags and each Limo Sprinter 4");
   assert.ok(!("BAG_CAPACITY" in RATES), "the chart rows replace the old large and small counts");
   assert.deepEqual(RATES.BAG_INCHES, { large: [30, 20, 12], medium: [26, 18, 10], small: [22, 14, 9] });
   assert.deepEqual(Object.fromEntries(Object.entries(CLASSES).map(([k, c]) => [k, c.bags])), { suv: "3 large plus 2 small bags", premium: "3 large plus 2 small bags", vip: "3 large plus 2 small bags", first: "2 large plus 1 small bag", sedan: "2 large plus 1 small bag", electric: "2 large plus 1 small bag", sprinter: "10 large plus 2 small bags" });
@@ -3536,6 +3537,12 @@ await test("bags are free and add no price line, and a class is off with too-man
       assert.equal(holds(cls, large, medium, small), fit, `${cls} ${large} ${medium} ${small}`);
       await isClass({ ...BASE, class: cls, large_bags: String(large), medium_bags: String(medium), small_bags: String(small) }, fit ? "" : "too-many-bags");
       await isClass({ ...HOURLY, class: cls, hours: "4", ...(cls === "sprinter" && { vehicle: "sprinter-executive" }), large_bags: String(large), medium_bags: String(medium), small_bags: String(small) }, fit ? "" : "too-many-bags");
+    }
+  }
+  for (const [vehicle, most] of Object.entries(FEW_BAGS)) {
+    for (const [large, medium, small, fit] of [[most, 0, 0, true], [0, most, 0, true], [0, 0, most, true], [1, 1, most - 2, true], [most + 1, 0, 0, false], [0, most + 1, 0, false], [0, 0, most + 1, false], [most, 0, 1, false], [0, 0, VEHICLES[vehicle].seats, false]]) {
+      const counts = { large_bags: String(large), medium_bags: String(medium), small_bags: String(small) };
+      for (const trip of [{ ...BASE, sprinter: vehicle }, { ...BASE, ...ROUND_TRIP, sprinter: vehicle }, { ...HOURLY, hours: "4", vehicle }]) await isClass({ ...trip, class: "sprinter", ...counts }, fit ? "" : "too-many-bags");
     }
   }
   const owner = { ...BASE, passengers: "6", infant_seats: "1", large_bags: "2", medium_bags: "3", small_bags: "3" };

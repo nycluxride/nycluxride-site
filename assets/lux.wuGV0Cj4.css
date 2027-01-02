@@ -269,6 +269,7 @@ html[data-nav-open] :is([data-nav-toggle],.skip){visibility:hidden}
 .nav-panel :is([aria-current],.nav-panel__more:has([aria-current])>summary)::before{content:"";position:absolute;inset-inline-start:-12px;inset-block-start:calc(50% - 12px);inline-size:2px;block-size:24px;background:var(--gold-500)}
 .nav-panel__areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;padding-block-end:8px}
 .nav-panel__areas a{position:relative;display:flex;align-items:center;min-block-size:44px;border-radius:var(--radius-sm);font:500 var(--type-body-sm) var(--font-sans);color:var(--on-glass)}
+.nav-panel__group{margin-block-start:8px;font:600 var(--type-caption) var(--font-sans);color:var(--gold-300)}
 @media (hover:hover){.nav-panel :is(.nav-panel__list a,.nav-panel__more>summary):hover{color:var(--gold-300)}}
 .nav-panel :is(.nav-panel__list a,.nav-panel__more>summary,.icon-btn):active,.nav-panel :is(.nav-panel__list>li>a,.nav-panel__more>summary):active::after{background-color:#FFFFFF29}
 .nav-panel :is(.nav-panel__list>li>a,.nav-panel__more>summary)::after{content:"";position:absolute;inset:4px -8px;border-radius:var(--radius-sm);pointer-events:none}
@@ -329,6 +330,9 @@ html[data-nav-open] .actionbar{display:none}
 .site-footer__bottom{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
 .site-footer__bottom .social{justify-self:end}
 .site-footer--slim .site-footer__bottom{display:flex}
+.site-footer__more{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 40px;margin:32px -10px -4px;padding:33px 10px 4px;background:linear-gradient(var(--line) 0 0) 10px 0/calc(100% - 20px) 1px no-repeat;content-visibility:auto;contain-intrinsic-block-size:auto 224px}
+.site-footer__more>h2{grid-column:1/-1}
+.site-footer__more h3{margin-block-end:4px;font:600 var(--type-body-sm) var(--font-sans)}
 .site-footer__top>p{margin:0}
 }
 @media (min-width:1024px) and (max-width:1279px){
@@ -341,6 +345,7 @@ html[data-nav-open] .actionbar{display:none}
 @media (max-width:374px){.site-footer__grid{--fc:minmax(min(10.25em,100% - 8.5em),1fr) minmax(0,1fr);column-gap:16px}.footer-links--cols{--fc:repeat(2,minmax(0,1fr))}}
 @media (max-width:359px){.footer-links a:not(.social a){font-size:14px}}
 @media (max-width:1023px){
+.site-footer__more{display:none}
 .site-footer{padding-block-end:calc(var(--bar-h) + 12px + env(safe-area-inset-bottom))}
 .site-footer__top{display:grid;justify-items:start}
 .site-footer__bottom{flex-direction:column;align-items:flex-start}
@@ -770,6 +775,7 @@ ul.grid12>li[class]{grid-column:span 4}
 [data-photo=page-jfk-airport]{--ct:.233;--ch:.307;--cl:.31;--cw:.66}
 [data-photo=page-laguardia-airport]{--ct:.247;--ch:.26;--cl:.21;--cw:.51}
 [data-photo=page-limousine-service-nyc]{--ct:.22;--ch:.247;--cl:.03;--cw:.96}
+[data-photo=page-locations]{--ct:.353;--ch:.233;--cl:.54;--cw:.41}
 .band[data-photo=page-locations]{--ct:.353;--ch:.233;--cl:.55;--cw:.4}
 [data-photo=page-long-island-city]{--ct:.227;--ch:.413;--cl:.02;--cw:.97}
 [data-photo=page-manhattan]{--ct:.313;--ch:.307;--cl:.42;--cw:.53}

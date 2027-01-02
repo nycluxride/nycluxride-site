@@ -14,9 +14,9 @@ import { pricingDay } from "../api/_prices.mjs";
 const ROOT = join(dirname(fileURLToPath(new URL(import.meta.url))), "..");
 const ORIGIN = "https://www.nycluxride.com";
 const URL_ = `${ORIGIN}/${SLUG}`;
-const LASTMOD = "2026-12-23";
-const LINKED = "2026-12-23";
-const RATES_DAY = "2026-12-23";
+const LASTMOD = "2027-01-01";
+const LINKED = "2027-01-01";
+const RATES_DAY = "2027-01-01";
 const SEE_ALL = "See every Sprinter on our Sprinters and coach buses page.";
 const served = new JSDOM(await renderRates(TEMPLATE, FACTORY, pricingDay())).window.document;
 const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -61,17 +61,19 @@ check("title, description and Open Graph fit the site's budgets, equal each othe
   assert.deepEqual([...doc.querySelectorAll("h1")].map((h) => norm(h.textContent)), ["Luxury Sprinters and coach buses"]);
 });
 
-check("every Sprinter of VEHICLES has a card in its order, with its name, seats, 10 large and 2 small bags, the 4-hour minimum, the fleet card's rates link and a Book button that opens /book with that Sprinter", () => {
+check("every Sprinter of VEHICLES has a card in its order, with its name, seats, its bags, the 4-hour minimum, the fleet card's rates link and a Book button that opens /book with that Sprinter", () => {
   const rates = fleetRates(readFileSync(join(ROOT, "fleet.html"), "utf8"));
   const ratesDoc = load("rates.html");
   const cards = [...doc.querySelectorAll("main article.fleet-card")];
   assert.deepEqual(cards.map((c) => c.id), [...KEYS.filter((k) => VEHICLES[k].seats <= 10), ...KEYS.filter((k) => VEHICLES[k].seats > 10)]);
-  const fits = LUGGAGE_FITS.sprinter[0];
+  const few = { "sprinter-luxury-jet": "3 bags", "sprinter-limo-10": "4 bags", "sprinter-limo": "4 bags", "sprinter-white-limo": "4 bags" };
   for (const card of cards) {
     const v = VEHICLES[card.id];
+    const [fits] = LUGGAGE_FITS[card.id];
+    assert.equal(fits.small ? "" : `${fits.large} bags`, few[card.id] || "", card.id);
     assert.equal(norm(card.querySelector("h3").textContent), v.name);
     assert.equal(card.dataset.seats, String(v.seats));
-    assert.deepEqual([...card.querySelectorAll(".fleet-card__specs li")].map((li) => norm(li.textContent)), [`Up to ${v.seats} passengers`, `${fits.large} large and ${fits.small} small bags`]);
+    assert.deepEqual([...card.querySelectorAll(".fleet-card__specs li")].map((li) => norm(li.textContent)), [`Up to ${v.seats} passengers`, few[card.id] || `${fits.large} large and ${fits.small} small bags`]);
     assert.equal(v.minHours, 4, card.id);
     assert.deepEqual([...card.querySelectorAll(".fleet-card__feats li")].map((li) => norm(li.textContent)), [`Hourly, ${v.minHours}-hour minimum`]);
     const [rate, ...book] = [...card.querySelectorAll("a")];
@@ -127,7 +129,7 @@ check("the facts are the owner's: 3 hours ahead, a 4-hour minimum, the bags rule
   assert.deepEqual(facts, [["Booking ahead", SPRINTER_AHEAD], ["By the hour", "A Sprinter by the hour has a 4-hour minimum."], ["Meet and greet", `$${MEET_AND_GREET_SPRINTER / 100} in a Sprinter`], ["Tips", `Optional, with ${TIP_SHARE.short}`]]);
   assert.equal(MEET_AND_GREET_SPRINTER, 8000);
   const bags = norm(doc.getElementById("h-bags").nextElementSibling.textContent);
-  assert.equal(bags, "Each Sprinter takes 10 large and 2 small bags, or one small bag per seat for a full group. Extra luggage is welcome. Tell us about it in the notes when you book.");
+  assert.equal(bags, "The Presidential Sprinter and the Executive Luxury Sprinter take 10 large and 2 small bags, or one small bag per seat for a full group. The three Limo Sprinters take 4 bags, and the Jet Sprinter has room for 3. Extra luggage is welcome. Tell us about it in the notes when you book.");
   const text = norm(doc.querySelector("main").textContent);
   const prices = [...text.matchAll(/\$\s*[\d,.]+/g)].map((m) => m[0]);
   assert.deepEqual(prices, ["$80", "$80"], "no price besides meet and greet");
@@ -213,7 +215,7 @@ check(`sitemap.xml lists the page with lastmod ${LASTMOD}, and the fleet page, t
   assert.equal(doc.querySelectorAll('main a[href="/sprinter-van-service-nyc"]').length, 1, "the page links the Sprinter van page back");
 });
 
-check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED}, when its footer gained Teterboro Airport, and the rates page ${RATES_DAY}, when its Westchester prices became a table`, () => {
+check(`the rates page, in its file and as the rates function serves it, links the page once in one short line right after the Sprinter airport table, the limousine page links it once at the end of its Sprinter paragraph, and the limousine page carries lastmod ${LINKED} and the rates page ${RATES_DAY}, when their menu and footer gained the new service pages`, () => {
   const linkIn = (d, label) => {
     const links = [...d.querySelectorAll(`main a[href^="/${SLUG}"]`)];
     assert.deepEqual(links.map((a) => [a.getAttribute("href"), norm(a.textContent)]), [[`/${SLUG}`, "Sprinters and coach buses"]], label);

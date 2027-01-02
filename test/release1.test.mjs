@@ -69,7 +69,7 @@ check("the pages of airports with no flat price say the price shows when you boo
   }
   for (const f of ["locations/bradley-airport.html", "locations/philadelphia-airport.html"]) assert.match(pages.get(f).querySelector('meta[name="description"]').getAttribute("content"), / Book online\.$/, f);
   const sprinter = pages.get("sprinter-van-service-nyc.html").querySelector('meta[name="description"]').getAttribute("content");
-  assert.equal(sprinter, "A Luxury Sprinter with a chauffeur for large families and groups to JFK, LaGuardia, Newark and Teterboro, with room for 10 large bags. Book online.");
+  assert.equal(sprinter, "A Luxury Sprinter with a chauffeur for large families and groups to JFK, LaGuardia, Newark and Teterboro, with room for up to 10 large bags. Book online.");
   const county = pages.get("locations/westchester-county.html").querySelector('meta[name="description"]').getAttribute("content");
   assert.match(county, /to JFK, LaGuardia, Newark and Manhattan\. See your price and book online\.$/);
   assert.doesNotMatch(county, /the airports/);

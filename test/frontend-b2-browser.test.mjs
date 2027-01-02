@@ -12,6 +12,7 @@ const ENV_KEYS = ["BOOK_MOCK", "PAYMENTS_ENABLED", "DISCOUNT_CODES", "CODES_MOCK
 const nyDate = (days) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + days * 864e5));
 const DATE = nyDate(4);
 const VANS = Object.keys(VEHICLES).filter((k) => VEHICLES[k].cls === "sprinter");
+const FEW_BAGS = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
 const [VAN_LARGE, , VAN_SMALL] = [LUGGAGE_FITS.sprinter[0].large, LUGGAGE_FITS.sprinter[0].medium, LUGGAGE_FITS.sprinter[0].small];
 const ME = { name: "Ana Lopez", email: "ana.lopez@example.com", phone: "+1 212 555 0100" };
 const SEEDS = [
@@ -145,7 +146,7 @@ for (const [engine, b] of ENGINES) {
       assert.equal(await page.$("#bk-sx"), null);
       for (const v of VANS) {
         const c = list.find((x) => x.k === v);
-        assert.deepEqual([c.cls, c.name, c.seats, c.bags], ["sprinter", VEHICLES[v].name, `Up to ${VEHICLES[v].seats} passengers`, `${VAN_LARGE} large and ${VAN_SMALL} small bags`], v);
+        assert.deepEqual([c.cls, c.name, c.seats, c.bags], ["sprinter", VEHICLES[v].name, `Up to ${VEHICLES[v].seats} passengers`, FEW_BAGS[v] ? `${FEW_BAGS[v]} bags` : `${VAN_LARGE} large and ${VAN_SMALL} small bags`], v);
         assert.match(c.price, /^\$[\d,]+\.\d\d$/, v);
         assert.deepEqual(c.pic, list[0].pic, `${v} photo keeps the class card size`);
       }

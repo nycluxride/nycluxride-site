@@ -36,7 +36,8 @@ export const VEHICLES = {
   "sprinter-limo": { cls: "sprinter", name: "Limo Sprinter, 14 passengers", hourly: 26500, seats: 14, minHours: 4 },
   "sprinter-white-limo": { cls: "sprinter", name: "White Limo Sprinter", hourly: 27500, seats: 10, minHours: 4 },
 };
-for (const [key, van] of Object.entries(VEHICLES)) if (van.cls === "sprinter") LUGGAGE_FITS[key] = [...LUGGAGE_FITS.sprinter, { large: 0, medium: 0, small: van.seats }];
+const SPRINTER_BAGS = { "sprinter-luxury-jet": 3, "sprinter-limo-10": 4, "sprinter-limo": 4, "sprinter-white-limo": 4 };
+for (const [key, van] of Object.entries(VEHICLES)) if (van.cls === "sprinter") LUGGAGE_FITS[key] = SPRINTER_BAGS[key] ? [{ large: SPRINTER_BAGS[key], medium: 0, small: 0 }] : [...LUGGAGE_FITS.sprinter, { large: 0, medium: 0, small: van.seats }];
 export const RETIRED_VEHICLES = { "sprinter-shuttle": { cls: "sprinter", name: "Shuttle Sprinter" }, "sprinter-jet": { cls: "sprinter", name: "Jet Sprinter" } };
 export const CLASS_DEFAULT_VEHICLE = { suv: "suv-suburban", premium: "premium", vip: "vip", first: "first", sedan: "sedan", electric: "electric", sprinter: "sprinter-executive" };
 export const PLACES = {

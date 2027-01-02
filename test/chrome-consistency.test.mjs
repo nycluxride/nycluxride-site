@@ -8,21 +8,27 @@ const ROOT = process.env.SITE_ROOT || join(dirname(fileURLToPath(new URL(import.
 const BOOK = "/book";
 
 const SECTIONS = {
-  "/services": (f) => ["chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "extra-luggage-car-service-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html"].includes(f) || f.startsWith("long-distance-car-service/"),
+  "/services": (f) => ["chauffeur-service-nyc.html", "corporate-car-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", "long-distance-car-service.html", "pet-friendly-car-service-nyc.html", "extra-luggage-car-service-nyc.html", "family-airport-transportation-nyc.html", "holiday-car-service-nyc.html", "hotel-car-service-nyc.html", "black-car-service-nyc.html", "sightseeing-car-service-nyc.html", "luxury-shopping-car-service-nyc.html", "vip-transportation-nyc.html", "cadillac-escalade-chauffeur-service-nyc.html", "conference-transportation-nyc.html", "travel-agency-car-service-nyc.html", "concert-sporting-event-transportation-nyc.html", "private-jet-car-service-nyc.html", "roadshow-transportation-nyc.html", "sprinter-van-service-nyc.html", "cruise-terminal-car-service-nyc.html", "wedding-car-service-nyc.html"].includes(f) || f.startsWith("long-distance-car-service/"),
   "/contact": ["schedule.html", "card-authorization.html"],
   "/fleet": ["sprinters-and-coach-buses-nyc.html"],
   "/locations": (f) => f.startsWith("locations/"),
   "/blog": (f) => f.startsWith("blog/"),
 };
 const HEADER_NAV = ["/services", "/fleet", "/rates", "/locations", "/faq"];
-const PANEL_NAV = ["/services", "/fleet", "/rates", "/faq", "/blog", "/about", "/contact"];
-const PANEL_ORDER = ["/", "/book", "/services", "/fleet", "/rates", "/locations"];
+const PANEL_NAV = ["/fleet", "/rates", "/faq", "/blog", "/about", "/contact"];
+const SERVICE_GROUPS = [
+  ["Local", [["/black-car-service-nyc", "Black car service"], ["/hotel-car-service-nyc", "Hotel transportation"], ["/sightseeing-car-service-nyc", "City sightseeing"], ["/luxury-shopping-car-service-nyc", "Shopping trips"]]],
+  ["VIP and groups", [["/vip-transportation-nyc", "VIP transportation"], ["/cadillac-escalade-chauffeur-service-nyc", "Cadillac Escalade"], ["/sprinters-and-coach-buses-nyc", "Groups and coaches"]]],
+  ["Business and events", [["/conference-transportation-nyc", "Conferences"], ["/travel-agency-car-service-nyc", "Travel agencies"], ["/concert-sporting-event-transportation-nyc", "Concerts and games"]]],
+  ["Long distance", [["/long-distance-car-service/nyc-to-niagara-falls", "NYC to Niagara Falls"], ["/long-distance-car-service/nyc-to-baltimore", "NYC to Baltimore"], ["/long-distance-car-service/nyc-to-virginia", "NYC to Virginia"], ["/black-car-service-nyc#long-distance", "More long trips"]]],
+];
+const PANEL_ORDER = ["/", "/book", "/services", ...SERVICE_GROUPS.flatMap(([, links]) => links.map(([h]) => h)), "/fleet", "/rates", "/locations"];
 const AREAS = [...["manhattan", "brooklyn", "queens", "bronx", "staten-island", "jfk-airport", "laguardia-airport", "newark-airport", "teterboro-airport", "long-island-city", "soho", "upper-east-side", "upper-west-side", "financial-district", "new-jersey", "long-island", "westchester-county"].map((a) => `/locations/${a}`), "/long-distance-car-service"];
 const FOOTER_AREAS = ["/locations", ...["manhattan", "brooklyn", "queens", "bronx", "staten-island", "long-island-city", "jfk-airport", "laguardia-airport", "newark-airport", "teterboro-airport", "soho", "upper-east-side", "upper-west-side", "financial-district"].map((a) => `/locations/${a}`)];
-const BOOKING_PAGES = ["index.html", "book.html", "booking-confirmed.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...["jfk-airport", "laguardia-airport", "newark-airport", "manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city", "teterboro-airport", "westchester-airport", "hoboken"].map((a) => `locations/${a}.html`), "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut"].map((r) => `long-distance-car-service/${r}.html`)];
+const BOOKING_PAGES = ["index.html", "book.html", "booking-confirmed.html", "services.html", "chauffeur-service-nyc.html", "limousine-service-nyc.html", "black-car-service-brooklyn.html", "car-service-with-car-seat-nyc.html", ...["jfk-airport", "laguardia-airport", "newark-airport", "manhattan", "brooklyn", "queens", "bronx", "staten-island", "financial-district", "soho", "upper-east-side", "upper-west-side", "long-island-city", "teterboro-airport", "westchester-airport", "hoboken"].map((a) => `locations/${a}.html`), "long-distance-car-service.html", "long-distance-car-service/nyc-to-philadelphia.html", ...["pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "black-car-service-nyc", "sightseeing-car-service-nyc", "luxury-shopping-car-service-nyc", "vip-transportation-nyc", "cadillac-escalade-chauffeur-service-nyc", "conference-transportation-nyc", "travel-agency-car-service-nyc", "concert-sporting-event-transportation-nyc", "private-jet-car-service-nyc", "roadshow-transportation-nyc", "sprinter-van-service-nyc", "cruise-terminal-car-service-nyc", "wedding-car-service-nyc"].map((s) => `${s}.html`), ...["philadelphia-airport", "long-island-macarthur-airport", "stewart-airport", "morristown-airport", "republic-airport", "bradley-airport", "midtown-manhattan", "long-island", "hamptons", "westchester-county", "greenwich-ct", "stamford-ct", "new-jersey", "jersey-city", "weehawken-north-bergen", "secaucus", "newark-nj", "fort-lee", "edgewater", "englewood", "paramus", "alpine-tenafly", "short-hills-livingston", "morristown", "summit", "princeton", "hudson-county-nj", "bergen-county-nj", "essex-county-nj", "morris-county-nj", "passaic-county-nj", "union-county-nj", "middlesex-county-nj", "somerset-county-nj", "monmouth-county-nj", "ocean-county-nj", "mercer-county-nj", "hunterdon-county-nj", "sussex-county-nj", "warren-county-nj", "burlington-county-nj", "camden-county-nj", "gloucester-county-nj", "salem-county-nj", "cumberland-county-nj", "atlantic-county-nj", "cape-may-county-nj"].map((a) => `locations/${a}.html`), ...["nyc-to-boston", "nyc-to-washington-dc", "nyc-to-atlantic-city", "nyc-to-connecticut", "nyc-to-niagara-falls", "nyc-to-toronto", "nyc-to-montreal", "nyc-to-baltimore", "nyc-to-virginia"].map((r) => `long-distance-car-service/${r}.html`)];
 const FOOTER = {
   Book: [BOOK, "/rates", "/fleet", "/schedule", "/card-authorization", "/car-service-with-car-seat-nyc"],
-  Services: ["/services", "/chauffeur-service-nyc", "/corporate-car-service-nyc", "/limousine-service-nyc", "/black-car-service-brooklyn"],
+  Services: ["/services", "/black-car-service-nyc", "/chauffeur-service-nyc", "/corporate-car-service-nyc", "/limousine-service-nyc", "/black-car-service-brooklyn"],
   Company: ["/about", "/contact", "/faq", "/blog", "/privacy-policy", "/terms-of-service"],
 };
 const WA = "https://wa.me/16467750556?text=Hi%20NYC%20LUX%20RIDE%2C%20I%27d%20like%20to%20book%20a%20ride.";
@@ -199,22 +205,26 @@ for (const file of FILES) {
     assert.equal(cells[2].textContent.trim(), "Book a car");
   });
 
-  check(`${file}: menu panel order is the brand, Book a car, the sections in the desktop order with the areas in a closed disclosure, then Call and WhatsApp`, () => {
+  check(`${file}: menu panel order is the brand, Book a car, the sections in the desktop order with the services and the areas each in a closed disclosure, then Call and WhatsApp`, () => {
     const panel = document.getElementById("nav-panel");
     const links = [...panel.querySelectorAll("a")];
-    assert.deepEqual(links.slice(0, 6).map((a) => a.getAttribute("href")), PANEL_ORDER);
+    assert.deepEqual(links.slice(0, PANEL_ORDER.length).map((a) => a.getAttribute("href")), PANEL_ORDER);
     assert.ok(links[0].matches(".nav-panel__head > a.nav-panel__brand"), "the first menu link is not the brand in the head");
     assert.equal(links[0].innerHTML, document.querySelector(".site-header__brand").innerHTML.replace('alt="NYC LUX RIDE" decoding="async"', 'alt="NYC LUX RIDE" loading="lazy" decoding="async"'), "the menu panel brand is not the header brand, byte exact apart from its lazy logo");
     assert.deepEqual([links[0].querySelector("img.site-header__logo")?.alt, links[0].querySelector(":scope > .sr-only:last-child")?.textContent], ["NYC LUX RIDE", ", home"]);
     assert.ok(panel.querySelector(".nav-panel__head > [data-nav-close]"), "Close is not in the sticky head");
     assert.equal(links[1].textContent.trim(), "Book a car");
     assert.deepEqual(hrefs(".nav-panel__list > li > a"), PANEL_NAV);
-    const more = panel.querySelector(".nav-panel__list > li > details.nav-panel__more");
-    assert.ok(more, "no Service areas disclosure");
-    assert.equal(more.hasAttribute("open"), false, "the disclosure must be closed in the markup");
-    assert.equal(more.querySelector("summary").textContent.trim(), "Service areas");
+    const lists = [...panel.querySelectorAll(".nav-panel__list > li > details.nav-panel__more")];
+    assert.deepEqual(lists.map((m) => m.querySelector("summary").textContent.trim()), ["Services", "Service areas"]);
+    assert.deepEqual(lists.map((m) => m.hasAttribute("open")), [false, false], "the disclosures must be closed in the markup");
+    const [services, more] = lists;
+    assert.equal([...panel.querySelectorAll(".nav-panel__list > li")].indexOf(services.parentElement), 0, "Services is not the first row");
+    assert.equal(services.querySelector("summary + ul.nav-panel__areas a:only-child").outerHTML.replace(/ aria-current="[^"]*"/, ""), '<a href="/services">All services</a>');
+    assert.deepEqual([...services.querySelectorAll(".nav-panel__group")].map((g) => [g.textContent, [...g.nextElementSibling.querySelectorAll("a")].map((a) => [a.getAttribute("href"), a.textContent])]), SERVICE_GROUPS);
+    assert.ok([...services.querySelectorAll(".nav-panel__group")].every((g) => g.id && g.nextElementSibling.matches("ul.nav-panel__areas[role=list]") && g.nextElementSibling.getAttribute("aria-labelledby") === g.id), "a group's list is not named by its heading");
     assert.equal([...panel.querySelectorAll(".nav-panel__list > li")].indexOf(more.parentElement), 3, "Service areas is not the fourth row");
-    assert.deepEqual(hrefs(".nav-panel__more .nav-panel__areas a"), ["/locations", ...AREAS]);
+    assert.deepEqual([...more.querySelectorAll("a")].map((a) => a.getAttribute("href")), ["/locations", ...AREAS]);
     assert.equal(more.querySelector('.nav-panel__areas a[href="/locations"]').textContent.trim(), "All service areas");
     assert.equal(panel.querySelectorAll('.nav-panel__list a use[href="#i-arrow"]').length, 0, "menu rows still carry arrows");
     assert.deepEqual(links.slice(-2).map((a) => a.getAttribute("href").split("?")[0]), ["tel:+16467750556", "https://wa.me/16467750556"]);
@@ -234,7 +244,7 @@ for (const file of FILES) {
     const parent = parentOf(file);
     const expected = [];
     if (own === "/") expected.push("/=page");
-    else if ([...PANEL_NAV, "/locations"].includes(own)) {
+    else if ([...PANEL_NAV, "/services", "/locations"].includes(own)) {
       if (HEADER_NAV.includes(own)) expected.push(`${own}=page`);
       expected.push(`${own}=page`);
     } else if (parent) {
@@ -250,7 +260,7 @@ for (const file of FILES) {
     const foot = document.querySelector("footer.site-footer.site-footer--slim");
     assert.equal(foot.querySelector(".site-footer__top").outerHTML, full.querySelector(".site-footer__top").outerHTML);
     assert.deepEqual([...foot.querySelectorAll("a")].map((a) => [a.getAttribute("href").split("?")[0], (a.querySelector(".sr-only") || a).textContent.trim()]), [["/", "NYC LUX RIDE, home"], ["tel:+16467750556", "+1 (646) 775-0556"], ["mailto:info@nycluxride.com", "info@nycluxride.com"], ["https://wa.me/16467750556", "WhatsApp"], [REVIEWS.split("?")[0], "(opens in a new tab)"], ["/terms-of-service", "Terms of service"], ["/privacy-policy", "Privacy policy"]]);
-    assert.equal(foot.querySelector(".site-footer__bottom > p").textContent.trim(), "Copyright 2026 NYC LUX RIDE, New York, NY.");
+    assert.equal(foot.querySelector(".site-footer__bottom > p").textContent.trim(), "Copyright 2027 NYC LUX RIDE, New York, NY.");
     assert.equal(foot.querySelectorAll("nav, .social, .site-footer__grid").length, 0);
     assert.equal(foot.querySelector(".site-footer__about").textContent.trim(), FOOTER_ABOUT, "the LocalBusiness description stays visible");
   });
@@ -261,7 +271,7 @@ for (const file of FILES) {
     assert.deepEqual([...top.querySelectorAll("a")].map((a) => a.getAttribute("href").split("?")[0]), ["/", "tel:+16467750556", "mailto:info@nycluxride.com", "https://wa.me/16467750556"]);
     const bottom = document.querySelector(".site-footer__bottom");
     assert.ok(bottom, "no .site-footer__bottom");
-    assert.equal(bottom.querySelector("p").textContent.trim(), "Copyright 2026 NYC LUX RIDE, New York, NY.");
+    assert.equal(bottom.querySelector("p").textContent.trim(), "Copyright 2027 NYC LUX RIDE, New York, NY.");
     assert.deepEqual([...bottom.querySelectorAll("p>.nowrap")].map((s) => s.textContent), ["NYC LUX RIDE,", "New York, NY."]);
     const reviews = [...bottom.querySelectorAll("a")].find((a) => a.getAttribute("href") === REVIEWS);
     assert.ok(reviews, "no reviews link in the bottom row");
@@ -288,9 +298,13 @@ for (const file of FILES) {
 
   check(`${file}: the head links the one web app manifest`, () => assert.deepEqual(hrefs('link[rel="manifest"]'), MANIFEST.map((name) => `/assets/${name}`)));
 
-  if (!SLIM_FOOTER.includes(file)) check(`${file}: footer columns are Book, Services, Service areas and Company`, () => {
+  if (!SLIM_FOOTER.includes(file)) check(`${file}: footer columns are Book, Services, Service areas and Company, then More services with the groups and links of the menu`, () => {
     const cols = [...document.querySelectorAll(".site-footer nav")].map((n) => n.querySelector("h2").textContent.trim());
-    assert.deepEqual(cols, ["Book", "Services", "Service areas", "Company"]);
+    assert.deepEqual(cols, ["Book", "Services", "Service areas", "Company", "More services"]);
+    const more = document.querySelector(".site-footer__grid + nav.site-footer__more:has(+ .site-footer__bottom)");
+    assert.deepEqual([...more.querySelectorAll(":scope > div")].map((g) => [g.querySelector("h3").textContent, [...g.querySelectorAll("ul.footer-links[role=list] a")].map((a) => [a.getAttribute("href"), a.textContent])]), SERVICE_GROUPS);
+    assert.ok([...more.querySelectorAll(":scope > div")].every((g) => g.querySelector("h3").id && g.querySelector("ul").getAttribute("aria-labelledby") === g.querySelector("h3").id), "a group's list is not named by its heading");
+    assert.equal(document.querySelector('.site-footer__grid a[href="/black-car-service-nyc"]').textContent, "Black car service NYC");
     for (const [title, want] of Object.entries(FOOTER)) {
       const nav = [...document.querySelectorAll(".site-footer nav")].find((n) => n.querySelector("h2").textContent.trim() === title);
       assert.deepEqual([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href")), want, title);

@@ -9,6 +9,7 @@
     "blog/nyc-to-philadelphia-kids-car-or-amtrak-november-19.html": 1,
     "blog/stewart-westchester-macarthur-airports-by-car-november-19.html": 1,
     "blog/teterboro-airport-fbos-manhattan-november-19.html": 1,
+    "cadillac-escalade-chauffeur-service-nyc.html": 1,
     "car-service-with-car-seat-nyc.html": 15,
     "chauffeur-service-nyc.html": 1,
     "cruise-terminal-car-service-nyc.html": 1,
@@ -83,13 +84,19 @@
     "locations/westchester-county.html": 3,
     "long-distance-car-service.html": 1,
     "long-distance-car-service/nyc-to-atlantic-city.html": 1,
+    "long-distance-car-service/nyc-to-baltimore.html": 1,
     "long-distance-car-service/nyc-to-boston.html": 1,
     "long-distance-car-service/nyc-to-connecticut.html": 1,
+    "long-distance-car-service/nyc-to-montreal.html": 1,
+    "long-distance-car-service/nyc-to-niagara-falls.html": 1,
     "long-distance-car-service/nyc-to-philadelphia.html": 1,
+    "long-distance-car-service/nyc-to-toronto.html": 1,
+    "long-distance-car-service/nyc-to-virginia.html": 1,
     "long-distance-car-service/nyc-to-washington-dc.html": 1,
     "pet-friendly-car-service-nyc.html": 1,
     "private-jet-car-service-nyc.html": 1,
     "services.html": 1,
+    "sightseeing-car-service-nyc.html": 1,
     "wedding-car-service-nyc.html": 1
   },
   "{hours.car}-hour minimum, or {hours.sprinter} hours in a Sprinter": {
@@ -119,6 +126,8 @@
     "blog/whatsapp-airport-pickup-coordination-nyc-april-24.html": 1,
     "car-service-with-car-seat-nyc.html": 1,
     "chauffeur-service-nyc.html": 4,
+    "concert-sporting-event-transportation-nyc.html": 1,
+    "conference-transportation-nyc.html": 1,
     "contact.html": 1,
     "corporate-car-service-nyc.html": 1,
     "faq.html": 1,
@@ -150,9 +159,13 @@
   },
   "A Sprinter is booked for {hours.sprinter} hours or more": {
     "black-car-service-brooklyn.html": 1,
+    "black-car-service-nyc.html": 1,
     "book.html": 1,
+    "cadillac-escalade-chauffeur-service-nyc.html": 1,
     "car-service-with-car-seat-nyc.html": 1,
     "chauffeur-service-nyc.html": 1,
+    "concert-sporting-event-transportation-nyc.html": 1,
+    "conference-transportation-nyc.html": 1,
     "cruise-terminal-car-service-nyc.html": 1,
     "extra-luggage-car-service-nyc.html": 1,
     "family-airport-transportation-nyc.html": 1,
@@ -225,15 +238,24 @@
     "locations/westchester-county.html": 1,
     "long-distance-car-service.html": 1,
     "long-distance-car-service/nyc-to-atlantic-city.html": 1,
+    "long-distance-car-service/nyc-to-baltimore.html": 1,
     "long-distance-car-service/nyc-to-boston.html": 1,
     "long-distance-car-service/nyc-to-connecticut.html": 1,
+    "long-distance-car-service/nyc-to-montreal.html": 1,
+    "long-distance-car-service/nyc-to-niagara-falls.html": 1,
     "long-distance-car-service/nyc-to-philadelphia.html": 1,
+    "long-distance-car-service/nyc-to-toronto.html": 1,
+    "long-distance-car-service/nyc-to-virginia.html": 1,
     "long-distance-car-service/nyc-to-washington-dc.html": 1,
+    "luxury-shopping-car-service-nyc.html": 1,
     "pet-friendly-car-service-nyc.html": 1,
     "private-jet-car-service-nyc.html": 1,
     "roadshow-transportation-nyc.html": 1,
     "services.html": 1,
+    "sightseeing-car-service-nyc.html": 1,
     "sprinter-van-service-nyc.html": 1,
+    "travel-agency-car-service-nyc.html": 1,
+    "vip-transportation-nyc.html": 1,
     "wedding-car-service-nyc.html": 1
   },
   "Hourly, <span class=\"nowrap\">{=hours.car}-hour</span> minimum</li>": {
@@ -284,12 +306,15 @@
     "locations/newark-airport.html": 6,
     "locations/teterboro-airport.html": 6
   },
+  "{hours.car} to <span class=\"nowrap\">12 hours</span> online, with a <span class=\"nowrap\">{hours.car}-hour</span> minimum.": {
+    "cadillac-escalade-chauffeur-service-nyc.html": 1,
+    "chauffeur-service-nyc.html": 1,
+    "holiday-car-service-nyc.html": 1,
+    "luxury-shopping-car-service-nyc.html": 1,
+    "sightseeing-car-service-nyc.html": 1
+  },
   "Sprinter</span> by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
     "car-service-with-car-seat-nyc.html": 1
-  },
-  "{hours.car} to <span class=\"nowrap\">12 hours</span> online, with a <span class=\"nowrap\">{hours.car}-hour</span> minimum.": {
-    "chauffeur-service-nyc.html": 1,
-    "holiday-car-service-nyc.html": 1
   },
   "by the hour, from {hours.car} hours,": {
     "chauffeur-service-nyc.html": 2,
@@ -328,6 +353,7 @@
   "Sprinter by the hour has a <span class=\"nowrap\">{hours.sprinter}-hour</span> minimum": {
     "holiday-car-service-nyc.html": 1,
     "limousine-service-nyc.html": 1,
+    "luxury-shopping-car-service-nyc.html": 1,
     "roadshow-transportation-nyc.html": 1,
     "services.html": 3
   },

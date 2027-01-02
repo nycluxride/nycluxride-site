@@ -901,21 +901,39 @@ for (const width of [320, 390, 768, 900, 1024]) {
     assert.equal(closed.head, "sticky");
     assert.deepEqual(closed.bar, [true, "2px", "24px", "rgb(201, 162, 39)"]);
   });
-  await p.click(".nav-panel__more > summary");
-  await p.waitForFunction(() => { const n = document.getElementById("nav-panel"), h = n.scrollHeight, done = h > n.clientHeight && h === window.__navH; window.__navH = h; return done; }, null, { polling: 100, timeout: 3000 }).catch(() => {});
-  await p.evaluate(() => { const n = document.getElementById("nav-panel"); n.scrollTop = n.scrollHeight; });
-  await p.waitForTimeout(200);
-  const opened = await p.evaluate(() => {
-    const n = document.getElementById("nav-panel");
-    const c = n.querySelector("[data-nav-close]").getBoundingClientRect();
-    const rows = [...n.querySelectorAll(".nav-panel__areas a")].map((a) => a.getBoundingClientRect());
-    return { scrolled: n.scrollTop, close: [c.top, c.bottom], h: [...new Set(rows.map((r) => Math.round(r.height)))], cols: new Set(rows.map((r) => Math.round(r.left))).size };
-  });
-  check("menu at 390: with the areas open and scrolled, Close stays in view and the areas are two columns of 44px rows", () => {
-    assert.ok(opened.scrolled > 0, "the open menu did not scroll");
-    assert.ok(opened.close[0] >= 0 && opened.close[1] <= 844, `Close at ${opened.close}`);
-    assert.deepEqual([opened.h, opened.cols], [[44], 2]);
-  });
+  for (const [name, href, links] of [["services", "/services", 15], ["areas", "/locations", 19]]) {
+    const list = `.nav-panel__more:has(a[href="${href}"])`;
+    await p.click(`${list} > summary`);
+    await p.waitForFunction(() => { const n = document.getElementById("nav-panel"), h = n.scrollHeight, done = h > n.clientHeight && h === window.__navH; window.__navH = h; return done; }, null, { polling: 100, timeout: 3000 }).catch(() => {});
+    await p.evaluate(() => { const n = document.getElementById("nav-panel"); n.scrollTop = n.scrollHeight; });
+    await p.waitForTimeout(200);
+    const opened = await p.evaluate((list) => {
+      const n = document.getElementById("nav-panel");
+      const c = n.querySelector("[data-nav-close]").getBoundingClientRect();
+      const rows = [...n.querySelectorAll(`${list}[open] .nav-panel__areas a`)].map((a) => a.getBoundingClientRect());
+      return { scrolled: n.scrollTop, close: [c.top, c.bottom], n: rows.length, h: [...new Set(rows.map((r) => Math.round(r.height)))], cols: new Set(rows.map((r) => Math.round(r.left))).size };
+    }, list);
+    check(`menu at 390: with the ${name} open and scrolled, Close stays in view and the ${name} are two columns of 44px rows`, () => {
+      assert.ok(opened.scrolled > 0, "the open menu did not scroll");
+      assert.ok(opened.close[0] >= 0 && opened.close[1] <= 844, `Close at ${opened.close}`);
+      assert.deepEqual([opened.n, opened.h, opened.cols], [links, [44], 2]);
+    });
+    if (name === "services") {
+      for (const width of [320, 360, 390]) {
+        await p.setViewportSize({ width, height: 844 });
+        await p.waitForTimeout(150);
+        const fit = await p.evaluate((list) => {
+          const n = document.getElementById("nav-panel"), lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; };
+          const all = [...n.querySelectorAll(`${list} a, ${list} .nav-panel__group`)], style = (e) => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.color].join(" "); };
+          return { wraps: all.filter((e) => lines(e) > (innerWidth < 360 && e.matches("a") ? 2 : 1)).map((e) => e.textContent), rows: [...new Set(all.filter((e) => e.matches("a")).map((e) => Math.round(e.getBoundingClientRect().height)))], cut: all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent), groups: [...new Set(all.filter((e) => e.matches(".nav-panel__group")).map(style))], wide: n.scrollWidth - n.clientWidth };
+        }, list);
+        check(`menu at ${width}: ${width < 360 ? "a long service name takes two lines at most inside its 44px row" : "no service name wraps"}, no name is cut off, and the group names are small gold labels on one line`, () => assert.deepEqual(fit, { wraps: [], rows: [44], cut: [], groups: ["12px 600 rgb(235, 201, 106)"], wide: 0 }));
+      }
+      await p.click(`${list} > summary`);
+      await p.waitForFunction((s) => !document.querySelector(s).open, list);
+      await p.waitForTimeout(400);
+    }
+  }
   const trapped = [];
   for (let i = 0; i < 40; i++) {
     await p.keyboard.press(i % 9 === 8 ? "Shift+Tab" : "Tab");
@@ -934,16 +952,22 @@ for (const width of [320, 390, 768, 900, 1024]) {
   const footAt = async (width) => {
     await p.setViewportSize({ width, height: 844 });
     await p.waitForTimeout(150);
-    return p.evaluate(() => { const f = document.querySelector(".site-footer"); return { h: f.getBoundingClientRect().height, wraps: [...f.querySelectorAll(".site-footer__grid a")].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size > 1; }).map((a) => a.textContent.trim()) }; });
+    return p.evaluate(() => { const f = document.querySelector(".site-footer"); return { h: f.getBoundingClientRect().height, wraps: [...f.querySelectorAll(".site-footer__grid a, .site-footer__more :is(a, h3)")].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size > 1; }).map((a) => a.textContent.trim()) }; });
   };
   const foot = await footAt(390);
   check(`/rates: the footer at 390 is at most 1,624px tall with no wrapped link (${Math.round(foot.h)}px)`, () => {
     assert.ok(foot.h <= 1624, `${foot.h}px`);
     assert.deepEqual(foot.wraps, []);
   });
-  for (const width of [360, 600, 1024]) {
+  for (const width of [360, 600, 1024, 1440]) {
     const at = await footAt(width);
     check(`/rates: at ${width}px no footer link wraps, counted by line boxes`, () => assert.deepEqual(at.wraps, []));
+    const band = await p.evaluate(() => { const n = document.querySelector(".site-footer__more"), tops = [...n.querySelectorAll("h3")].map((h) => Math.round(h.getBoundingClientRect().top)); return [getComputedStyle(n).display, new Set(tops).size, new Set([...n.querySelectorAll("h3")].map((h) => Math.round(h.getBoundingClientRect().left))).size, document.documentElement.scrollWidth - document.documentElement.clientWidth]; });
+    if (width >= 1024) {
+      const tall = await p.evaluate(async () => { const all = () => [document.documentElement.scrollHeight, document.querySelector(".site-footer__more").getBoundingClientRect().height]; const before = all(), at = scrollY; scrollTo(0, document.documentElement.scrollHeight); await new Promise((r) => setTimeout(r, 300)); const after = all(); scrollTo(0, at); return [before, after]; });
+      check(`/rates: at ${width}px the height kept for More services before it is drawn is the height it has, so the page does not jump at its end`, () => assert.deepEqual(tall[0], tall[1]));
+    }
+    check(`/rates: at ${width}px ${width < 1024 ? "More services is hidden, since the menu has its links" : "More services is one row of four groups"}, with no sideways scroll`, () => assert.deepEqual(band, width < 1024 ? ["none", 1, 1, 0] : ["grid", 1, 4, 0]));
   }
   const narrow = await footAt(320);
   check(`/rates: at 320px at most one footer link wraps (${narrow.wraps.join(", ") || "none"})`, () => assert.ok(narrow.wraps.length <= 1, narrow.wraps.join(", ")));
@@ -951,11 +975,22 @@ for (const width of [320, 390, 768, 900, 1024]) {
 }
 {
   const p = await open({ viewport: { width: 390, height: 844 } });
-  await p.goto(`${base}/locations/manhattan`, { waitUntil: "load" });
+  for (const [path, row, other] of [["/locations/manhattan", "Service areas", "Services"], ["/vip-transportation-nyc", "Services", "Service areas"]]) {
+    await p.goto(`${base}${path}`, { waitUntil: "load" });
+    await p.click("[data-nav-toggle]");
+    await p.waitForTimeout(200);
+    const bars = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".nav-panel__more > summary")].map((s) => { const b = getComputedStyle(s, "::before"); return [s.textContent.trim(), [b.content !== "none", b.width, b.height]]; })));
+    check(`menu on ${path}: the closed ${row} row carries the current-page bar`, () => assert.deepEqual(bars[row], [true, "2px", "24px"]));
+    check(`menu on ${path}: the ${other} row carries no bar`, () => assert.equal(bars[other][0], false));
+  }
+  await p.goto(`${base}/black-car-service-nyc`, { waitUntil: "load" });
   await p.click("[data-nav-toggle]");
-  await p.waitForTimeout(200);
-  const bar = await p.evaluate(() => { const b = getComputedStyle(document.querySelector(".nav-panel__more > summary"), "::before"); return [b.content !== "none", b.width, b.height]; });
-  check("menu on /locations/manhattan: the closed Service areas row carries the current-page bar", () => assert.deepEqual(bar, [true, "2px", "24px"]));
+  await p.click('.nav-panel__more:has(a[href="/services"]) > summary');
+  await p.waitForTimeout(400);
+  await p.click('#nav-panel a[href="/black-car-service-nyc#long-distance"]');
+  await p.waitForFunction(() => { const r = document.getElementById("long-distance").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, { timeout: 3000 }).catch(() => null);
+  const jumped = await p.evaluate(() => { const r = document.getElementById("long-distance").getBoundingClientRect(); return [document.documentElement.hasAttribute("data-nav-open"), document.querySelector("main").inert, r.top >= 0 && r.bottom <= innerHeight]; });
+  check("menu on /black-car-service-nyc: More long trips closes the menu and shows the long distance list of that page", () => assert.deepEqual(jumped, [false, false, true]));
   await p.close();
 }
 {
@@ -1274,6 +1309,12 @@ async function engineChecks(engine, b) {
     york.push(await p.evaluate(() => { const g = document.getElementById("nf-guess"), a = g.querySelector("a"); return a ? `${g.textContent} ${a.getAttribute("href")}` : g.textContent; }));
   }
   check(`${engine}: the 404 does not take the words new and york for Newark, and a Newark address still finds Newark Airport`, () => assert.deepEqual(york, ["Did you mean Service areas? /locations", "", "", "Did you mean JFK Airport? /locations/jfk-airport", "Did you mean Newark Airport? /locations/newark-airport"]));
+  const long = [];
+  for (const path of ["/long-distance-car-service/nyc-to-dc", "/long-distance-car-service/nyc-to-philly", "/long-distance-car-service/nyc-to-virginia-beach", "/group-transportation", "/luxury-car-service"]) {
+    await p.goto(base + path, { waitUntil: "load" });
+    long.push(await p.evaluate(() => { const g = document.getElementById("nf-guess"), a = g.querySelector("a"); return a ? `${g.textContent} ${a.getAttribute("href")}` : g.textContent; }));
+  }
+  check(`${engine}: the 404 sends an unknown city to the long distance page and not to another city, a known one to its page, a group to the Sprinters and coaches, and luxury alone nowhere`, () => assert.deepEqual(long, ["Did you mean Long distance? /long-distance-car-service", "Did you mean Long distance? /long-distance-car-service", "Did you mean NYC to Virginia? /long-distance-car-service/nyc-to-virginia", "Did you mean Groups and coaches? /sprinters-and-coach-buses-nyc", ""]));
   await done(p);
 
   for (const width of [390, 1440]) {

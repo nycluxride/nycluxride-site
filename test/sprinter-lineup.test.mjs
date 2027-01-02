@@ -94,7 +94,7 @@ await test("the new Limo Sprinter, 10 passengers has factory prices JFK $575, La
   assert.deepEqual([VEHICLES["sprinter-limo-10"].minHours, VEHICLES["sprinter-limo-10"].cls], [4, "sprinter"]);
   const jet = "sprinter-luxury-jet";
   assert.deepEqual([R.AIRPORT_FARES["sprinter-limo-10"], R.AIRPORT_PAIRS["ewr-jfk"]["sprinter-limo-10"], R.ALL_IN_RATES["sprinter-limo-10"], R.LONG_RATES["sprinter-limo-10"], R.ROUTE_CAPS.boston.totals["sprinter-limo-10"]], [OLD.AIRPORT_FARES[jet], OLD.AIRPORT_PAIRS["ewr-jfk"][jet], OLD.ALL_IN_RATES[jet], OLD.LONG_RATES[jet], OLD.ROUTE_CAPS.boston.totals[jet]]);
-  assert.deepEqual(R.LUGGAGE_FITS["sprinter-limo-10"], [{ large: 10, medium: 0, small: 2 }, { large: 0, medium: 0, small: 10 }]);
+  assert.deepEqual(R.LUGGAGE_FITS["sprinter-limo-10"], [{ large: 4, medium: 0, small: 0 }]);
 });
 
 await test("one swap note by size, two SUVs for 8 and 10 seats and three SUVs for 12 to 14, also for a retired key or a Sprinter booking with no vehicle, none for other cars, and the old short-notice line is gone from the copy, the busy lines and the Sprinter notice", () => {

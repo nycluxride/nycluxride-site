@@ -48,7 +48,7 @@ check("every link is a live page of the site that the sitemap lists, apart from 
     const path = new URL(u).pathname;
     assert.ok(existsSync(join(ROOT, path === "/" ? "index.html" : `${path.slice(1)}.html`)), u);
   }
-  for (const page of ["book", "rates", "fleet", "faq", "car-service-with-car-seat-nyc", "pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "sprinters-and-coach-buses-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc"]) assert.ok(TXT.includes(`(${ORIGIN}/${page})`), page);
+  for (const page of ["book", "rates", "fleet", "faq", "car-service-with-car-seat-nyc", "pet-friendly-car-service-nyc", "extra-luggage-car-service-nyc", "sprinters-and-coach-buses-nyc", "family-airport-transportation-nyc", "holiday-car-service-nyc", "hotel-car-service-nyc", "black-car-service-nyc", "sightseeing-car-service-nyc", "luxury-shopping-car-service-nyc", "vip-transportation-nyc", "cadillac-escalade-chauffeur-service-nyc", "conference-transportation-nyc", "travel-agency-car-service-nyc", "concert-sporting-event-transportation-nyc", "long-distance-car-service/nyc-to-niagara-falls", "long-distance-car-service/nyc-to-baltimore", "long-distance-car-service/nyc-to-virginia"]) assert.ok(TXT.includes(`(${ORIGIN}/${page})`), page);
 });
 
 check("the contact lines are the site's phone, WhatsApp and email", () => {
@@ -77,7 +77,7 @@ check("the car lines name the models and seats of VEHICLES and CLASSES", () => {
 
 check("the luggage, child seat and dog lines come from LUGGAGE_FITS, CHILD_SEAT_LIMITS and MAX_DOGS, the child seat line ends with CHILD_LIMITS word for word, and its SUV seat counts come from SEATS_BY_PASSENGERS", () => {
   const [sedan, suv, van] = ["sedan", "suv", "sprinter"].map((k) => R.LUGGAGE_FITS[k][0]);
-  assert.deepEqual(line("- Extra luggage:"), [`- Extra luggage: bags are free. An Executive Sedan, Electric Class or First Class car takes ${sedan.large} large and ${sedan.small} small bag, a Business SUV or Business Premium SUV ${suv.large} large and ${suv.small} small, and a Luxury Sprinter ${van.large} large and ${van.small} small. The booking form shows if your bags fit the car you pick.`]);
+  assert.deepEqual(line("- Extra luggage:"), [`- Extra luggage: bags are free. An Executive Sedan, Electric Class or First Class car takes ${sedan.large} large and ${sedan.small} small bag, a Business SUV or Business Premium SUV ${suv.large} large and ${suv.small} small, and a Presidential or Executive Luxury Sprinter ${van.large} large and ${van.small} small. The three Limo Sprinters take ${R.LUGGAGE_FITS["sprinter-limo"][0].large} bags, and the Jet Sprinter has room for ${R.LUGGAGE_FITS["sprinter-luxury-jet"][0].large}. The booking form shows if your bags fit the car you pick.`]);
   const L = R.CHILD_SEAT_LIMITS;
   assert.deepEqual([L.sedan.seats, L.electric.seats, L.first.seats, L.suv.seats, L.premium.seats, L.vip.seats, L.suv.byPassengers, L.premium.byPassengers, L.vip.byPassengers], [1, 1, 1, 3, 3, 3, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS, R.SEATS_BY_PASSENGERS]);
   assert.deepEqual([L.premium.oneAdult, L.vip.oneAdult, L.premium.adults, L.vip.adults], [L.suv.oneAdult, L.suv.oneAdult, L.suv.adults, L.suv.adults]);

@@ -119,7 +119,7 @@ const VIP_GRID = [
   { trip_type: "hour", from_text: MAN, hours: "3", class: "vip", tip: "20" },
 ];
 
-const WORST = { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "40 Wall St, New York, NY 10005", to_text: MAN, return: "1", return_date: day(6), return_time: "18:00", return_flight: "DL 402", flight: "DL 401", meet: "1", sign: "Ben Ortiz", class: "sprinter", sprinter: "sprinter-limo", passengers: "6", tip: "20", rider: "other", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", reach: "whatsapp", notes: "Two strollers and a wheelchair", infant_seats: "1", booster_seats: "1", small_dogs: "1", large_dogs: "1", large_bags: "4", small_bags: "2" };
+const WORST = { trip_type: "one", from_text: "John F. Kennedy (JFK), Terminal 4", from_id: "jfk-t4", stop1_text: "350 5th Ave, New York, NY 10118", stop2_text: "40 Wall St, New York, NY 10005", to_text: MAN, return: "1", return_date: day(6), return_time: "18:00", return_flight: "DL 402", flight: "DL 401", meet: "1", sign: "Ben Ortiz", class: "sprinter", sprinter: "sprinter-limo", passengers: "6", tip: "20", rider: "other", pname: "Ben Ortiz", pphone: "+44 20 7946 0958", reach: "whatsapp", notes: "Two strollers and a wheelchair", infant_seats: "1", booster_seats: "1", small_dogs: "1", large_dogs: "1", large_bags: "3", small_bags: "1" };
 const MARKERS = ["emailed_at", "email_attempt", "reminded"];
 const DATES = ["2026-12-09", "2026-12-10", "2026-12-23", "2026-12-31", "2027-06-01"].map((date, i) => (date > day(1) ? date : day(2 + i)));
 const later = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);

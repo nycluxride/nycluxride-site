@@ -198,7 +198,7 @@ await test("Nothing else moved: every _rates.mjs export deep equals the frozen b
   for (const name of Object.keys(OLD_R)) {
     if (typeof OLD_R[name] === "function") assert.equal(String(R[name]), String(OLD_R[name]), name);
     else if (TEN.includes(name)) {
-      assert.deepEqual(drop(R[name]), OLD_R[name], name);
+      assert.deepEqual(drop(R[name]), name === "LUGGAGE_FITS" ? { ...OLD_R[name], "sprinter-luxury-jet": [{ large: 3, medium: 0, small: 0 }], ...Object.fromEntries(["sprinter-limo-10", "sprinter-limo", "sprinter-white-limo"].map((key) => [key, [{ large: 4, medium: 0, small: 0 }]])) } : OLD_R[name], name);
       assert.deepEqual(Object.keys(drop(R[name])), Object.keys(OLD_R[name]), name);
     } else if (name === "AIRPORT_PAIRS") assert.equal(JSON.stringify(Object.fromEntries(Object.entries(R[name]).map(([pair, totals]) => [pair, drop(totals)]))), JSON.stringify(OLD_R[name]), name);
     else if (name === "ROUTE_CAPS") assert.equal(JSON.stringify(Object.fromEntries(Object.entries(R[name]).map(([route, rule]) => [route, { ...rule, totals: drop(rule.totals) }]))), JSON.stringify(OLD_R[name]), name);
